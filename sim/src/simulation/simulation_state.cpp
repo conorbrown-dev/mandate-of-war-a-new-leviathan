@@ -7,6 +7,7 @@
 #include "simulation/simulation.hpp"
 
 #include "mow/sim/hash.hpp"
+#include "simulation/component_state.hpp"
 #include "util/state_io.hpp"
 
 namespace rts {
@@ -218,6 +219,9 @@ void Simulation::write_full_state(ByteWriter& out) const {
         }
     }
 
+    // What every entity is made of: all component data, in ascending entity id.
+    write_components(out, component_manager_);
+
     // Not written, and why:
     //  - presentation only, never read by a rule: combat_events_, radio_events_
     //    and their sequence numbers, air_threats_ (it only triggers a radio
@@ -226,7 +230,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     //  - rebuilt on every use from the state above: contact_grid_,
     //    combat_observers_, radar_contacts_, vision_sources_.
     //  - what the sub-managers leave out is listed in manager_state.cpp.
-    //  - still to come: component data (S13) and the readers for saves.
+    //  - still to come: the readers for saves (S13).
 }
 
 uint64_t Simulation::full_state_hash() const {

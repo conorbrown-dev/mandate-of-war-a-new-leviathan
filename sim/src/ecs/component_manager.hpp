@@ -186,6 +186,13 @@ public:
         return result;
     }
 
+    // Every entity that has any component at all, in ascending id order.
+    std::vector<EntityId> all_entities() const {
+        std::vector<EntityId> result;
+        masks_.for_each([&](EntityId id, ComponentMask mask) { if (mask != 0) result.push_back(id); });
+        return result;
+    }
+
     // Every entity that has all the components, in ascending id order.
     template<typename... Components>
     std::vector<EntityId> entities_with() const {
