@@ -235,6 +235,7 @@ func _test_actions(view: Node) -> void:
 	check(not panel.describe().contains("NONE IN FLIGHT") and panel.describe().contains(" S"), "the panel lists the inbound force with its time: %s" % panel.describe())
 	var materials_before: float = float(view.extension.call("get_hud_state", 0, int(view.commander_ids[0]), -1, 0.0, 0.0, false).get("tactical_resources", [0.0])[0])
 	panel.fuel_button.pressed.emit()
+	view.extension.call("update_simulation", 50.0)  # an order is a command: the next tick applies it
 	var supply: Dictionary = view.extension.call("fuel_supply_state", 0)
 	check(supply.has("shipment_remaining_ms"), "REQUEST FUEL orders a native fuel shipment")
 	var materials_after: float = float(view.extension.call("get_hud_state", 0, int(view.commander_ids[0]), -1, 0.0, 0.0, false).get("tactical_resources", [0.0])[0])

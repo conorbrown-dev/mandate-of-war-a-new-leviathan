@@ -513,9 +513,12 @@ func _run() -> void:
 	var fuel_before_shipment := float(view.extension.call("economy_get_tactical_resources", commander_id)[2])
 	var shipment_supply: Dictionary = view.extension.call("fuel_supply_state", 0)
 	var shipment_accepted: bool = view._request_fuel_shipment()
+	view.extension.call("update_simulation", 50.0)  # an order is a command: the next tick applies it
+	view._sync_fuel_supply()
 	check(shipment_accepted and view.fuel_supply_status.contains("INBOUND"), "a friendly airfield accepts a fuel shipment and the player sees it inbound")
 	var stores_after_order: Array = view.extension.call("economy_get_tactical_resources", commander_id)
-	check(is_equal_approx(float(stores_after_order[0]), materials_before_shipment - float(shipment_supply.shipment_material_cost)), "a fuel shipment is paid for in Materials")
+	# One tick has passed since the order, so ongoing production spending (under 1 Material per tick here) is in the figure too.
+	check(absf(float(stores_after_order[0]) - (materials_before_shipment - float(shipment_supply.shipment_material_cost))) < 5.0, "a fuel shipment is paid for in Materials")
 	check(float(stores_after_order[2]) < fuel_before_shipment + 100.0, "shipped fuel is not there when ordered")
 	check(not view._request_fuel_shipment(), "only one fuel shipment flies at a time")
 	var in_flight: Dictionary = view.extension.call("fuel_supply_state", 0)

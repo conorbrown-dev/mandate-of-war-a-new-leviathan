@@ -42,7 +42,8 @@ func _run() -> void:
 		sound.play_cue("panel_open")
 	check(sound.get_child_count() == 5, "burst of cues never allocates extra voices")
 	view._on_start_skirmish_pressed()
-	view.extension.call("stop_simulation")
+	# The simulation stays started: it only advances when this test calls update_simulation,
+	# and an order is a command that needs one tick to run.
 	next = sound._next_voice
 	view._toggle_strategic_command()
 	var voice: AudioStreamPlayer = sound.get_child((sound._next_voice + 3) % 4)
@@ -63,8 +64,10 @@ func _run() -> void:
 	check(bool(view.extension.call("landing_zone_set", 0, site.x, site.y)), "ordinary landing zone enables native delivery for acceptance check")
 	var inbound_before: int = view.extension.call("delivery_state", 0).inbound.size()
 	view._on_strategic_command_order_unit(0)
+	view.extension.call("update_simulation", 50.0)  # an order is a command: the next tick applies it
 	voice = sound.get_child((sound._next_voice + 3) % 4)
 	check(voice.stream.resource_path == manifest.cues.order_accepted and view.extension.call("delivery_state", 0).inbound.size() == inbound_before + 1, "native inbound order chooses success sound")
+	view.extension.call("stop_simulation")
 	view.queue_free()
 	await process_frame
 	# Mixer releases stopped playback on its own thread, after node teardown.

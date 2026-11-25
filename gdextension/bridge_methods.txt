@@ -13,16 +13,16 @@
 #   BYPASS   changes the world mid-match outside the queue: debt. The note must say
 #            which S12 slice removes it. A peer that does this locally diverges and a
 #            replay does not contain it.
-#! bypass_max = 12
+#! bypass_max = 5
 skirmish_save_replay | IO | writes the replay file
 skirmish_verify_replay | DRIVER | runs a recorded match through the simulation
 skirmish_load | SETUP | builds a scenario
 skirmish_update | DRIVER | advances the simulation
-skirmish_state | BYPASS | S12: a read that also writes the player's intelligence memory; the simulation will update it itself
+skirmish_state | BYPASS | S12d: a read that also writes the player's intelligence memory; the simulation will update it itself
 skirmish_stats_summary | IO | reads the match history file
 skirmish_command | COMMAND | player order through the command queue
-skirmish_update_intelligence | BYPASS | S12: only the native skirmish test calls it; intelligence memory becomes a simulation system
-skirmish_archive_intelligence | BYPASS | S12: only the native skirmish test calls it; intelligence memory becomes a simulation system
+skirmish_update_intelligence | BYPASS | S12d: only the native skirmish test calls it; intelligence memory becomes a simulation system
+skirmish_archive_intelligence | BYPASS | S12d: only the native skirmish test calls it; intelligence memory becomes a simulation system
 start_simulation | DRIVER | session control
 stop_simulation | DRIVER | session control
 reset_simulation | DRIVER | session control
@@ -38,17 +38,17 @@ block_civilian_area | SETUP | scenario obstacle, before the first tick
 validate_structure_placement | QUERY | 
 validate_engineer_placement | QUERY | 
 validate_road_placement | QUERY | 
-queue_road | BYPASS | S12c: switch to issue_queue_road_command (exists, tested)
+queue_road | COMMAND | QUEUE_ROAD; answers from the read-only refusal, the next tick applies it
 get_road_segments | QUERY | 
 add_public_road | SETUP | scenario road, before the first tick
 update_simulation | DRIVER | advances the simulation
 create_unit | SETUP | spawns a unit at tick 0 (tests and scenarios)
 create_faction_base | SETUP | builds a faction base at tick 0
-destroy_resource_site | BYPASS | S12c: switch to issue_destroy_site_command (exists, tested)
-destroy_unit | BYPASS | S12: only tests call it; removed from the bridge
+destroy_resource_site | COMMAND | DESTROY_SITE; the next tick applies it
+destroy_unit | BYPASS | S12d: only tests call it; removed from the bridge
 get_entity_ids | QUERY | 
 get_unpresented_entities | QUERY | 
-move_units_formation | BYPASS | S12: moves units directly; main.gd should use issue_move_commands
+move_units_formation | BYPASS | S12d: moves units directly; main.gd should use issue_move_commands
 issue_move_commands | COMMAND | 
 issue_stop_commands | COMMAND | 
 issue_attack_commands | COMMAND | 
@@ -79,8 +79,8 @@ control_point_battle_begin | SETUP | scenario objective
 control_point_battle_reset | SETUP | scenario objective; unused
 control_point_battle_state | QUERY | 
 reinforcement_delivery_configure | SETUP | scenario delivery zone
-reinforcement_delivery_select_zone | BYPASS | S12c: switch to issue_reinforcement_zone_command (exists, tested)
-reinforcement_delivery_request | BYPASS | S12c: switch to issue_reinforcement_request_command (exists, tested)
+reinforcement_delivery_select_zone | COMMAND | SELECT_REINFORCEMENT_ZONE; a refusal reason is kept for the HUD
+reinforcement_delivery_request | COMMAND | REQUEST_REINFORCEMENT; a refusal reason is kept for the HUD
 reinforcement_delivery_set_resources | SETUP | scenario starting resources
 reinforcement_delivery_state | QUERY | 
 match_begin | SETUP | starts the match record and victory conditions
@@ -121,7 +121,7 @@ get_tick_clock | QUERY |
 set_game_speed | DRIVER | scales how fast ticks arrive, never what a tick does; moves to the bridge clock in S14
 get_game_speed | QUERY | 
 is_multiplayer_session | QUERY | 
-fuel_shipment_request | BYPASS | S12c: switch to issue_fuel_shipment_command, with fuel_shipment_refusal for the answer
+fuel_shipment_request | COMMAND | BUILD with the fuel flag; a refusal is shown as HUD text and not queued
 fuel_supply_state | QUERY | 
 economy_assign_fuel_depot | SETUP | scenario depot ownership
 power_add_node | SETUP | scenario grid
@@ -130,8 +130,8 @@ power_grid_state | QUERY |
 power_order | COMMAND | power work orders ride the command queue (POWER_ORDER_FLAG)
 economy_assign_material_site | SETUP | scenario site ownership
 get_build_catalog | QUERY | 
-queue_faction_structure | BYPASS | S12c: switch to issue_faction_structure_command (exists, tested)
-queue_faction_unit | BYPASS | S12c: switch to issue_queue_unit_command (exists, tested)
+queue_faction_structure | COMMAND | BUILD with the structure flag from the command post; the next tick applies it
+queue_faction_unit | COMMAND | QUEUE_UNIT; the next tick applies it
 get_hud_state | QUERY | 
 get_unit_health | QUERY | 
 map_loader_load_map | SETUP | builds a map into the world

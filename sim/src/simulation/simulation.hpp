@@ -558,6 +558,8 @@ public:
     bool request_sea_fuel_shipment(FactionId player);
     const FuelShipment* fuel_shipment(FactionId faction) const;
     const std::string& fuel_supply_reason(FactionId faction) const;
+    // The HUD text for a side's last fuel order. Presentation only: never read by a rule.
+    void note_fuel_supply_reason(FactionId faction, std::string text) { fuel_supply_reasons_[static_cast<size_t>(faction)] = std::move(text); }
     bool assign_fuel_depot(EntityId depot, FactionId holder);
     // Scenario setup: a Materials site that starts the match in a side's hands.
     bool assign_material_site(EntityId site, FactionId holder);

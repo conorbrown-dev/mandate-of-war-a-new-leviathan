@@ -161,3 +161,22 @@ TEST(orders_given_by_commands_replay_to_the_same_state) {
     check(first == second, "the same orders at the same ticks give the same state on every tick");
     check(first[2] != first[4], "and the orders really changed the state");
 }
+
+TEST(a_unit_ordered_by_transport_is_paid_for_and_inbound_after_the_next_tick) {
+    Simulation s;
+    theatre(s);
+    s.create_faction_base(kSide, -17500.0f, -1500.0f);
+    s.set_forces_by_transport(true);
+    check(s.set_landing_zone(kSide, -16500.0f, -1500.0f), "a landing zone is set");
+    const UnitType type = UnitType::INDUSTRIAL_MBT;
+    check(s.needs_delivery(type), "a ground unit is delivered when the transport rule is on");
+    const std::string refusal = s.unit_order_refusal(kSide, type);
+    check(refusal.empty(), refusal.c_str());
+    const auto line = s.production_manager().faction_line(kSide);
+    const float before = s.production_manager().storages().at(line).metal_storage;
+    check(s.issue_queue_unit_command(kSide, type, 0.0f, 0.0f) == 1, "the order is queued");
+    check(s.inbound_count(kSide) == 0 && s.production_manager().storages().at(line).metal_storage == before, "and has done nothing yet");
+    s.step();
+    check(s.inbound_count(kSide) == 1, "the next tick sends the unit");
+    check(s.production_manager().storages().at(line).metal_storage < before, "and pays for it");
+}

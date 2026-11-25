@@ -411,17 +411,34 @@ protected:
             static_cast<float>(radius), static_cast<rts::FactionId>(faction_id));
     }
 
+    // Orders that change the world are commands: they go in the queue and the next
+    // tick applies them. The answer here is whether the order was accepted into
+    // the queue (the simulation's read-only refusal says so), and a refused order's
+    // reason is kept here for the HUD, since the simulation never ran it.
     bool reinforcement_delivery_select_zone(int64_t faction_id, double x, double y) const {
         if (faction_id < 0 || faction_id > 2) return false;
-        record_action("reinforcement_delivery_select_zone", {static_cast<double>(faction_id), x, y});
-        return rts::runtime_simulation()->select_reinforcement_delivery_zone(static_cast<rts::FactionId>(faction_id),
-            static_cast<float>(x), static_cast<float>(y));
+        auto* simulation = rts::runtime_simulation();
+        const auto faction = static_cast<rts::FactionId>(faction_id);
+        const std::string refusal = simulation->reinforcement_zone_refusal(faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y));
+        if (!refusal.empty()) {
+            delivery_refusal_ = String(refusal.c_str());
+            return false;
+        }
+        delivery_refusal_ = String();
+        return simulation->issue_reinforcement_zone_command(faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
     }
 
     bool reinforcement_delivery_request(int64_t faction_id) const {
         if (faction_id < 0 || faction_id > 2) return false;
-        record_action("reinforcement_delivery_request", {static_cast<double>(faction_id)});
-        return rts::runtime_simulation()->request_reinforcement_delivery(static_cast<rts::FactionId>(faction_id));
+        auto* simulation = rts::runtime_simulation();
+        const auto faction = static_cast<rts::FactionId>(faction_id);
+        const std::string refusal = simulation->reinforcement_request_refusal(faction);
+        if (!refusal.empty()) {
+            delivery_refusal_ = String(refusal.c_str());
+            return false;
+        }
+        delivery_refusal_ = String();
+        return simulation->issue_reinforcement_request_command(faction) == 1;
     }
 
     void reinforcement_delivery_set_resources(int64_t faction_id, double material, double energy) const {
@@ -638,9 +655,14 @@ protected:
 
     bool fuel_shipment_request(int64_t faction_id, bool by_sea = false) const {
         if (faction_id < 0 || faction_id > 2) return false;
-        record_action("fuel_shipment_request", {static_cast<double>(faction_id), by_sea ? 1.0 : 0.0});
-        return by_sea ? rts::runtime_simulation()->request_sea_fuel_shipment(static_cast<rts::FactionId>(faction_id))
-                      : rts::runtime_simulation()->request_fuel_shipment(static_cast<rts::FactionId>(faction_id));
+        auto* simulation = rts::runtime_simulation();
+        const auto faction = static_cast<rts::FactionId>(faction_id);
+        const std::string refusal = simulation->fuel_shipment_refusal(faction, by_sea);
+        if (!refusal.empty()) {
+            simulation->note_fuel_supply_reason(faction, refusal);  // HUD text; the order is not queued
+            return false;
+        }
+        return simulation->issue_fuel_shipment_command(faction, by_sea) == 1;
     }
 
     bool economy_assign_material_site(int64_t site_id, int64_t faction_id) const {
@@ -800,7 +822,7 @@ protected:
         const auto& delivery = rts::runtime_simulation()->reinforcement_delivery();
         Dictionary state;
         state["state"] = static_cast<int>(delivery.state());
-        state["reason"] = String(delivery.reason().c_str());
+        state["reason"] = delivery_refusal_.is_empty() ? String(delivery.reason().c_str()) : delivery_refusal_;
         state["x"] = delivery.zone_x(); state["y"] = delivery.zone_y(); state["radius"] = delivery.zone_radius();
         state["delivery_x"] = delivery.selected_x(); state["delivery_y"] = delivery.selected_y();
         state["elapsed_ms"] = delivery.elapsed_ms(); state["duration_ms"] = delivery.package().delivery_duration_ms;
@@ -808,6 +830,9 @@ protected:
         state["unit_type"] = static_cast<int>(delivery.package().unit_type);
         return state;
     }
+
+    // Why the last delivery order was refused, for the HUD. Presentation only.
+    mutable String delivery_refusal_;
 
 public:
     std::unique_ptr<rts::Skirmish> skirmish_;
@@ -1140,12 +1165,6 @@ public:
         return catalog;
     }
 
-    bool queue_structure(int64_t line_id, int64_t faction_id, int64_t structure_type, double x, double y) const {
-        if (line_id <= 0 || faction_id < 0 || faction_id > 2 || structure_type < 0 || structure_type > 3) return false;
-        return rts::runtime_simulation()->queue_structure(
-            static_cast<rts::EntityId>(line_id), static_cast<rts::FactionId>(faction_id), static_cast<uint8_t>(structure_type), static_cast<float>(x), static_cast<float>(y));
-    }
-
     Dictionary get_structure_site(int64_t structure_type, double x, double y) const {
         Dictionary result;
         if (structure_type < 0 || structure_type > 3) return result;
@@ -1184,17 +1203,17 @@ public:
     }
 
     bool queue_faction_structure(int64_t faction_id, int64_t structure_type, double x, double y) const {
-        record_action("queue_faction_structure", {static_cast<double>(faction_id), static_cast<double>(structure_type), x, y});
-        return queue_structure(get_faction_production_line(faction_id), faction_id, structure_type, x, y);
+        if (faction_id < 0 || faction_id > 2 || structure_type < 0 || structure_type > 3) return false;
+        return rts::runtime_simulation()->issue_faction_structure_command(
+            static_cast<rts::FactionId>(faction_id), static_cast<uint8_t>(structure_type),
+            static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
     }
 
     bool queue_faction_unit(int64_t faction_id, int64_t unit_type, double x, double y) const {
-        auto line_id = get_faction_production_line(faction_id);
-        if (line_id <= 0) return false;
-        if (unit_type < 0 || unit_type > 255) return false;
-        record_action("queue_faction_unit", {static_cast<double>(faction_id), static_cast<double>(unit_type), x, y});
-        return rts::runtime_simulation()->order_unit(
-            static_cast<rts::FactionId>(faction_id), static_cast<rts::UnitType>(unit_type), static_cast<float>(x), static_cast<float>(y));
+        if (faction_id < 0 || faction_id > 2 || unit_type < 0 || unit_type > 255) return false;
+        return rts::runtime_simulation()->issue_queue_unit_command(
+            static_cast<rts::FactionId>(faction_id), static_cast<rts::UnitType>(unit_type),
+            static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
     }
 
     bool validate_structure_placement(int64_t structure_type, double x, double y) const {
@@ -1217,11 +1236,10 @@ public:
     bool queue_road(int64_t engineer_id, int64_t faction_id, double start_x, double start_y,
                     double end_x, double end_y) const {
         if (engineer_id <= 0 || faction_id < 0 || faction_id > 2) return false;
-        record_action("queue_road", {static_cast<double>(engineer_id), static_cast<double>(faction_id), start_x, start_y, end_x, end_y});
-        return rts::runtime_simulation()->queue_road(
+        return rts::runtime_simulation()->issue_queue_road_command(
             static_cast<rts::EntityId>(engineer_id), static_cast<rts::FactionId>(faction_id),
-            static_cast<float>(start_x), static_cast<float>(start_y),
-            static_cast<float>(end_x), static_cast<float>(end_y));
+            static_cast<rts::Coord>(start_x), static_cast<rts::Coord>(start_y),
+            static_cast<rts::Coord>(end_x), static_cast<rts::Coord>(end_y)) == 1;
     }
 
     bool add_public_road(double start_x, double start_y, double end_x, double end_y) const {
@@ -1293,9 +1311,11 @@ public:
 
     bool destroy_resource_site(int64_t entity_id, double x, double y) const {
         if (entity_id <= 0) return false;
-        record_action("destroy_resource_site", {static_cast<double>(entity_id), x, y});
-        return rts::runtime_simulation()->destroy_resource_site(
-            static_cast<rts::EntityId>(entity_id), static_cast<float>(x), static_cast<float>(y));
+        auto* simulation = rts::runtime_simulation();
+        rts::FactionId faction;
+        if (!simulation->get_unit_faction_id(static_cast<rts::EntityId>(entity_id), faction)) return false;
+        return simulation->issue_destroy_site_command(
+            static_cast<rts::EntityId>(entity_id), faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
     }
 
     PackedInt32Array get_entity_ids() const {
