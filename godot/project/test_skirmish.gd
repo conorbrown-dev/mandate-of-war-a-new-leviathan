@@ -254,13 +254,19 @@ func _run() -> void:
 	check(bool(view.extension.call("validate_structure_placement", 2, airfield_target.x, airfield_target.y)), "Airfield placement accepts the exact cursor location on clear ground beside the command post")
 	view._set_selected(engineer_id, true)
 	view._order_commander_to_build(102, airfield_target)
+	view.extension.call("update_simulation", 50.0)  # the simulation takes the order and works out where the engineer will stand
+	view._sync_build_orders()
 	var pending_airfield_order: Dictionary = view.pending_build_order
 	check(not pending_airfield_order.is_empty() and (pending_airfield_order.get("target", Vector2.INF) as Vector2).distance_to(airfield_target) <= 0.01, "Airfield input preserves the exact cursor target without distant snapping")
 	var airfield_site: Dictionary = view.extension.call("get_structure_site", 2, airfield_target.x, airfield_target.y)
 	var airfield_approach: Vector2 = pending_airfield_order.get("approach", airfield_target)
 	var approach_offset := (airfield_approach - airfield_target).abs()
 	check(approach_offset.x >= float(airfield_site.get("clearance_x", INF)) or approach_offset.y >= float(airfield_site.get("clearance_y", INF)), "the engineer stops on clear ground outside the airfield footprint (%s from the site)" % [approach_offset])
-	view.pending_build_order.clear()
+	# This test places the airfield itself below, so call off the engineer's own build.
+	view.extension.call("issue_stop_commands", PackedInt32Array([engineer_id]), 0)
+	view.extension.call("update_simulation", 50.0)
+	view._sync_build_orders()
+	check(view.pending_build_order.is_empty(), "stopping the engineer calls off its build")
 	check(view._queue_commander_structure(2, airfield_target), "Command Walker queues an airfield structure on land")
 	for _tick in range(750):
 		view.extension.call("update_simulation", 50.0)

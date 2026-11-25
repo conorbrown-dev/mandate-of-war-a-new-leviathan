@@ -297,8 +297,6 @@ var pending_structure_type := -1
 var pending_structure_position := Vector2.ZERO
 var completed_structure_views: Array[Node3D] = []
 var build_mode_type := -1
-# Metres beyond a structure footprint where the engineer stands to build it.
-const BUILD_STANDOFF_MARGIN := 10.0
 var build_ghost: Node3D
 var build_ghost_material: ShaderMaterial
 var road_build_mode := false
@@ -325,11 +323,16 @@ var forest_tree_positions: Array[Vector2] = []
 var forest_tree_scales: Array[Vector2] = []
 var forest_tree_variant_indices: Array[int] = []
 var forest_tree_root_depths: Array[float] = []
+## The engineer's builds are the simulation's (ENGINEER_BUILD): it walks the engineer to
+## each site and places the order there. These two mirror them for the queue markers and
+## the placement ghost: the build under way, then the ones waiting, oldest first, each
+## {"type", "target", "approach"}. A click shows its build at once (predicted); from the
+## next simulation tick the simulation's own list replaces the prediction.
 var pending_build_order: Dictionary = {}
-## Shift+click placements that follow pending_build_order, oldest first:
-## {"type", "target"}. Each is sent to the engineer when the one before it is
-## handed to the native queue; queue_faction_structure still decides each one.
 var queued_build_orders: Array[Dictionary] = []
+var build_orders_predicted_at_tick := -1
+## How much of the simulation's log of placed builds this view has already acted on.
+var placed_builds_seen := 0
 var queued_build_markers: Node3D
 var material_site_state: Dictionary = {}
 var fuel_depot_state: Dictionary = {}
@@ -1395,6 +1398,10 @@ func _on_start_skirmish_pressed() -> void:
 	engineer_ids.clear()
 	hidden_base_ids.clear()
 	pending_player_build_types.clear()
+	pending_build_order.clear()
+	queued_build_orders.clear()
+	placed_builds_seen = 0
+	build_orders_predicted_at_tick = -1
 	recon_targeting = false
 	paradrop_targeting_type = -1
 	paradrops_lost_seen = 0
@@ -1491,7 +1498,7 @@ func _process(delta: float) -> void:
 	extension.call("update_simulation", delta * 1000.0)
 	_update_match_state()
 	_sync_vision()
-	_process_pending_build_order()
+	_sync_build_orders()
 	var simulation_call_ms := float(Time.get_ticks_usec() - simulation_start_us) / 1000.0
 	combat_effects.consume(extension.call("get_combat_events", combat_effects.cursor, HUMAN_PLAYER_ID))
 	radio_announcer.map_rect = Rect2(-terrain_world_width * 0.5, -terrain_world_height * 0.5, terrain_world_width, terrain_world_height)
@@ -1809,9 +1816,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						selection_rect.visible = false
 						return
 					# A plain click replaces the queue, as a plain move order does.
-					queued_build_orders.clear()
 					_order_commander_to_build(build_mode_type, target)
-					_sync_queued_build_markers()
 					build_mode_type = -1
 					if build_mode_type < 0 and build_ghost != null: build_ghost.queue_free(); build_ghost = null
 					selecting = false
@@ -4573,92 +4578,79 @@ func _order_commander_unit(unit_type: int, target: Vector2) -> void:
 	else:
 		push_warning("Field Engineer could not queue this unit")
 
-func _order_commander_to_build(build_type: int, target: Vector2) -> void:
+## Tells the engineer to build here, replacing what it was going to build (or, with
+## `queued`, adding to it). The simulation does the walking and the placing.
+func _order_commander_to_build(build_type: int, target: Vector2, queued := false) -> bool:
 	var commander_id := _player_engineer_id()
 	if commander_id < 0:
-		return
+		return false
 	target = _resolve_build_target(build_type, target)
 	if target == Vector2.INF:
 		push_warning("Structure placement rejected at the cursor location")
-		return
-	var commander_position := _native_unit_position(commander_id)
-	var direction := (target - commander_position).normalized()
-	if direction.length_squared() < 0.001:
-		direction = Vector2.RIGHT
-	# Stop beyond the scaffold footprint rather than pathing the commander into
-	# the finished building. The original target remains the construction site.
-	var approach_target := target - direction * _build_standoff(build_type, direction)
-	# The authoritative move validator rejects zero formation spacing. A single
-	# commander still uses the normal RTS spacing contract used by manual moves.
-	var accepted := int(extension.call("issue_move_commands", PackedInt32Array([commander_id]), HUMAN_PLAYER_ID, approach_target.x, approach_target.y, UNIT_SPACING))
-	if accepted != 1:
-		push_warning("Field Engineer could not reach the build location")
-		return
-	pending_build_order = {"type": build_type, "target": target, "approach": approach_target}
-
-## How far from the site centre the engineer stops, along `direction` (site
-## toward engineer, negated): on clear ground just past the structure's footprint.
-func _build_standoff(build_type: int, direction: Vector2) -> float:
-	if build_type < 100:
-		return 7.0
-	var site: Dictionary = extension.call("get_structure_site", build_type - 100, 0.0, 0.0)
-	var half := Vector2(float(site.get("clearance_x", 0.0)), float(site.get("clearance_y", 0.0)))
-	if half.x <= 0.0 or half.y <= 0.0:
-		return 7.0
-	var edge := INF
-	if absf(direction.x) > 0.0001:
-		edge = minf(edge, half.x / absf(direction.x))
-	if absf(direction.y) > 0.0001:
-		edge = minf(edge, half.y / absf(direction.y))
-	return edge + BUILD_STANDOFF_MARGIN
-
-
-func _process_pending_build_order() -> void:
-	if pending_build_order.is_empty():
-		return
-	var commander_id := _player_engineer_id()
-	var target: Vector2 = pending_build_order.target
-	var approach: Vector2 = pending_build_order.approach
-	var commander_position := _native_unit_position(commander_id)
-	var dx := commander_position.x - approach.x
-	var dz := commander_position.y - approach.y
-	if dx * dx + dz * dz > 16.0:
-		return
-	var build_type := int(pending_build_order.type)
-	if build_type >= 100:
-		# The order was given with the engineer selected; selecting other units
-		# while it drives there must not drop it.
-		if _queue_commander_structure(build_type - 100, target, false):
-			pending_completed_structures.append({"type": build_type - 100, "target": target})
-	else:
-		_queue_commander_unit(build_type, target)
-	pending_build_order.clear()
-	_advance_build_queue()
-
-
-## Shift+click: the first placement goes straight to the engineer, later ones
-## wait their turn. Returns whether the placement was taken.
-func _queue_build_placement(build_type: int, target: Vector2) -> bool:
-	if pending_build_order.is_empty() and queued_build_orders.is_empty():
-		_order_commander_to_build(build_type, target)
-		_sync_queued_build_markers()
-		return not pending_build_order.is_empty()
-	var resolved := _resolve_build_target(build_type, target)
-	if resolved == Vector2.INF:
-		push_warning("Structure placement rejected at the cursor location")
 		return false
-	queued_build_orders.append({"type": build_type, "target": resolved})
+	return _send_build_order(commander_id, build_type, target, queued)
+
+
+func _send_build_order(commander_id: int, build_type: int, target: Vector2, queued: bool) -> bool:
+	if not bool(extension.call("issue_engineer_build", commander_id, HUMAN_PLAYER_ID, build_type, target.x, target.y, queued)):
+		push_warning("Field Engineer could not take this build order")
+		return false
+	# Show it now; the simulation's list takes over from the next tick.
+	var order := {"type": build_type, "target": target, "approach": target}
+	if queued and not pending_build_order.is_empty():
+		queued_build_orders.append(order)
+	else:
+		queued_build_orders.clear()
+		pending_build_order = order
+	build_orders_predicted_at_tick = int(extension.call("get_tick_clock")[0])
 	_sync_queued_build_markers()
 	return true
 
 
-# Send the engineer to the next queued placement. One the engineer cannot
-# reach is skipped, so a bad entry never stalls the rest of the queue.
-func _advance_build_queue() -> void:
-	while pending_build_order.is_empty() and not queued_build_orders.is_empty():
-		var next: Dictionary = queued_build_orders.pop_front()
-		_order_commander_to_build(int(next.type), next.target)
-	_sync_queued_build_markers()
+## Mirrors the simulation's builds for the engineer, and acts on what it has handed to
+## the production line since last time (a finished-structure view, a unit type to expect).
+func _sync_build_orders() -> void:
+	var commander_id := _player_engineer_id()
+	if commander_id < 0:
+		return
+	if int(extension.call("get_tick_clock")[0]) > build_orders_predicted_at_tick:
+		var listed: Array = extension.call("get_pending_builds", commander_id)
+		var pending: Dictionary = {}
+		var waiting: Array[Dictionary] = []
+		for index in range(listed.size()):
+			var entry: Dictionary = listed[index]
+			var order := {"type": int(entry.type), "target": Vector2(float(entry.x), float(entry.y)),
+				"approach": Vector2(float(entry.approach_x), float(entry.approach_y))}
+			if index == 0:
+				pending = order
+			else:
+				waiting.append(order)
+		if pending != pending_build_order or waiting != queued_build_orders:
+			pending_build_order = pending
+			queued_build_orders = waiting
+			_sync_queued_build_markers()
+	var placed: Dictionary = extension.call("get_placed_builds", placed_builds_seen)
+	for item in placed.items:
+		if int(item.engineer) != commander_id:
+			continue
+		if int(item.type) >= 100:
+			pending_completed_structures.append({"type": int(item.type) - 100, "target": Vector2(float(item.x), float(item.y))})
+		else:
+			pending_player_build_types.append(int(item.type))
+	placed_builds_seen = int(placed.total)
+
+
+## Shift+click: the first placement goes straight to the engineer, later ones wait their
+## turn. Returns whether the placement was taken.
+func _queue_build_placement(build_type: int, target: Vector2) -> bool:
+	var resolved := _resolve_build_target(build_type, target)
+	if resolved == Vector2.INF:
+		push_warning("Structure placement rejected at the cursor location")
+		return false
+	var commander_id := _player_engineer_id()
+	if commander_id < 0:
+		return false
+	return _send_build_order(commander_id, build_type, resolved, true)
 
 
 ## One translucent footprint with its place in the queue over every build the

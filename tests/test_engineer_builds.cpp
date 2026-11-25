@@ -56,6 +56,9 @@ TEST(an_engineer_walks_to_the_site_and_places_the_structure_when_it_arrives) {
     check(build.approach.x < build.target.x - 7.0f, "the engineer will stand clear of the site, on the side it came from");
     check(camp.run_until_idle(), "the engineer arrives and the order is placed");
     check(camp.queued() == 1, "the structure is now in the production queue");
+    const auto& placed = camp.simulation.order_state().placed_builds;
+    check(placed.size() == 1 && placed[0].engineer == camp.engineer && placed[0].build_type == kOutpost && placed[0].target.x == -15500.0f,
+          "and the hand-over is in the log of placed builds, for the presentation to read");
     const auto* position = camp.simulation.component_manager().get_component<Position>(camp.engineer);
     const float travelled = std::hypot(position->x - -17500.0f, position->y - -1500.0f);
     check(travelled > 500.0f, "and the engineer really walked there");
@@ -132,4 +135,5 @@ TEST(engineer_builds_replay_to_the_same_state_on_every_tick) {
     play(second);
     check(first == second, "the same orders at the same ticks give the same state, including the pending builds");
     check(first[1] != first[10], "and the builds really changed it");
+    check(first.back() != first[100], "including the log of placed builds");
 }

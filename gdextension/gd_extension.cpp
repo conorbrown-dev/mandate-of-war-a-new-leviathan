@@ -323,6 +323,9 @@ protected:
         ClassDB::bind_method(D_METHOD("get_build_catalog", "faction_id"), &RtsExtension::get_build_catalog);
         ClassDB::bind_method(D_METHOD("queue_faction_structure", "faction_id", "structure_type", "x", "y"), &RtsExtension::queue_faction_structure);
         ClassDB::bind_method(D_METHOD("queue_faction_unit", "faction_id", "unit_type", "x", "y"), &RtsExtension::queue_faction_unit);
+        ClassDB::bind_method(D_METHOD("issue_engineer_build", "engineer_id", "faction_id", "build_type", "x", "y", "queued"), &RtsExtension::issue_engineer_build, DEFVAL(false));
+        ClassDB::bind_method(D_METHOD("get_pending_builds", "engineer_id"), &RtsExtension::get_pending_builds);
+        ClassDB::bind_method(D_METHOD("get_placed_builds", "after_index"), &RtsExtension::get_placed_builds);
         ClassDB::bind_method(D_METHOD("get_hud_state", "faction_id", "storage_id", "selected_entity_id", "fob_x", "fob_y", "include_fob"), &RtsExtension::get_hud_state);
         ClassDB::bind_method(D_METHOD("get_unit_health", "entity_id"), &RtsExtension::get_unit_health);
         ClassDB::bind_method(D_METHOD("map_loader_load_map", "path"), &RtsExtension::map_loader_load_map);
@@ -1186,6 +1189,51 @@ public:
         return rts::runtime_simulation()->issue_faction_structure_command(
             static_cast<rts::FactionId>(faction_id), static_cast<uint8_t>(structure_type),
             static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
+    }
+
+    // An engineer is told to build something at a site (a unit type below 100, a
+    // structure from 100). The simulation walks it there and places the order when it
+    // arrives; `queued` adds to the engineer's list instead of replacing it.
+    bool issue_engineer_build(int64_t engineer_id, int64_t faction_id, int64_t build_type, double x, double y, bool queued = false) const {
+        if (engineer_id <= 0 || faction_id < 0 || faction_id > 2 || build_type < 0 || build_type > 355) return false;
+        return rts::runtime_simulation()->issue_engineer_build_command(
+            static_cast<rts::EntityId>(engineer_id), static_cast<rts::FactionId>(faction_id), static_cast<uint16_t>(build_type),
+            static_cast<rts::Coord>(x), static_cast<rts::Coord>(y), queued) == 1;
+    }
+
+    // The engineer's builds, in the order it will do them; the first is under way.
+    Array get_pending_builds(int64_t engineer_id) const {
+        Array builds;
+        const auto& all = rts::runtime_simulation()->order_state().pending_builds;
+        const auto found = all.find(static_cast<rts::EntityId>(engineer_id));
+        if (engineer_id <= 0 || found == all.end()) return builds;
+        for (const auto& build : found->second) {
+            Dictionary entry;
+            entry["type"] = static_cast<int64_t>(build.build_type);
+            entry["x"] = build.target.x; entry["y"] = build.target.y;
+            entry["approach_x"] = build.approach.x; entry["approach_y"] = build.approach.y;
+            entry["started"] = build.started;
+            builds.append(entry);
+        }
+        return builds;
+    }
+
+    // What engineers have handed to the production line since entry `after_index` of the
+    // log. Keep `total` and pass it next time; nothing is consumed by asking.
+    Dictionary get_placed_builds(int64_t after_index) const {
+        Dictionary result;
+        Array items;
+        const auto& log = rts::runtime_simulation()->order_state().placed_builds;
+        for (size_t index = static_cast<size_t>(std::max<int64_t>(after_index, 0)); index < log.size(); ++index) {
+            Dictionary entry;
+            entry["engineer"] = static_cast<int64_t>(log[index].engineer);
+            entry["type"] = static_cast<int64_t>(log[index].build_type);
+            entry["x"] = log[index].target.x; entry["y"] = log[index].target.y;
+            items.append(entry);
+        }
+        result["items"] = items;
+        result["total"] = static_cast<int64_t>(log.size());
+        return result;
     }
 
     bool queue_faction_unit(int64_t faction_id, int64_t unit_type, double x, double y) const {

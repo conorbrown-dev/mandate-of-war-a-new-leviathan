@@ -69,6 +69,14 @@ struct PendingBuild {
     bool started = false;
 };
 
+// A build an engineer has handed to the production line. A log, appended in the order
+// it happened, so the presentation can ask "what has been placed since index N".
+struct PlacedBuild {
+    EntityId engineer = INVALID_ENTITY;
+    uint16_t build_type = 0;
+    Position target{};
+};
+
 // Every standing movement order and flight plan, as plain data. A world
 // resource: Simulation drives it each tick and keeps none of it privately.
 // All tables are ordered by entity id.
@@ -82,6 +90,7 @@ struct OrderState {
     std::map<EntityId, AirOrbit> air_orbits;
     // An engineer's builds in the order it will do them. The front one is under way.
     std::map<EntityId, std::deque<PendingBuild>> pending_builds;
+    std::vector<PlacedBuild> placed_builds;
 };
 
 void write_order_state(mow::sim::ByteWriter& out, const OrderState& state);

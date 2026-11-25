@@ -112,6 +112,12 @@ void write_order_state(ByteWriter& out, const OrderState& s) {
             out.boolean(build.started);
         }
     }
+    out.u32(static_cast<uint32_t>(s.placed_builds.size()));
+    for (const PlacedBuild& placed : s.placed_builds) {
+        out.u32(placed.engineer);
+        out.u16(placed.build_type);
+        put_position(out, placed.target);
+    }
 }
 
 bool read_order_state(ByteReader& in, OrderState& s) {
@@ -198,6 +204,15 @@ bool read_order_state(ByteReader& in, OrderState& s) {
             build.started = in.boolean();
             queue.push_back(build);
         }
+    }
+    count = in.u32();
+    if (!plausible(in, count, 18)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        PlacedBuild placed;
+        placed.engineer = in.u32();
+        placed.build_type = in.u16();
+        placed.target = get_position(in);
+        s.placed_builds.push_back(placed);
     }
     return in.ok();
 }

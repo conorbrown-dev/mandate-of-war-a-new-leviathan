@@ -143,7 +143,7 @@ func _run() -> void:
 	for _tick in range(12000):
 		var before: int = view.pending_completed_structures.size()
 		view.extension.call("update_simulation", 50.0)
-		view._process_pending_build_order()
+		view._sync_build_orders()
 		if view.pending_completed_structures.size() > before:
 			var record: Dictionary = view.pending_completed_structures.back()
 			handed.append(record.target)
@@ -153,7 +153,8 @@ func _run() -> void:
 			break
 	check(handed.size() == 3, "the engineer reached all three sites and the native queue accepted each (%d)" % handed.size())
 	for index in range(mini(handed.size(), 3)):
-		check(handed[index].distance_to(expected[index]) < 0.5, "site %d was handed over in the order it was queued" % (index + 1))
+		# An order travels at the command scale (about a metre), so the site comes back rounded.
+		check(handed[index].distance_to(expected[index]) < 1.5, "site %d was handed over in the order it was queued" % (index + 1))
 	check(queue_lengths == [1, 0, 0], "each site waits for the one before it (%s)" % [queue_lengths])
 	for _tick in range(1800):
 		var jobs: Array = view.extension.call("get_hud_state", 0, commander_id, -1, 0.0, 0.0, false).get("production_queue", [])

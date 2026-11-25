@@ -137,6 +137,7 @@ void Simulation::clear_entities() {
     orders_.ferry_flights.clear();
     orders_.air_orbits.clear();
     orders_.pending_builds.clear();
+    orders_.placed_builds.clear();
     component_manager_.cleanup_all();
     spatial_grid_.clear();
     entity_manager_.clear();
@@ -2112,12 +2113,11 @@ void Simulation::update_engineer_builds() {
             const Coord dx = position->x - build.approach.x, dy = position->y - build.approach.y;
             if (dx * dx + dy * dy > kBuildArrivalMeters * kBuildArrivalMeters) break;
             // Arrived: hand the order to the production line, under its usual rules.
-            if (build.build_type >= 100) {
-                queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
-                                static_cast<uint8_t>(build.build_type - 100), build.target.x, build.target.y);
-            } else {
-                order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
-            }
+            const bool placed = build.build_type >= 100
+                ? queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
+                                  static_cast<uint8_t>(build.build_type - 100), build.target.x, build.target.y)
+                : order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
+            if (placed) orders_.placed_builds.push_back({engineer, build.build_type, build.target});
             builds.pop_front();  // the next one, if any, starts on the next pass of this loop
         }
         if (builds.empty()) finished.push_back(engineer);

@@ -134,6 +134,9 @@ economy_assign_material_site | SETUP | scenario site ownership
 get_build_catalog | QUERY | 
 queue_faction_structure | COMMAND | BUILD with the structure flag from the command post; the next tick applies it
 queue_faction_unit | COMMAND | QUEUE_UNIT; the next tick applies it
+issue_engineer_build | COMMAND | ENGINEER_BUILD; the simulation walks the engineer to the site and places the order there
+get_pending_builds | QUERY | the engineer's builds in order, for the queue markers
+get_placed_builds | QUERY | the log of builds handed to the production line; read with a cursor, nothing is consumed
 get_hud_state | QUERY | 
 get_unit_health | QUERY | 
 map_loader_load_map | SETUP | builds a map into the world
