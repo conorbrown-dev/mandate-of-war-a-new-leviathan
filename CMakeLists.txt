@@ -64,9 +64,9 @@ set(SIMULATION_SOURCES
      sim/src/combat/projectile_manager.cpp
      sim/src/combat/combat_manager.cpp
      sim/src/combat/combat_state.cpp
-     src/production/production_manager.cpp
-     src/production/production_state.cpp
-     src/production/requisition_manager.cpp
+     sim/src/production/production_manager.cpp
+     sim/src/production/production_state.cpp
+     sim/src/production/requisition_manager.cpp
      sim/src/network/buffer.cpp
     sim/src/network/serializer.cpp
     sim/src/network/portable_snapshot.cpp
