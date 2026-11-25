@@ -1,0 +1,39 @@
+#pragma once
+
+// A saved game: the whole simulation (Simulation::write_full_state) inside a small versioned
+// container that is checked before any of it is parsed.
+//
+//   bytes 0..3   the letters "MOWS"
+//   u32          format version (kSaveFormatVersion)
+//   u32          the tick the save was taken at
+//   u64          the length of the state that follows
+//   u64          FNV-1a 64 of the state bytes (the same value full_state_hash() gives)
+//   ...          the state
+//
+// Little-endian throughout. A file with another version is REFUSED with a message that names
+// both versions; it is never guessed at or half-read. Changing what the state holds or how it is
+// laid out means bumping kSaveFormatVersion, and (when there is something worth carrying over)
+// writing a migration that reads the old version; the first version to need one is the
+// fixed-point change, which alters every number, so old saves are expected to be refused then.
+//
+// What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
+// that goes in with the content-hash step (S25), which bumps the version.
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace rts {
+
+class Simulation;
+
+inline constexpr uint32_t kSaveFormatVersion = 1;
+
+std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
+
+// Replaces `simulation` from a save. Returns empty on success, otherwise why not; on failure
+// the simulation is exactly as it was.
+std::string load_from_bytes(Simulation& simulation, std::span<const uint8_t> bytes);
+
+}  // namespace rts

@@ -388,7 +388,9 @@ public:
     // this one is touched only if that works. False when the buffer is short, has bytes left
     // over, names something that cannot exist or does not agree with itself; then nothing here
     // has changed and load_error() says where it stopped.
-    bool read_full_state(std::span<const uint8_t> bytes);
+    // If `expected_hash` is given, what was read must hash to it too (checked in the trial), which
+    // catches a reader that disagrees with its writer before this simulation is touched.
+    bool read_full_state(std::span<const uint8_t> bytes, std::optional<uint64_t> expected_hash = std::nullopt);
     // Which part of the last read_full_state stopped it, or empty if it succeeded. Diagnostic only.
     const std::string& load_error() const { return load_error_; }
     const OrderState& order_state() const { return orders_; }

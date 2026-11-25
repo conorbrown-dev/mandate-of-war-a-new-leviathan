@@ -86,6 +86,7 @@ add_library(rts_content STATIC
     src/content/environment.cpp
     src/content/skirmish.cpp
     src/content/scenario_loader.cpp
+    src/content/save_file.cpp
     src/content_id/content_id.cpp
     src/mod/mod_manifest.cpp
     src/map/map_loader.cpp
@@ -240,6 +241,7 @@ add_executable(rts_integration_tests
     tests/test_simulation_state.cpp
     tests/test_component_state.cpp
     tests/test_full_state_roundtrip.cpp
+    tests/test_save_game.cpp
     tests/test_manager_state.cpp
     tests/test_schedule.cpp
     tests/test_orders_as_commands.cpp

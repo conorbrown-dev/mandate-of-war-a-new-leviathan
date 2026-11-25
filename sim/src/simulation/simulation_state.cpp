@@ -300,7 +300,7 @@ bool get_int_array(ByteReader& in, std::array<T, N>& values) {
 
 }  // namespace
 
-bool Simulation::read_full_state(std::span<const uint8_t> bytes) {
+bool Simulation::read_full_state(std::span<const uint8_t> bytes, std::optional<uint64_t> expected_hash) {
     {
         // A trial run in a scratch simulation, so a bad save cannot leave this one half written.
         Simulation trial;
@@ -311,6 +311,10 @@ bool Simulation::read_full_state(std::span<const uint8_t> bytes) {
         }
         if (reader.remaining() != 0) {
             load_error_ = "bytes left over after the save";
+            return false;
+        }
+        if (expected_hash && trial.full_state_hash() != *expected_hash) {
+            load_error_ = "what was read does not hash to what was written (the reader and writer disagree)";
             return false;
         }
     }
