@@ -9,6 +9,7 @@ words freely. Tests under sim/tests are not scanned: they may use libm as an ora
     python tools/check_sim_purity.py                # check ./sim
     python tools/check_sim_purity.py --root sim     # explicit root
     python tools/check_sim_purity.py --self-test    # test the checker itself
+    python tools/check_sim_purity.py --suggest      # print allowlist lines for files that have none
 
 Exceptions live only in sim/purity_allowlist.txt, each with a reason and the
 migration step that removes it. The list is a ratchet: counts may only go down.
@@ -180,6 +181,62 @@ def check(root):
     return errors, occurrences
 
 
+# Which migration step removes a banned token from legacy code, by path prefix
+# (docs/architecture/migration-plan.md). Used only to label --suggest output.
+STEP_BY_PATH = [
+    ("src/spatial/", "S15"), ("src/simulation/terrain", "S15"), ("src/simulation/road_network", "S15"),
+    ("src/simulation/off_road", "S15"), ("src/simulation/airfield_approach", "S15"),
+    ("src/pathfinding/", "S16"),
+    ("src/combat/", "S18"),
+    ("src/simulation/vision_map", "S19"), ("src/simulation/sighting_log", "S19"),
+    ("src/logistics/", "S20"), ("src/ecs/components/aircraft", "S20"), ("src/ecs/components/airbase", "S20"),
+    ("src/ecs/components/carrier", "S20"), ("src/ecs/components/naval", "S20"), ("src/ecs/components/recovery", "S20"),
+    ("src/ecs/components/vtol", "S20"), ("src/ecs/components/intelligence", "S19"),
+    ("src/production/", "S21"), ("src/ecs/components/production", "S21"), ("src/ecs/components/resources", "S21"),
+    ("src/ecs/components/harvester", "S21"),
+    ("src/ecs/components/territorial", "S22"), ("src/simulation/power_grid", "S22"), ("src/simulation/ports", "S22"),
+    ("src/simulation/control_point", "S22"), ("src/simulation/reinforcement", "S22"),
+    ("src/ai/", "S23"),
+    ("src/data/", "S25"), ("src/util/host_io", "S25"), ("src/ecs/components/factions", "S25"),
+    ("src/network/", "S24"),
+    ("src/simulation/", "S17"), ("src/ecs/", "S17"),
+]
+TOKEN_STEP = {"std::chrono": "S14", "include:<chrono>": "S14", "include:<ctime>": "S14"}
+
+
+def suggested_step(relative, token):
+    if token in TOKEN_STEP:
+        return TOKEN_STEP[token]
+    for prefix, step in STEP_BY_PATH:
+        if relative.startswith(prefix):
+            return step
+    return "S24"
+
+
+def suggest(root):
+    """Allowlist lines for (file, token) pairs that no existing entry covers."""
+    entries = load_allowlist(root / "purity_allowlist.txt")
+    counts = defaultdict(int)
+    reasons = {}
+    for directory in SCAN_DIRS:
+        base = root / directory
+        if not base.exists():
+            continue
+        for path in sorted(p for p in base.rglob("*") if p.suffix in EXTENSIONS):
+            relative = path.relative_to(root).as_posix()
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for _, token, reason, _ in scan_text(text):
+                if any(e["token"] == token and fnmatch.fnmatch(relative, e["glob"]) for e in entries):
+                    continue
+                counts[(relative, token)] += 1
+                reasons[token] = reason
+    lines = []
+    for (relative, token), count in sorted(counts.items()):
+        step = suggested_step(relative, token)
+        lines.append(f"{relative} | {token} | {count} | legacy, not yet converted ({reasons[token]}) | {step}")
+    return lines
+
+
 def self_test():
     def tokens(source):
         return sorted({t for _, t, _, _ in scan_text(source)})
@@ -228,6 +285,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=None, help="the sim directory (default: ./sim next to this script's repository root)")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--suggest", action="store_true", help="print allowlist lines for files that have none")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
@@ -236,6 +294,10 @@ def main():
     if not (root / "include").exists() and not (root / "src").exists():
         print(f"error: {root} does not look like the sim directory", file=sys.stderr)
         return 2
+    if args.suggest:
+        for line in suggest(root):
+            print(line)
+        return 0
     try:
         errors, occurrences = check(root)
     except ValueError as problem:
