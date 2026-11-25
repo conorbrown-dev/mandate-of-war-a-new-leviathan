@@ -18,6 +18,7 @@
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/order_state.hpp"
+#include "simulation/schedule.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -278,6 +279,9 @@ public:
     // This is how a replay recorder (src/replay/replay_recorder.hpp) watches a
     // match without the simulation owning a file. One observer; null clears it.
     void set_tick_observer(std::function<void(Simulation&)> observer) { tick_observer_ = std::move(observer); }
+    // Called with each system id just before it runs, in schedule order. For
+    // profilers, tick tracing and tests; it must not change the simulation.
+    void set_system_observer(std::function<void(SystemId)> observer) { system_observer_ = std::move(observer); }
 
     // Scenario setup may select a larger theater before a match starts. Keep
     // the default 320x320 world for existing simulations and tests.
@@ -716,6 +720,9 @@ private:
     
     std::unique_ptr<AIManager> ai_manager_;
 
+    // One system of the tick schedule (schedule.hpp). step() walks the schedule.
+    void run_system(SystemId id);
+    std::function<void(SystemId)> system_observer_;
     void prediction_phase(float delta_ms);
     // Stops a unit at the end of its current leg and starts its next queued leg.
     void complete_move(EntityId entity);
@@ -723,7 +730,10 @@ private:
     // is already occupied. Runs at the end of prediction_phase.
     void separate_ground_units();
     void combat_phase(float delta_ms);
-    void environment_phase(float delta_ms);
+    void update_roads(float delta_ms);
+    void update_control_points(float delta_ms);
+    void update_reinforcements(float delta_ms);
+    void refresh_vision_when_due();
     void logistics_phase(float delta_ms);
     void economy_phase(float delta_ms);
     void update_harvesters(float delta_ms);

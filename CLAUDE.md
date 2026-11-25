@@ -38,7 +38,7 @@ Dependencies point inward only. mow_sim never includes Godot headers, and the bu
 ## ECS conventions
 - Entity = an ID. Component = plain data, no logic. System = logic over every entity having certain components.
 - Prefer many small components over few large ones.
-- Systems run in one explicit order defined in `sim/core/schedule.cpp` *(planned, S10; until then the order is the phase sequence in `Simulation::update`, `src/simulation/simulation.cpp`)*. That order is a gameplay rule; do not reorder without a test and a note.
+- Systems run in one explicit order defined in `src/simulation/schedule.cpp` (moves to `sim/core/schedule.cpp` in S11); `Simulation::step()` walks it and `Simulation::run_system` holds the code for each id. That order is a gameplay rule; do not reorder without a test (`tests/test_schedule.cpp` pins it) and a note.
 - Systems keep no hidden state. All state lives in components or world resources so it can be hashed, saved, and replayed.
 - Do not add rich entity classes, repositories, or per-entity update methods inside the simulation.
 - DDD gives us vocabulary and module boundaries (Economy, Combat, Pathfinding, FogOfWar, Production, AI). Use the names in docs/glossary.md and add new terms there.

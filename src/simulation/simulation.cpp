@@ -193,19 +193,42 @@ void Simulation::update(float delta_ms) {
 // to this.
 void Simulation::step() {
     if (!running_) return;
-    tick_++;
-    if (network_) network_->receive_packets();
-    feed_playback();
-    process_network_commands();
-    process_commands();
-    prediction_phase(50.0f);
-    combat_phase(50.0f);
-    environment_phase(50.0f);
-    logistics_phase(50.0f);
-    economy_phase(50.0f);
-    if (ai_enabled_) ai_manager_->update(50.0f);
-    record_match_tick();
-    if (network_) network_->update(50.0f);
+    run_tick_schedule([this](SystemId id) {
+        if (system_observer_) system_observer_(id);
+        run_system(id);
+    });
+}
+
+// The code behind each id in the schedule (schedule.cpp). Listing the ids here
+// with no default means the compiler flags a system that has no code.
+void Simulation::run_system(SystemId id) {
+    constexpr float delta_ms = kTickMilliseconds;
+    switch (id) {
+        case SystemId::AdvanceTick: tick_++; break;
+        case SystemId::ReceivePackets: if (network_) network_->receive_packets(); break;
+        case SystemId::FeedPlayback: feed_playback(); break;
+        case SystemId::ProcessNetworkCommands: process_network_commands(); break;
+        case SystemId::ProcessCommands: process_commands(); break;
+        case SystemId::Prediction: prediction_phase(delta_ms); break;
+        case SystemId::Combat: combat_phase(delta_ms); break;
+        case SystemId::Roads: update_roads(delta_ms); break;
+        case SystemId::Territory: territorial_control_.update(delta_ms); break;
+        case SystemId::ControlPoints: update_control_points(delta_ms); break;
+        case SystemId::Reinforcements: update_reinforcements(delta_ms); break;
+        case SystemId::FuelSupply: update_fuel_supply(delta_ms); break;
+        case SystemId::PowerGrid: update_power_grid(delta_ms); break;
+        case SystemId::Ports: update_ports(delta_ms); break;
+        case SystemId::ReconFlights: update_recon_flights(delta_ms); break;
+        case SystemId::FerryFlights: update_ferry_flights(delta_ms); break;
+        case SystemId::AirDiscipline: update_air_discipline(); break;
+        case SystemId::MatchResult: update_match_result(); break;
+        case SystemId::VisionRefresh: refresh_vision_when_due(); break;
+        case SystemId::Logistics: logistics_phase(delta_ms); break;
+        case SystemId::Economy: economy_phase(delta_ms); break;
+        case SystemId::Ai: if (ai_enabled_) ai_manager_->update(delta_ms); break;
+        case SystemId::MatchRecord: record_match_tick(); break;
+        case SystemId::NetworkUpdate: if (network_) network_->update(delta_ms); break;
+    }
 }
 
 SimulationState Simulation::get_state() const {
@@ -1928,6 +1951,10 @@ bool Simulation::near_enemy(float x, float y, FactionId faction) const {
     return false;
 }
 
+void Simulation::refresh_vision_when_due() {
+    if (vision_active_ && tick_ % kVisionRefreshTicks == 0) refresh_vision();
+}
+
 void Simulation::prediction_phase(float delta_ms) {
     const float dt = delta_ms / 1000.0f;
     if (tick_ % movement::kContactRefreshTicks == 1) refresh_contact_grid();
@@ -2891,12 +2918,13 @@ void Simulation::update_harvesters(float delta_ms) {
     }
 }
 
-void Simulation::environment_phase(float delta_ms) {
-    // Resource regeneration, terrain updates, territorial control progression
+void Simulation::update_roads(float delta_ms) {
     for (const auto& completed_road : road_network_.update(delta_ms)) {
         apply_completed_road(completed_road);
     }
-    territorial_control_.update(50.0f);
+}
+
+void Simulation::update_control_points(float delta_ms) {
     if (control_point_battle_.active()) {
         std::vector<ControlPointUnitPresence> unit_presence;
         const auto entities = component_manager_.entities_with<Position, Faction, GroundSteering>(entity_manager_.get_entities());
@@ -2911,6 +2939,9 @@ void Simulation::environment_phase(float delta_ms) {
         }
         control_point_battle_.update(delta_ms, unit_presence);
     }
+}
+
+void Simulation::update_reinforcements(float delta_ms) {
     if (reinforcement_delivery_.update(delta_ms)) {
         const auto& package = reinforcement_delivery_.package();
         // Aircraft land at the selected airfield. Ground cargo deploys at a
@@ -2922,14 +2953,6 @@ void Simulation::environment_phase(float delta_ms) {
         }
         create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
     }
-    update_fuel_supply(delta_ms);
-    update_power_grid(delta_ms);
-    update_ports(delta_ms);
-    update_recon_flights(delta_ms);
-    update_ferry_flights(delta_ms);
-    update_air_discipline();
-    update_match_result();
-    if (vision_active_ && tick_ % kVisionRefreshTicks == 0) refresh_vision();
 }
 
 void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
