@@ -43,6 +43,8 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.u32(tick_);
     out.boolean(running_);
     out.boolean(ai_enabled_);
+    out.boolean(intelligence_tracking_);
+    out.u8(static_cast<uint8_t>(intelligence_observer_));
     put_f32(out, game_speed_);
     put_f32(out, elapsed_ms_);
     put_f32(out, last_tick_ms_);

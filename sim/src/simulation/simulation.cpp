@@ -72,6 +72,7 @@ void Simulation::start() {
     command_manager_.clear();
     command_log_.clear();
     ai_enabled_ = true;
+    intelligence_tracking_ = false;
     ai_manager_->restore_default_doctrine();
     match_record_.clear();
     playback_.clear();
@@ -223,6 +224,7 @@ void Simulation::run_system(SystemId id) {
         case SystemId::AirDiscipline: update_air_discipline(); break;
         case SystemId::MatchResult: update_match_result(); break;
         case SystemId::VisionRefresh: refresh_vision_when_due(); break;
+        case SystemId::PlayerIntelligence: update_player_intelligence(); break;
         case SystemId::Logistics: logistics_phase(delta_ms); break;
         case SystemId::Economy: economy_phase(delta_ms); break;
         case SystemId::Ai: if (ai_enabled_) ai_manager_->update(delta_ms); break;
@@ -2077,6 +2079,19 @@ bool Simulation::near_enemy(float x, float y, FactionId faction) const {
         }
     }
     return false;
+}
+
+void Simulation::update_player_intelligence() {
+    if (!intelligence_tracking_) return;
+    for (const EntityId id : entity_manager_.get_entities()) {
+        FactionId faction;
+        if (get_unit_is_dead(id) || !get_unit_faction_id(id, faction) || faction == intelligence_observer_) continue;
+        if (is_visible_to(intelligence_observer_, id)) {
+            logistics_manager_.update_intelligence(id, get_unit_x(id), get_unit_y(id), tick_);
+        } else if (logistics_manager_.get_intelligence(id) && logistics_manager_.get_intelligence(id)->currently_observed) {
+            logistics_manager_.archive_intelligence(id);
+        }
+    }
 }
 
 void Simulation::refresh_vision_when_due() {

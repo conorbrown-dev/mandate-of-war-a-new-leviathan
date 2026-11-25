@@ -180,3 +180,59 @@ TEST(a_unit_ordered_by_transport_is_paid_for_and_inbound_after_the_next_tick) {
     check(s.inbound_count(kSide) == 1, "the next tick sends the unit");
     check(s.production_manager().storages().at(line).metal_storage < before, "and pays for it");
 }
+
+TEST(the_simulation_keeps_the_players_last_known_record_of_enemies_itself) {
+    const auto setup = [](Simulation& s, bool tracking) {
+        s.configure_world_size(40000.0f, 40000.0f);
+        s.start();
+        s.enable_ai(false);
+        s.track_player_intelligence(FactionId::ELITE_PRECISION, tracking);
+    };
+    const auto make = [](Simulation& s, FactionId side, float x) {
+        return static_cast<EntityId>(s.create_unit_with_type(x, 0.0f, side == FactionId::ELITE_PRECISION ? UnitType::ELITE_MAIN_BATTLE_TANK : UnitType::MASS_SWARM_TANK, side));
+    };
+    const auto record_for = [](Simulation& s, EntityId id) -> const Intelligence* {
+        static std::vector<Intelligence> keep;
+        keep = s.logistics_manager().intelligence_snapshot();
+        for (const auto& intel : keep) if (intel.entity_id == id) return &intel;
+        return nullptr;
+    };
+
+    Simulation off;
+    setup(off, false);
+    make(off, FactionId::ELITE_PRECISION, 0.0f);
+    const EntityId seen_off = make(off, FactionId::MASS_WARFARE, 40.0f);
+    for (int i = 0; i < 3; ++i) off.step();
+    check(record_for(off, seen_off) == nullptr && !off.tracking_player_intelligence(), "with tracking off nothing is recorded");
+
+    Simulation s;
+    setup(s, true);
+    const EntityId own = make(s, FactionId::ELITE_PRECISION, 0.0f);
+    const EntityId near_enemy = make(s, FactionId::MASS_WARFARE, 40.0f);
+    const EntityId far_enemy = make(s, FactionId::MASS_WARFARE, 9000.0f);
+    s.step();
+    s.step();
+    const Intelligence* near_record = record_for(s, near_enemy);
+    check(near_record != nullptr && near_record->currently_observed && near_record->last_seen_tick == s.simulation_tick(),
+          "an enemy in sight is recorded and refreshed every tick");
+    check(record_for(s, far_enemy) == nullptr, "an enemy never in sight leaves no record");
+    check(record_for(s, own) == nullptr, "the observer's own units are not contacts");
+
+    // The contact walks out of sight: its record stops refreshing and stays at the last place it was seen.
+    check(s.issue_move_commands({near_enemy}, FactionId::MASS_WARFARE, 8000.0f, 0.0f, 3.0f, false) == 1, "the enemy is ordered away");
+    float last_seen_x = 0.0f;
+    bool lost = false;
+    for (int i = 0; i < 1500 && !lost; ++i) {
+        s.step();
+        if (const Intelligence* record = record_for(s, near_enemy); record && !record->currently_observed) {
+            lost = true;
+            last_seen_x = record->last_x;
+        }
+    }
+    check(lost, "the record becomes a stale last-known contact once the unit leaves sight");
+    for (int i = 0; i < 40; ++i) s.step();
+    const Intelligence* stale = record_for(s, near_enemy);
+    check(stale && !stale->currently_observed && stale->last_x == last_seen_x, "a stale record keeps the last-known position, not the live one");
+    check(s.get_unit_x(near_enemy) != last_seen_x, "(the live unit is no longer where it was last seen)");
+    check(s.simulation_tick() - stale->last_seen_tick >= 40, "and its age keeps growing");
+}

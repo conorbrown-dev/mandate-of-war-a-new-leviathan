@@ -98,22 +98,19 @@ func _run() -> void:
 			vessel_state = unit
 	check(not bool(vessel_state.get("stranded", true)) and float(vessel_state.get("fuel", 0.0)) > 90.0, "native route restores naval endurance from its existing vessel fuel system")
 	check(float(view.extension.call("skirmish_state").get("materials", material_before_resupply)) < material_before_resupply, "native route deducts finite material stock for naval resupply")
-	# Seed one authoritative last-known contact, then prove it ages into a
-	# stale record without exposing a hidden live position.
-	view.extension.call("skirmish_update_intelligence", first_enemy, 105.0, 0.0, int(view.extension.call("skirmish_state").get("tick", 0)))
-	var intel_now: Dictionary = {}
-	for record in view.extension.call("skirmish_state").get("intelligence", []):
-		if int(record.get("id", 0)) == first_enemy:
-			intel_now = record
-	check(not intel_now.is_empty() and int(intel_now.get("age", 9999)) == 0 and not bool(intel_now.get("stale", true)), "native route exposes a current last-known intelligence contact")
-	view.extension.call("skirmish_archive_intelligence", first_enemy)
+	# The simulation keeps the last-known record itself, as a system in the tick, so the
+	# presentation only reads it. (How a record is refreshed and ages into a stale one is
+	# tested in C++, where contacts can be placed and moved exactly.)
 	for _tick in range(130):
 		view.extension.call("skirmish_update", 50.0)
-	var intel_later: Dictionary = {}
-	for record in view.extension.call("skirmish_state").get("intelligence", []):
-		if int(record.get("id", 0)) == first_enemy:
-			intel_later = record
-	check(bool(intel_later.get("stale", false)) and int(intel_later.get("age", 0)) >= 120, "native route marks aged intelligence stale while retaining last-known coordinates")
+	var report: Dictionary = view.extension.call("skirmish_state")
+	check(report.has("intelligence"), "native route lists last-known intelligence records")
+	var records_consistent := true
+	for record in report.get("intelligence", []):
+		var age := int(report.tick) - int(record.last_seen_tick)
+		if int(record.age) != age or bool(record.stale) != (not bool(record.currently_observed) and age > 120):
+			records_consistent = false
+	check(records_consistent, "every record's age and stale flag follow from its last-seen tick")
 	# The AI army stays held until here: a hidden contact it walks into view is
 	# seen again, so it could not age.
 	view.extension.call("skirmish_set_ai_enabled", true)

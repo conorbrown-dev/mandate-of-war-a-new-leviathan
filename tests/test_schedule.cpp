@@ -30,7 +30,7 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
         "advance_tick", "receive_packets", "feed_playback", "process_network_commands", "process_commands",
         "prediction", "combat",
         "roads", "territory", "control_points", "reinforcements", "fuel_supply", "power_grid", "ports",
-        "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh",
+        "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh", "player_intelligence",
         "logistics", "economy", "ai", "match_record", "network_update"};
     std::vector<std::string> actual;
     for (const ScheduledSystem& system : tick_schedule()) actual.push_back(system.name);

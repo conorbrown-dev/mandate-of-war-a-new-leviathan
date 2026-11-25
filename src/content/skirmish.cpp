@@ -123,6 +123,7 @@ bool Skirmish::load(const std::string& path) {
         
         // All input is checked before mutation. Runtime terrain is reset too.
         simulation_.start();
+        simulation_.track_player_intelligence(FactionId::ELITE_PRECISION, true);
         for (int gy=0;gy<320;++gy) for(int gx=0;gx<320;++gx) {
             const float wx=gx-159.5f, wy=gy-159.5f;
             bool ground=std::abs(wy)<=causeway;

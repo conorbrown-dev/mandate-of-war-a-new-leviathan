@@ -6,7 +6,7 @@ namespace rts {
 
 namespace {
 
-constexpr std::array<ScheduledSystem, 24> kSchedule{{
+constexpr std::array<ScheduledSystem, 25> kSchedule{{
     {SystemId::AdvanceTick, "advance_tick"},
     {SystemId::ReceivePackets, "receive_packets"},
     {SystemId::FeedPlayback, "feed_playback"},
@@ -26,6 +26,7 @@ constexpr std::array<ScheduledSystem, 24> kSchedule{{
     {SystemId::AirDiscipline, "air_discipline"},
     {SystemId::MatchResult, "match_result"},
     {SystemId::VisionRefresh, "vision_refresh"},
+    {SystemId::PlayerIntelligence, "player_intelligence"},
     {SystemId::Logistics, "logistics"},
     {SystemId::Economy, "economy"},
     {SystemId::Ai, "ai"},

@@ -36,6 +36,7 @@ enum class SystemId : uint8_t {
     AirDiscipline,
     MatchResult,
     VisionRefresh,
+    PlayerIntelligence,
     // Aircraft recovery, then what everyone can afford.
     Logistics,
     Economy,

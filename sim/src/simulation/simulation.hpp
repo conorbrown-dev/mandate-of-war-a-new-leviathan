@@ -342,6 +342,12 @@ public:
     // blends the last two ticks by this so motion is smooth at any frame rate.
     float tick_fraction() const { return elapsed_ms_ / 50.0f; }
     void enable_ai(bool enabled) { ai_enabled_ = enabled; }
+    // The observing side's last-known record of enemy units. While tracking is on, a
+    // system in the tick schedule keeps it: a contact in sight refreshes its last-known
+    // position, and one that leaves sight becomes a stale record. It used to be done by
+    // whoever polled the bridge, so it depended on how often the presentation asked.
+    void track_player_intelligence(FactionId observer, bool enabled) { intelligence_tracking_ = enabled; intelligence_observer_ = observer; }
+    bool tracking_player_intelligence() const { return intelligence_tracking_; }
     bool ai_enabled() const { return ai_enabled_; }
 
     // Match recording. begin_match starts a record; it closes when the match ends.
@@ -612,6 +618,8 @@ private:
     int unit_cap_per_player_ = MAX_UNITS_PER_PLAYER;
 
     bool running_{false};
+    bool intelligence_tracking_ = false;
+    FactionId intelligence_observer_ = FactionId::ELITE_PRECISION;
     bool ai_enabled_ = true;
     std::vector<InputCommand> command_log_;
     uint32_t tick_{0};
@@ -755,6 +763,7 @@ private:
     void update_control_points(float delta_ms);
     void update_reinforcements(float delta_ms);
     void refresh_vision_when_due();
+    void update_player_intelligence();
     void logistics_phase(float delta_ms);
     void economy_phase(float delta_ms);
     void update_harvesters(float delta_ms);

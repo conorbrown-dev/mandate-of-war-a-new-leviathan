@@ -190,8 +190,6 @@ protected:
         ClassDB::bind_method(D_METHOD("skirmish_state"), &RtsExtension::skirmish_state);
         ClassDB::bind_method(D_METHOD("skirmish_stats_summary"), &RtsExtension::skirmish_stats_summary);
         ClassDB::bind_method(D_METHOD("skirmish_command", "type", "ids", "x", "y", "extra"), &RtsExtension::skirmish_command);
-        ClassDB::bind_method(D_METHOD("skirmish_update_intelligence", "entity_id", "x", "y", "tick"), &RtsExtension::skirmish_update_intelligence);
-        ClassDB::bind_method(D_METHOD("skirmish_archive_intelligence", "entity_id"), &RtsExtension::skirmish_archive_intelligence);
         ClassDB::bind_method(D_METHOD("start_simulation"), &RtsExtension::start_simulation);
         ClassDB::bind_method(D_METHOD("stop_simulation"), &RtsExtension::stop_simulation);
         ClassDB::bind_method(D_METHOD("reset_simulation"), &RtsExtension::reset_simulation);
@@ -877,15 +875,6 @@ public:
             0, 0, 0, 0, 0, 0});
         recorded_result_ = skirmish_->result();
     }
-    void skirmish_update_intelligence(int64_t entity_id, double x, double y, int64_t tick) {
-        if (!skirmish_ || entity_id <= 0 || tick < 0) return;
-        rts::runtime_simulation()->logistics_manager().update_intelligence(
-            static_cast<rts::EntityId>(entity_id), static_cast<float>(x), static_cast<float>(y), static_cast<uint32_t>(tick));
-    }
-    void skirmish_archive_intelligence(int64_t entity_id) {
-        if (!skirmish_ || entity_id <= 0) return;
-        rts::runtime_simulation()->logistics_manager().archive_intelligence(static_cast<rts::EntityId>(entity_id));
-    }
     int64_t skirmish_command(int64_t type, const PackedInt32Array& ids, double x, double y, int64_t extra) {
         if (!skirmish_ || skirmish_->result() != -1 || type < 0 || type > 8 || extra < 0 || extra > UINT32_MAX) return 0;
         std::vector<rts::EntityId> entities;
@@ -906,18 +895,8 @@ public:
         state["takeoff_queue"]=static_cast<int64_t>(logistics.takeoff_queue_size(skirmish_->base(0)));
         state["landing_queue"]=static_cast<int64_t>(logistics.landing_queue_size(skirmish_->base(0)));
         state["runway_active"]=static_cast<int64_t>(logistics.active_runway_operations(skirmish_->base(0)));
-        // Keep the fog-of-war memory authoritative: visible contacts refresh their
-        // last-known position, while contacts leaving sensor range become stale
-        // records and never leak their live position to the presentation.
-        for (auto id : simulation.get_entity_list()) {
-            rts::FactionId faction;
-            if (simulation.get_unit_is_dead(id) || !simulation.get_unit_faction_id(id, faction) || faction == rts::FactionId::ELITE_PRECISION) continue;
-            if (simulation.is_visible_to(rts::FactionId::ELITE_PRECISION, id)) {
-                logistics.update_intelligence(id, simulation.get_unit_x(id), simulation.get_unit_y(id), simulation.simulation_tick());
-            } else if (logistics.get_intelligence(id) && logistics.get_intelligence(id)->currently_observed) {
-                logistics.archive_intelligence(id);
-            }
-        }
+        // The fog-of-war memory is kept by the simulation (a system in the tick schedule),
+        // not by whoever happens to poll: this only reads it.
         Array intelligence;
         for (const auto& intel : logistics.intelligence_snapshot()) {
             Dictionary record;

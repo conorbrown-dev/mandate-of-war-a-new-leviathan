@@ -5,14 +5,18 @@
     python tools/check_bridge_methods.py --self-test  # test the checker itself
 
 gdextension/bridge_methods.txt lists each bound method as `name | class | note`
-(COMMAND, QUERY, SETUP, DRIVER, IO or BYPASS; see that file's header). This script
-fails when:
+(COMMAND, QUERY, SETUP, DRIVER, IO, DEBUG or BYPASS; see that file's header). This
+script fails when:
   - a method is bound in gdextension/gd_extension.cpp but not classified,
   - a classified method is not bound,
   - a class is unknown, or a method is listed twice,
   - a BYPASS note does not name the S12 slice that removes it,
   - the number of BYPASS methods differs from `#! bypass_max`. It is a ratchet:
-    it may only go down, and must be lowered in the same change that removes one.
+    it may only go down, and must be lowered in the same change that removes one,
+  - a DEBUG note does not start with `dev:` (test, capture, demo, profile and
+    validation scripts only) or `dev+main:` (also main.gd), a gameplay script calls
+    a DEBUG method it is not allowed to, or the number of DEBUG methods differs
+    from `#! debug_max` (the same ratchet).
 
 Needs no Godot. Exit status: 0 clean, 1 problems, 2 usage error.
 """
@@ -21,9 +25,9 @@ import pathlib
 import re
 import sys
 
-CLASSES = {"COMMAND", "QUERY", "SETUP", "DRIVER", "IO", "BYPASS"}
+CLASSES = {"COMMAND", "QUERY", "SETUP", "DRIVER", "IO", "DEBUG", "BYPASS"}
 BIND = re.compile(r'D_METHOD\("([A-Za-z0-9_]+)"')
-RATCHET = re.compile(r"^#!\s*bypass_max\s*=\s*(\d+)\s*$")
+RATCHET = re.compile(r"^#!\s*(bypass_max|debug_max)\s*=\s*(\d+)\s*$")
 
 
 def bound_methods(source_text):
@@ -31,12 +35,12 @@ def bound_methods(source_text):
 
 
 def parse_manifest(text):
-    entries, problems, bypass_max = {}, [], None
+    entries, problems, limits = {}, [], {}
     for number, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
         ratchet = RATCHET.match(stripped)
         if ratchet:
-            bypass_max = int(ratchet.group(1))
+            limits[ratchet.group(1)] = int(ratchet.group(2))
             continue
         if not stripped or stripped.startswith("#"):
             continue
@@ -53,13 +57,39 @@ def parse_manifest(text):
             problems.append(f"manifest line {number}: '{name}' is listed twice")
         if cls == "BYPASS" and not note.startswith("S12"):
             problems.append(f"manifest line {number}: BYPASS '{name}' must say which S12 slice removes it (note starts with 'S12')")
+        if cls == "DEBUG" and not (note.startswith("dev:") or note.startswith("dev+main:")):
+            problems.append(f"manifest line {number}: DEBUG '{name}' must say who may call it (note starts with 'dev:' or 'dev+main:')")
         entries[name] = (cls, note)
-    return entries, problems, bypass_max
+    return entries, problems, limits
 
 
-def check(source_text, manifest_text):
+def is_dev_script(relative):
+    """Scripts that exist to test, capture, demo or profile, not to play."""
+    name = relative.rsplit("/", 1)[-1]
+    return (name.startswith(("test_", "capture_", "demo_", "profile_")) or "/validation/" in "/" + relative)
+
+
+def debug_misuse(entries, scripts):
+    """scripts: {relative path: text}. Returns problems for DEBUG methods called by gameplay scripts."""
+    problems = []
+    for name, (cls, note) in sorted(entries.items()):
+        if cls != "DEBUG":
+            continue
+        pattern = re.compile(r'"%s"|\b%s\(' % (re.escape(name), re.escape(name)))
+        for relative, text in sorted(scripts.items()):
+            if not pattern.search(text) or is_dev_script(relative):
+                continue
+            if relative.endswith("main.gd") and note.startswith("dev+main:"):
+                continue
+            problems.append(f"DEBUG method '{name}' is called from {relative}, a gameplay script: "
+                            f"a developer hook may only be used by test, capture, demo, profile and validation scripts")
+    return problems
+
+
+def check(source_text, manifest_text, scripts=None):
     bound = bound_methods(source_text)
-    entries, problems, bypass_max = parse_manifest(manifest_text)
+    entries, problems, limits = parse_manifest(manifest_text)
+    problems += debug_misuse(entries, scripts or {})
     seen = set()
     for name in bound:
         if name in seen:
@@ -71,19 +101,23 @@ def check(source_text, manifest_text):
     for name in entries:
         if name not in seen:
             problems.append(f"'{name}' is classified but no longer bound: delete its line from gdextension/bridge_methods.txt")
-    bypass = sorted(n for n, (c, _) in entries.items() if c == "BYPASS")
-    if bypass_max is None:
-        problems.append("manifest has no '#! bypass_max = N' line")
-    elif len(bypass) > bypass_max:
-        problems.append(f"{len(bypass)} BYPASS methods, allowed {bypass_max}: a new mutation outside the command queue is not allowed ({', '.join(bypass)})")
-    elif len(bypass) < bypass_max:
-        problems.append(f"only {len(bypass)} BYPASS methods: lower '#! bypass_max' from {bypass_max} to {len(bypass)} so the ratchet holds")
+    for cls, key, why in (("BYPASS", "bypass_max", "a new mutation outside the command queue is not allowed"),
+                          ("DEBUG", "debug_max", "a new developer hook needs a decision, not a drive-by")):
+        found = sorted(n for n, (c, _) in entries.items() if c == cls)
+        limit = limits.get(key)
+        if limit is None:
+            problems.append(f"manifest has no '#! {key} = N' line")
+        elif len(found) > limit:
+            problems.append(f"{len(found)} {cls} methods, allowed {limit}: {why} ({', '.join(found)})")
+        elif len(found) < limit:
+            problems.append(f"only {len(found)} {cls} methods: lower '#! {key}' from {limit} to {len(found)} so the ratchet holds")
     return problems, bound, entries
 
 
 def self_test():
     source = 'D_METHOD("a")  D_METHOD("b", "x")  D_METHOD("c")'
-    good = "#! bypass_max = 1\na | QUERY | \nb | COMMAND | \nc | BYPASS | S12: becomes a command\n"
+    good = "#! bypass_max = 1\n#! debug_max = 0\na | QUERY | \nb | COMMAND | \nc | BYPASS | S12: becomes a command\n"
+    debug = "#! bypass_max = 0\n#! debug_max = 1\na | QUERY | \nb | COMMAND | \nc | DEBUG | dev: kills a unit for tests\n"
     cases = [
         (source, good, 0),
         (source, good.replace("c | BYPASS | S12: becomes a command\n", ""), 2),            # c unclassified + ratchet low
@@ -95,15 +129,32 @@ def self_test():
         (source, good + "a | QUERY | \n", 1),                                              # listed twice
         (source + ' D_METHOD("a")', good, 1),                                              # bound twice
     ]
+    scripts_ok = {"godot/project/test_x.gd": 'call("c")', "godot/project/main.gd": 'call("a")'}
+    scripts_bad = {"godot/project/hud.gd": 'call("c")'}
+    scripts_main = {"godot/project/main.gd": 'call("c")'}
+    debug_cases = [
+        (debug, scripts_ok, 0),
+        (debug, scripts_bad, 1),                                                           # a gameplay script calls a hook
+        (debug, scripts_main, 1),                                                          # main.gd needs dev+main
+        (debug.replace("dev:", "dev+main:"), scripts_main, 0),
+        (debug.replace("dev: kills", "kills"), scripts_ok, 1),                             # no 'dev:' prefix
+        (debug.replace("debug_max = 1", "debug_max = 0"), scripts_ok, 1),                  # a new hook
+        (debug.replace("debug_max = 1", "debug_max = 2"), scripts_ok, 1),                  # ratchet not lowered
+    ]
     failures = 0
     for index, (src, manifest, expected) in enumerate(cases):
         problems, _, _ = check(src, manifest)
         if len(problems) != expected:
             failures += 1
             print(f"SELF-TEST FAIL case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
+    for index, (manifest, scripts, expected) in enumerate(debug_cases):
+        problems, _, _ = check(source, manifest, scripts)
+        if len(problems) != expected:
+            failures += 1
+            print(f"SELF-TEST FAIL debug case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
     if failures:
         return 1
-    print(f"check_bridge_methods self-test: {len(cases)} cases passed")
+    print(f"check_bridge_methods self-test: {len(cases) + len(debug_cases)} cases passed")
     return 0
 
 
@@ -121,8 +172,10 @@ def main():
         if not path.exists():
             print(f"error: {path} not found", file=sys.stderr)
             return 2
+    scripts = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+               for p in sorted((root / "godot" / "project").rglob("*.gd")) if ".godot" not in p.parts}
     problems, bound, entries = check(source.read_text(encoding="utf-8", errors="replace"),
-                                     manifest.read_text(encoding="utf-8"))
+                                     manifest.read_text(encoding="utf-8"), scripts)
     if problems:
         print("bridge method classification FAILED:\n", file=sys.stderr)
         for problem in problems:
