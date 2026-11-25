@@ -25,6 +25,11 @@ bool is_scout(const UnitPrototype& prototype) {
     return !prototype.is_aircraft && !prototype.is_naval && prototype.capabilities.size() == 1 &&
            prototype.capabilities.front() == SeizureCapability::RECON;
 }
+
+// Infantry formations (companies, brigades, divisions) are not part of the AI's
+// vehicle line yet: it buys, ships and groups tanks. Ordering them is the
+// player's for now (docs/STATUS.md, "Infantry formations").
+bool is_infantry_formation(const UnitPrototype& prototype) { return prototype.soldiers > 0; }
 } // namespace
 
 AIManager::AIManager() { restore_default_doctrine(); }
@@ -586,7 +591,8 @@ void AIManager::produce_units() {
     // Recon units belong to the assault planner; this path only buys fighters.
     std::vector<UnitType> candidates;
     for (const auto& [type, prototype] : get_unit_prototypes())
-        if (!is_scout(prototype) && !is_recon_plane(prototype) && production.can_queue_unit(base, faction_id_, type) && can_receive(type))
+        if (!is_scout(prototype) && !is_recon_plane(prototype) && !is_infantry_formation(prototype) &&
+            production.can_queue_unit(base, faction_id_, type) && can_receive(type))
             candidates.push_back(type);
     std::sort(candidates.begin(), candidates.end(), [](UnitType a, UnitType b) {
         const auto& prototypes = get_unit_prototypes();
@@ -627,7 +633,7 @@ void AIManager::produce_for_assault(EntityId base) {
         if (!production.can_queue_unit(base, faction_id_, type) || !can_receive(type)) continue;
         if (is_scout(prototype)) scout = type;
         else if (is_recon_plane(prototype)) { if (type == cheapest_plane) plane = type; }
-        else if (!prototype.is_aircraft && !prototype.is_naval && !prototype.construction_unit) fighters.push_back(type);
+        else if (!prototype.is_aircraft && !prototype.is_naval && !prototype.construction_unit && !is_infantry_formation(prototype)) fighters.push_back(type);
     }
     // Fighters wait while scouts are short, or a scout sits behind them in the queue.
     for (EntityId unit : visible_units_) {

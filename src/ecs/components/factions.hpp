@@ -140,7 +140,24 @@ struct UnitPrototype {
     // Half the hull length in metres. Ground units are pushed apart until
     // their centres are at least the sum of their radii apart.
     float footprint_radius = 4.0f;
+    // Infantry formations: the number of soldiers one unit stands for (a company,
+    // brigade or division). Zero for everything else. A formation's strength is
+    // its hit points, and its firepower falls with them (see CombatManager).
+    int soldiers = 0;
+    // Unit echelon name for display and map markers: company, brigade, division.
+    std::string echelon = "";
+    // How many soldier figures the presentation draws at full strength.
+    int figures = 0;
 };
+
+// Share of its soldiers a unit still has. An infantry formation fights with the
+// strength it has left: its damage per shot is scaled by this. Every other unit
+// (soldiers == 0) always returns 1.
+inline float formation_strength_fraction(int soldiers, float hp, float max_hp) {
+    if (soldiers <= 0 || max_hp <= 0.0f) return 1.0f;
+    const float fraction = hp / max_hp;
+    return fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
+}
 
 // Unit production data keyed by UnitType
 const std::unordered_map<UnitType, UnitPrototype>& get_unit_prototypes();

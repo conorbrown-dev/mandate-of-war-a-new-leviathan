@@ -20,6 +20,7 @@ const AIRCRAFT_LAYER := 1 << 2
 
 var _registry
 var _definition: Dictionary = {}
+var _formation: InfantryFormation
 var _model_root: Node3D
 var _turret_root: Node3D
 var _hardpoint_markers: Node3D
@@ -56,7 +57,11 @@ func configure(registry, visual_id: String, faction_color := Color.WHITE) -> boo
 	_definition = registry.resolve(visual_id)
 	_clear_model()
 	var model: Resource = registry.load_model(visual_id)
-	if model is PackedScene:
+	if _definition.has("formation"):
+		# An infantry formation draws no single model: configure_formation builds
+		# its figures once the unit's soldiers and figure count are known.
+		pass
+	elif model is PackedScene:
 		var instance := (model as PackedScene).instantiate()
 		_model_root.add_child(instance)
 		if _definition.has("isolate"):
@@ -285,6 +290,46 @@ func update_lod(camera_distance: float) -> void:
 	_set_imported_lod_visibility(_model_root, tier)
 
 
+## Draws this unit as a block of `figures` soldiers standing for `soldiers`
+## (see InfantryFormation). Only visuals with a "formation" entry take it.
+func configure_formation(figures: int, soldiers: int, footprint_radius: float, faction_color := Color.WHITE) -> bool:
+	var spec: Dictionary = _definition.get("formation", {})
+	if spec.is_empty() or bool(_definition.get("fallback", false)):
+		return false
+	var figure := InfantryFormation.load_figure(
+		String(_definition.get("model_path", "")), int(spec.get("lod_rank", 1)),
+		float(spec.get("figure_height_m", InfantryFormation.DEFAULT_FIGURE_HEIGHT_M)),
+		float(spec.get("yaw_degrees", 0.0)))
+	if figure.is_empty():
+		return false
+	if _formation != null:
+		_formation.queue_free()
+	_formation = InfantryFormation.new()
+	_formation.name = "Formation"
+	_formation.configure(figure, figures, soldiers, footprint_radius, faction_color)
+	_model_root.add_child(_formation)
+	_assign_model_layer(_model_root)
+	return true
+
+
+func has_formation() -> bool:
+	return _formation != null
+
+
+## Thins the drawn figures to the strength left (0 to 1).
+func set_formation_strength(fraction: float) -> void:
+	if _formation != null:
+		_formation.set_strength(fraction)
+
+
+func formation_figures_shown() -> int:
+	return _formation.shown_figures() if _formation != null else 0
+
+
+func formation_figure_count() -> int:
+	return _formation.figure_count() if _formation != null else 0
+
+
 func set_strategic_icon(unit_type: int, faction_color: Color) -> void:
 	_ensure_nodes()
 	_strategic_visual.mesh = StrategicUnitIconScript.mesh_for(unit_type)
@@ -465,6 +510,7 @@ func _range_vertices(center: Vector3, radius: float, drape: bool, dash_phase := 
 
 
 func _clear_model() -> void:
+	_formation = null
 	for child in _model_root.get_children():
 		child.queue_free()
 

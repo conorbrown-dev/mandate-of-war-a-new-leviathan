@@ -19,3 +19,15 @@ visual of the Skybridge Airlifter (`visual.elite.airlifter.prototype`), drawn at
 scale of 0.096 because the file is not in metres. `chinook_ch47_lowpoly.glb` is
 stored for later and is not used by any visual definition yet. Both are credited
 here and on the Credits panel.
+
+## Infantry soldier model
+
+| File | Model | Author | Source | Licence |
+|---|---|---|---|---|
+| `infantry_rts_soldier.glb` | Military RTS Character 1 (CC0) (10k triangles in three levels of detail: 6.3k, 2.7k and 1.0k) | britdawgmasterfunk | [Sketchfab](https://sketchfab.com/3d-models/military-rts-character-1-cc0-908065a7006443b29edca30276750a6d) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+The title says CC0 and the description says "free to use in anything", but Sketchfab's licence field for this
+model is CC Attribution 4.0, so it is credited as CC BY 4.0 here and on the Credits panel. Downloaded
+2026-11-25 as Sketchfab's glTF-binary conversion with 1k textures (SHA-256
+`43f1716e4dd40ed34ba4bffaf6f8b73ecbd96af97e5a634c06fe48ba279d07df`). It is the figure that every infantry
+formation (company, brigade and division, all three factions) draws: see `infantry_formation.gd`.

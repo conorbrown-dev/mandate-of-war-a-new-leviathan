@@ -259,7 +259,11 @@ func _draw_selection(h: float) -> float:
 		var max_health := float(snapshot.get("unit_max_health", 1.0))
 		var ratio := clampf(health / max_health, 0.0, 1.0)
 		var tone := GREEN if ratio > 0.6 else AMBER if ratio > 0.3 else RED
-		_caption(Vector2(x, y + 10), "INTEGRITY", FAINT)
+		var soldiers_total := int(snapshot.get("unit_soldiers_total", 0))
+		var caption := "INTEGRITY"
+		if soldiers_total > 0:
+			caption = "INTEGRITY  ·  %s / %s SOLDIERS" % [_with_thousands(int(snapshot.get("unit_soldiers", 0))), _with_thousands(soldiers_total)]
+		_caption(Vector2(x, y + 10), caption, FAINT)
 		_text_right(Vector2(rect.end.x - 16, y + 11), "%.0f / %.0f" % [health, max_health], MandateTokens.FONT_SM, tone)
 		_bar(Rect2(x, y + 18, rect.size.x - 32, 6), ratio, tone, 10)
 		y += 34
@@ -267,6 +271,16 @@ func _draw_selection(h: float) -> float:
 	_caption(Vector2(x, y + 22), "FRIENDLY FORCE", FAINT)
 	_text_right(Vector2(rect.end.x - 16, y + 23), "%d  ·  %s" % [int(snapshot.get("friendly", 0)), String(snapshot.get("force_status", "READY"))], MandateTokens.FONT_SM, GREEN)
 	return rect.position.y
+
+
+static func _with_thousands(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	for index in range(digits.length()):
+		if index > 0 and (digits.length() - index) % 3 == 0:
+			out += ","
+		out += digits[index]
+	return ("-" if value < 0 else "") + out
 
 
 func _draw_orders(bottom: float) -> void:
