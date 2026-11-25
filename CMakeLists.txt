@@ -252,6 +252,15 @@ add_executable(rts_skirmish_benchmark benchmark/skirmish_benchmark.cpp)
 target_link_libraries(rts_skirmish_benchmark rts_simulation)
 target_include_directories(rts_skirmish_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
+# Legacy characterization (migration S1). Compares scripted-scenario fingerprints
+# of the float simulation to tests/golden/legacy-<platform>.txt. Exit 77 (no
+# recording for this platform) shows as Skipped. Retired when stage D lands.
+add_executable(rts_legacy_golden tests/legacy_golden.cpp)
+target_link_libraries(rts_legacy_golden rts_simulation)
+target_include_directories(rts_legacy_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME legacy_golden COMMAND rts_legacy_golden)
+set_tests_properties(legacy_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} SKIP_RETURN_CODE 77)
+
 # Empty or corrupt executables must not be mistaken for passing suites.
 set_tests_properties(rts_tests rts_integration_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
 set_tests_properties(test_portable_snapshot PROPERTIES PASS_REGULAR_EXPRESSION "All portable_snapshot tests passed")
