@@ -230,6 +230,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
             }
             if (!power_grid_.add_line(next_id, joined[join].id, next_id, steel ? PowerLineKind::STEEL : PowerLineKind::WOOD, -1, {})) break;
             ++layout_.feeders_built;
+            layout_.feeder_ids.push_back(next_id);
             joined.push_back({next_id, at, false});
             remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(pick));
             ++next_id;

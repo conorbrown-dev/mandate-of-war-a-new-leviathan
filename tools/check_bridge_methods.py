@@ -66,7 +66,8 @@ def parse_manifest(text):
 def is_dev_script(relative):
     """Scripts that exist to test, capture, demo or profile, not to play."""
     name = relative.rsplit("/", 1)[-1]
-    return (name.startswith(("test_", "capture_", "demo_", "profile_")) or "/validation/" in "/" + relative)
+    return (name == "test.gd" or name.startswith(("test_", "capture_", "demo_", "profile_"))
+            or "/validation/" in "/" + relative)
 
 
 def debug_misuse(entries, scripts):

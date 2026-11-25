@@ -59,8 +59,8 @@ func _run() -> void:
 	view._on_strategic_command_order_unit(0)
 	voice = sound.get_child((sound._next_voice + 3) % 4)
 	check(voice.stream.resource_path == manifest.cues.order_refused and view.reinforcement_delivery_status.contains("AIRFIELD"), "native refusal chooses refusal sound")
-	var spawn: Array = view.scenario_definition.player.spawn
-	var site: Vector2 = view._find_engineer_spawn(Vector2(float(spawn[0]), float(spawn[1])))
+	# The simulation placed the engineer on open ground at the player's spawn; use that spot.
+	var site: Vector2 = view._native_unit_position(view._player_engineer_id())
 	check(bool(view.extension.call("landing_zone_set", 0, site.x, site.y)), "ordinary landing zone enables native delivery for acceptance check")
 	var inbound_before: int = view.extension.call("delivery_state", 0).inbound.size()
 	view._on_strategic_command_order_unit(0)

@@ -95,10 +95,7 @@ func _add_content(content: Dictionary, scale: float) -> void:
 		var coordinates: Array = definition.get("position", [0, 0])
 		var position := Vector2(float(coordinates[0]), float(coordinates[1])) * scale
 		var owner := int(definition.get("owner", -1))
-		if not bool(extension.call("power_add_node", id, kind, position.x, position.y, owner,
-				float(definition.get("output_mw", 0.0)), float(definition.get("demand_mw", 0.0)))):
-			push_error("Power grid node %d was refused" % id)
-			continue
+		# The simulation built the grid from the scenario; this only remembers how to draw it.
 		var known := _starts_known(definition, owner)
 		nodes[id] = {
 			"id": id, "kind": kind, "name": String(definition.get("name", "POWER STATION")),
@@ -116,9 +113,8 @@ func _add_content(content: Dictionary, scale: float) -> void:
 		for point: Array in definition.get("via", []):
 			via.append(float(point[0]) * scale)
 			via.append(float(point[1]) * scale)
-		if not nodes.has(from) or not nodes.has(to) or \
-				not bool(extension.call("power_add_line", id, from, to, kind, owner, via)):
-			push_error("Power grid line %d was refused" % id)
+		if not nodes.has(from) or not nodes.has(to):
+			push_error("Power grid line %d joins a node the grid does not have" % id)
 			continue
 		var path_points := PackedVector2Array([nodes[from].position])
 		for index in range(0, via.size(), 2):

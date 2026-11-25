@@ -24,7 +24,9 @@
 #include "map/map_loader.hpp"
 #include "ecs/components/factions.hpp"
 #include "content/file_host_io.hpp"
+#include "content/scenario_loader.hpp"
 #include "content/skirmish.hpp"
+#include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
 #include "stats/stats_manager.hpp"
 
@@ -194,8 +196,6 @@ protected:
         ClassDB::bind_method(D_METHOD("stop_simulation"), &RtsExtension::stop_simulation);
         ClassDB::bind_method(D_METHOD("reset_simulation"), &RtsExtension::reset_simulation);
         ClassDB::bind_method(D_METHOD("configure_world_size", "width", "height"), &RtsExtension::configure_world_size);
-        ClassDB::bind_method(D_METHOD("configure_theater_landmasses", "first_center_x", "first_center_y", "first_width", "first_height", "second_center_x", "second_center_y", "second_width", "second_height"), &RtsExtension::configure_theater_landmasses);
-        ClassDB::bind_method(D_METHOD("load_terrain_heightmap", "path", "height_scale"), &RtsExtension::load_terrain_heightmap, DEFVAL(1.0));
         ClassDB::bind_method(D_METHOD("get_structure_site", "structure_type", "x", "y"), &RtsExtension::get_structure_site);
         ClassDB::bind_method(D_METHOD("get_terrain_revision"), &RtsExtension::get_terrain_revision);
         ClassDB::bind_method(D_METHOD("get_terrain_heights"), &RtsExtension::get_terrain_heights);
@@ -207,7 +207,6 @@ protected:
         ClassDB::bind_method(D_METHOD("validate_road_placement", "start_x", "start_y", "end_x", "end_y"), &RtsExtension::validate_road_placement);
         ClassDB::bind_method(D_METHOD("queue_road", "engineer_id", "faction_id", "start_x", "start_y", "end_x", "end_y"), &RtsExtension::queue_road);
         ClassDB::bind_method(D_METHOD("get_road_segments"), &RtsExtension::get_road_segments);
-        ClassDB::bind_method(D_METHOD("add_public_road", "start_x", "start_y", "end_x", "end_y"), &RtsExtension::add_public_road);
         ClassDB::bind_method(D_METHOD("update_simulation", "delta_ms"), &RtsExtension::update_simulation);
         ClassDB::bind_method(D_METHOD("create_unit", "x", "y"), &RtsExtension::create_unit);
         ClassDB::bind_method(D_METHOD("create_faction_base", "faction_id", "x", "y"), &RtsExtension::create_faction_base);
@@ -258,28 +257,21 @@ protected:
         ClassDB::bind_method(D_METHOD("get_unit_display_name", "entity_id"), &RtsExtension::get_unit_display_name);
         ClassDB::bind_method(D_METHOD("send_visual_pack_handshake", "pack_id", "pack_version", "sha256"), &RtsExtension::send_visual_pack_handshake);
         ClassDB::bind_method(D_METHOD("set_expected_visual_pack", "pack_id", "pack_version", "sha256"), &RtsExtension::set_expected_visual_pack);
-        ClassDB::bind_method(D_METHOD("economy_add_resource_node", "node_id", "x", "y", "amount", "type"), &RtsExtension::economy_add_resource_node);
-        ClassDB::bind_method(D_METHOD("economy_add_tactical_storage", "storage_id", "x", "y", "materials_capacity", "fuel_capacity", "power_generation_mw", "power_demand_mw"), &RtsExtension::economy_add_tactical_storage);
-        ClassDB::bind_method(D_METHOD("economy_add_production_line", "line_id", "storage_id", "build_speed_metal", "build_speed_energy", "max_jobs"), &RtsExtension::economy_add_production_line);
         ClassDB::bind_method(D_METHOD("economy_get_resource_node_count"), &RtsExtension::economy_get_resource_node_count);
         ClassDB::bind_method(D_METHOD("economy_get_tactical_resources", "storage_id"), &RtsExtension::economy_get_tactical_resources);
         ClassDB::bind_method(D_METHOD("territory_get_zone_count"), &RtsExtension::territory_get_zone_count);
         ClassDB::bind_method(D_METHOD("territory_get_zone_info", "zone_id"), &RtsExtension::territory_get_zone_info);
         ClassDB::bind_method(D_METHOD("territory_get_installation_info", "x", "y"), &RtsExtension::territory_get_installation_info);
         ClassDB::bind_method(D_METHOD("control_point_battle_begin", "points", "player_faction", "enemy_faction", "hold_duration_ms"), &RtsExtension::control_point_battle_begin);
-        ClassDB::bind_method(D_METHOD("control_point_battle_reset"), &RtsExtension::control_point_battle_reset);
         ClassDB::bind_method(D_METHOD("control_point_battle_state"), &RtsExtension::control_point_battle_state);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_configure", "x", "y", "radius", "faction_id"), &RtsExtension::reinforcement_delivery_configure);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_select_zone", "faction_id", "x", "y"), &RtsExtension::reinforcement_delivery_select_zone);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_request", "faction_id"), &RtsExtension::reinforcement_delivery_request);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_set_resources", "faction_id", "material", "energy"), &RtsExtension::reinforcement_delivery_set_resources);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_state"), &RtsExtension::reinforcement_delivery_state);
-        ClassDB::bind_method(D_METHOD("match_begin", "player_post", "enemy_post"), &RtsExtension::match_begin);
         ClassDB::bind_method(D_METHOD("match_configure_key_sites", "site_ids", "required", "hold_seconds"), &RtsExtension::match_configure_key_sites);
         ClassDB::bind_method(D_METHOD("match_state"), &RtsExtension::match_state);
-        ClassDB::bind_method(D_METHOD("ai_configure_assault", "min_x", "min_y", "max_x", "max_y", "first_wave", "wave_growth", "max_wave"), &RtsExtension::ai_configure_assault);
         ClassDB::bind_method(D_METHOD("ai_styles"), &RtsExtension::ai_styles);
-        ClassDB::bind_method(D_METHOD("ai_set_style", "doctrine", "difficulty"), &RtsExtension::ai_set_style);
         ClassDB::bind_method(D_METHOD("ai_style"), &RtsExtension::ai_style);
         ClassDB::bind_method(D_METHOD("match_record_set_info", "key", "value"), &RtsExtension::match_record_set_info);
         ClassDB::bind_method(D_METHOD("match_record_state"), &RtsExtension::match_record_state);
@@ -293,17 +285,13 @@ protected:
         ClassDB::bind_method(D_METHOD("get_airborne_flags", "entity_ids"), &RtsExtension::get_airborne_flags);
         ClassDB::bind_method(D_METHOD("get_unit_range_profile", "entity_id"), &RtsExtension::get_unit_range_profile);
         ClassDB::bind_method(D_METHOD("get_aircraft_approach_poses", "entity_ids"), &RtsExtension::get_aircraft_approach_poses);
-        ClassDB::bind_method(D_METHOD("forces_by_transport_set", "enabled"), &RtsExtension::forces_by_transport_set);
-        ClassDB::bind_method(D_METHOD("configure_transport_route", "faction_id", "mode", "entry_x", "entry_y", "terminal_x", "terminal_y"), &RtsExtension::configure_transport_route);
         ClassDB::bind_method(D_METHOD("transport_route", "faction_id", "mode"), &RtsExtension::transport_route);
         ClassDB::bind_method(D_METHOD("order_ground_transport", "faction_id", "unit_type", "mode"), &RtsExtension::order_ground_transport);
         ClassDB::bind_method(D_METHOD("order_naval_unit", "faction_id", "unit_type"), &RtsExtension::order_naval_unit);
         ClassDB::bind_method(D_METHOD("port_attack_target", "faction_id", "x", "y"), &RtsExtension::port_attack_target);
-        ClassDB::bind_method(D_METHOD("port_add", "id", "x", "y", "berth_x", "berth_y", "entry_x", "entry_y", "owner"), &RtsExtension::port_add);
         ClassDB::bind_method(D_METHOD("ports_state"), &RtsExtension::ports_state);
         ClassDB::bind_method(D_METHOD("landing_zone_set", "faction_id", "x", "y"), &RtsExtension::landing_zone_set);
         ClassDB::bind_method(D_METHOD("delivery_state", "faction_id"), &RtsExtension::delivery_state);
-        ClassDB::bind_method(D_METHOD("ground_fuel_burn_set", "enabled"), &RtsExtension::ground_fuel_burn_set);
         ClassDB::bind_method(D_METHOD("material_sites_state", "player_id"), &RtsExtension::material_sites_state);
         ClassDB::bind_method(D_METHOD("enemy_airfields_in_sight", "player_id"), &RtsExtension::enemy_airfields_in_sight);
         ClassDB::bind_method(D_METHOD("paradrop_refusal", "faction_id", "unit_type", "x", "y", "count"), &RtsExtension::paradrop_refusal, DEFVAL(1));
@@ -315,13 +303,13 @@ protected:
         ClassDB::bind_method(D_METHOD("fuel_shipment_request", "faction_id", "by_sea"), &RtsExtension::fuel_shipment_request, DEFVAL(false));
         ClassDB::bind_method(D_METHOD("fuel_supply_state", "faction_id"), &RtsExtension::fuel_supply_state);
         ClassDB::bind_method(D_METHOD("economy_assign_fuel_depot", "depot_id", "faction_id"), &RtsExtension::economy_assign_fuel_depot);
-        ClassDB::bind_method(D_METHOD("power_add_node", "id", "kind", "x", "y", "owner", "output_mw", "demand_mw"), &RtsExtension::power_add_node);
-        ClassDB::bind_method(D_METHOD("power_add_line", "id", "from", "to", "kind", "owner", "via"), &RtsExtension::power_add_line);
         ClassDB::bind_method(D_METHOD("power_grid_state", "faction_id"), &RtsExtension::power_grid_state);
         ClassDB::bind_method(D_METHOD("power_order", "entity_id", "faction_id", "order", "target"), &RtsExtension::power_order);
         ClassDB::bind_method(D_METHOD("economy_assign_material_site", "site_id", "faction_id"), &RtsExtension::economy_assign_material_site);
         ClassDB::bind_method(D_METHOD("get_build_catalog", "faction_id"), &RtsExtension::get_build_catalog);
         ClassDB::bind_method(D_METHOD("queue_faction_structure", "faction_id", "structure_type", "x", "y"), &RtsExtension::queue_faction_structure);
+        ClassDB::bind_method(D_METHOD("scenario_start", "scenario_id", "map_size_km", "ai_assault", "ai_doctrine", "ai_difficulty"), &RtsExtension::scenario_start, DEFVAL(40), DEFVAL(true), DEFVAL(String()), DEFVAL(String()));
+        ClassDB::bind_method(D_METHOD("world_manifest"), &RtsExtension::world_manifest);
         ClassDB::bind_method(D_METHOD("queue_faction_unit", "faction_id", "unit_type", "x", "y"), &RtsExtension::queue_faction_unit);
         ClassDB::bind_method(D_METHOD("issue_engineer_build", "engineer_id", "faction_id", "build_type", "x", "y", "queued"), &RtsExtension::issue_engineer_build, DEFVAL(false));
         ClassDB::bind_method(D_METHOD("get_pending_builds", "engineer_id"), &RtsExtension::get_pending_builds);
@@ -378,10 +366,6 @@ protected:
         return rts::runtime_simulation()->begin_control_point_battle(
             points, static_cast<rts::FactionId>(player_faction),
             static_cast<rts::FactionId>(enemy_faction), static_cast<float>(hold_duration_ms));
-    }
-
-    void control_point_battle_reset() const {
-        rts::runtime_simulation()->reset_control_point_battle();
     }
 
     Dictionary control_point_battle_state() const {
@@ -449,10 +433,6 @@ protected:
             static_cast<float>(material), static_cast<float>(energy));
     }
 
-    void match_begin(int64_t player_post, int64_t enemy_post) const {
-        rts::runtime_simulation()->begin_match(static_cast<rts::EntityId>(player_post), static_cast<rts::EntityId>(enemy_post));
-    }
-
     bool match_configure_key_sites(const Array& site_ids, int64_t required, int64_t hold_seconds) const {
         if (required <= 0 || hold_seconds <= 0 || hold_seconds > 86400) return false;
         std::vector<rts::EntityId> ids;
@@ -480,11 +460,6 @@ protected:
         state["seconds"] = simulation->match_seconds();
         state["waves"] = simulation->ai_manager().waves_launched();
         return state;
-    }
-
-    void ai_configure_assault(double min_x, double min_y, double max_x, double max_y, int64_t first_wave, int64_t wave_growth, int64_t max_wave) const {
-        rts::runtime_simulation()->ai_manager().configure_assault(static_cast<float>(min_x), static_cast<float>(min_y),
-            static_cast<float>(max_x), static_cast<float>(max_y), static_cast<int>(first_wave), static_cast<int>(wave_growth), static_cast<int>(max_wave));
     }
 
     int64_t vision_revision() const { return rts::runtime_simulation()->vision_revision(); }
@@ -606,19 +581,6 @@ protected:
         return result;
     }
 
-    // Unknown keys change nothing and return false.
-    bool ai_set_style(const String& doctrine_key, const String& difficulty_key) const {
-        const auto* doctrine = rts::find_ai_doctrine(doctrine_key.utf8().get_data());
-        const auto* difficulty = rts::find_ai_difficulty(difficulty_key.utf8().get_data());
-        if (!doctrine || !difficulty) return false;
-        auto* simulation = rts::runtime_simulation();
-        simulation->ai_manager().set_doctrine(*doctrine);
-        simulation->ai_manager().set_difficulty(*difficulty);
-        simulation->match_record().set_info("ai_doctrine", doctrine->key);
-        simulation->match_record().set_info("ai_difficulty", difficulty->key);
-        return true;
-    }
-
     Dictionary ai_style() const {
         const auto& ai = rts::runtime_simulation()->ai_manager();
         Dictionary state;
@@ -677,39 +639,6 @@ protected:
         record_action("economy_assign_fuel_depot", {static_cast<double>(depot_id), static_cast<double>(faction_id)});
         return rts::runtime_simulation()->assign_fuel_depot(
             static_cast<rts::EntityId>(depot_id), static_cast<rts::FactionId>(faction_id));
-    }
-
-    // Scenario setup for the power grid: stations (kind 0), junctions (1) and
-    // loads (2), then the lines that join them. `via` is x,y pairs.
-    bool power_add_node(int64_t id, int64_t kind, double x, double y, int64_t owner, double output_mw, double demand_mw) const {
-        if (id <= 0 || id > 0xFFFF || kind < 0 || kind > 2 || owner < -1 || owner > 2) return false;
-        record_action("power_add_node", {static_cast<double>(id), static_cast<double>(kind), x, y,
-            static_cast<double>(owner), output_mw, demand_mw});
-        rts::PowerNode node;
-        node.id = static_cast<uint32_t>(id);
-        node.kind = static_cast<rts::PowerNodeKind>(kind);
-        node.x = static_cast<float>(x);
-        node.y = static_cast<float>(y);
-        node.owner = static_cast<int>(owner);
-        node.output_mw = static_cast<float>(output_mw);
-        node.demand_mw = static_cast<float>(demand_mw);
-        return rts::runtime_simulation()->power_grid().add_node(node);
-    }
-
-    bool power_add_line(int64_t id, int64_t from, int64_t to, int64_t kind, int64_t owner, const PackedFloat32Array& via) const {
-        if (id <= 0 || id > 0xFFFF || from <= 0 || to <= 0 || kind < 0 || kind > 1 || owner < -1 || owner > 2 ||
-            via.size() % 2 != 0) return false;
-        std::vector<double> args{static_cast<double>(id), static_cast<double>(from), static_cast<double>(to),
-            static_cast<double>(kind), static_cast<double>(owner)};
-        std::vector<std::array<float, 2>> points;
-        for (int64_t index = 0; index + 1 < via.size(); index += 2) {
-            points.push_back({via[index], via[index + 1]});
-            args.push_back(via[index]);
-            args.push_back(via[index + 1]);
-        }
-        record_action("power_add_line", std::move(args));
-        return rts::runtime_simulation()->power_grid().add_line(static_cast<uint32_t>(id), static_cast<uint32_t>(from),
-            static_cast<uint32_t>(to), static_cast<rts::PowerLineKind>(kind), static_cast<int>(owner), points);
     }
 
     // Sends a unit to work on the grid: 1 capture station, 2 capture line,
@@ -1039,28 +968,8 @@ public:
             static_cast<float>(width), static_cast<float>(height));
     }
 
-    void configure_theater_landmasses(double first_center_x, double first_center_y, double first_width, double first_height,
-                                      double second_center_x, double second_center_y, double second_width, double second_height) const {
-        rts::runtime_simulation()->configure_theater_landmasses(
-            static_cast<float>(first_center_x), static_cast<float>(first_center_y), static_cast<float>(first_width), static_cast<float>(first_height),
-            static_cast<float>(second_center_x), static_cast<float>(second_center_y), static_cast<float>(second_width), static_cast<float>(second_height));
-    }
-
     void skirmish_set_ai_enabled(bool enabled) {
         rts::runtime_simulation()->enable_ai(enabled);
-    }
-
-    bool load_terrain_heightmap(const String& path, double height_scale = 1.0) const {
-        String resolved_path = path;
-        if (path.begins_with("res://")) {
-            resolved_path = ProjectSettings::get_singleton()->globalize_path(path);
-        }
-        try {
-            rts::runtime_simulation()->terrain().load_from_file(resolved_path.utf8().get_data(), static_cast<float>(height_scale));
-            return true;
-        } catch (const std::exception&) {
-            return false;
-        }
     }
 
     bool is_land_position(double x, double y) const {
@@ -1236,6 +1145,87 @@ public:
         return result;
     }
 
+    // Starts a match from a scenario in data/scenarios/<id>/: the whole initial world is
+    // built by the simulation in one fixed order (terrain, bases, engineers, sites, grid,
+    // ports, the generated roads, villages and buildings, the AI, the victory rule). The
+    // map size is the scale of the scenario's authored 40 km. A non-empty doctrine or
+    // difficulty overrides the scenario's AI style. Returns {ok, error}.
+    Dictionary scenario_start(const String& scenario_id, int64_t map_size_km = 40, bool ai_assault = true,
+                              const String& ai_doctrine = String(), const String& ai_difficulty = String()) {
+        Dictionary result;
+        result["ok"] = false;
+        rts::ScenarioDefinition definition;
+        const std::string path = rts::host_io().data_path("scenarios/" + std::string(scenario_id.utf8().get_data()) + "/scenario.json");
+        std::string problem = map_size_km > 0 ? rts::content::load_scenario(path, definition, static_cast<double>(map_size_km) / 40.0)
+                                              : std::string("the map size must be positive");
+        if (problem.empty()) {
+            if (!ai_doctrine.is_empty()) definition.sides[1].ai_doctrine = ai_doctrine.utf8().get_data();
+            if (!ai_difficulty.is_empty()) definition.sides[1].ai_difficulty = ai_difficulty.utf8().get_data();
+            rts::WorldBuildOptions options;
+            options.ai_assault = ai_assault;
+            problem = rts::runtime_simulation()->build_world(definition, options);
+        }
+        if (!problem.empty()) {
+            result["error"] = String(problem.c_str());
+            return result;
+        }
+        started_ = true;
+        result["ok"] = true;
+        return result;
+    }
+
+    // What the simulation built that the presentation must draw but cannot work out: each
+    // side's base and engineer, and the generated layout (civilian buildings as five numbers
+    // each: x, y, type, scale in permille, yaw in 65536ths of a turn; village power feeders).
+    Dictionary world_manifest() const {
+        Dictionary manifest;
+        const auto* simulation = rts::runtime_simulation();
+        const auto& summary = simulation->world_summary();
+        manifest["built"] = summary.built;
+        Array sides;
+        for (int side = 0; side < 2; ++side) {
+            Dictionary entry;
+            entry["faction"] = summary.faction[side];
+            entry["base"] = static_cast<int64_t>(summary.base[side]);
+            entry["engineer"] = static_cast<int64_t>(summary.engineer[side]);
+            sides.append(entry);
+        }
+        manifest["sides"] = sides;
+        const auto& layout = simulation->layout();
+        PackedFloat32Array buildings;
+        for (const auto& building : layout.buildings) {
+            buildings.append(building.x);
+            buildings.append(building.y);
+            buildings.append(static_cast<float>(building.type));
+            buildings.append(static_cast<float>(building.scale_permille));
+            buildings.append(static_cast<float>(building.yaw_turns));
+        }
+        manifest["buildings"] = buildings;
+        manifest["roads"] = static_cast<int64_t>(layout.roads_built);
+        manifest["villages"] = static_cast<int64_t>(layout.villages_generated);
+        Array feeder_nodes, feeder_lines;
+        const auto& grid = simulation->power_grid();
+        for (const uint32_t id : layout.feeder_ids) {
+            const auto node = grid.nodes().find(id);
+            const auto line = grid.lines().find(id);
+            if (node == grid.nodes().end() || line == grid.lines().end()) continue;
+            Dictionary n;
+            n["id"] = static_cast<int64_t>(id);
+            n["x"] = node->second.x;
+            n["y"] = node->second.y;
+            feeder_nodes.append(n);
+            Dictionary l;
+            l["id"] = static_cast<int64_t>(id);
+            l["from"] = static_cast<int64_t>(line->second.from);
+            l["to"] = static_cast<int64_t>(line->second.to);
+            l["steel"] = line->second.kind == rts::PowerLineKind::STEEL;
+            feeder_lines.append(l);
+        }
+        manifest["feeder_nodes"] = feeder_nodes;
+        manifest["feeder_lines"] = feeder_lines;
+        return manifest;
+    }
+
     bool queue_faction_unit(int64_t faction_id, int64_t unit_type, double x, double y) const {
         if (faction_id < 0 || faction_id > 2 || unit_type < 0 || unit_type > 255) return false;
         return rts::runtime_simulation()->issue_queue_unit_command(
@@ -1267,12 +1257,6 @@ public:
             static_cast<rts::EntityId>(engineer_id), static_cast<rts::FactionId>(faction_id),
             static_cast<rts::Coord>(start_x), static_cast<rts::Coord>(start_y),
             static_cast<rts::Coord>(end_x), static_cast<rts::Coord>(end_y)) == 1;
-    }
-
-    bool add_public_road(double start_x, double start_y, double end_x, double end_y) const {
-        return rts::runtime_simulation()->add_public_road(
-            static_cast<float>(start_x), static_cast<float>(start_y),
-            static_cast<float>(end_x), static_cast<float>(end_y));
     }
 
     PackedFloat32Array get_road_segments() const {
@@ -1372,23 +1356,6 @@ public:
         return clock;
     }
 
-    void forces_by_transport_set(bool enabled) const {
-        record_action("forces_by_transport_set", {enabled ? 1.0 : 0.0});
-        rts::runtime_simulation()->set_forces_by_transport(enabled);
-    }
-
-    bool configure_transport_route(int64_t faction_id, int64_t mode, double entry_x, double entry_y,
-                                   double terminal_x, double terminal_y) const {
-        if (faction_id < 0 || faction_id >= 3 || mode < 1 || mode > 2) return false;
-        const bool accepted = rts::runtime_simulation()->configure_transport_route(
-            static_cast<rts::FactionId>(faction_id), static_cast<rts::Simulation::GroundTransport>(mode),
-            static_cast<float>(entry_x), static_cast<float>(entry_y),
-            static_cast<float>(terminal_x), static_cast<float>(terminal_y));
-        if (accepted) record_action("configure_transport_route", {static_cast<double>(faction_id), static_cast<double>(mode),
-            entry_x, entry_y, terminal_x, terminal_y});
-        return accepted;
-    }
-
     Dictionary transport_route(int64_t faction_id, int64_t mode) const {
         Dictionary result;
         if (faction_id < 0 || faction_id >= 3 || mode < 1 || mode > 2) return result;
@@ -1429,16 +1396,6 @@ public:
             static_cast<rts::FactionId>(faction_id), static_cast<rts::UnitType>(unit_type)) == 1;
     }
 
-    // Scenario setup: a coastal port, its quay, berth and the start of its sea
-    // lane, and who holds it (-1 neutral).
-    bool port_add(int64_t id, double x, double y, double berth_x, double berth_y, double entry_x, double entry_y, int64_t owner) const {
-        if (id <= 0 || id > 255 || owner < -1 || owner > 2) return false;
-        record_action("port_add", {static_cast<double>(id), x, y, berth_x, berth_y, entry_x, entry_y, static_cast<double>(owner)});
-        return rts::runtime_simulation()->add_port(static_cast<uint32_t>(id), static_cast<float>(x), static_cast<float>(y),
-            static_cast<float>(berth_x), static_cast<float>(berth_y), static_cast<float>(entry_x), static_cast<float>(entry_y),
-            static_cast<int>(owner));
-    }
-
     // Every port's true state, for the presentation to remember what it saw.
     Array ports_state() const {
         Array ports;
@@ -1472,11 +1429,6 @@ public:
             sites.append(site);
         }
         return sites;
-    }
-
-    void ground_fuel_burn_set(bool enabled) const {
-        record_action("ground_fuel_burn_set", {enabled ? 1.0 : 0.0});
-        rts::runtime_simulation()->set_ground_fuel_burn(enabled);
     }
 
     bool landing_zone_set(int64_t faction_id, double x, double y) const {
@@ -1868,16 +1820,6 @@ public:
         return ::logistics_is_intelligence_stale(static_cast<int>(entity_id)) != 0;
     }
 
-    void economy_add_resource_node(int64_t node_id, double x, double y, double amount, int64_t type) {
-        ::economy_add_resource_node(
-            static_cast<int>(node_id),
-            static_cast<float>(x),
-            static_cast<float>(y),
-            static_cast<float>(amount),
-            static_cast<int>(type)
-        );
-    }
-
     void economy_add_extractor(int64_t extractor_id, double x, double y, int64_t node_id, double extraction_rate) {
         ::economy_add_extractor(
             static_cast<int>(extractor_id),
@@ -1885,29 +1827,6 @@ public:
             static_cast<float>(y),
             static_cast<int>(node_id),
             static_cast<float>(extraction_rate)
-        );
-    }
-
-    void economy_add_tactical_storage(int64_t storage_id, double x, double y, double materials_capacity, double fuel_capacity,
-                                      double power_generation_mw, double power_demand_mw) {
-        ::economy_add_tactical_storage(
-            static_cast<int>(storage_id),
-            static_cast<float>(x),
-            static_cast<float>(y),
-            static_cast<float>(materials_capacity),
-            static_cast<float>(fuel_capacity),
-            static_cast<float>(power_generation_mw),
-            static_cast<float>(power_demand_mw)
-        );
-    }
-
-    void economy_add_production_line(int64_t line_id, int64_t storage_id, double build_speed_metal, double build_speed_energy, int64_t max_jobs) {
-        ::economy_add_production_line(
-            static_cast<int>(line_id),
-            static_cast<int>(storage_id),
-            static_cast<float>(build_speed_metal),
-            static_cast<float>(build_speed_energy),
-            static_cast<int>(max_jobs)
         );
     }
 

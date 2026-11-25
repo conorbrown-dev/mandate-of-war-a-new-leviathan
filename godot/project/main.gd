@@ -121,6 +121,8 @@ const PortsViewScript := preload("res://ports_view.gd")
 const CommandPostPanelScript := preload("res://ui/components/command_post_panel.gd")
 const MagnifierViewScript := preload("res://ui/components/magnifier_view.gd")
 const ArmorTexture := preload("res://assets/units/near_future_armor_tile_v1.png")
+## The scenario the skirmish starts (a directory under data/scenarios/).
+const SCENARIO_ID := "broken_strait"
 const MATERIAL_SITES := [
 	{"id": 900, "name": "RARE METALS", "position": Vector2(-10500, -3500), "owner": -1, "color": Color("#ffbd52")},
 	{"id": 901, "name": "SILICON", "position": Vector2(-15500, 4000), "owner": -1, "color": Color("#47d9ff")},
@@ -457,12 +459,6 @@ var profile_max_process_ms := 0.0
 var profile_max_simulation_ms := 0.0
 var profile_max_position_fetch_ms := 0.0
 var profile_max_multimesh_upload_ms := 0.0
-
-
-func _setup_economy_for_player_1() -> void:
-	extension.call("economy_add_tactical_storage", 1, 0.0, 0.0,
-		SKIRMISH_PRESENTATION_STARTING_MATERIALS, SKIRMISH_PRESENTATION_STARTING_FUEL, 0.0, 0.0)
-	extension.call("economy_add_production_line", 1, 1, 100.0, 100.0, 5)
 
 
 func _configure_visual_pack_handshake() -> void:
@@ -1363,17 +1359,15 @@ func _on_start_skirmish_pressed() -> void:
 	if match_started or scenario_definition.is_empty():
 		return
 
-	extension.call("configure_world_size", terrain_world_width, terrain_world_height)
-	var west_theater_landmass: Dictionary = scenario_definition.theater.landmasses[0]
-	var east_theater_landmass: Dictionary = scenario_definition.theater.landmasses[1]
-	extension.call("configure_theater_landmasses",
-		float(west_theater_landmass.center[0]), float(west_theater_landmass.center[1]), float(west_theater_landmass.size[0]), float(west_theater_landmass.size[1]),
-		float(east_theater_landmass.center[0]), float(east_theater_landmass.center[1]), float(east_theater_landmass.size[0]), float(east_theater_landmass.size[1]))
-	var theater_terrain: Dictionary = scenario_definition.theater.get("terrain", {})
-	if theater_terrain.get("data", "") != "":
-		extension.call("load_terrain_heightmap", theater_terrain.get("data", ""), map_scale)
+	# The simulation builds the whole starting world from the scenario in data/scenarios/:
+	# terrain, bases, engineers, sites, grid, ports, the roads, villages and buildings, the
+	# AI and the victory rule. Everything below only draws it.
+	var started: Dictionary = extension.call("scenario_start", SCENARIO_ID, map_size_km, assault_enabled,
+		OS.get_environment("RTS_AI_DOCTRINE"), OS.get_environment("RTS_AI_DIFFICULTY"))
+	if not bool(started.get("ok", false)):
+		push_error("The scenario could not be started: %s" % String(started.get("error", "unknown")))
+		return
 	terrain_revision_seen = int(extension.call("get_terrain_revision"))
-	extension.call("start_simulation")
 	match_started = true
 	if combat_effects != null:
 		combat_effects.clear()
@@ -1383,7 +1377,14 @@ func _on_start_skirmish_pressed() -> void:
 		radio_announcer.clear()
 	if magnifier_view != null:
 		magnifier_view.set_enabled(true)
-	_setup_economy_for_player_1()
+	if combat_effects != null:
+		combat_effects.clear()
+	if engine_audio != null:
+		engine_audio.clear()
+	if radio_announcer != null:
+		radio_announcer.clear()
+	if magnifier_view != null:
+		magnifier_view.set_enabled(true)
 	_create_unit_multimesh(2)
 	demo_mode = true
 	entity_ids.clear()
@@ -1438,13 +1439,6 @@ func _on_start_skirmish_pressed() -> void:
 	reinforcement_delivery_enabled = false
 	reinforcement_delivery_selecting = false
 	reinforcement_delivery_status = "AIRFIELD REQUIRED FOR STRATEGIC COMMAND"
-	# This presentation skirmish is a build-test sandbox, not an economy slice.
-	# Resource generation and capture remain authoritative native systems.
-	extension.call("reinforcement_delivery_set_resources", HUMAN_PLAYER_ID,
-		SKIRMISH_PRESENTATION_STARTING_MATERIALS, SKIRMISH_PRESENTATION_STARTING_FUEL)
-	# The AI starts with exactly what the player starts with: no bonus, no handicap.
-	extension.call("reinforcement_delivery_set_resources", int(scenario_definition.ai.faction_id),
-		SKIRMISH_PRESENTATION_STARTING_MATERIALS, SKIRMISH_PRESENTATION_STARTING_FUEL)
 	_spawn_material_sites()
 	_spawn_fuel_depots()
 	_spawn_power_grid()
@@ -1944,42 +1938,18 @@ func _spawn_skirmish_units() -> bool:
 
 
 func _spawn_commander_start() -> bool:
-	for entry in [[scenario_definition.player, PLAYER_FACTION_COLOR], [scenario_definition.ai, AI_FACTION_COLOR]]:
-		var side: Dictionary = entry[0]
-		var faction_id := int(side.faction_id)
-		var spawn: Array = side.spawn
-		var entity_id: int = extension.call("create_faction_base", faction_id, float(spawn[0]), float(spawn[1]))
-		if entity_id <= 0:
-			return false
-		commander_ids[faction_id] = entity_id
-		hidden_base_ids[entity_id] = true
-		# The commander's authored spawn can be strategically valid while its
-		# heightfield cell is too steep or cramped for a construction unit. Find
-		# the nearest deterministic build-capable site instead of leaving the
-		# engineer stranded at a location where structures and roads are invalid.
-		var engineer_spawn := _find_engineer_spawn(Vector2(float(spawn[0]), float(spawn[1])))
-		if engineer_spawn == Vector2.INF:
-			return false
-		var engineer_id: int = extension.call("create_unit_with_type", engineer_spawn.x, engineer_spawn.y, 8, faction_id)
-		if engineer_id <= 0:
-			return false
+	var manifest: Dictionary = extension.call("world_manifest")
+	if not bool(manifest.get("built", false)):
+		return false
+	for side: Dictionary in manifest.sides:
+		var faction_id := int(side.faction)
+		var base_id := int(side.base)
+		var engineer_id := int(side.engineer)
+		commander_ids[faction_id] = base_id
+		hidden_base_ids[base_id] = true
 		engineer_ids[faction_id] = engineer_id
-		_register_presented_unit(engineer_id, 8, faction_id, engineer_spawn)
+		_register_presented_unit(engineer_id, 8, faction_id, _native_unit_position(engineer_id))
 	return true
-
-
-func _find_engineer_spawn(origin: Vector2) -> Vector2:
-	# First choice: just outside the command post's south gate, not inside it.
-	var offsets: Array[Vector2] = [Vector2(0.0, CommandPostModel.FOOTPRINT.y * 0.5 + 10.0)]
-	for radius in range(1, 9):
-		var distance := float(radius) * 500.0
-		for direction in [Vector2(-1.0, -1.0), Vector2(-1.0, 0.0), Vector2(-1.0, 1.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0), Vector2(1.0, -1.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0)]:
-			offsets.append(direction * distance)
-	for offset in offsets:
-		var candidate := origin + offset
-		if bool(extension.call("validate_engineer_placement", candidate.x, candidate.y)):
-			return candidate
-	return Vector2.INF
 
 
 func _player_engineer_id() -> int:
@@ -1997,10 +1967,6 @@ func _spawn_material_sites() -> void:
 		var position: Vector2 = site.position
 		# ResourceNode METAL is the game's single shared Materials economy; the
 		# labels describe the near-future field source, not separate inventories.
-		extension.call("economy_add_resource_node", int(site.id), position.x, position.y, 50000.0, 0)
-		# Sites the enemy holds when the match starts. Later captures need a unit there.
-		if int(site.owner) >= 0:
-			extension.call("economy_assign_material_site", int(site.id), int(site.owner))
 	_rebuild_material_site_views()
 
 
@@ -2021,9 +1987,6 @@ func _spawn_fuel_depots() -> void:
 		var stock := float(definition.get("stock", 0.0))
 		var id := int(definition.get("id", 0))
 		var owner := int(definition.get("owner", -1))
-		extension.call("economy_add_resource_node", id, position.x, position.y, stock, 1)
-		if owner >= 0:
-			extension.call("economy_assign_fuel_depot", id, owner)
 		fuel_depot_state[id] = {
 			"id": id,
 			"name": String(definition.get("name", "FUEL DEPOT")),
@@ -2097,11 +2060,6 @@ func _sync_power_grid() -> void:
 
 func _begin_battle() -> void:
 	_apply_ai_style()
-	extension.call("match_begin", int(commander_ids.get(HUMAN_PLAYER_ID, -1)), int(commander_ids.get(1, -1)))
-	var victory: Dictionary = scenario_definition.get("victory", {})
-	if victory.has("key_sites"):
-		if not bool(extension.call("match_configure_key_sites", victory.get("key_sites", []), int(victory.get("required", 0)), int(victory.get("hold_seconds", 0)))):
-			push_error("Broken Strait key-site victory could not be configured")
 	_apply_force_arrival_rules()
 	match_record_path = ""
 	extension.call("match_record_set_info", "scenario", String(scenario_definition.get("id", "")))
@@ -2112,12 +2070,6 @@ func _begin_battle() -> void:
 	for entry in [[scenario_definition.player, PLAYER_FACTION_COLOR], [scenario_definition.ai, AI_FACTION_COLOR]]:
 		var side: Dictionary = entry[0]
 		_add_command_post_view(int(side.faction_id), Vector2(float(side.spawn[0]), float(side.spawn[1])), entry[1])
-	var assault: Dictionary = scenario_definition.ai.get("assault", {})
-	if assault_enabled and not assault.is_empty():
-		# The sector the briefing names. The AI is told no more than the player.
-		var area: Array = assault.search_area
-		extension.call("ai_configure_assault", float(area[0]), float(area[1]), float(area[2]), float(area[3]),
-			int(assault.get("first_wave", 6)), int(assault.get("wave_growth", 4)), int(assault.get("max_wave", 24)))
 	control_point_battle_status = String(scenario_definition.get("objective", ""))
 	_setup_fog()
 
@@ -2126,11 +2078,10 @@ func _begin_battle() -> void:
 # an airfield it must build first. The AI builds its own through its Field
 # Engineer (native AIManager::build_airfield), at the same price and time.
 func _apply_force_arrival_rules() -> void:
-	# Ground vehicles drive on shipped or captured fuel, from the same store.
-	extension.call("ground_fuel_burn_set", bool(scenario_definition.get("ground_vehicles_burn_fuel", false)))
+	# The rules and routes themselves are the simulation's (the scenario sets them); this
+	# draws the corridors.
 	if not bool(scenario_definition.get("forces_by_transport", false)):
 		return
-	extension.call("forces_by_transport_set", true)
 	for side: Dictionary in scenario_definition.get("transport_routes", []):
 		var faction_id := int(side.get("faction_id", -1))
 		for mode_name in ["road", "rail"]:
@@ -2141,11 +2092,7 @@ func _apply_force_arrival_rules() -> void:
 				continue
 			var start := Vector2(float(entry[0]), float(entry[1]))
 			var finish := Vector2(float(terminal[0]), float(terminal[1]))
-			var mode := 1 if mode_name == "road" else 2
-			if bool(extension.call("configure_transport_route", faction_id, mode, start.x, start.y, finish.x, finish.y)):
-				_add_transport_corridor_view(faction_id, mode, start, finish)
-			else:
-				push_error("%s transport corridor for faction %d is invalid" % [mode_name, faction_id])
+			_add_transport_corridor_view(faction_id, 1 if mode_name == "road" else 2, start, finish)
 	if transport_corridor_views.has("0:1") and transport_corridor_views.has("0:2") and not reinforcement_delivery_enabled:
 		reinforcement_delivery_status = "ROAD/RAIL CORRIDORS READY // AIRLIFT NEEDS AIRFIELD"
 		_update_hud()
@@ -2391,17 +2338,6 @@ func _add_command_post_view(faction_id: int, position: Vector2, color: Color) ->
 # The enemy's style and difficulty: RTS_AI_DOCTRINE and RTS_AI_DIFFICULTY
 # override the scenario, which overrides data/ai_doctrines.json's defaults.
 func _apply_ai_style() -> void:
-	var styles: Dictionary = extension.call("ai_styles")
-	var side: Dictionary = scenario_definition.get("ai", {})
-	var doctrine := String(side.get("doctrine", styles.default_doctrine))
-	var difficulty := String(side.get("difficulty", styles.default_difficulty))
-	if OS.get_environment("RTS_AI_DOCTRINE") != "":
-		doctrine = OS.get_environment("RTS_AI_DOCTRINE")
-	if OS.get_environment("RTS_AI_DIFFICULTY") != "":
-		difficulty = OS.get_environment("RTS_AI_DIFFICULTY")
-	if not bool(extension.call("ai_set_style", doctrine, difficulty)):
-		push_warning("Unknown AI style '%s' on '%s'; using the defaults" % [doctrine, difficulty])
-		extension.call("ai_set_style", String(styles.default_doctrine), String(styles.default_difficulty))
 	ai_style_state = extension.call("ai_style")
 
 
@@ -2504,194 +2440,30 @@ func _add_fuel_depot_view(site: Dictionary) -> void:
 		_add_cylinder_model(root, 1.2, 0.18, offset + Vector3(0, 1.9, 0), signal_material)
 
 
-# Feeders to the generated villages. Each village hangs off the nearest node of
-# the scenario's grid by wooden lines, as a branch with no way back into the
-# grid: the lines are real (they can be seen, captured, cut and repaired) but
-# they open no new route between existing nodes, so how much power each side
-# starts with does not change.
-const FEEDER_FIRST_ID := 500
-const FEEDER_MAX_LENGTH := 5000.0
 var power_feeder_count := 0
-
-
-func _extend_power_grid(clusters: Array) -> void:
-	power_feeder_count = 0
-	if power_grid_view == null or not power_grid_view.active:
-		return
-	# Nearest-first, like Prim's algorithm from the grid's existing nodes. Every
-	# village joins by exactly one line, so each branch ends at one existing node.
-	var connected: Array[Dictionary] = []
-	for node: Dictionary in power_grid_view.nodes.values():
-		connected.append({"id": int(node.id), "position": node.position, "station": int(node.kind) == 0})
-	var remaining: Array = range(clusters.size())
-	var new_nodes: Array = []
-	var new_lines: Array = []
-	var next_id := FEEDER_FIRST_ID
-	while not remaining.is_empty() and next_id < 60000:
-		var pick := -1
-		var join := -1
-		var shortest := FEEDER_MAX_LENGTH + 4000.0 * clampf(map_scale, 0.5, 2.0)
-		for remaining_index in range(remaining.size()):
-			var village: Vector2 = clusters[remaining[remaining_index]].center
-			for connected_index in range(connected.size()):
-				var distance := village.distance_to(connected[connected_index].position)
-				if distance < shortest and distance >= 60.0:
-					shortest = distance
-					pick = remaining_index
-					join = connected_index
-		if pick < 0:
-			break
-		var position: Vector2 = clusters[remaining[pick]].center
-		new_nodes.append({"id": next_id, "kind": "junction", "name": "VILLAGE FEEDER", "position": [position.x, position.y], "owner": -1})
-		# Steel leaves a station or crosses water, as on the scenario's own lines.
-		var kind := "steel" if bool(connected[join].station) else "wood"
-		var span := position.distance_to(connected[join].position)
-		for step in range(0, ceili(span / 30.0) + 1):
-			var along: Vector2 = connected[join].position.lerp(position, minf(1.0, float(step) * 30.0 / span))
-			if _terrain_height_at(along.x, along.y) < 0.0:
-				kind = "steel"
-				break
-		new_lines.append({"id": next_id, "from": int(connected[join].id), "to": next_id, "kind": kind, "owner": -1,
-			"reason": "feeds a village from the grid"})
-		connected.append({"id": next_id, "position": position, "station": false})
-		remaining.remove_at(pick)
-		next_id += 1
-	if new_nodes.is_empty():
-		return
-	power_grid_view.append_grid({"nodes": new_nodes, "lines": new_lines})
-	power_feeder_count = new_lines.size()
-
-
-# Roads the map starts with, joining towns, bases, sites, depots and power
-# stations. They are real: units drive faster on them (see Simulation::add_public_road).
-const PUBLIC_ROAD_CLEARANCE := 40.0
-const PUBLIC_ROAD_NEIGHBOURS := 5
-const PUBLIC_ROAD_MAX_LENGTH := 9000.0
-const PUBLIC_ROAD_EXTRA_SHARE := 0.2
 var public_road_count := 0
-
-
-# Builds a connected road network over the land: every point is linked to the
-# network through the shortest straight roads that stay on land, then a few more
-# roads close loops. Deterministic. Returns points along the roads, so buildings
-# can keep off them.
-func _spawn_public_roads(clusters: Array, sites: Array[Vector2]) -> Array[Vector2]:
-	var nodes: Array[Vector2] = []
-	for cluster in clusters:
-		nodes.append(cluster.center)
-	nodes.append_array(sites)
-	var edges: Array = []
-	var seen := {}
-	for index in range(nodes.size()):
-		var nearest: Array = []
-		for other in range(nodes.size()):
-			if other != index:
-				nearest.append([nodes[index].distance_to(nodes[other]), other])
-		nearest.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-		for rank in range(mini(PUBLIC_ROAD_NEIGHBOURS, nearest.size())):
-			var length: float = nearest[rank][0]
-			var other: int = nearest[rank][1]
-			var key := Vector2i(mini(index, other), maxi(index, other))
-			if length >= 100.0 and length <= PUBLIC_ROAD_MAX_LENGTH and not seen.has(key):
-				seen[key] = true
-				edges.append([length, key.x, key.y])
-	edges.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
-	var group: Array[int] = []
-	for index in range(nodes.size()):
-		group.append(index)
-	var points: Array[Vector2] = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7700 + map_size_km
-	public_road_count = 0
-	var leftover: Array = []
-	for edge in edges:
-		var first: int = edge[1]
-		var second: int = edge[2]
-		var first_root := first
-		while group[first_root] != first_root:
-			first_root = group[first_root]
-		var second_root := second
-		while group[second_root] != second_root:
-			second_root = group[second_root]
-		if first_root == second_root:
-			leftover.append(edge)
-			continue
-		if _add_public_road(nodes[first], nodes[second], points):
-			group[first_root] = second_root
-	for edge in leftover:
-		if rng.randf() < PUBLIC_ROAD_EXTRA_SHARE:
-			_add_public_road(nodes[edge[1]], nodes[edge[2]], points)
-	return points
-
-
-func _add_public_road(start: Vector2, finish: Vector2, points: Array[Vector2]) -> bool:
-	if not bool(extension.call("add_public_road", start.x, start.y, finish.x, finish.y)):
-		return false
-	public_road_count += 1
-	var steps := maxi(1, ceili(start.distance_to(finish) / 60.0))
-	for step in range(steps + 1):
-		points.append(start.lerp(finish, float(step) / float(steps)))
-	return true
-
-
-# Settlements per square kilometre of land, and the most that are generated.
-# Buildings use fixed real sizes, so a bigger map gets more towns, not bigger ones.
-const GENERATED_SETTLEMENTS_PER_KM2 := 0.012
-const MAX_GENERATED_SETTLEMENTS := 48
-const SETTLEMENT_SPACING := 1300.0
 # Detailed building models are separate scene nodes, so only this many are used;
 # every building past it is drawn as a batched box of the same size.
 const CIVILIAN_SCENE_BUDGET := 350
 
 
-# The authored towns, scaled to the map, plus generated villages and farms so the
-# land is not bare. Deterministic: the same map size always gets the same ones.
-func _civilian_clusters(authored: Array, protected: Array[Vector2]) -> Array:
-	var clusters: Array = []
-	var scale_spread := clampf(map_scale, 0.5, 2.0)
-	for cluster in authored:
-		clusters.append({
-			"center": Vector2(float(cluster.center[0]), float(cluster.center[1])) * map_scale,
-			"spread": Vector2(float(cluster.spread[0]), float(cluster.spread[1])) * scale_spread,
-			"count": int(cluster.get("count", 0)), "seed": int(cluster.get("seed", 1)),
-		})
-	var land_km2 := 0.0
-	var landmasses: Array = scenario_definition.get("theater", {}).get("landmasses", [])
-	for landmass: Dictionary in landmasses:
-		land_km2 += float(landmass.size[0]) * float(landmass.size[1]) / 1000000.0
-	if landmasses.is_empty():
-		return clusters
-	var wanted := clampi(roundi(land_km2 * GENERATED_SETTLEMENTS_PER_KM2), 2, MAX_GENERATED_SETTLEMENTS)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 91000 + map_size_km
-	var generated := 0
-	for _attempt in range(wanted * 60):
-		if generated >= wanted:
-			break
-		var landmass: Dictionary = landmasses[rng.randi_range(0, landmasses.size() - 1)]
-		var half := Vector2(float(landmass.size[0]), float(landmass.size[1])) * 0.5 * 0.92
-		var point := Vector2(float(landmass.center[0]), float(landmass.center[1])) + \
-			Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y))
-		if not bool(extension.call("is_land_position", point.x, point.y)):
-			continue
-		var blocked := false
-		for avoid in protected:
-			if point.distance_to(avoid) < 1200.0:
-				blocked = true
-				break
-		for other: Dictionary in clusters:
-			if not blocked and point.distance_to(other.center) < SETTLEMENT_SPACING:
-				blocked = true
-		if blocked:
-			continue
-		var size_scale := clampf(map_scale, 0.4, 1.5)
-		clusters.append({
-			"center": point,
-			"spread": Vector2(rng.randf_range(220.0, 650.0), rng.randf_range(200.0, 600.0)) * size_scale,
-			"count": rng.randi_range(6, 24), "seed": 9000 + generated,
-		})
-		generated += 1
-	return clusters
+# Village feeders the simulation generated, drawn as ordinary grid nodes and lines.
+func _draw_village_feeders(manifest: Dictionary) -> void:
+	power_feeder_count = 0
+	if power_grid_view == null or not power_grid_view.active:
+		return
+	var new_nodes: Array = []
+	for node: Dictionary in manifest.get("feeder_nodes", []):
+		new_nodes.append({"id": int(node.id), "kind": "junction", "name": "VILLAGE FEEDER",
+			"position": [float(node.x), float(node.y)], "owner": -1})
+	var new_lines: Array = []
+	for line: Dictionary in manifest.get("feeder_lines", []):
+		new_lines.append({"id": int(line.id), "from": int(line.from), "to": int(line.to),
+			"kind": "steel" if bool(line.steel) else "wood", "owner": -1, "reason": "feeds a village from the grid"})
+	if new_nodes.is_empty():
+		return
+	power_grid_view.append_grid({"nodes": new_nodes, "lines": new_lines})
+	power_feeder_count = new_lines.size()
 
 
 func _spawn_civilian_buildings() -> void:
@@ -2738,105 +2510,41 @@ func _spawn_civilian_buildings() -> void:
 			type_cycle.append(transforms.size() - 1)
 	if transforms.is_empty():
 		return
-	var spawn_origins: Array[Vector2] = []
-	for faction in [scenario_definition.get("player", {}), scenario_definition.get("ai", {})]:
-		var spawn: Array = faction.get("spawn", [0.0, 0.0])
-		spawn_origins.append(Vector2(float(spawn[0]), float(spawn[1])))
-	for site in MATERIAL_SITES:
-		spawn_origins.append(MapScale.vec(site.position, map_scale))
-	# Sites, depots and power stations stay clear of buildings, and so do the
-	# transport routes (a blocked cell would make a route invalid).
-	for depot in fuel_depot_state.values():
-		spawn_origins.append(depot.position)
-	if ports_view != null:
-		for port in ports_view.ports.values():
-			spawn_origins.append(port.quay)
-	if power_grid_view != null:
-		for node in power_grid_view.nodes.values():
-			spawn_origins.append(node.position)
-	var corridor_points: Array[Vector2] = []
-	for route: Dictionary in scenario_definition.get("transport_routes", []):
-		for mode_name in ["road", "rail"]:
-			var mode: Dictionary = route.get(mode_name, {})
-			if not mode.has("entry") or not mode.has("terminal"):
-				continue
-			var entry := Vector2(float(mode.entry[0]), float(mode.entry[1]))
-			var terminal := Vector2(float(mode.terminal[0]), float(mode.terminal[1]))
-			var steps := maxi(1, ceili(entry.distance_to(terminal) / 100.0))
-			for step in range(steps + 1):
-				corridor_points.append(entry.lerp(terminal, float(step) / float(steps)))
-	var clusters: Array = _civilian_clusters(dressing.get("clusters", []), spawn_origins + corridor_points)
-	var road_points := _spawn_public_roads(clusters, spawn_origins)
-	_extend_power_grid(clusters)
+	# Where the buildings stand, how big and which way they face is the simulation's (it
+	# generated them and blocked the ground under each); this only gives them a look.
+	var manifest: Dictionary = extension.call("world_manifest")
+	public_road_count = int(manifest.get("roads", 0))
+	_draw_village_feeders(manifest)
+	var placed: PackedFloat32Array = manifest.get("buildings", PackedFloat32Array())
 	var scene_budget := CIVILIAN_SCENE_BUDGET
-	for cluster in clusters:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = int(cluster.get("seed", 1))
-		var center: Vector2 = cluster.center
-		var spread: Vector2 = cluster.spread
-		var attempts := int(cluster.get("count", 0)) * 24
-		var placed := 0
-		for _attempt in range(attempts):
-			if placed >= int(cluster.get("count", 0)):
-				break
-			var candidate := center + Vector2(rng.randf_range(-spread.x, spread.x), rng.randf_range(-spread.y, spread.y))
-			if not bool(extension.call("is_land_position", candidate.x, candidate.y)):
-				continue
-			var type_index: int = type_cycle[(placed + int(cluster.get("seed", 0))) % type_cycle.size()]
-			var building_size: Vector3 = sizes[type_index]
-			# Civilian dressing is authored scenery rather than a military build
-			# order. A building still needs ground that supports its whole footprint.
-			var local_height := _terrain_height_at(candidate.x, candidate.y)
-			var local_height_min := local_height
-			var local_height_max := local_height
-			for sample_offset in [Vector2(-building_size.x * 0.5, 0.0), Vector2(building_size.x * 0.5, 0.0),
-				Vector2(0.0, -building_size.z * 0.5), Vector2(0.0, building_size.z * 0.5)]:
-				var sample_height := _terrain_height_at(candidate.x + sample_offset.x, candidate.y + sample_offset.y)
-				local_height_min = minf(local_height_min, sample_height)
-				local_height_max = maxf(local_height_max, sample_height)
-			if local_height_max - local_height_min > 12.0:
-				continue
-			var too_close := false
-			for protected in spawn_origins:
-				if candidate.distance_to(protected) < 650.0:
-					too_close = true
-					break
-			for corridor_point in corridor_points:
-				if too_close or candidate.distance_to(corridor_point) < 160.0:
-					too_close = true
-					break
-			for road_point in road_points:
-				if too_close or candidate.distance_to(road_point) < PUBLIC_ROAD_CLEARANCE:
-					too_close = true
-					break
-			if too_close:
-				continue
-			var scale := rng.randf_range(0.82, 1.16)
-			var height := _terrain_height_at(candidate.x, candidate.y)
-			var angle := rng.randf_range(0.0, TAU)
-			if scenes[type_index] != null and scene_bounds[type_index].size.y > 0.0 and scene_budget > 0:
-				scene_budget -= 1
-				var view := Node3D.new()
-				view.name = "Civilian_%s_%d" % [String(type_definitions[type_index].get("id", type_index)), civilian_building_instance_count]
-				view.position = Vector3(candidate.x, height, candidate.y)
-				view.rotation.y = angle
-				view.scale = Vector3.ONE * scale
-				var model := scenes[type_index].instantiate() as Node3D
-				var bounds := scene_bounds[type_index]
-				var model_scale: float = building_size.y / bounds.size.y
-				model.scale = Vector3.ONE * model_scale
-				model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * model_scale
-				view.add_child(model)
-				civilian_buildings.add_child(view)
-			else:
-				var transform := Transform3D(
-					Basis(Vector3.UP, angle).scaled(Vector3(scale, scale, scale)),
-					Vector3(candidate.x, height + building_size.y * scale * 0.5, candidate.y))
-				(transforms[type_index] as Array).append(transform)
-			civilian_building_positions.append(candidate)
-			extension.call("block_civilian_area", candidate.x, candidate.y, maxf(building_size.x, building_size.z) * 0.32)
-			placed += 1
-			civilian_building_instance_count += 1
+	for offset in range(0, placed.size() - 4, 5):
+		var candidate := Vector2(placed[offset], placed[offset + 1])
+		var type_index := clampi(int(placed[offset + 2]), 0, transforms.size() - 1)
+		var scale := placed[offset + 3] / 1000.0
+		var angle := placed[offset + 4] / 65536.0 * TAU
+		var building_size: Vector3 = sizes[type_index]
+		var height := _terrain_height_at(candidate.x, candidate.y)
+		if scenes[type_index] != null and scene_bounds[type_index].size.y > 0.0 and scene_budget > 0:
+			scene_budget -= 1
+			var view := Node3D.new()
+			view.name = "Civilian_%s_%d" % [String(type_definitions[type_index].get("id", type_index)), civilian_building_instance_count]
+			view.position = Vector3(candidate.x, height, candidate.y)
+			view.rotation.y = angle
+			view.scale = Vector3.ONE * scale
+			var model := scenes[type_index].instantiate() as Node3D
+			var bounds := scene_bounds[type_index]
+			var model_scale: float = building_size.y / bounds.size.y
+			model.scale = Vector3.ONE * model_scale
+			model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * model_scale
+			view.add_child(model)
+			civilian_buildings.add_child(view)
+		else:
+			var transform := Transform3D(
+				Basis(Vector3.UP, angle).scaled(Vector3(scale, scale, scale)),
+				Vector3(candidate.x, height + building_size.y * scale * 0.5, candidate.y))
+			(transforms[type_index] as Array).append(transform)
+		civilian_building_positions.append(candidate)
+		civilian_building_instance_count += 1
 	for type_index in range(transforms.size()):
 		var instances: Array = transforms[type_index]
 		if instances.is_empty():
@@ -2857,6 +2565,8 @@ func _spawn_civilian_buildings() -> void:
 		view.multimesh = multimesh
 		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		civilian_buildings.add_child(view)
+
+
 
 
 func _civilian_collect_bounds(node: Node3D, parent_transform: Transform3D, limits: Array) -> void:

@@ -84,6 +84,16 @@ struct LayoutState {
     uint32_t villages_generated = 0;
     uint32_t roads_built = 0;
     uint32_t feeders_built = 0;
+    std::vector<uint32_t> feeder_ids;   // each feeder's node id, which is also its line's id
+};
+
+// Who the scenario put on the map, for the presentation to find them: each side's base and
+// engineer, in the order of the scenario's sides (player first).
+struct WorldSummary {
+    int faction[2] = {0, 1};
+    uint32_t base[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+    uint32_t engineer[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+    bool built = false;
 };
 
 } // namespace rts

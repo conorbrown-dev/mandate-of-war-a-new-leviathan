@@ -362,6 +362,9 @@ public:
     std::string build_world(const ScenarioDefinition& scenario, const WorldBuildOptions& options = {});
     // What the layout generator made: the civilian buildings in the order they were placed.
     const LayoutState& layout() const { return layout_; }
+    const WorldSummary& world_summary() const { return world_summary_; }
+    // What the world builder (or a test that builds the same world by hand) reports it made.
+    void record_world_summary(const WorldSummary& summary) { world_summary_ = summary; }
     bool ai_enabled() const { return ai_enabled_; }
 
     // Match recording. begin_match starts a record; it closes when the match ends.
@@ -633,6 +636,7 @@ private:
 
     bool running_{false};
     LayoutState layout_;
+    WorldSummary world_summary_;
     bool intelligence_tracking_ = false;
     FactionId intelligence_observer_ = FactionId::ELITE_PRECISION;
     bool ai_enabled_ = true;

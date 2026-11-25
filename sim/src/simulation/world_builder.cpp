@@ -48,6 +48,8 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         const auto faction = static_cast<FactionId>(side.faction);
         bases[index] = create_faction_base(faction, side.spawn_x, side.spawn_y);
         if (bases[index] == INVALID_ENTITY) return "a faction base could not be placed at its spawn";
+        world_summary_.faction[index] = side.faction;
+        world_summary_.base[index] = bases[index];
         bool placed = false;
         const ScenarioEngineerSearch& search = side.engineer_search;
         for (int ring = 0; ring <= search.rings && !placed; ++ring) {
@@ -64,6 +66,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                 if (!validate_engineer_placement(x, y)) continue;
                 const int engineer = create_unit_with_type(x, y, static_cast<UnitType>(side.engineer_type), faction);
                 if (engineer <= 0) return "an engineer could not be created";
+                world_summary_.engineer[index] = static_cast<uint32_t>(engineer);
                 placed = true;
             }
         }
@@ -162,6 +165,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         ai_manager_->configure_assault(assault.min_x, assault.min_y, assault.max_x, assault.max_y,
                                        assault.first_wave, assault.wave_growth, assault.max_wave);
     }
+    world_summary_.built = true;
     return {};
 }
 

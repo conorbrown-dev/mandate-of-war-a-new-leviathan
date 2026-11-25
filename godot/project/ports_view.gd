@@ -54,9 +54,7 @@ func load_ports(definitions: Array) -> bool:
 		var berth := Vector2(float(definition.berth[0]), float(definition.berth[1]))
 		var entry := Vector2(float(definition.entry[0]), float(definition.entry[1]))
 		var owner := int(definition.get("owner", -1))
-		if not bool(extension.call("port_add", id, quay.x, quay.y, berth.x, berth.y, entry.x, entry.y, owner)):
-			push_error("Port %d was refused" % id)
-			continue
+		# The simulation built the ports from the scenario; this only remembers how to draw them.
 		ports[id] = {
 			"id": id, "name": String(definition.get("name", "PORT")), "quay": quay, "berth": berth, "entry": entry,
 			"owner": owner, "known_owner": owner if owner == viewer else -1, "hold": 0.0, "claimant": -1,

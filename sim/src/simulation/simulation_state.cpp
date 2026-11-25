@@ -156,6 +156,13 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.u32(layout_.villages_generated);
     out.u32(layout_.roads_built);
     out.u32(layout_.feeders_built);
+    state_io::put_ids(out, layout_.feeder_ids);
+    out.boolean(world_summary_.built);
+    for (size_t side = 0; side < 2; ++side) {
+        out.i32(world_summary_.faction[side]);
+        out.u32(world_summary_.base[side]);
+        out.u32(world_summary_.engineer[side]);
+    }
     out.u32(static_cast<uint32_t>(layout_.buildings.size()));
     for (const GeneratedBuilding& building : layout_.buildings) {
         put_f32(out, building.x); put_f32(out, building.y);

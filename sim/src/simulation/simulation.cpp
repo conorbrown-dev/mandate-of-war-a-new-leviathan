@@ -138,6 +138,7 @@ void Simulation::clear_entities() {
     orders_.air_orbits.clear();
     orders_.pending_builds.clear();
     layout_ = LayoutState{};
+    world_summary_ = WorldSummary{};
     orders_.placed_builds.clear();
     component_manager_.cleanup_all();
     spatial_grid_.clear();

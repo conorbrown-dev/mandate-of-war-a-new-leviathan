@@ -53,6 +53,7 @@ void the_old_way(Simulation& s) {
     s.production_manager().add_production_line(1, early_line);
 
     EntityId bases[2] = {};
+    WorldSummary summary;
     const char* sides[2] = {"player", "ai"};
     for (int index = 0; index < 2; ++index) {
         const auto side = *src.get(sides[index]);
@@ -60,6 +61,8 @@ void the_old_way(Simulation& s) {
         const auto spawn = *side.get("spawn");
         const float sx = pt(spawn, 0), sy = pt(spawn, 1);
         bases[index] = s.create_faction_base(faction, sx, sy);
+        summary.faction[index] = static_cast<int>(faction);
+        summary.base[index] = bases[index];
         // _find_engineer_spawn
         std::vector<std::pair<float, float>> offsets{{0.0f, 42.0f * 0.5f + 10.0f}};
         const int dirs[8][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}};
@@ -67,7 +70,7 @@ void the_old_way(Simulation& s) {
             for (const auto& d : dirs) offsets.push_back({d[0] * radius * 500.0f, d[1] * radius * 500.0f});
         for (const auto& [ox, oy] : offsets) {
             if (!s.validate_engineer_placement(sx + ox, sy + oy)) continue;
-            s.create_unit_with_type(sx + ox, sy + oy, UnitType::INDUSTRIAL_ENGINEERING, faction);
+            summary.engineer[index] = static_cast<uint32_t>(s.create_unit_with_type(sx + ox, sy + oy, UnitType::INDUSTRIAL_ENGINEERING, faction));
             break;
         }
     }
@@ -118,6 +121,8 @@ void the_old_way(Simulation& s) {
                    pt(*p.get("berth"), 0), pt(*p.get("berth"), 1), pt(*p.get("entry"), 0), pt(*p.get("entry"), 1),
                    static_cast<int>(p.get("owner")->as_number()));
     }
+    summary.built = true;
+    s.record_world_summary(summary);
     // _begin_battle
     s.ai_manager().set_doctrine(*find_ai_doctrine("balanced"));
     s.ai_manager().set_difficulty(*find_ai_difficulty("normal"));
