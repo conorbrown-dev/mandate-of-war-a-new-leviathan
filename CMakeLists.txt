@@ -73,9 +73,9 @@ set(SIMULATION_SOURCES
      sim/src/ecs/components/factions.cpp
      sim/src/ecs/components/territorial_control.cpp
     sim/src/data/json_parser.cpp
-      src/ai/ai_manager.cpp
-      src/ai/ai_state.cpp
-      src/ai/ai_doctrine.cpp
+      sim/src/ai/ai_manager.cpp
+      sim/src/ai/ai_state.cpp
+      sim/src/ai/ai_doctrine.cpp
       src/simulation/match_record.cpp
 )
 
