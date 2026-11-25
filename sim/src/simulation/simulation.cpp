@@ -139,6 +139,7 @@ void Simulation::clear_entities() {
     orders_.pending_builds.clear();
     layout_ = LayoutState{};
     world_summary_ = WorldSummary{};
+    delivery_rule_ = DeliveryRule{};
     orders_.placed_builds.clear();
     component_manager_.cleanup_all();
     spatial_grid_.clear();
@@ -3200,6 +3201,16 @@ void Simulation::update_control_points(float delta_ms) {
 }
 
 void Simulation::update_reinforcements(float delta_ms) {
+    // The delivery opens by itself when its side has a completed airfield. Until then each tick
+    // leaves it saying an airfield is required. Once it is open it is left alone, since
+    // configuring it again would cancel a delivery under way.
+    if (delivery_rule_.enabled) {
+        const ReinforcementDeliveryState state = reinforcement_delivery_.state();
+        if (state == ReinforcementDeliveryState::INACTIVE || state == ReinforcementDeliveryState::REJECTED) {
+            configure_reinforcement_delivery(0, 0, delivery_rule_.radius,
+                                             static_cast<FactionId>(delivery_rule_.faction));
+        }
+    }
     if (reinforcement_delivery_.update(delta_ms)) {
         const auto& package = reinforcement_delivery_.package();
         // Aircraft land at the selected airfield. Ground cargo deploys at a

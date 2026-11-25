@@ -16,7 +16,7 @@
 #   BYPASS   changes the world mid-match outside the queue: debt. The note must say
 #            which S12 slice removes it. A peer that does this locally diverges and a
 #            replay does not contain it.
-#! bypass_max = 1
+#! bypass_max = 0
 #! debug_max = 15
 skirmish_save_replay | IO | writes the replay file
 skirmish_verify_replay | DRIVER | runs a recorded match through the simulation
@@ -73,7 +73,6 @@ territory_get_zone_info | QUERY |
 territory_get_installation_info | QUERY | 
 control_point_battle_begin | DEBUG | dev+main: the control-point smoke-test start mode in main.gd
 control_point_battle_state | QUERY | 
-reinforcement_delivery_configure | BYPASS | S12j: main.gd calls it mid-match when the first airfield completes; the simulation should configure the delivery zone itself (found in S12i: this was wrongly filed as SETUP)
 reinforcement_delivery_select_zone | COMMAND | SELECT_REINFORCEMENT_ZONE; a refusal reason is kept for the HUD
 reinforcement_delivery_request | COMMAND | REQUEST_REINFORCEMENT; a refusal reason is kept for the HUD
 reinforcement_delivery_set_resources | DEBUG | dev+main: the reinforcement-delivery smoke-test start mode in main.gd

@@ -118,6 +118,9 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             out.start_materials = static_cast<Coord>(r.number(*start, "materials", 0.0));
             out.start_fuel = static_cast<Coord>(r.number(*start, "fuel", 0.0));
         }
+        if (const auto reinforcements = economy->get("reinforcements")) {
+            out.reinforcement_zone_radius = static_cast<Coord>(r.number(*reinforcements, "zone_radius", 0.0));
+        }
     }
 
     for (const JsonValue& entry : r.list(root, "sides")) {

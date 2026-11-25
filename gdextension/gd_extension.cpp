@@ -264,7 +264,6 @@ protected:
         ClassDB::bind_method(D_METHOD("territory_get_installation_info", "x", "y"), &RtsExtension::territory_get_installation_info);
         ClassDB::bind_method(D_METHOD("control_point_battle_begin", "points", "player_faction", "enemy_faction", "hold_duration_ms"), &RtsExtension::control_point_battle_begin);
         ClassDB::bind_method(D_METHOD("control_point_battle_state"), &RtsExtension::control_point_battle_state);
-        ClassDB::bind_method(D_METHOD("reinforcement_delivery_configure", "x", "y", "radius", "faction_id"), &RtsExtension::reinforcement_delivery_configure);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_select_zone", "faction_id", "x", "y"), &RtsExtension::reinforcement_delivery_select_zone);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_request", "faction_id"), &RtsExtension::reinforcement_delivery_request);
         ClassDB::bind_method(D_METHOD("reinforcement_delivery_set_resources", "faction_id", "material", "energy"), &RtsExtension::reinforcement_delivery_set_resources);
@@ -388,12 +387,6 @@ protected:
         }
         state["points"] = points;
         return state;
-    }
-
-    bool reinforcement_delivery_configure(double x, double y, double radius, int64_t faction_id) const {
-        if (faction_id < 0 || faction_id > 2) return false;
-        return rts::runtime_simulation()->configure_reinforcement_delivery(static_cast<float>(x), static_cast<float>(y),
-            static_cast<float>(radius), static_cast<rts::FactionId>(faction_id));
     }
 
     // Orders that change the world are commands: they go in the queue and the next

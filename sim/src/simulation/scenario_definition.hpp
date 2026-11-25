@@ -102,6 +102,7 @@ struct ScenarioDefinition {
     std::string terrain_path;                     // resolved by the loader; empty means flat
     Coord terrain_scale = 1;
     Coord start_materials = 0, start_fuel = 0;    // what each side begins with
+    Coord reinforcement_zone_radius = 0;          // the player's delivery zone once an airfield stands; 0 = none
     std::vector<ScenarioSide> sides;              // player first, then the AI
     std::vector<ScenarioSite> sites;
     std::vector<ScenarioPowerNode> power_nodes;

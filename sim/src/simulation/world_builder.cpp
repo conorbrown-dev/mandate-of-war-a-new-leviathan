@@ -165,6 +165,9 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         ai_manager_->configure_assault(assault.min_x, assault.min_y, assault.max_x, assault.max_y,
                                        assault.first_wave, assault.wave_growth, assault.max_wave);
     }
+    if (scenario.reinforcement_zone_radius > 0) {
+        delivery_rule_ = DeliveryRule{true, scenario.sides[0].faction, scenario.reinforcement_zone_radius};
+    }
     world_summary_.built = true;
     return {};
 }

@@ -96,4 +96,13 @@ struct WorldSummary {
     bool built = false;
 };
 
+// The rule that opens a side's reinforcement delivery: the first time the side has a completed
+// airfield, its delivery zone is configured (until then the delivery says an airfield is
+// required). A scenario without a radius has no such rule.
+struct DeliveryRule {
+    bool enabled = false;
+    int faction = 0;
+    Coord radius = 0;
+};
+
 } // namespace rts

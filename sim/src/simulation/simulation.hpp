@@ -399,6 +399,10 @@ public:
     bool request_reinforcement_delivery(FactionId player);
     void set_reinforcement_resources(FactionId faction, float material, float energy);
     const ReinforcementDelivery& reinforcement_delivery() const { return reinforcement_delivery_; }
+    const DeliveryRule& delivery_rule() const { return delivery_rule_; }
+    // Declares which side's delivery opens when its first airfield completes (build_world does
+    // this from the scenario; a test that builds the same world by hand does it directly).
+    void set_delivery_rule(const DeliveryRule& rule) { delivery_rule_ = rule; }
 
     // Forces arrive by transport. With this on, ground units are not built in
     // the theatre: an order pays for the unit, waits out its build and flight
@@ -637,6 +641,7 @@ private:
     bool running_{false};
     LayoutState layout_;
     WorldSummary world_summary_;
+    DeliveryRule delivery_rule_;
     bool intelligence_tracking_ = false;
     FactionId intelligence_observer_ = FactionId::ELITE_PRECISION;
     bool ai_enabled_ = true;

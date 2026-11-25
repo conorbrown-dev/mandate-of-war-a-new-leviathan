@@ -642,21 +642,26 @@ func _start_reinforcement_delivery_smoke() -> void:
 func _activate_reinforcement_delivery_from_airfield() -> void:
 	if reinforcement_delivery_enabled or not reinforcement_delivery_waiting_for_airfield or extension == null:
 		return
-	if bool(extension.call("reinforcement_delivery_configure", 0.0, 0.0, 1200.0, HUMAN_PLAYER_ID)):
+	# The simulation opens the delivery by itself when the first airfield completes (its
+	# scenario's reinforcement rule); this only notices that it has and shows it.
+	var opened: Dictionary = extension.call("reinforcement_delivery_state")
+	var opened_state := int(opened.get("state", 0))
+	if opened_state >= 1 and opened_state <= 4:
 		reinforcement_delivery_enabled = true
 		reinforcement_delivery_waiting_for_airfield = false
 		reinforcement_presentation = ReinforcementPresentationScript.new()
 		add_child(reinforcement_presentation)
 		reinforcement_delivery_status = "AIRFIELD ONLINE // DELIVERY ZONE READY // G: STRATEGIC COMMAND"
-		var delivery: Dictionary = extension.call("reinforcement_delivery_state")
-		var zone := Vector2(float(delivery.get("x", 0.0)), float(delivery.get("y", 0.0)))
+		var zone := Vector2(float(opened.get("x", 0.0)), float(opened.get("y", 0.0)))
 		camera_target = Vector3(zone.x - 80.0, _terrain_height_at(zone.x - 80.0, zone.y), zone.y)
 		camera_distance = 420.0
 		target_camera_distance = 420.0
 		_update_camera(1.0)
 		_update_reinforcement_presentation()
 	else:
-		reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "AIRFIELD REQUIRED FOR REINFORCEMENTS"))
+		# Before the first tick the simulation has no reason yet; keep what was showing.
+		var reason := String(opened.get("reason", ""))
+		reinforcement_delivery_status = reason if not reason.is_empty() else "AIRFIELD REQUIRED FOR REINFORCEMENTS"
 
 
 ## The command network: native reports in, one spoken line and its text out.

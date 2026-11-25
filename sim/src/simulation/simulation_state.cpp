@@ -163,6 +163,9 @@ void Simulation::write_full_state(ByteWriter& out) const {
         out.u32(world_summary_.base[side]);
         out.u32(world_summary_.engineer[side]);
     }
+    out.boolean(delivery_rule_.enabled);
+    out.i32(delivery_rule_.faction);
+    put_f32(out, delivery_rule_.radius);
     out.u32(static_cast<uint32_t>(layout_.buildings.size()));
     for (const GeneratedBuilding& building : layout_.buildings) {
         put_f32(out, building.x); put_f32(out, building.y);
