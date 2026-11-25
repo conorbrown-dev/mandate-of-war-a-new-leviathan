@@ -31,6 +31,7 @@ NetworkManager::NetworkManager()
 }
 
 NetworkManager::~NetworkManager() {
+    if (simulation_) simulation_->set_network_port(nullptr);
     if (discovery_server_) {
         discovery_server_->shutdown();
         delete discovery_server_;
@@ -42,7 +43,9 @@ NetworkManager::~NetworkManager() {
 }
 
 void NetworkManager::set_simulation(Simulation* sim) {
+    if (simulation_ && simulation_ != sim) simulation_->set_network_port(nullptr);
     simulation_ = sim;
+    if (sim) sim->set_network_port(this);
 }
 
 bool NetworkManager::start_discovery_server(const std::string& server_name, const std::vector<uint8_t>& map_hash) {

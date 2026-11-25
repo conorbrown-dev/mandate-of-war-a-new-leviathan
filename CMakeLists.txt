@@ -63,11 +63,8 @@ set(SIMULATION_SOURCES
      src/production/production_manager.cpp
      src/production/requisition_manager.cpp
      src/network/buffer.cpp
-    src/network/network_manager.cpp
     src/network/serializer.cpp
     src/network/portable_snapshot.cpp
-    src/network/discovery.cpp
-    src/network/tcp_transport.cpp
     src/replay/replay_writer.cpp
     src/replay/replay_reader.cpp
      src/ecs/components/factions.cpp
@@ -94,11 +91,29 @@ set(SIMULATION_SOURCES
 # symbols for export, and one DLL has no dependency to resolve at load time.
 if(WIN32)
     add_library(rts_simulation STATIC ${SIMULATION_SOURCES})
-    target_link_libraries(rts_simulation PUBLIC ws2_32)
+
 else()
     add_library(rts_simulation SHARED ${SIMULATION_SOURCES})
 endif()
 target_include_directories(rts_simulation PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
+# === Network library ===
+
+# The transport. It depends on the simulation (it hashes state and delivers
+# commands); the simulation does not know it exists, only the NetworkPort it
+# implements (src/simulation/network_port.hpp). Migration step S5.
+add_library(rts_network STATIC
+    src/network/network_manager.cpp
+    src/network/discovery.cpp
+    src/network/tcp_transport.cpp
+    src/network/network_exports.cpp
+)
+set_target_properties(rts_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(rts_network PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rts_network PUBLIC rts_simulation)
+if(WIN32)
+    target_link_libraries(rts_network PUBLIC ws2_32)
+endif()
 
 # === GDExtension library ===
 
@@ -107,6 +122,7 @@ target_include_directories(rts_gdextension PUBLIC
     ${CMAKE_SOURCE_DIR}/src
 )
 target_link_libraries(rts_gdextension
+    rts_network
     rts_simulation
     godot::cpp
 )
@@ -178,7 +194,7 @@ add_executable(rts_tests
     tests/test_ecs.cpp
     tests/test_network.cpp
 )
-target_link_libraries(rts_tests rts_simulation)
+target_link_libraries(rts_tests rts_network rts_simulation)
 target_include_directories(rts_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_tests COMMAND rts_tests)
 set_tests_properties(rts_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -224,9 +240,10 @@ add_executable(rts_integration_tests
     tests/test_infantry.cpp
     tests/test_unit_data.cpp
     tests/test_unit_separation.cpp
+    tests/test_step.cpp
     tests/test_framework.hpp
 )
-target_link_libraries(rts_integration_tests rts_simulation)
+target_link_libraries(rts_integration_tests rts_network rts_simulation)
 target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

@@ -1,5 +1,5 @@
 #include "simulation/command_manager.hpp"
-#include "network/network_manager.hpp"
+#include "simulation/network_port.hpp"
 #include "network/types.hpp"
 
 namespace rts {
@@ -8,8 +8,8 @@ CommandManager::CommandManager(size_t input_buffer_capacity)
     : input_buffer_capacity_(input_buffer_capacity) {
 }
 
-void CommandManager::set_network_manager(NetworkManager* manager) {
-    network_manager_ = manager;
+void CommandManager::set_network_port(NetworkPort* port) {
+    network_port_ = port;
 }
 
 bool CommandManager::inject_local_command(const InputCommand& cmd) {
@@ -41,9 +41,9 @@ std::vector<InputCommand> CommandManager::get_local_commands() const {
 }
 
 void CommandManager::flush_local_commands() {
-    if (network_manager_ && !local_command_queue_.empty()) {
+    if (network_port_ && !local_command_queue_.empty()) {
         for (const auto& cmd : local_command_queue_) {
-            network_manager_->send_command(cmd);
+            network_port_->send_command(cmd);
         }
         local_command_queue_.clear();
     }

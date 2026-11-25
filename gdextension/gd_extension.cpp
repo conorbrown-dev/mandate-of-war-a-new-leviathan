@@ -1312,7 +1312,7 @@ public:
     }
     double get_game_speed() const { return rts::runtime_simulation()->game_speed(); }
     bool is_multiplayer_session() const {
-        return rts::runtime_simulation()->network_manager().is_multiplayer_session();
+        return rts::runtime_simulation()->is_multiplayer_session();
     }
 
     PackedFloat64Array get_tick_clock() const {

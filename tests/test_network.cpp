@@ -190,8 +190,9 @@ TEST(network_loopback_batch_drives_identical_local_match_tick) {
     const auto scenario = (std::filesystem::current_path() / "godot/project/scenarios/two_landmass_skirmish.json").string();
     if (!client_match.load(scenario) || !server_match.load(scenario)) throw std::runtime_error("Local matches failed to load");
     constexpr uint16_t port = 51235;
-    auto& server = server_simulation.network_manager();
-    auto& client = client_simulation.network_manager();
+    NetworkManager server, client;
+    server.set_simulation(&server_simulation);
+    client.set_simulation(&client_simulation);
     if (!server.listen(port)) throw std::runtime_error("Loopback TCP unavailable: network match proof was not executed");
     bool connected = false;
     std::thread connector([&] { connected = client.connect("127.0.0.1", port); });

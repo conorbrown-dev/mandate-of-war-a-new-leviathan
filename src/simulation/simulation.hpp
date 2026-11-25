@@ -15,7 +15,7 @@
 #include "logistics/logistics.hpp"
 #include "combat/combat_manager.hpp"
 #include "production/production_manager.hpp"
-#include "network/network_manager.hpp"
+#include "network_port.hpp"
 #include "replay/replay_writer.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -62,14 +62,22 @@ struct MoveTarget {
 class Simulation {
 public:
     Simulation();
+    ~Simulation();
+    Simulation(const Simulation&) = delete;
+    Simulation& operator=(const Simulation&) = delete;
 
     void start();
     void stop();
     void reset();
     void clear_entities();
+    // Legacy frame-time driver: accumulates delta_ms (scaled by game speed) and
+    // calls step() once per 50 ms. The accumulator leaves the simulation for the
+    // bridge in migration step S14.
     void update(float delta_ms);
+    // Advances the world by exactly one tick. Does nothing before start() or after stop().
+    void step();
     bool set_game_speed(float scale);
-    float game_speed() const { return network_manager_.is_multiplayer_session() ? 1.0f : game_speed_; }
+    float game_speed() const { return is_multiplayer_session() ? 1.0f : game_speed_; }
 
 
     SimulationState get_state() const;
@@ -241,7 +249,10 @@ public:
      const SpatialGrid& spatial_grid() const { return spatial_grid_; }
      ProductionManager& production_manager() { return production_manager_; }
      RequisitionManager& requisition_manager() { return requisition_manager_; }
-     NetworkManager& network_manager() { return network_manager_; }
+     // The transport is owned outside the simulation (see network_port.hpp). Null means a local match.
+     void set_network_port(NetworkPort* port) { network_ = port; }
+     NetworkPort* network_port() const { return network_; }
+     bool is_multiplayer_session() const { return network_ && network_->is_multiplayer_session(); }
      CommandManager& command_manager() { return command_manager_; }
      ComponentManager& component_manager() { return component_manager_; }
      AIManager& ai_manager() { return *ai_manager_; }
@@ -593,7 +604,7 @@ private:
     LogisticsManager logistics_manager_;
     CombatManager combat_manager_;
     ProductionManager production_manager_;
-    NetworkManager network_manager_;
+    NetworkPort* network_ = nullptr;
     CommandManager command_manager_;
     ReplayWriter& replay_writer() { return replay_writer_; }
     ReplayWriter replay_writer_;

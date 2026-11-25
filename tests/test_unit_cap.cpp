@@ -1,4 +1,5 @@
 #include "test_framework.hpp"
+#include "network/network_manager.hpp"
 #include "simulation/simulation.hpp"
 
 #include <memory>
@@ -92,13 +93,13 @@ TEST(unit_cap_rejects_reinforcement_without_charging) {
 }
 
 TEST(unit_cap_snapshot_holds_every_faction_at_the_cap) {
-    Simulation s; s.start();
+    Simulation s; NetworkManager network; network.set_simulation(&s); s.start();
     require(count_spawned(s, FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, 2000) == 2000, "elite fills its cap");
     require(count_spawned(s, FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 2000) == 2000, "mass fills its cap");
     require(count_spawned(s, FactionId::INDUSTRIAL_EXPERIMENTAL, UnitType::INDUSTRIAL_MBT, 2000) == 2000, "industrial fills its cap");
-    s.network_manager().send_snapshot();
+    network.send_snapshot();
     const auto snapshot = std::make_unique<Snapshot>();
-    require(s.network_manager().receive_snapshot(*snapshot), "snapshot is stored");
+    require(network.receive_snapshot(*snapshot), "snapshot is stored");
     require(snapshot->entity_count == 6000, "every capped unit is in the snapshot");
-    require(s.network_manager().snapshot_entities_dropped() == 0, "nothing was dropped");
+    require(network.snapshot_entities_dropped() == 0, "nothing was dropped");
 }

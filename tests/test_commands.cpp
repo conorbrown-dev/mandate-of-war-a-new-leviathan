@@ -1,4 +1,5 @@
 #include "test_framework.hpp"
+#include "network/network_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/movement_tuning.hpp"
 #include "simulation/economy_api.h"
@@ -1164,19 +1165,19 @@ TEST(game_speed_scales_wall_time_without_changing_fixed_tick_rules) {
 }
 
 TEST(game_speed_rejects_invalid_values_and_locks_native_multiplayer_to_normal) {
-    Simulation sim; sim.start(); sim.enable_ai(false);
+    Simulation sim; NetworkManager network; network.set_simulation(&sim); sim.start(); sim.enable_ai(false);
     check(sim.set_game_speed(0.75f), "valid speed accepted");
     for(const float invalid : {0.0f,-1.0f,0.24f,1.76f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()}) {
         check(!sim.set_game_speed(invalid), "invalid speed rejected");
         check(sim.game_speed()==0.75f, "invalid speed leaves current pacing intact");
     }
     check(sim.set_game_speed(1.75f), "offline game can speed up");
-    check(sim.network_manager().listen(0), "real native multiplayer listener opens");
+    check(network.listen(0), "real native multiplayer listener opens");
     check(sim.game_speed()==1.0f, "hosting immediately locks effective speed to normal");
     check(!sim.set_game_speed(0.25f), "native API cannot slow multiplayer");
     check(!sim.set_game_speed(1.75f), "native API cannot speed up multiplayer");
     for(int i=0;i<4;++i) sim.update(250);
     check(sim.simulation_tick()==20, "multiplayer clock remains exactly normal speed");
-    sim.network_manager().reset();
+    network.reset();
     check(sim.game_speed()==1.0f, "leaving multiplayer does not restore an old fast speed");
 }

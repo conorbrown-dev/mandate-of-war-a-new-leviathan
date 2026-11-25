@@ -12,7 +12,6 @@
 #include "simulation/movement_tuning.hpp"
 #include "network/types.hpp"
 #include "network/buffer.hpp"
-#include "network/network_manager.hpp"
 #include "network/serializer.hpp"
 #include "economy_api.h"
 #include "ecs/components/factions.hpp"
@@ -40,9 +39,13 @@ Simulation::Simulation() {
         record_combat_event(kind, entity, vx, vy);
     });
     logistics_manager_.set_component_manager(&component_manager_);
-    network_manager_.set_simulation(this);
+
     ai_manager_ = std::make_unique<AIManager>();
     ai_manager_->set_simulation(this);
+}
+
+Simulation::~Simulation() {
+    if (network_) network_->simulation_destroyed();
 }
 
 void Simulation::start() {
@@ -62,7 +65,7 @@ void Simulation::start() {
     logistics_manager_.reset();
     combat_manager_.reset();
     production_manager_.reset();
-    network_manager_.reset();
+    if (network_) network_->reset();
     ai_manager_->reset();
     command_manager_.clear();
     command_log_.clear();
@@ -151,7 +154,7 @@ int Simulation::unit_count(FactionId faction_id) const {
 }
 
 bool Simulation::set_game_speed(float scale) {
-    if (network_manager_.is_multiplayer_session()) {
+    if (is_multiplayer_session()) {
         game_speed_ = 1.0f;
         return false;
     }
@@ -165,33 +168,41 @@ void Simulation::update(float delta_ms) {
         return;
     }
 
-    if (network_manager_.is_multiplayer_session()) game_speed_ = 1.0f;
+    if (is_multiplayer_session()) game_speed_ = 1.0f;
     // Clamp incoming wall time, then scale it. Preserve the fractional tick:
     // capping the scaled accumulator discards time at 25/175% on long frames.
     elapsed_ms_ += std::min(delta_ms, MAX_CATCH_UP_MS) * game_speed_;
     
     while (elapsed_ms_ >= 50.0f) {
-        const auto tick_start = std::chrono::steady_clock::now();
-        tick_++;
-        network_manager_.receive_packets();
-        feed_playback();
-        process_network_commands();
-        process_commands();
-        prediction_phase(50.0f);
-        combat_phase(50.0f);
-        environment_phase(50.0f);
-        logistics_phase(50.0f);
-        economy_phase(50.0f);
-        if (ai_enabled_) ai_manager_->update(50.0f);
-        record_match_tick();
-        network_manager_.update(50.0f);
-        last_tick_ms_ = static_cast<float>(
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count()
-        );
+        step();
         elapsed_ms_ -= 50.0f;
-        
         write_replay_portable_snapshot();
     }
+}
+
+// Exactly one 50 ms simulation tick. This is the tick entry point: the phase
+// order below is a gameplay rule (docs/architecture/migration-plan.md, S10 turns
+// it into a declared schedule). update() above only turns frame time into calls
+// to this.
+void Simulation::step() {
+    if (!running_) return;
+    const auto tick_start = std::chrono::steady_clock::now();
+    tick_++;
+    if (network_) network_->receive_packets();
+    feed_playback();
+    process_network_commands();
+    process_commands();
+    prediction_phase(50.0f);
+    combat_phase(50.0f);
+    environment_phase(50.0f);
+    logistics_phase(50.0f);
+    economy_phase(50.0f);
+    if (ai_enabled_) ai_manager_->update(50.0f);
+    record_match_tick();
+    if (network_) network_->update(50.0f);
+    last_tick_ms_ = static_cast<float>(
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count()
+    );
 }
 
 SimulationState Simulation::get_state() const {
@@ -4482,103 +4493,6 @@ extern "C" {
 }
 
 extern "C" {
-    void network_send_visual_pack_handshake(const char* pack_id, uint32_t pack_version, const char* pack_hash) {
-        if (!pack_id || !pack_hash) return;
-        rts::ConnectionHandshake handshake{};
-        handshake.protocol_version = rts::NETWORK_PROTOCOL_VERSION;
-        handshake.visual_pack_version = pack_version;
-        std::strncpy(reinterpret_cast<char*>(handshake.visual_pack_id), pack_id, rts::VISUAL_PACK_ID_LENGTH);
-        std::strncpy(reinterpret_cast<char*>(handshake.visual_pack_hash), pack_hash, rts::VISUAL_PACK_HASH_LENGTH);
-        get_simulation()->network_manager().send_handshake(handshake);
-    }
-
-    void network_set_expected_visual_pack(const char* pack_id, uint32_t pack_version, const char* pack_hash) {
-        if (!pack_id || !pack_hash) return;
-        rts::ConnectionHandshake handshake{};
-        handshake.protocol_version = rts::NETWORK_PROTOCOL_VERSION;
-        handshake.visual_pack_version = pack_version;
-        std::strncpy(reinterpret_cast<char*>(handshake.visual_pack_id), pack_id, rts::VISUAL_PACK_ID_LENGTH);
-        std::strncpy(reinterpret_cast<char*>(handshake.visual_pack_hash), pack_hash, rts::VISUAL_PACK_HASH_LENGTH);
-        get_simulation()->network_manager().set_expected_handshake(handshake);
-    }
-
-    void network_update(float delta_ms) {
-        get_simulation()->network_manager().update(delta_ms);
-    }
-    
-    void network_send_command(uint32_t tick, int entity_id, int cmd_type, float target_x, float target_y) {
-        InputCommand cmd;
-        cmd.tick_id = tick;
-        cmd.player_id = static_cast<uint8_t>(entity_id);
-        cmd.cmd_type = static_cast<uint8_t>(cmd_type);
-        cmd.target_x = static_cast<uint16_t>(target_x);
-        cmd.target_y = static_cast<uint16_t>(target_y);
-        cmd.extra = 0;
-        get_simulation()->network_manager().send_command(cmd);
-    }
-    
-    int network_receive_command(uint32_t* tick, int* entity_id, int* cmd_type, float* target_x, float* target_y) {
-        InputCommand cmd;
-        if (get_simulation()->network_manager().receive_command(cmd)) {
-            *tick = cmd.tick_id;
-            *entity_id = static_cast<int>(cmd.player_id);
-            *cmd_type = static_cast<int>(cmd.cmd_type);
-            *target_x = static_cast<float>(cmd.target_x);
-            *target_y = static_cast<float>(cmd.target_y);
-            return 1;
-        }
-        return 0;
-    }
-    
-    void network_set_remote_position(int entity_id, float x, float y) {
-        get_simulation()->network_manager().set_remote_position(static_cast<EntityId>(entity_id), x, y);
-    }
-    
-    int network_get_remote_position(int entity_id, float* x, float* y) {
-        return get_simulation()->network_manager().get_remote_position(static_cast<EntityId>(entity_id), *x, *y);
-    }
-    
-    uint64_t network_bytes_sent() {
-        return get_simulation()->network_manager().bytes_sent();
-    }
-    
-    uint64_t network_bytes_received() {
-        return get_simulation()->network_manager().bytes_received();
-    }
-    
-    uint32_t network_packets_sent() {
-        return get_simulation()->network_manager().packets_sent();
-    }
-    
-    uint32_t network_packets_received() {
-        return get_simulation()->network_manager().packets_received();
-    }
-    
-    float network_ping_ms() {
-        return get_simulation()->network_manager().ping_ms();
-    }
-    
-    float network_jitter_ms() {
-        return get_simulation()->network_manager().jitter_ms();
-    }
-    
-    float network_packet_loss_pct() {
-        return get_simulation()->network_manager().packet_loss_pct();
-    }
-    
-    uint32_t network_packets_lost() {
-        return get_simulation()->network_manager().packets_lost();
-    }
-    
-    void network_send_delta_snapshot(uint32_t snapshot_id) {
-        get_simulation()->network_manager().send_delta_snapshot(snapshot_id);
-    }
-    
-    int network_receive_delta_snapshot(uint32_t* snapshot_data) {
-        DeltaSnapshot* snapshot = reinterpret_cast<DeltaSnapshot*>(snapshot_data);
-        return get_simulation()->network_manager().receive_delta_snapshot(*snapshot) ? 1 : 0;
-    }
-    
     // Faction extern "C" wrappers
     void simulation_initialize_faction(int faction_id, float x, float y) {
         rts::Simulation* sim = get_simulation();
@@ -5245,7 +5159,7 @@ void rts::Simulation::process_commands() {
         const auto& cmd = local_commands[i++];
         if (!validate_command(cmd, tick_)) continue;
         if (!retasks_recon_flight(cmd)) release_recon_flight(cmd.entity_id);
-        if (network_manager_.is_connected()) network_manager_.send_command(cmd);
+        if (network_ && network_->is_connected()) network_->send_command(cmd);
         command_log_.push_back(cmd);
         match_record_.add_command(cmd);
         if (retask_recon_flight(cmd)) continue;
@@ -5257,7 +5171,7 @@ void rts::Simulation::process_commands() {
                     next.target_x != cmd.target_x || next.target_y != cmd.target_y || next.extra != cmd.extra) break;
                 ++i;
                 if (validate_command(next, tick_) && std::find(formation.begin(), formation.end(), next.entity_id) == formation.end()) {
-                    if (network_manager_.is_connected()) network_manager_.send_command(next);
+                    if (network_ && network_->is_connected()) network_->send_command(next);
                     if (!retasks_recon_flight(next)) release_recon_flight(next.entity_id);
                     command_log_.push_back(next);
                     match_record_.add_command(next);
@@ -5277,7 +5191,7 @@ void rts::Simulation::process_commands() {
 
 void rts::Simulation::process_network_commands() {
     InputCommand cmd{};
-    while (network_manager_.receive_command(cmd)) {
+    while (network_ && network_->receive_command(cmd)) {
         if (!validate_command(cmd, tick_)) continue;
         if (!retasks_recon_flight(cmd)) release_recon_flight(cmd.entity_id);
         command_log_.push_back(cmd);

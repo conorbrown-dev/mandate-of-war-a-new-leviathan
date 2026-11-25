@@ -10,25 +10,26 @@
 #include "types.hpp"
 #include "discovery.hpp"
 #include "tcp_transport.hpp"
+#include "simulation/network_port.hpp"
 
 namespace rts {
 
 class Simulation;
 
-class NetworkManager {
+class NetworkManager final : public NetworkPort {
 public:
     NetworkManager();
     
     void set_simulation(Simulation* sim);
     
-    void update(float delta_ms);
+    void update(float delta_ms) override;
     
     bool start_discovery_server(const std::string& server_name, const std::vector<uint8_t>& map_hash);
     bool start_discovery_client();
     void update_discovery(float delta_ms);
     
-    void send_command(const InputCommand& cmd);
-    bool receive_command(InputCommand& cmd);
+    void send_command(const InputCommand& cmd) override;
+    bool receive_command(InputCommand& cmd) override;
     
     void send_snapshot();
     bool receive_snapshot(Snapshot& snapshot);
@@ -58,8 +59,8 @@ public:
      bool connect(const std::string& host, uint16_t port = TCP_PORT);
      bool listen(uint16_t port = TCP_PORT);
      bool accept();
-     bool is_connected() const { return tcp_transport_.is_connected(); }
-     bool is_multiplayer_session() const { return multiplayer_session_; }
+     bool is_connected() const override { return tcp_transport_.is_connected(); }
+     bool is_multiplayer_session() const override { return multiplayer_session_; }
      
      void send_handshake(const ConnectionHandshake& handshake);
      bool receive_handshake(ConnectionHandshake& handshake);
@@ -73,13 +74,14 @@ public:
       
       void capture_snapshot_checksum();
       
-      void receive_packets();
+      void receive_packets() override;
      
-      void reset();
+      void reset() override;
      
      void validate_checksums();
      
-     ~NetworkManager();
+     void simulation_destroyed() override { simulation_ = nullptr; }
+     ~NetworkManager() override;
 
 private:
     Simulation* simulation_{nullptr};
