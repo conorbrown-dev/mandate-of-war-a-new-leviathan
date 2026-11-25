@@ -35,6 +35,7 @@ OrderState sample() {
     s.ferry_flights[32] = ferry;
     s.ferry_flights[33] = FerryFlight{};  // no approach yet
     s.air_orbits[31] = AirOrbit{1.0f, 2.0f, 0.5f, 800.0f};
+    s.pending_builds[7] = {PendingBuild{102, Position{10, 20, 0}, Position{5, 20, 0}, true}, PendingBuild{100, Position{30, 40, 0}, Position{}, false}};
     return s;
 }
 }  // namespace
@@ -119,6 +120,12 @@ TEST(every_order_field_is_covered_by_the_bytes) {
     check(changed([](OrderState& s) { s.ferry_flights.at(33).leaving = true; }), "ferry leaving");
     check(changed([](OrderState& s) { s.air_orbits.at(31).angle += 0.1f; }), "orbit angle");
     check(changed([](OrderState& s) { s.air_orbits.at(31).radius += 1; }), "orbit radius");
+    check(changed([](OrderState& s) { s.pending_builds.at(7).front().build_type = 101; }), "build type");
+    check(changed([](OrderState& s) { s.pending_builds.at(7).front().target.x += 1; }), "build site");
+    check(changed([](OrderState& s) { s.pending_builds.at(7).front().approach.y += 1; }), "build approach");
+    check(changed([](OrderState& s) { s.pending_builds.at(7)[1].started = true; }), "build started");
+    check(changed([](OrderState& s) { s.pending_builds.at(7).pop_front(); }), "a build done");
+    check(changed([](OrderState& s) { std::swap(s.pending_builds.at(7)[0], s.pending_builds.at(7)[1]); }), "build order");
 }
 
 TEST(standing_orders_are_part_of_the_full_simulation_hash) {

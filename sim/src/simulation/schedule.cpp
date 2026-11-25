@@ -6,13 +6,14 @@ namespace rts {
 
 namespace {
 
-constexpr std::array<ScheduledSystem, 25> kSchedule{{
+constexpr std::array<ScheduledSystem, 26> kSchedule{{
     {SystemId::AdvanceTick, "advance_tick"},
     {SystemId::ReceivePackets, "receive_packets"},
     {SystemId::FeedPlayback, "feed_playback"},
     {SystemId::ProcessNetworkCommands, "process_network_commands"},
     {SystemId::ProcessCommands, "process_commands"},
     {SystemId::Prediction, "prediction"},
+    {SystemId::EngineerBuilds, "engineer_builds"},
     {SystemId::Combat, "combat"},
     {SystemId::Roads, "roads"},
     {SystemId::Territory, "territory"},

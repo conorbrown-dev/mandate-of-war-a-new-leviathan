@@ -23,6 +23,7 @@ enum class SystemId : uint8_t {
     ProcessCommands,
     // Move, shoot, then the world around them.
     Prediction,
+    EngineerBuilds,
     Combat,
     Roads,
     Territory,

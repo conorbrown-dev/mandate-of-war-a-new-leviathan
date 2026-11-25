@@ -66,7 +66,11 @@ enum class CommandType : uint8_t {
     QUEUE_ROAD = 12,                  // entity = engineer, x,y = start, extra = end (two int16, command scale)
     DESTROY_SITE = 13,                // entity = a unit of the side, x,y = the site
     SELECT_REINFORCEMENT_ZONE = 14,   // x,y = the airfield clicked
-    REQUEST_REINFORCEMENT = 15
+    REQUEST_REINFORCEMENT = 15,
+    // An engineer walks to a site and places what it was told to build there:
+    // x,y = the site, extra = what (below 100 a unit type, from 100 a structure),
+    // bit 16 = add to the engineer's build queue instead of replacing it.
+    ENGINEER_BUILD = 16
 };
 
 constexpr uint8_t RETIRED_RESEARCH_COMMAND = 8;

@@ -136,6 +136,7 @@ void Simulation::clear_entities() {
     orders_.patrol_orders.clear();
     orders_.ferry_flights.clear();
     orders_.air_orbits.clear();
+    orders_.pending_builds.clear();
     component_manager_.cleanup_all();
     spatial_grid_.clear();
     entity_manager_.clear();
@@ -211,6 +212,7 @@ void Simulation::run_system(SystemId id) {
         case SystemId::ProcessNetworkCommands: process_network_commands(); break;
         case SystemId::ProcessCommands: process_commands(); break;
         case SystemId::Prediction: prediction_phase(delta_ms); break;
+        case SystemId::EngineerBuilds: update_engineer_builds(); break;
         case SystemId::Combat: combat_phase(delta_ms); break;
         case SystemId::Roads: update_roads(delta_ms); break;
         case SystemId::Territory: territorial_control_.update(delta_ms); break;
@@ -1622,7 +1624,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         if (prototype != get_unit_prototypes().end() && prototype->second.cargo_transport) return false;
     }
     if (cmd.tick_id != execution_tick || cmd.player_id > 2 ||
-        cmd.cmd_type > static_cast<uint8_t>(CommandType::REQUEST_REINFORCEMENT) ||
+        cmd.cmd_type > static_cast<uint8_t>(CommandType::ENGINEER_BUILD) ||
         cmd.cmd_type == RETIRED_RESEARCH_COMMAND) {
         log_message("VALIDATE_FAIL: tick_id mismatch or invalid player_id/cmd_type (entity=%u player=%u tick=%u exec=%u type=%u)\n", cmd.entity_id, cmd.player_id, cmd.tick_id, execution_tick, cmd.cmd_type);
         return false;
@@ -1653,7 +1655,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     if (type != CommandType::MOVE && type != CommandType::PATROL && type != CommandType::DEFEND &&
         type != CommandType::BUILD && type != CommandType::INSTALL &&
         type != CommandType::QUEUE_UNIT && type != CommandType::QUEUE_ROAD && type != CommandType::DESTROY_SITE &&
-        type != CommandType::SELECT_REINFORCEMENT_ZONE &&
+        type != CommandType::SELECT_REINFORCEMENT_ZONE && type != CommandType::ENGINEER_BUILD &&
         (cmd.target_x != 0 || cmd.target_y != 0)) {
         log_message("VALIDATE_FAIL: invalid target for command type (entity=%u type=%u target=(%d,%d))\n", cmd.entity_id, cmd.cmd_type, cmd.target_x, cmd.target_y);
         return false;
@@ -1667,6 +1669,13 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const bool target_ok = type != CommandType::REQUEST_REINFORCEMENT || (cmd.target_x == 0 && cmd.target_y == 0);
         const bool ok = from_post && extra_ok && target_ok;
         if (!ok) log_message("VALIDATE_FAIL: faction order must come from the command post (entity=%u type=%u extra=%u)\n", cmd.entity_id, cmd.cmd_type, cmd.extra);
+        return ok;
+    }
+    if (type == CommandType::ENGINEER_BUILD) {
+        const uint32_t build_type = cmd.extra & 0xFFFFu;
+        const bool known = build_type < 100 ? true : build_type - 100 <= 3;
+        const bool ok = is_construction_unit(cmd.entity_id) && (cmd.extra & ~(0xFFFFu | ENGINEER_BUILD_QUEUE_FLAG)) == 0 && known && build_type <= 255 + 100;
+        if (!ok) log_message("VALIDATE_FAIL: build order needs a construction unit and a known build (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::QUEUE_ROAD) {
@@ -2010,6 +2019,110 @@ std::string Simulation::reinforcement_request_refusal(FactionId player) const {
 size_t Simulation::issue_reinforcement_request_command(FactionId player) {
     if (!reinforcement_request_refusal(player).empty()) return 0;
     return issue_commands({production_manager_.faction_line(player)}, player, CommandType::REQUEST_REINFORCEMENT);
+}
+
+std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y) const {
+    if (!is_construction_unit(engineer)) return "NOT A CONSTRUCTION UNIT";
+    const auto* owner = component_manager_.get_component<Faction>(engineer);
+    if (!owner || owner->faction_id != faction) return "NOT THIS SIDE'S ENGINEER";
+    if (build_type >= 100) return structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), x, y);
+    if (build_type > 255) return "UNKNOWN BUILD";
+    return unit_order_refusal(faction, static_cast<UnitType>(build_type));
+}
+
+size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y, bool queued) {
+    if (!engineer_build_refusal(engineer, faction, build_type, x, y).empty()) return 0;
+    return issue_commands({engineer}, faction, CommandType::ENGINEER_BUILD, x, y,
+                          static_cast<uint32_t>(build_type) | (queued ? ENGINEER_BUILD_QUEUE_FLAG : 0u));
+}
+
+namespace {
+constexpr Coord kUnitSiteStandoffMeters = 7.0f;       // from the centre of a unit's build site
+constexpr Coord kStructureStandoffMargin = 10.0f;     // beyond a structure's clearance edge
+constexpr Coord kBuildArrivalMeters = 4.0f;           // how close the engineer must be to place the order
+}  // namespace
+
+bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
+    const auto* position = component_manager_.get_component<Position>(engineer);
+    if (!position) return false;
+    Coord dx = build.target.x - position->x, dy = build.target.y - position->y;
+    Coord length = std::hypot(dx, dy);
+    if (length * length < 0.001f) { dx = 1.0f; dy = 0.0f; length = 1.0f; }
+    dx /= length;
+    dy /= length;
+    Coord standoff = kUnitSiteStandoffMeters;
+    if (build.build_type >= 100) {
+        // Stand just past the structure's clearance, on the side the engineer comes from.
+        const StructureSiteRules rules = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
+        const Coord cell = pathfinding_.cell_size();
+        const Coord half_x = rules.footprint_x * 0.5f + cell * 1.5f;
+        const Coord half_y = rules.footprint_y * 0.5f + cell * 1.5f;
+        if (half_x > 0.0f && half_y > 0.0f) {
+            Coord edge = std::numeric_limits<Coord>::infinity();
+            if (std::abs(dx) > 0.0001f) edge = std::min(edge, half_x / std::abs(dx));
+            if (std::abs(dy) > 0.0001f) edge = std::min(edge, half_y / std::abs(dy));
+            standoff = edge + kStructureStandoffMargin;
+        }
+    }
+    build.approach = Position{build.target.x - dx * standoff, build.target.y - dy * standoff, 0.0f};
+    if (!std::isfinite(build.approach.x) || !std::isfinite(build.approach.y)) return false;
+    move_unit_with_route(engineer, build.approach.x, build.approach.y,
+                         build.approach.x + movement::kMinimumFormationSpacingMeters, build.approach.y + movement::kMinimumFormationSpacingMeters);
+    build.started = true;
+    return true;
+}
+
+void Simulation::order_engineer_build(EntityId engineer, uint16_t build_type, Coord x, Coord y, bool queued) {
+    auto& builds = orders_.pending_builds[engineer];
+    if (!queued) builds.clear();
+    PendingBuild build;
+    build.build_type = build_type;
+    build.target = Position{x, y, 0.0f};
+    const bool first = builds.empty();
+    builds.push_back(build);
+    if (first && !start_engineer_build(engineer, builds.front())) builds.pop_front();
+    if (builds.empty()) orders_.pending_builds.erase(engineer);
+}
+
+void Simulation::drop_builds_on_new_order(const InputCommand& cmd) {
+    switch (static_cast<CommandType>(cmd.cmd_type)) {
+        case CommandType::MOVE: case CommandType::STOP: case CommandType::ATTACK: case CommandType::PATROL:
+        case CommandType::DEFEND: case CommandType::HARVEST: case CommandType::RETURN: case CommandType::INSTALL:
+            orders_.pending_builds.erase(static_cast<EntityId>(cmd.entity_id));
+            break;
+        default: break;
+    }
+}
+
+void Simulation::update_engineer_builds() {
+    std::vector<EntityId> finished;
+    for (auto& [engineer, builds] : orders_.pending_builds) {  // ascending id
+        const auto* position = component_manager_.get_component<Position>(engineer);
+        const auto* owner = component_manager_.get_component<Faction>(engineer);
+        if (!position || !owner || get_unit_is_dead(engineer)) {
+            finished.push_back(engineer);
+            continue;
+        }
+        while (!builds.empty()) {
+            PendingBuild& build = builds.front();
+            if (!build.started && !start_engineer_build(engineer, build)) {
+                builds.pop_front();
+                continue;
+            }
+            const Coord dx = position->x - build.approach.x, dy = position->y - build.approach.y;
+            if (dx * dx + dy * dy > kBuildArrivalMeters * kBuildArrivalMeters) break;
+            // Arrived: hand the order to the production line, under its usual rules.
+            if (build.build_type >= 100) {
+                queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
+                                static_cast<uint8_t>(build.build_type - 100), build.target.x, build.target.y);
+            } else {
+                order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
+            }
+            builds.pop_front();  // the next one, if any, starts on the next pass of this loop
+        }
+        if (builds.empty()) finished.push_back(engineer);
+    }
+    for (const EntityId engineer : finished) orders_.pending_builds.erase(engineer);
 }
 
 bool Simulation::is_construction_unit(EntityId entity) const {
@@ -5311,6 +5424,7 @@ void rts::Simulation::process_commands() {
         const auto& cmd = local_commands[i++];
         if (!validate_command(cmd, tick_)) continue;
         if (!retasks_recon_flight(cmd)) release_recon_flight(cmd.entity_id);
+        drop_builds_on_new_order(cmd);
         if (network_ && network_->is_connected()) network_->send_command(cmd);
         command_log_.push_back(cmd);
         match_record_.add_command(cmd);
@@ -5325,6 +5439,7 @@ void rts::Simulation::process_commands() {
                 if (validate_command(next, tick_) && std::find(formation.begin(), formation.end(), next.entity_id) == formation.end()) {
                     if (network_ && network_->is_connected()) network_->send_command(next);
                     if (!retasks_recon_flight(next)) release_recon_flight(next.entity_id);
+                    drop_builds_on_new_order(next);
                     command_log_.push_back(next);
                     match_record_.add_command(next);
                     // A recon plane in the group flies to the point itself, not in formation.
@@ -5380,7 +5495,6 @@ bool rts::Simulation::retask_recon_flight(const InputCommand& cmd) {
 void rts::Simulation::process_command_internal(const InputCommand& cmd) {
     if (!validate_command(cmd, tick_)) return;
     if (retask_recon_flight(cmd)) return;
-    
     switch (cmd.cmd_type) {
         case static_cast<uint8_t>(CommandType::MOVE): {
             if (auto* aircraft=component_manager_.get_component<Aircraft>(cmd.entity_id);
@@ -5471,6 +5585,13 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             const float requisition_y = static_cast<float>(cmd.target_y) / command_position_scale_;
             const UnitType unit_type = static_cast<UnitType>(cmd.extra);
             requisition_unit(static_cast<EntityId>(cmd.entity_id), requisition_x, requisition_y, unit_type);
+            break;
+        }
+        case static_cast<uint8_t>(CommandType::ENGINEER_BUILD): {
+            order_engineer_build(static_cast<EntityId>(cmd.entity_id), static_cast<uint16_t>(cmd.extra & 0xFFFFu),
+                                 static_cast<Coord>(cmd.target_x) / command_position_scale_,
+                                 static_cast<Coord>(cmd.target_y) / command_position_scale_,
+                                 (cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) != 0);
             break;
         }
         case static_cast<uint8_t>(CommandType::QUEUE_UNIT): {

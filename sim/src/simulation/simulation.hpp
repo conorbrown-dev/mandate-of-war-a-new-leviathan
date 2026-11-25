@@ -141,6 +141,14 @@ public:
     std::string reinforcement_request_refusal(FactionId player) const;
     size_t issue_reinforcement_request_command(FactionId player);
     std::string fuel_shipment_refusal(FactionId player, bool by_sea) const;
+    // An engineer is told to build something at a site. The simulation walks it to a
+    // spot just outside the footprint (10 m beyond it; 7 m from a unit site), and places
+    // the order there, once it is within 4 m. `queued` adds to its list instead of
+    // replacing it, so a row of buildings is done in order. A new move, stop or attack
+    // order to the engineer drops its builds. (This was GDScript's job in main.gd.)
+    static constexpr uint32_t ENGINEER_BUILD_QUEUE_FLAG = 0x10000u;
+    std::string engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y) const;
+    size_t issue_engineer_build_command(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y, bool queued = false);
     bool is_construction_unit(EntityId entity) const;
     // True while the faction's line holds a job for this structure type,
     // counting the earthworks that level its site.
@@ -763,6 +771,13 @@ private:
     void update_control_points(float delta_ms);
     void update_reinforcements(float delta_ms);
     void refresh_vision_when_due();
+    void update_engineer_builds();
+    // An engineer given a move, stop, attack or similar order gives up its builds.
+    void drop_builds_on_new_order(const InputCommand& cmd);
+    void order_engineer_build(EntityId engineer, uint16_t build_type, Coord x, Coord y, bool queued);
+    // Starts the front build of an engineer: works out where it stands and sends it there.
+    // False (and the build is dropped) if there is nowhere to send it.
+    bool start_engineer_build(EntityId engineer, PendingBuild& build);
     void update_player_intelligence();
     void logistics_phase(float delta_ms);
     void economy_phase(float delta_ms);

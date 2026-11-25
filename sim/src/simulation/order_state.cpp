@@ -101,6 +101,17 @@ void write_order_state(ByteWriter& out, const OrderState& s) {
         put_f32(out, orbit.cx); put_f32(out, orbit.cy);
         put_f32(out, orbit.angle); put_f32(out, orbit.radius);
     }
+    out.u32(static_cast<uint32_t>(s.pending_builds.size()));
+    for (const auto& [id, builds] : s.pending_builds) {
+        out.u32(id);
+        out.u32(static_cast<uint32_t>(builds.size()));
+        for (const PendingBuild& build : builds) {  // the order they will be done in
+            out.u16(build.build_type);
+            put_position(out, build.target);
+            put_position(out, build.approach);
+            out.boolean(build.started);
+        }
+    }
 }
 
 bool read_order_state(ByteReader& in, OrderState& s) {
@@ -171,6 +182,22 @@ bool read_order_state(ByteReader& in, OrderState& s) {
         orbit.cx = get_f32(in); orbit.cy = get_f32(in);
         orbit.angle = get_f32(in); orbit.radius = get_f32(in);
         s.air_orbits[id] = orbit;
+    }
+    count = in.u32();
+    if (!plausible(in, count, 8)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        const EntityId id = in.u32();
+        const uint32_t builds = in.u32();
+        if (!plausible(in, builds, 27)) return false;
+        auto& queue = s.pending_builds[id];
+        for (uint32_t b = 0; b < builds; ++b) {
+            PendingBuild build;
+            build.build_type = in.u16();
+            build.target = get_position(in);
+            build.approach = get_position(in);
+            build.started = in.boolean();
+            queue.push_back(build);
+        }
     }
     return in.ok();
 }

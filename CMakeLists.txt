@@ -240,6 +240,7 @@ add_executable(rts_integration_tests
     tests/test_manager_state.cpp
     tests/test_schedule.cpp
     tests/test_orders_as_commands.cpp
+    tests/test_engineer_builds.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)

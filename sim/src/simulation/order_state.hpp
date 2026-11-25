@@ -59,6 +59,16 @@ struct AirOrbit {
     float radius = 0.0f;
 };
 
+// One thing an engineer has been told to build, and where it will stand to do it.
+// build_type is a unit type below 100, a structure (build_type - 100) from 100.
+struct PendingBuild {
+    uint16_t build_type = 0;
+    Position target{};
+    Position approach{};
+    // False while it waits its turn in the queue; true once the engineer is on its way.
+    bool started = false;
+};
+
 // Every standing movement order and flight plan, as plain data. A world
 // resource: Simulation drives it each tick and keeps none of it privately.
 // All tables are ordered by entity id.
@@ -70,6 +80,8 @@ struct OrderState {
     std::map<EntityId, ReconFlight> recon_flights;
     std::map<EntityId, FerryFlight> ferry_flights;
     std::map<EntityId, AirOrbit> air_orbits;
+    // An engineer's builds in the order it will do them. The front one is under way.
+    std::map<EntityId, std::deque<PendingBuild>> pending_builds;
 };
 
 void write_order_state(mow::sim::ByteWriter& out, const OrderState& state);
