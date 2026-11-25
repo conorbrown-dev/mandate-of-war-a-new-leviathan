@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 project(rts_simulation VERSION 0.1.0 LANGUAGES CXX)
 
+# mow_sim is its own CMake project (see sim/CMakeLists.txt). It is added first,
+# before godot-cpp is fetched and before any directory-wide include path is set,
+# so nothing Godot-related can ever be in its reach.
+enable_testing()
+add_subdirectory(sim)
+
 include(FetchContent)
 
 # A clean checkout must not depend on an ignored, prebuilt vendor tree.  The
@@ -87,6 +93,9 @@ set(SIMULATION_SOURCES
 # === Include directories ===
 
 include_directories(${CMAKE_SOURCE_DIR}/src)
+# There is deliberately no directory-wide include_directories(): every target
+# names the include paths it needs, so a new layer cannot pick up src/ (or
+# anything else) by accident. See docs/architecture/migration-plan.md, S3.
 
 # === Simulation library ===
 

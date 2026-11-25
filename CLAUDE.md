@@ -14,13 +14,13 @@ Near-future RTS in C++ and Godot. The game rules run in a deterministic, engine-
 Migration status: the restructure in `docs/architecture/migration-plan.md` is in progress. Commands marked *(planned, S#)* do not exist until that step lands; do not invent them. Today everything builds as one CMake project.
 
 - Build everything (works today, Windows MSVC or Linux g++): `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build --config Release`. This fetches godot-cpp and glm.
-- Build the simulation alone, no Godot or network needed *(planned, S2)*: `cmake -S sim -B build-sim && cmake --build build-sim`.
+- Build and test the simulation alone, no Godot, network or downloads (works today): `cmake -S sim -B build-sim && cmake --build build-sim && ctest --test-dir build-sim --output-on-failure`.
 - Run unit and integration tests (works today): `ctest --test-dir build --output-on-failure -C Release`. Four programs: `rts_tests`, `test_portable_snapshot`, `rts_integration_tests`, `faction_balance`. A zero-test run is a failure.
 - Run determinism, golden-hash, and replay tests *(planned, S13 and S27)*: `ctest --test-dir build -R "determinism|golden|replay|roundtrip"`.
 - Run headless match *(planned, S13)*: `build/tools/mow_runner --seed N --ticks N --commands file`. Until then `Skirmish` (`src/simulation/skirmish.hpp`) runs a match with no Godot and is what `tests/test_skirmish.cpp` uses.
 - Build the GDExtension (works today): it is the `rts_gdextension` target of the same build; on Windows use `tools/build_windows.ps1`. It copies its DLL into `godot/project/bin/`.
 - Run the game in Godot (works today, Windows): `tools/run_game.ps1`, or double-click `Play vs AI.cmd` to build and start a skirmish. Godot validation scenarios: `python tools/validate.py contracts` or `python tools/validate.py <scenario>`.
-- Banned-token check *(planned, S2)*: `python tools/check_sim_purity.py` (also a CTest). Exceptions only in `sim/purity_allowlist.txt`, each with a reason and a removal step; counts may only go down.
+- Banned-token check (works today, also CTests `sim_purity` and `sim_cannot_include_godot`): `python tools/check_sim_purity.py`. Exceptions only in `sim/purity_allowlist.txt`, each with a reason and a removal step; counts may only go down.
 
 ## Architecture in one paragraph
 Everything that decides what happens in the game lives in mow_sim. Godot only (a) turns player input into commands and (b) draws what the simulation says is true. If a rule would come out differently depending on the machine, the frame rate, the compiler, or the graphics card, it is in the wrong place.

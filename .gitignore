@@ -68,3 +68,4 @@ tools/icons/node_modules/
 .env.*
 # Radio voice working files: clean masters and unapproved audition clips
 godot/project/audio/radio/audition/
+build-sim/

@@ -1,0 +1,16 @@
+# Exceptions to the banned-token check (tools/check_sim_purity.py).
+#
+# One entry per line, five fields separated by " | ":
+#   path-or-glob | token | max_count | reason | removal step
+#
+# This is a ratchet. max_count is the number of occurrences allowed in the
+# matching files, and it may only go down: the check fails if a file has more,
+# and also fails if it has fewer, so the entry must be lowered in the same change.
+# A banned token in a file with no entry fails. Every entry names the migration
+# step (docs/architecture/migration-plan.md) that deletes it.
+#
+# Token names are the ones printed by the checker, e.g. float, double, unordered_,
+# include:<cmath>, include:<filesystem>.
+#
+# Legacy code has not been moved into sim/ yet (that is step S11), so this list
+# is empty. Lines starting with # and blank lines are ignored.
