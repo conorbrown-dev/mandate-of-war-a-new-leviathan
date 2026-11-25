@@ -78,3 +78,18 @@ TEST(simulation_runs_with_no_network_attached_and_detaches_cleanly) {
         check(probe.destroyed, "the port is told when the simulation goes away");
     }
 }
+
+TEST(tick_observer_runs_once_per_update_tick_and_can_be_cleared) {
+    Simulation simulation;
+    simulation.start();
+    int calls = 0;
+    uint32_t last_tick = 0;
+    simulation.set_tick_observer([&](Simulation& observed) { ++calls; last_tick = observed.simulation_tick(); });
+    simulation.update(150.0f);  // three 50 ms ticks
+    check(calls == 3 && last_tick == 3, "the observer runs after each tick with the clock already advanced");
+    simulation.step();
+    check(calls == 3, "step() alone does not call the observer; only the frame driver does");
+    simulation.set_tick_observer(nullptr);
+    simulation.update(100.0f);
+    check(calls == 3, "a cleared observer is not called");
+}

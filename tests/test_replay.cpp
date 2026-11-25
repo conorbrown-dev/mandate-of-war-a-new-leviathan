@@ -1,4 +1,5 @@
 #include "test_framework.hpp"
+#include "replay/replay_recorder.hpp"
 #include "replay/replay_writer.hpp"
 #include "replay/replay_reader.hpp"
 #include "replay/types.hpp"
@@ -148,7 +149,8 @@ TEST(replay_writer_portable_snapshot) {
     // Write portable snapshot to replay using sim's writer
     const std::string replay_path = temp_file("test_replay_portable.rts");
     
-    if (!sim.start_replay(replay_path)) {
+    ReplayRecorder recorder(sim);
+    if (!recorder.start(replay_path)) {
         throw std::runtime_error("Failed to open replay file");
     }
     
@@ -157,13 +159,13 @@ TEST(replay_writer_portable_snapshot) {
     metadata.timestamp = 1234567890ULL;
     metadata.player_ids = {0};
     
-    if (!sim.write_replay_header(metadata)) {
+    if (!recorder.write_header(metadata)) {
         throw std::runtime_error("Failed to write replay header");
     }
     
-    sim.write_replay_portable_snapshot();
+    recorder.write_portable_snapshot();
     
-    sim.close_replay();
+    recorder.close();
     
     // Verify file was created and has content
     std::ifstream file(replay_path, std::ios::binary | std::ios::ate);

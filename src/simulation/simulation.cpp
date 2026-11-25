@@ -174,9 +174,14 @@ void Simulation::update(float delta_ms) {
     elapsed_ms_ += std::min(delta_ms, MAX_CATCH_UP_MS) * game_speed_;
     
     while (elapsed_ms_ >= 50.0f) {
+        // Wall-clock timing is a diagnostic of the driver, not part of the tick.
+        const auto tick_start = std::chrono::steady_clock::now();
         step();
+        last_tick_ms_ = static_cast<float>(
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count()
+        );
         elapsed_ms_ -= 50.0f;
-        write_replay_portable_snapshot();
+        if (tick_observer_) tick_observer_(*this);
     }
 }
 
@@ -186,7 +191,6 @@ void Simulation::update(float delta_ms) {
 // to this.
 void Simulation::step() {
     if (!running_) return;
-    const auto tick_start = std::chrono::steady_clock::now();
     tick_++;
     if (network_) network_->receive_packets();
     feed_playback();
@@ -200,9 +204,6 @@ void Simulation::step() {
     if (ai_enabled_) ai_manager_->update(50.0f);
     record_match_tick();
     if (network_) network_->update(50.0f);
-    last_tick_ms_ = static_cast<float>(
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count()
-    );
 }
 
 SimulationState Simulation::get_state() const {
@@ -288,45 +289,6 @@ SimulationState Simulation::get_state() const {
     }
     
     return state;
-}
-
-void Simulation::write_replay_portable_snapshot() {
-    if (replay_writer_.is_open()) {
-        auto state = get_state();
-        
-        if (state.entity_ids.empty()) {
-            return;
-        }
-        
-        std::vector<uint8_t> buffer(4000032);
-        size_t buffer_size = buffer.size();
-        size_t encoded_size = 0;
-        
-        SnapshotError error = encode_portable_snapshot(
-            state.entity_ids.data(),
-            state.positions_x.data(),
-            state.positions_y.data(),
-            nullptr,
-            state.velocities_x.data(),
-            state.velocities_y.data(),
-            nullptr,
-            state.health_current.data(),
-            state.health_max.data(),
-            state.is_dead.data(),
-            static_cast<uint32_t>(state.entity_ids.size()),
-            tick_,
-            buffer.data(),
-            buffer_size,
-            &encoded_size
-        );
-        
-        if (error == SnapshotError::OK) {
-            std::cerr << "write_replay_portable_snapshot: encoded_size = " << encoded_size << "\n";
-            replay_writer_.write_snapshot(buffer.data(), encoded_size);
-        } else {
-            std::cerr << "write_replay_portable_snapshot: encode failed with error " << static_cast<int>(error) << "\n";
-        }
-    }
 }
 
 Entity Simulation::create_unit(float x, float y) {

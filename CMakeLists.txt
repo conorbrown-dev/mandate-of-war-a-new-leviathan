@@ -65,8 +65,6 @@ set(SIMULATION_SOURCES
      src/network/buffer.cpp
     src/network/serializer.cpp
     src/network/portable_snapshot.cpp
-    src/replay/replay_writer.cpp
-    src/replay/replay_reader.cpp
      src/ecs/components/factions.cpp
      src/ecs/components/territorial_control.cpp
     src/data/json_parser.cpp
@@ -114,6 +112,19 @@ target_link_libraries(rts_network PUBLIC rts_simulation)
 if(WIN32)
     target_link_libraries(rts_network PUBLIC ws2_32)
 endif()
+
+# === Replay library ===
+
+# File recording and reading. Depends on the simulation, never the reverse: a
+# ReplayRecorder watches a match through Simulation::set_tick_observer (S6).
+add_library(rts_replay STATIC
+    src/replay/replay_writer.cpp
+    src/replay/replay_reader.cpp
+    src/replay/replay_recorder.cpp
+)
+set_target_properties(rts_replay PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(rts_replay PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rts_replay PUBLIC rts_simulation)
 
 # === GDExtension library ===
 
@@ -243,7 +254,7 @@ add_executable(rts_integration_tests
     tests/test_step.cpp
     tests/test_framework.hpp
 )
-target_link_libraries(rts_integration_tests rts_network rts_simulation)
+target_link_libraries(rts_integration_tests rts_network rts_replay rts_simulation)
 target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

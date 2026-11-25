@@ -3,6 +3,7 @@
 
 #include <array>
 #include <deque>
+#include <functional>
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -16,7 +17,6 @@
 #include "combat/combat_manager.hpp"
 #include "production/production_manager.hpp"
 #include "network_port.hpp"
-#include "replay/replay_writer.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
 #include "airfield_approach.hpp"
@@ -277,15 +277,10 @@ public:
     TerritorialControlManager& territorial_control_manager() { return territorial_control_; }
 
 
-    // Replay control
-    bool start_replay(const std::string& path) { return replay_writer_.open(path); }
-    bool write_replay_header(const ReplayMetadata& metadata) { return replay_writer_.write_header(metadata); }
-    bool write_replay_command(const uint8_t* data, size_t size) { return replay_writer_.write_command(data, size); }
-    bool write_replay_snapshot(const uint8_t* data, size_t size) { return replay_writer_.write_snapshot(data, size); }
-    void close_replay() { replay_writer_.close(); }
-    
-    // Write portable snapshot to replay (call after each tick)
-    void write_replay_portable_snapshot();
+    // Called after every tick that update() runs, with the clock already advanced.
+    // This is how a replay recorder (src/replay/replay_recorder.hpp) watches a
+    // match without the simulation owning a file. One observer; null clears it.
+    void set_tick_observer(std::function<void(Simulation&)> observer) { tick_observer_ = std::move(observer); }
 
     // Scenario setup may select a larger theater before a match starts. Keep
     // the default 320x320 world for existing simulations and tests.
@@ -606,8 +601,7 @@ private:
     ProductionManager production_manager_;
     NetworkPort* network_ = nullptr;
     CommandManager command_manager_;
-    ReplayWriter& replay_writer() { return replay_writer_; }
-    ReplayWriter replay_writer_;
+    std::function<void(Simulation&)> tick_observer_;
     std::unordered_map<EntityId, MoveTarget> move_targets_;
     // Waypoints after the current move target, in driving order.
     std::unordered_map<EntityId, std::deque<MoveTarget>> queued_moves_;
