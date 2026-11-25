@@ -56,6 +56,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/schedule.cpp
     src/simulation/order_state.cpp
     src/simulation/simulation_state.cpp
+    src/simulation/world_builder.cpp
     src/simulation/manager_state.cpp
     src/simulation/terrain.cpp
     src/simulation/road_network.cpp

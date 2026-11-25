@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "id": "broken_strait",
+  "theater": {
+    "size": [40000, 40000],
+    "landmasses": [
+      {"id": "west_landmass", "center": [-12500, 0], "size": [14000, 38000]},
+      {"id": "east_landmass", "center": [12500, 0], "size": [14000, 38000]}
+    ],
+    "terrain": "../../../godot/project/scenarios/terrain.json",
+    "terrain_scale": 1.0
+  },
+  "economy": {
+    "start": {"materials": 5000, "fuel": 5000}
+  },
+  "sides": [
+    {
+      "faction": 0,
+      "role": "player",
+      "spawn": [-12500, 0],
+      "engineer": {"type": 8, "gate_offset_m": 31, "ring_step_m": 500, "rings": 8}
+    },
+    {
+      "faction": 1,
+      "role": "ai",
+      "spawn": [-15000, -6500],
+      "engineer": {"type": 8, "gate_offset_m": 31, "ring_step_m": 500, "rings": 8},
+      "ai": {
+        "doctrine": "balanced",
+        "difficulty": "normal",
+        "assault": {"search_area": [-19500, -19000, -5500, 19000], "first_wave": 6, "wave_growth": 4, "max_wave": 24}
+      }
+    }
+  ],
+  "rules": {"forces_by_transport": true, "ground_vehicles_burn_fuel": true},
+  "transport": {
+    "routes": [
+      {
+        "road": {"entry": [-12150, 4200], "terminal": [-12150, 650]},
+        "rail": {"entry": [-13000, 4200], "terminal": [-13000, 650]},
+        "faction": 0
+      },
+      {
+        "road": {"entry": [-18000, -11000], "terminal": [-18000, -7400]},
+        "rail": {"entry": [-18500, -11000], "terminal": [-18500, -7400]},
+        "faction": 1
+      }
+    ]
+  },
+  "ports": [
+    {"id": 1, "quay": [-5700, 11000], "berth": [-5300, 11000], "entry": [-5300, 17500], "owner": -1},
+    {"id": 2, "quay": [-5700, -3500], "berth": [-5300, -3500], "entry": [-5300, -9500], "owner": -1},
+    {"id": 3, "quay": [-5700, -12500], "berth": [-5300, -12500], "entry": [-5300, -18500], "owner": -1},
+    {"id": 4, "quay": [-5700, 2500], "berth": [-5300, 2500], "entry": [-5300, 8500], "owner": 0},
+    {"id": 5, "quay": [-19350, -6500], "berth": [-19750, -6500], "entry": [-19750, -12500], "owner": 1}
+  ],
+  "sites": "sites.json",
+  "power_grid": "../../../godot/project/scenarios/power_grid.json",
+  "victory": {"type": "command_center_or_key_sites", "key_sites": [900, 903, 913], "required": 2, "hold_seconds": 120}
+}

@@ -18,6 +18,7 @@
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/coord.hpp"
+#include "simulation/scenario_definition.hpp"
 #include "simulation/order_state.hpp"
 #include "simulation/schedule.hpp"
 #include "network_port.hpp"
@@ -356,6 +357,9 @@ public:
     // whoever polled the bridge, so it depended on how often the presentation asked.
     void track_player_intelligence(FactionId observer, bool enabled) { intelligence_tracking_ = enabled; intelligence_observer_ = observer; }
     bool tracking_player_intelligence() const { return intelligence_tracking_; }
+    // Builds a match's initial world from a scenario, in one fixed order (world_builder.cpp).
+    // Returns empty on success, or why it could not. This replaces main.gd's set-up calls.
+    std::string build_world(const ScenarioDefinition& scenario, const WorldBuildOptions& options = {});
     bool ai_enabled() const { return ai_enabled_; }
 
     // Match recording. begin_match starts a record; it closes when the match ends.

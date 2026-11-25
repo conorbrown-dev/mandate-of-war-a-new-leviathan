@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "sites": [
+    {"id": 900, "kind": "materials", "position": [-10500, -3500], "amount": 50000, "owner": -1},
+    {"id": 901, "kind": "materials", "position": [-15500, 4000], "amount": 50000, "owner": -1},
+    {"id": 902, "kind": "materials", "position": [-17500, -8500], "amount": 50000, "owner": 1},
+    {"id": 903, "kind": "materials", "position": [-12500, -9500], "amount": 50000, "owner": 1},
+    {"id": 910, "kind": "fuel_depot", "position": [-10000, -8500], "amount": 1500, "owner": -1},
+    {"id": 911, "kind": "fuel_depot", "position": [-16500, 2500], "amount": 1500, "owner": -1},
+    {"id": 912, "kind": "fuel_depot", "position": [-9000, 2500], "amount": 1500, "owner": -1},
+    {"id": 913, "kind": "fuel_depot", "position": [-13000, -3200], "amount": 1500, "owner": -1},
+    {"id": 920, "kind": "fuel_depot", "position": [-17000, -5500], "amount": 4000, "owner": 1},
+    {"id": 921, "kind": "fuel_depot", "position": [-15500, -9000], "amount": 4000, "owner": 1}
+  ]
+}
