@@ -1620,7 +1620,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         if (prototype != get_unit_prototypes().end() && prototype->second.cargo_transport) return false;
     }
     if (cmd.tick_id != execution_tick || cmd.player_id > 2 ||
-        cmd.cmd_type > static_cast<uint8_t>(CommandType::INSTALL) ||
+        cmd.cmd_type > static_cast<uint8_t>(CommandType::REQUEST_REINFORCEMENT) ||
         cmd.cmd_type == RETIRED_RESEARCH_COMMAND) {
         log_message("VALIDATE_FAIL: tick_id mismatch or invalid player_id/cmd_type (entity=%u player=%u tick=%u exec=%u type=%u)\n", cmd.entity_id, cmd.player_id, cmd.tick_id, execution_tick, cmd.cmd_type);
         return false;
@@ -1650,10 +1650,29 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     // the queue unchanged.
     if (type != CommandType::MOVE && type != CommandType::PATROL && type != CommandType::DEFEND &&
         type != CommandType::BUILD && type != CommandType::INSTALL &&
+        type != CommandType::QUEUE_UNIT && type != CommandType::QUEUE_ROAD && type != CommandType::DESTROY_SITE &&
+        type != CommandType::SELECT_REINFORCEMENT_ZONE &&
         (cmd.target_x != 0 || cmd.target_y != 0)) {
         log_message("VALIDATE_FAIL: invalid target for command type (entity=%u type=%u target=(%d,%d))\n", cmd.entity_id, cmd.cmd_type, cmd.target_x, cmd.target_y);
         return false;
     }
+    if (type == CommandType::QUEUE_UNIT || type == CommandType::SELECT_REINFORCEMENT_ZONE ||
+        type == CommandType::REQUEST_REINFORCEMENT) {
+        // Faction orders come from the command post. Whether the order can be
+        // carried out is decided when it runs, with the refusal rules.
+        const bool from_post = production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
+        const bool extra_ok = type == CommandType::QUEUE_UNIT ? cmd.extra <= 255 : cmd.extra == 0;
+        const bool target_ok = type != CommandType::REQUEST_REINFORCEMENT || (cmd.target_x == 0 && cmd.target_y == 0);
+        const bool ok = from_post && extra_ok && target_ok;
+        if (!ok) log_message("VALIDATE_FAIL: faction order must come from the command post (entity=%u type=%u extra=%u)\n", cmd.entity_id, cmd.cmd_type, cmd.extra);
+        return ok;
+    }
+    if (type == CommandType::QUEUE_ROAD) {
+        const bool ok = component_manager_.get_component<GroundSteering>(cmd.entity_id) != nullptr;
+        if (!ok) log_message("VALIDATE_FAIL: road order needs a ground unit (entity=%u)\n", cmd.entity_id);
+        return ok;
+    }
+    if (type == CommandType::DESTROY_SITE) return cmd.extra == 0;
     const auto* unit = component_manager_.get_component<UnitData>(cmd.entity_id);
     if (type == CommandType::ATTACK) {
         const auto* target = component_manager_.get_component<Faction>(cmd.extra);
@@ -1706,10 +1725,11 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     }
     if (type == CommandType::BUILD && (cmd.extra & STRUCTURE_ORDER_FLAG) != 0) {
         // A structure order: the low byte is the structure, and only a
-        // construction unit may give it. The site is checked again when the
+        // construction unit or the command post may give it. The site is checked again when the
         // order runs, because the ground can change in between.
         const uint32_t structure = cmd.extra & ~STRUCTURE_ORDER_FLAG;
-        const bool ok = structure <= 3 && is_construction_unit(cmd.entity_id);
+        const bool ok = structure <= 3 && (is_construction_unit(cmd.entity_id) ||
+                                           production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id));
         if (!ok) log_message("VALIDATE_FAIL: structure order needs a construction unit (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
@@ -1880,6 +1900,114 @@ size_t Simulation::issue_structure_command(EntityId engineer, FactionId faction,
                                            float x, float y) {
     if (structure_type > 3) return 0;
     return issue_commands({engineer}, faction, CommandType::BUILD, x, y, STRUCTURE_ORDER_FLAG | structure_type);
+}
+
+std::string Simulation::structure_order_refusal(FactionId faction, uint8_t structure_type, Coord x, Coord y) const {
+    if (structure_type > 3) return "UNKNOWN STRUCTURE";
+    const EntityId line = production_manager_.faction_line(faction);
+    if (line == INVALID_ENTITY) return "NO COMMAND POST";
+    const StructureSite site = assess_structure_site(structure_type, x, y);
+    if (!site.buildable) return "SITE NOT BUILDABLE";
+    if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
+        return "CANNOT AFFORD OR QUEUE THIS STRUCTURE";
+    }
+    return {};
+}
+
+size_t Simulation::issue_faction_structure_command(FactionId faction, uint8_t structure_type, Coord x, Coord y) {
+    if (!structure_order_refusal(faction, structure_type, x, y).empty()) return 0;
+    return issue_commands({production_manager_.faction_line(faction)}, faction, CommandType::BUILD, x, y,
+                          STRUCTURE_ORDER_FLAG | structure_type);
+}
+
+std::string Simulation::unit_order_refusal(FactionId faction, UnitType type) const {
+    if (needs_delivery(type)) return delivery_refusal(faction, type);
+    const EntityId line = production_manager_.faction_line(faction);
+    if (line == INVALID_ENTITY) return "NO COMMAND POST";
+    if (!production_manager_.can_queue_unit(line, faction, type)) return "CANNOT QUEUE THIS UNIT";
+    return {};
+}
+
+size_t Simulation::issue_queue_unit_command(FactionId faction, UnitType type, Coord x, Coord y) {
+    if (!unit_order_refusal(faction, type).empty()) return 0;
+    return issue_commands({production_manager_.faction_line(faction)}, faction, CommandType::QUEUE_UNIT, x, y,
+                          static_cast<uint32_t>(type));
+}
+
+std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, Coord start_x, Coord start_y,
+                                           Coord end_x, Coord end_y) const {
+    if (!entity_manager_.is_alive(engineer) || component_manager_.get_component<GroundSteering>(engineer) == nullptr) {
+        return "NO AVAILABLE ENGINEER";
+    }
+    const auto* faction = component_manager_.get_component<Faction>(engineer);
+    if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
+    if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
+    const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
+    if (!funds || funds->materials.current < get_road_settings().material_cost) return "INSUFFICIENT MATERIALS";
+    return {};
+}
+
+size_t Simulation::issue_queue_road_command(EntityId engineer, FactionId owner, Coord start_x, Coord start_y,
+                                            Coord end_x, Coord end_y) {
+    if (!road_order_refusal(engineer, owner, start_x, start_y, end_x, end_y).empty()) return 0;
+    // The end point rides in `extra` as two int16 at the command scale.
+    const auto encode = [this](Coord value, int16_t& encoded) {
+        if (!std::isfinite(value)) return false;
+        const Coord scaled = std::round(value * command_position_scale_);
+        if (scaled < static_cast<Coord>(std::numeric_limits<int16_t>::min()) ||
+            scaled > static_cast<Coord>(std::numeric_limits<int16_t>::max())) return false;
+        encoded = static_cast<int16_t>(scaled);
+        return true;
+    };
+    int16_t ex = 0, ey = 0;
+    if (!encode(end_x, ex) || !encode(end_y, ey)) return 0;
+    return issue_commands({engineer}, owner, CommandType::QUEUE_ROAD, start_x, start_y,
+                          (static_cast<uint32_t>(static_cast<uint16_t>(ex)) << 16) | static_cast<uint32_t>(static_cast<uint16_t>(ey)));
+}
+
+std::string Simulation::destroy_site_refusal(EntityId entity, Coord x, Coord y) const {
+    if (!component_manager_.get_component<Faction>(entity)) return "NO SUCH UNIT";
+    if (const EntityId depot = production_manager_.fuel_depot_at(x, y); depot != INVALID_ENTITY) {
+        const auto* position = component_manager_.get_component<Position>(entity);
+        const auto& node = production_manager_.resource_nodes().at(depot);
+        if (!position || std::hypot(position->x - node.x, position->y - node.y) > kFuelDepotCaptureRadius) return "TOO FAR FROM THE DEPOT";
+    }
+    if (production_manager_.resource_site_at(x, y) == INVALID_ENTITY) return "NO SITE THERE";
+    return {};
+}
+
+size_t Simulation::issue_destroy_site_command(EntityId entity, FactionId faction, Coord x, Coord y) {
+    if (!destroy_site_refusal(entity, x, y).empty()) return 0;
+    return issue_commands({entity}, faction, CommandType::DESTROY_SITE, x, y);
+}
+
+std::string Simulation::reinforcement_zone_refusal(FactionId player, Coord x, Coord y) const {
+    if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
+    if (!reinforcement_delivery_.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
+    Coord airfield_x = 0.0f, airfield_y = 0.0f;
+    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y, 1000.0f,
+                                                                    airfield_x, airfield_y)) return "SELECT A FRIENDLY AIRFIELD";
+    return {};
+}
+
+size_t Simulation::issue_reinforcement_zone_command(FactionId player, Coord x, Coord y) {
+    if (!reinforcement_zone_refusal(player, x, y).empty()) return 0;
+    return issue_commands({production_manager_.faction_line(player)}, player, CommandType::SELECT_REINFORCEMENT_ZONE, x, y);
+}
+
+std::string Simulation::reinforcement_request_refusal(FactionId player) const {
+    if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
+    const auto& package = reinforcement_delivery_.package();
+    const EntityId line = production_manager_.faction_line(player);
+    const auto storage = production_manager_.storages().find(line);
+    const bool funded = storage != production_manager_.storages().end() &&
+        storage->second.tactical.materials.current >= package.material_cost;
+    return reinforcement_delivery_.request_refusal(funded, !at_unit_cap(player));
+}
+
+size_t Simulation::issue_reinforcement_request_command(FactionId player) {
+    if (!reinforcement_request_refusal(player).empty()) return 0;
+    return issue_commands({production_manager_.faction_line(player)}, player, CommandType::REQUEST_REINFORCEMENT);
 }
 
 bool Simulation::is_construction_unit(EntityId entity) const {
@@ -3577,6 +3705,28 @@ void Simulation::update_fuel_supply(float delta_ms) {
         reason = "FUEL SHIPMENT DELIVERED";
         return true;
     });
+}
+
+std::string Simulation::fuel_shipment_refusal(FactionId player, bool by_sea) const {
+    if (fuel_shipment(player)) return "FUEL SHIPMENT ALREADY INBOUND";
+    Coord x = 0.0f, y = 0.0f;
+    if (!by_sea && !territorial_control_.get_active_installation_position(player, InstallationType::AIRFIELD, x, y)) {
+        return "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
+    }
+    const auto storage = production_manager_.storages().find(production_manager_.faction_storage(player));
+    if (storage == production_manager_.storages().end()) return "NO FUEL STORE";
+    const auto& funds = storage->second.tactical;
+    if (by_sea) {
+        if (!cargo_ship_type(player)) return "NO CARGO SHIP";
+        if (port_network_.owned_by(static_cast<int>(player)).empty()) return "NO PORT HELD";
+        if (port_network_.usable_by(static_cast<int>(player)).empty()) return "PORT DESTROYED";
+        if (choose_port(player) == 0) return "SEA LANE CONTESTED";
+    }
+    if (funds.fuel.capacity - funds.fuel.current < kFuelShipmentLoad) return "FUEL STORAGE FULL";
+    if (!by_sea && !cargo_aircraft_type(player)) return "NO CARGO AIRCRAFT";
+    if (at_unit_cap(player)) return "UNIT CAP REACHED";
+    if (funds.materials.current < kFuelShipmentMaterialCost) return "INSUFFICIENT MATERIALS";
+    return {};
 }
 
 bool Simulation::request_fuel_shipment(FactionId player) {
@@ -5306,6 +5456,42 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             const float requisition_y = static_cast<float>(cmd.target_y) / command_position_scale_;
             const UnitType unit_type = static_cast<UnitType>(cmd.extra);
             requisition_unit(static_cast<EntityId>(cmd.entity_id), requisition_x, requisition_y, unit_type);
+            break;
+        }
+        case static_cast<uint8_t>(CommandType::QUEUE_UNIT): {
+            if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
+                order_unit(owner->faction_id, static_cast<UnitType>(cmd.extra),
+                           static_cast<Coord>(cmd.target_x) / command_position_scale_,
+                           static_cast<Coord>(cmd.target_y) / command_position_scale_);
+            }
+            break;
+        }
+        case static_cast<uint8_t>(CommandType::QUEUE_ROAD): {
+            if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
+                queue_road(static_cast<EntityId>(cmd.entity_id), owner->faction_id,
+                           static_cast<Coord>(cmd.target_x) / command_position_scale_,
+                           static_cast<Coord>(cmd.target_y) / command_position_scale_,
+                           static_cast<Coord>(static_cast<int16_t>(cmd.extra >> 16)) / command_position_scale_,
+                           static_cast<Coord>(static_cast<int16_t>(cmd.extra & 0xFFFFu)) / command_position_scale_);
+            }
+            break;
+        }
+        case static_cast<uint8_t>(CommandType::DESTROY_SITE): {
+            destroy_resource_site(static_cast<EntityId>(cmd.entity_id),
+                                  static_cast<Coord>(cmd.target_x) / command_position_scale_,
+                                  static_cast<Coord>(cmd.target_y) / command_position_scale_);
+            break;
+        }
+        case static_cast<uint8_t>(CommandType::SELECT_REINFORCEMENT_ZONE): {
+            if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
+                select_reinforcement_delivery_zone(owner->faction_id,
+                                                   static_cast<Coord>(cmd.target_x) / command_position_scale_,
+                                                   static_cast<Coord>(cmd.target_y) / command_position_scale_);
+            }
+            break;
+        }
+        case static_cast<uint8_t>(CommandType::REQUEST_REINFORCEMENT): {
+            if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) request_reinforcement_delivery(owner->faction_id);
             break;
         }
         case static_cast<uint8_t>(CommandType::HARVEST): {

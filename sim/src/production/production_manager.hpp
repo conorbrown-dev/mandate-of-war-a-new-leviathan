@@ -8,6 +8,7 @@
 #include "ecs/components/production.hpp"
 #include "ecs/components/factions.hpp"
 #include "production/production_state.hpp"
+#include "simulation/coord.hpp"
 
 namespace rts {
 
@@ -96,6 +97,8 @@ public:
     // Extractor lookup/creation for HARVEST command
     bool find_or_create_extractor(float x, float y, EntityId& extractor_id, EntityId& node_id);
     bool destroy_resource_site(float x, float y);
+    // The resource site a click at (x, y) means, or INVALID_ENTITY: the nearest within the claim radius.
+    EntityId resource_site_at(Coord x, Coord y) const;
 
     // Fuel depots are ENERGY nodes: finite stores, not ground to extract from.
     EntityId fuel_depot_at(float x, float y) const;

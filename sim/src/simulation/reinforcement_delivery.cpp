@@ -33,10 +33,18 @@ void ReinforcementDelivery::require_airfield_selection() {
     }
 }
 
+std::string ReinforcementDelivery::request_refusal(bool has_resources, bool has_unit_slot) const {
+    if (state_ != ReinforcementDeliveryState::SELECTED) return "SELECT A FRIENDLY AIRFIELD FIRST";
+    if (!has_resources) return "INSUFFICIENT MATERIALS OR ENERGY";
+    if (!has_unit_slot) return "UNIT CAP REACHED";
+    return {};
+}
+
 bool ReinforcementDelivery::request(bool has_resources, bool has_unit_slot) {
-    if (state_ != ReinforcementDeliveryState::SELECTED) { reason_ = "SELECT A FRIENDLY AIRFIELD FIRST"; return false; }
-    if (!has_resources) { reason_ = "INSUFFICIENT MATERIALS OR ENERGY"; return false; }
-    if (!has_unit_slot) { reason_ = "UNIT CAP REACHED"; return false; }
+    if (const std::string refusal = request_refusal(has_resources, has_unit_slot); !refusal.empty()) {
+        reason_ = refusal;
+        return false;
+    }
     state_ = ReinforcementDeliveryState::INCOMING;
     elapsed_ms_ = 0.0f;
     delivery_completed_ = false;

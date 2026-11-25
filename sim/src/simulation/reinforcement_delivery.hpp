@@ -27,6 +27,10 @@ public:
     bool select_airfield(float x, float y);
     void require_airfield_selection();
     bool request(bool has_resources, bool has_unit_slot = true);
+    // Why request() would refuse right now, or empty. Changes nothing.
+    std::string request_refusal(bool has_resources, bool has_unit_slot = true) const;
+    // Whether an airfield can be selected in this state.
+    bool can_select_airfield() const { return state_ == ReinforcementDeliveryState::READY || state_ == ReinforcementDeliveryState::SELECTED; }
     bool update(float delta_ms);
     void reset();
     void reject(const std::string& reason);

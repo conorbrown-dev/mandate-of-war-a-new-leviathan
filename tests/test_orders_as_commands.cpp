@@ -1,0 +1,163 @@
+#include <stdexcept>
+#include <vector>
+
+#include "simulation/simulation.hpp"
+#include "test_framework.hpp"
+
+using namespace rts;
+
+// Orders that used to reach the simulation as direct calls (S12): each is a
+// command now. Issuing one changes nothing; the next tick applies it.
+
+namespace {
+void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
+
+void theatre(Simulation& s) {
+    s.terrain().load_from_file("godot/project/scenarios/terrain.json");
+    s.configure_world_size(40000.0f, 40000.0f);
+    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.start();
+    s.enable_ai(false);
+}
+
+constexpr FactionId kSide = FactionId::INDUSTRIAL_EXPERIMENTAL;
+}  // namespace
+
+TEST(a_road_order_is_a_command_that_runs_on_the_next_tick) {
+    Simulation s;
+    theatre(s);
+    const auto base = s.create_faction_base(kSide, -17500.0f, -1500.0f);
+    const auto engineer = static_cast<EntityId>(s.create_unit_with_type(-17500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
+    check(base != INVALID_ENTITY && engineer != INVALID_ENTITY, "base and engineer exist");
+    const auto line = s.production_manager().faction_line(kSide);
+    const float before = s.production_manager().storages().at(line).metal_storage;
+
+    check(s.road_order_refusal(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(), "a clear route is accepted");
+    check(s.issue_queue_road_command(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f) == 1, "the order is queued");
+    check(s.road_network().segments().empty() && s.production_manager().storages().at(line).metal_storage == before,
+          "issuing the order changes nothing yet");
+    check(s.command_log().empty(), "(it is waiting in the queue, not in the log)");
+    s.step();
+    check(s.road_network().segments().size() == 1, "the next tick queues the road");
+    check(s.production_manager().storages().at(line).metal_storage == before - get_road_settings().material_cost, "and pays for it once");
+    check(s.command_log().size() == 1 && s.command_log()[0].cmd_type == static_cast<uint8_t>(CommandType::QUEUE_ROAD),
+          "the order is in the command log, so a replay contains it");
+}
+
+TEST(a_road_order_is_refused_for_water_a_stranger_or_an_empty_purse) {
+    Simulation s;
+    theatre(s);
+    s.create_faction_base(kSide, -17500.0f, -1500.0f);
+    s.create_faction_base(FactionId::ELITE_PRECISION, 17500.0f, -1500.0f);
+    const auto engineer = static_cast<EntityId>(s.create_unit_with_type(-17500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
+    check(!s.road_order_refusal(engineer, kSide, -500.0f, 0.0f, 500.0f, 0.0f).empty(), "a route through the water channel is refused");
+    check(s.issue_queue_road_command(engineer, kSide, -500.0f, 0.0f, 500.0f, 0.0f) == 0, "and not queued");
+    check(!s.road_order_refusal(engineer, FactionId::ELITE_PRECISION, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(),
+          "another side cannot use this engineer");
+    check(!s.road_order_refusal(999999, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(), "a missing unit is refused");
+    const auto storage = s.production_manager().faction_storage(kSide);
+    s.production_manager().update_storage(storage, -s.production_manager().storages().at(storage).metal_storage, 0.0f);
+    check(!s.road_order_refusal(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(), "no Materials, no road");
+}
+
+TEST(a_unit_order_and_a_structure_order_run_from_the_command_post) {
+    Simulation s;
+    theatre(s);
+    s.create_faction_base(kSide, -17500.0f, -1500.0f);
+    const auto line = s.production_manager().faction_line(kSide);
+    const auto queued = [&] { return s.production_manager().production_lines().at(line).queue.size(); };
+
+    check(s.unit_order_refusal(kSide, UnitType::INDUSTRIAL_ENGINEERING).empty(), "the side may order its own unit");
+    check(s.issue_queue_unit_command(kSide, UnitType::INDUSTRIAL_ENGINEERING, 0.0f, 0.0f) == 1, "the unit order is queued");
+    check(queued() == 0, "nothing is built by the order alone");
+    s.step();
+    check(queued() == 1, "the next tick puts the unit in the production queue");
+    check(!s.unit_order_refusal(kSide, UnitType::ELITE_MAIN_BATTLE_TANK).empty(), "a unit of another side is refused");
+    check(s.issue_queue_unit_command(kSide, UnitType::ELITE_MAIN_BATTLE_TANK, 0.0f, 0.0f) == 0, "and not queued");
+
+    const std::string refusal = s.structure_order_refusal(kSide, 0, -16500.0f, -1500.0f);
+    check(refusal.empty(), refusal.c_str());
+    const size_t before = queued();
+    check(s.issue_faction_structure_command(kSide, 0, -16500.0f, -1500.0f) == 1, "the structure order is queued");
+    s.step();
+    check(queued() == before + 1, "the next tick queues the structure");
+    check(!s.structure_order_refusal(kSide, 9, 0.0f, 0.0f).empty(), "an unknown structure is refused");
+    check(!s.structure_order_refusal(kSide, 0, 0.0f, 0.0f).empty(), "a structure in the water is refused");
+}
+
+TEST(a_site_order_destroys_only_a_site_in_reach) {
+    Simulation s;
+    s.start();
+    s.enable_ai(false);
+    s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
+    const auto unit = static_cast<EntityId>(s.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    s.production_manager().add_resource_node(900001, ResourceNode{100.0f, 100.0f, 500.0f, 500.0f, ResourceNode::Type::METAL, false});
+    check(!s.destroy_site_refusal(unit, 500.0f, 500.0f).empty(), "no site there");
+    check(s.issue_destroy_site_command(unit, FactionId::ELITE_PRECISION, 500.0f, 500.0f) == 0, "nothing to order");
+    check(s.destroy_site_refusal(unit, 100.0f, 100.0f).empty(), "a site is accepted");
+    check(s.issue_destroy_site_command(unit, FactionId::ELITE_PRECISION, 100.0f, 100.0f) == 1, "the order is queued");
+    check(s.production_manager().resource_nodes().size() == 1, "the site stands until the tick");
+    s.step();
+    check(s.production_manager().resource_nodes().empty(), "the next tick destroys it");
+}
+
+TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
+    Simulation s;
+    s.configure_world_size(40000.0f, 40000.0f);  // command positions are int16 at a scale chosen from the world size
+    s.start();
+    s.enable_ai(false);
+    s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
+    s.territorial_control_manager().add_installation(2000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.territorial_control_manager().add_installation(-2000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configured");
+    check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "two airfields need a choice");
+    const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
+    const float before = s.production_manager().storages().at(line).metal_storage;
+
+    check(!s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "no airfield chosen, no request");
+    check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 0, "so it is not queued");
+    check(!s.reinforcement_zone_refusal(FactionId::ELITE_PRECISION, 9000.0f, 9000.0f).empty(), "a click far from any airfield is refused");
+    check(s.issue_reinforcement_zone_command(FactionId::ELITE_PRECISION, 2000.0f, 0.0f) == 1, "clicking an airfield queues the choice");
+    check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "which has not happened yet");
+    s.step();
+    check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED, "the next tick selects it");
+
+    check(s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "now a request is accepted");
+    check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 1, "and queued");
+    s.step();
+    check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INCOMING, "the transport is on its way");
+    check(s.production_manager().storages().at(line).metal_storage == before - 260.0f, "paid exactly once");
+    check(!s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "a second request is refused while it is inbound");
+    check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 0, "and not queued");
+}
+
+TEST(the_fuel_shipment_refusal_agrees_with_what_the_request_does) {
+    Simulation s;
+    s.start();
+    s.enable_ai(false);
+    s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
+    check(!s.fuel_shipment_refusal(FactionId::ELITE_PRECISION, false).empty(), "no airfield: refused");
+    check(!s.request_fuel_shipment(FactionId::ELITE_PRECISION), "and the request agrees");
+    check(!s.fuel_shipment_refusal(FactionId::ELITE_PRECISION, true).empty(), "no port: refused by sea");
+    check(!s.request_sea_fuel_shipment(FactionId::ELITE_PRECISION), "and the sea request agrees");
+}
+
+TEST(orders_given_by_commands_replay_to_the_same_state) {
+    const auto play = [](std::vector<uint64_t>& hashes) {
+        Simulation s;
+        theatre(s);
+        s.create_faction_base(kSide, -17500.0f, -1500.0f);
+        const auto engineer = static_cast<EntityId>(s.create_unit_with_type(-17500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
+        for (int tick = 0; tick < 60; ++tick) {
+            if (tick == 3) s.issue_queue_road_command(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f);
+            if (tick == 5) s.issue_queue_unit_command(kSide, UnitType::INDUSTRIAL_ENGINEERING, 0.0f, 0.0f);
+            s.step();
+            hashes.push_back(s.full_state_hash());
+        }
+    };
+    std::vector<uint64_t> first, second;
+    play(first);
+    play(second);
+    check(first == second, "the same orders at the same ticks give the same state on every tick");
+    check(first[2] != first[4], "and the orders really changed the state");
+}

@@ -17,6 +17,7 @@
 #include "combat/combat_manager.hpp"
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
+#include "simulation/coord.hpp"
 #include "simulation/order_state.hpp"
 #include "simulation/schedule.hpp"
 #include "network_port.hpp"
@@ -122,6 +123,24 @@ public:
     // ordinary recorded command that plays back like any other.
     static constexpr uint32_t STRUCTURE_ORDER_FLAG = 0x40000000u;
     size_t issue_structure_command(EntityId engineer, FactionId faction, uint8_t structure_type, float x, float y);
+    // Orders that used to reach the simulation as direct calls (S12). Each has a
+    // read-only refusal (empty when the order would be accepted now) and an issuer
+    // that checks it, then puts a command in the queue for the next tick. When the
+    // command runs the same rules are applied again, because the world can change
+    // in between. Positions travel at the command scale (see command_position_scale_).
+    std::string structure_order_refusal(FactionId faction, uint8_t structure_type, Coord x, Coord y) const;
+    size_t issue_faction_structure_command(FactionId faction, uint8_t structure_type, Coord x, Coord y);
+    std::string unit_order_refusal(FactionId faction, UnitType type) const;
+    size_t issue_queue_unit_command(FactionId faction, UnitType type, Coord x, Coord y);
+    std::string road_order_refusal(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y) const;
+    size_t issue_queue_road_command(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y);
+    std::string destroy_site_refusal(EntityId entity, Coord x, Coord y) const;
+    size_t issue_destroy_site_command(EntityId entity, FactionId faction, Coord x, Coord y);
+    std::string reinforcement_zone_refusal(FactionId player, Coord x, Coord y) const;
+    size_t issue_reinforcement_zone_command(FactionId player, Coord x, Coord y);
+    std::string reinforcement_request_refusal(FactionId player) const;
+    size_t issue_reinforcement_request_command(FactionId player);
+    std::string fuel_shipment_refusal(FactionId player, bool by_sea) const;
     bool is_construction_unit(EntityId entity) const;
     // True while the faction's line holds a job for this structure type,
     // counting the earthworks that level its site.

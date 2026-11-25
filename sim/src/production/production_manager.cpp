@@ -319,7 +319,7 @@ void ProductionManager::assign_fuel_depot(EntityId depot_id, EntityId storage_id
     state_.extractors[new_id] = {depot->second.x, depot->second.y, depot_id, kFuelDepotDrawPerTick, 0.0f, drawing, storage_id};
 }
 
-bool ProductionManager::destroy_resource_site(float x, float y) {
+EntityId ProductionManager::resource_site_at(Coord x, Coord y) const {
     constexpr float CLAIM_RADIUS = 8.0f;
     EntityId nearest_node = INVALID_ENTITY;
     float best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
@@ -332,6 +332,11 @@ bool ProductionManager::destroy_resource_site(float x, float y) {
             nearest_node = node_id;
         }
     }
+    return nearest_node;
+}
+
+bool ProductionManager::destroy_resource_site(Coord x, Coord y) {
+    const EntityId nearest_node = resource_site_at(x, y);
     if (nearest_node == INVALID_ENTITY) return false;
     for (auto it = state_.extractors.begin(); it != state_.extractors.end();) {
         if (it->second.resource_node_id == nearest_node) it = state_.extractors.erase(it);

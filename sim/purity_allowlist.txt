@@ -84,7 +84,7 @@ src/logistics/logistics.cpp | float | 81 | legacy, not yet converted (game rules
 src/logistics/logistics.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S20
 src/logistics/logistics.cpp | std::sort | 3 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S20
 src/logistics/logistics.hpp | float | 52 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/production/production_manager.cpp | float | 77 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
+src/production/production_manager.cpp | float | 75 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/production/production_manager.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S21
 src/production/production_manager.cpp | std::sort | 2 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S21
 src/production/production_manager.hpp | float | 38 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
@@ -165,3 +165,4 @@ src/simulation/terrain.hpp | float | 17 | legacy, not yet converted (game rules 
 src/simulation/tick_manager.hpp | float | 6 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/vision_map.hpp | float | 62 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S19
 src/simulation/vision_map.hpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S19
+src/simulation/coord.hpp | float | 1 | the one alias for the legacy scalar in the S12 order API; new code writes Coord, never float | S24

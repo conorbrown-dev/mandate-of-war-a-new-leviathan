@@ -59,7 +59,14 @@ enum class CommandType : uint8_t {
     PATROL = 7,
     // 8 was RESEARCH. Research happens outside the match; never reuse this id.
     INSTALL = 9,
-    REQUISITION = 10
+    REQUISITION = 10,
+    // Orders the faction gives from its command post (entity = the post) or an
+    // engineer, which used to reach the simulation as direct calls (S12).
+    QUEUE_UNIT = 11,                  // extra = unit type, x,y = rally point
+    QUEUE_ROAD = 12,                  // entity = engineer, x,y = start, extra = end (two int16, command scale)
+    DESTROY_SITE = 13,                // entity = a unit of the side, x,y = the site
+    SELECT_REINFORCEMENT_ZONE = 14,   // x,y = the airfield clicked
+    REQUEST_REINFORCEMENT = 15
 };
 
 constexpr uint8_t RETIRED_RESEARCH_COMMAND = 8;
