@@ -71,23 +71,23 @@ void ProductionManager::add_unit_to_queue(EntityId production_line_id, FactionId
 }
 
 void ProductionManager::add_resource_node(EntityId node_id, const ResourceNode& node) {
-    resource_nodes_[node_id] = node;
+    state_.resource_nodes[node_id] = node;
 }
 
 void ProductionManager::extract_resource(EntityId extractor_id, float delta_ms) {
     if (!std::isfinite(delta_ms) || delta_ms <= 0) return;
-    auto found = extractors_.find(extractor_id);
-    if (found == extractors_.end()) return;
+    auto found = state_.extractors.find(extractor_id);
+    if (found == state_.extractors.end()) return;
     auto& extractor = found->second;
-    auto node_it = resource_nodes_.find(extractor.resource_node_id);
-    if (!extractor.active || node_it == resource_nodes_.end() ||
+    auto node_it = state_.resource_nodes.find(extractor.resource_node_id);
+    if (!extractor.active || node_it == state_.resource_nodes.end() ||
         !std::isfinite(extractor.extraction_rate) || extractor.extraction_rate <= 0) return;
     auto& node = node_it->second;
     if (node.depleted) return;
     float amount = std::min(node.amount, extractor.extraction_rate * delta_ms / 50.0f);
-    auto storage = storages_.find(extractor.storage_id);
+    auto storage = state_.storages.find(extractor.storage_id);
     float* balance = nullptr;
-    if (storage != storages_.end()) {
+    if (storage != state_.storages.end()) {
         float capacity;
         switch (node.type) {
             case ResourceNode::Type::METAL:
@@ -103,13 +103,13 @@ void ProductionManager::extract_resource(EntityId extractor_id, float delta_ms) 
     }
     if (amount <= 0) return;
     if (balance) *balance += amount;
-    if (storage != storages_.end() && node.type == ResourceNode::Type::METAL)
+    if (storage != state_.storages.end() && node.type == ResourceNode::Type::METAL)
         storage->second.metal_storage = storage->second.tactical.materials.current;
-    if (storage != storages_.end() && node.type == ResourceNode::Type::ENERGY)
+    if (storage != state_.storages.end() && node.type == ResourceNode::Type::ENERGY)
         storage->second.energy_storage = storage->second.tactical.fuel.current;
     node.amount -= amount;
     node.depleted = node.amount <= 0;
-    ++extraction_count_;
+    ++state_.extraction_count;
 }
 
 void ProductionManager::add_storage(EntityId storage_id, const Storage& storage) {
@@ -120,17 +120,17 @@ void ProductionManager::add_storage(EntityId storage_id, const Storage& storage)
     migrated.tactical.materials = {storage.metal_storage, storage.metal_capacity, 0.0f};
     migrated.tactical.fuel = {0.0f, storage.energy_capacity};
     migrated.tactical.power = {0.0f, 0.0f};
-    storages_[storage_id] = migrated;
+    state_.storages[storage_id] = migrated;
 }
 
 const TacticalResources* ProductionManager::tactical_resources(EntityId storage_id) const {
-    const auto it = storages_.find(storage_id);
-    return it == storages_.end() ? nullptr : &it->second.tactical;
+    const auto it = state_.storages.find(storage_id);
+    return it == state_.storages.end() ? nullptr : &it->second.tactical;
 }
 
 TacticalResources* ProductionManager::tactical_resources(EntityId storage_id) {
-    const auto it = storages_.find(storage_id);
-    return it == storages_.end() ? nullptr : &it->second.tactical;
+    const auto it = state_.storages.find(storage_id);
+    return it == state_.storages.end() ? nullptr : &it->second.tactical;
 }
 
 bool ProductionManager::set_tactical_power(EntityId storage_id, float generation_mw, float demand_mw) {
@@ -142,8 +142,8 @@ bool ProductionManager::set_tactical_power(EntityId storage_id, float generation
 }
 
 void ProductionManager::update_storage(EntityId storage_id, float metal, float energy) {
-    auto it = storages_.find(storage_id);
-    if (it != storages_.end()) {
+    auto it = state_.storages.find(storage_id);
+    if (it != state_.storages.end()) {
         it->second.tactical.materials.current = std::clamp(it->second.tactical.materials.current + metal, 0.0f, it->second.tactical.materials.max);
         it->second.tactical.fuel.current = std::clamp(it->second.tactical.fuel.current + energy, 0.0f, it->second.tactical.fuel.capacity);
         it->second.metal_storage = it->second.tactical.materials.current;
@@ -152,37 +152,37 @@ void ProductionManager::update_storage(EntityId storage_id, float metal, float e
 }
 
 void ProductionManager::add_to_queue(EntityId production_line_id, const ConstructionQueueEntry& entry) {
-    auto it = production_lines_.find(production_line_id);
-    if (it != production_lines_.end()) {
+    auto it = state_.production_lines.find(production_line_id);
+    if (it != state_.production_lines.end()) {
         it->second.queue.push(entry);
     }
 }
 
 void ProductionManager::complete_construction(EntityId entity_id) {
-    construction_count_++;
+    state_.construction_count++;
 }
 
 void ProductionManager::add_production_line(EntityId line_id, const ProductionLine& line) {
-    production_lines_[line_id] = line;
+    state_.production_lines[line_id] = line;
 }
 
 void ProductionManager::add_transport(EntityId transport_id, const Transport& transport) {
-    transports_[transport_id] = transport;
+    state_.transports[transport_id] = transport;
 }
 
 void ProductionManager::update_transports(float delta_ms) {
     float dt = delta_ms / 1000.0f;
     
-    for (auto& [id, transport] : transports_) {
+    for (auto& [id, transport] : state_.transports) {
         (void)id;
         (void)dt;
-        transport_count_++;
+        state_.transport_count++;
     }
 }
 
 void ProductionManager::update_extractors(float delta_ms) {
     std::vector<EntityId> ids;
-    for (const auto& [id, extractor] : extractors_) ids.push_back(id);
+    for (const auto& [id, extractor] : state_.extractors) ids.push_back(id);
     std::sort(ids.begin(), ids.end());
     for (auto id : ids) extract_resource(id, delta_ms);
 }
@@ -190,18 +190,18 @@ void ProductionManager::update_extractors(float delta_ms) {
 void ProductionManager::update_construction_queues(float delta_ms) {
     const float dt = delta_ms / 1000.0f;
     std::vector<EntityId> ids;
-    for (const auto& [id, line] : production_lines_) ids.push_back(id);
+    for (const auto& [id, line] : state_.production_lines) ids.push_back(id);
     std::sort(ids.begin(), ids.end());
     for (auto id : ids) {
-        auto& line = production_lines_.at(id);
+        auto& line = state_.production_lines.at(id);
         line.active_jobs = 0;
         if (line.queue.empty()) continue;
         auto& entry = line.queue.front();
-        auto storage = storages_.find(line.storage_id);
-        if (storage == storages_.end() || entry.build_time_seconds <= 0) continue;
+        auto storage = state_.storages.find(line.storage_id);
+        if (storage == state_.storages.end() || entry.build_time_seconds <= 0) continue;
         const bool is_unit = entry.type == ConstructionQueueEntry::Type::UNIT;
-        const auto slots = unit_slots_.find(entry.faction_id);
-        if (is_unit && slots != unit_slots_.end() && slots->second <= 0) continue;
+        const auto slots = state_.unit_slots.find(entry.faction_id);
+        if (is_unit && slots != state_.unit_slots.end() && slots->second <= 0) continue;
         const float fraction = std::min(dt / entry.build_time_seconds, 1.0f - entry.build_progress);
         const float ticks = fraction * entry.build_time_seconds * 20.0f;
         float metal = entry.metal_per_tick * ticks;
@@ -217,11 +217,11 @@ void ProductionManager::update_construction_queues(float delta_ms) {
         entry.build_progress += fraction;
         line.active_jobs = 1;
         if (entry.build_progress >= 1.0f - 0.0001f) {
-            completed_constructions_.push_back({entry.entity_id, entry.unit_type, entry.faction_id, entry.target_x, entry.target_y,
+            state_.completed_constructions.push_back({entry.entity_id, entry.unit_type, entry.faction_id, entry.target_x, entry.target_y,
                 entry.type == ConstructionQueueEntry::Type::BUILDING, entry.structure_type, entry.graded_structure});
-            if (is_unit && slots != unit_slots_.end()) --slots->second;
+            if (is_unit && slots != state_.unit_slots.end()) --slots->second;
             line.queue.pop(); // no reference to the popped entry may survive
-            ++construction_count_;
+            ++state_.construction_count;
         }
     }
 }
@@ -242,7 +242,7 @@ bool ProductionManager::verify_extraction_rate(EntityId extractor_id, float expe
 
 bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& extractor_id, EntityId& node_id) {
     constexpr float EXTRACTOR_TOLERANCE = 5.0f;
-    for (const auto& [eid, ext] : extractors_) {
+    for (const auto& [eid, ext] : state_.extractors) {
         float dx = ext.x - x;
         float dy = ext.y - y;
         if (dx*dx + dy*dy <= EXTRACTOR_TOLERANCE*EXTRACTOR_TOLERANCE) {
@@ -253,14 +253,14 @@ bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& ext
     }
     
     // Create new extractor
-    if (resource_nodes_.empty()) {
+    if (state_.resource_nodes.empty()) {
         return false;
     }
     
     // Find nearest node
     float best_dist_sq = std::numeric_limits<float>::max();
     EntityId nearest_node = INVALID_ENTITY;
-    for (const auto& [nid, node] : resource_nodes_) {
+    for (const auto& [nid, node] : state_.resource_nodes) {
         float dx = node.x - x;
         float dy = node.y - y;
         float dist_sq = dx*dx + dy*dy;
@@ -274,9 +274,9 @@ bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& ext
     constexpr float CLAIM_RADIUS = 8.0f;
     if (nearest_node == INVALID_ENTITY || best_dist_sq > CLAIM_RADIUS * CLAIM_RADIUS) return false;
     
-    const auto new_id = next_extractor_id_++;
-    const auto& node = resource_nodes_.at(nearest_node);
-    extractors_[new_id] = {node.x, node.y, nearest_node, 1.0f, 0.0f, true, INVALID_ENTITY};
+    const auto new_id = state_.next_extractor_id++;
+    const auto& node = state_.resource_nodes.at(nearest_node);
+    state_.extractors[new_id] = {node.x, node.y, nearest_node, 1.0f, 0.0f, true, INVALID_ENTITY};
     extractor_id = new_id;
     node_id = nearest_node;
     return true;
@@ -286,7 +286,7 @@ EntityId ProductionManager::fuel_depot_at(float x, float y) const {
     constexpr float CLAIM_RADIUS = 8.0f;
     EntityId nearest = INVALID_ENTITY;
     float best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
-    for (const auto& [node_id, node] : resource_nodes_) {
+    for (const auto& [node_id, node] : state_.resource_nodes) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
         const float dx = node.x - x;
         const float dy = node.y - y;
@@ -300,30 +300,30 @@ EntityId ProductionManager::fuel_depot_at(float x, float y) const {
 }
 
 EntityId ProductionManager::fuel_depot_holder(EntityId depot_id) const {
-    for (const auto& [id, extractor] : extractors_) {
+    for (const auto& [id, extractor] : state_.extractors) {
         if (extractor.resource_node_id == depot_id) return extractor.storage_id;
     }
     return INVALID_ENTITY;
 }
 
 void ProductionManager::assign_fuel_depot(EntityId depot_id, EntityId storage_id, bool drawing) {
-    const auto depot = resource_nodes_.find(depot_id);
-    if (depot == resource_nodes_.end()) return;
-    for (auto& [id, extractor] : extractors_) {
+    const auto depot = state_.resource_nodes.find(depot_id);
+    if (depot == state_.resource_nodes.end()) return;
+    for (auto& [id, extractor] : state_.extractors) {
         if (extractor.resource_node_id != depot_id) continue;
         extractor.storage_id = storage_id;
         extractor.active = drawing;
         return;
     }
-    const auto new_id = next_extractor_id_++;
-    extractors_[new_id] = {depot->second.x, depot->second.y, depot_id, kFuelDepotDrawPerTick, 0.0f, drawing, storage_id};
+    const auto new_id = state_.next_extractor_id++;
+    state_.extractors[new_id] = {depot->second.x, depot->second.y, depot_id, kFuelDepotDrawPerTick, 0.0f, drawing, storage_id};
 }
 
 bool ProductionManager::destroy_resource_site(float x, float y) {
     constexpr float CLAIM_RADIUS = 8.0f;
     EntityId nearest_node = INVALID_ENTITY;
     float best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
-    for (const auto& [node_id, node] : resource_nodes_) {
+    for (const auto& [node_id, node] : state_.resource_nodes) {
         const float dx = node.x - x;
         const float dy = node.y - y;
         const float distance_sq = dx * dx + dy * dy;
@@ -333,11 +333,11 @@ bool ProductionManager::destroy_resource_site(float x, float y) {
         }
     }
     if (nearest_node == INVALID_ENTITY) return false;
-    for (auto it = extractors_.begin(); it != extractors_.end();) {
-        if (it->second.resource_node_id == nearest_node) it = extractors_.erase(it);
+    for (auto it = state_.extractors.begin(); it != state_.extractors.end();) {
+        if (it->second.resource_node_id == nearest_node) it = state_.extractors.erase(it);
         else ++it;
     }
-    resource_nodes_.erase(nearest_node);
+    state_.resource_nodes.erase(nearest_node);
     return true;
 }
 
@@ -349,30 +349,30 @@ bool ProductionManager::verify_storage_capacity(EntityId storage_id, float expec
 }
 
 bool ProductionManager::verify_queue_length(EntityId production_line_id, int expected_length) {
-    auto it = production_lines_.find(production_line_id);
-    if (it == production_lines_.end()) {
+    auto it = state_.production_lines.find(production_line_id);
+    if (it == state_.production_lines.end()) {
         return false;
     }
     return static_cast<int>(it->second.queue.size()) == expected_length;
 }
 
 void ProductionManager::reset() {
-    resource_nodes_.clear();
-    extractors_.clear();
-    next_extractor_id_ = 1000000;
-    storages_.clear();
-    production_lines_.clear();
-    transports_.clear();
-    extraction_count_ = 0;
-    construction_count_ = 0;
-    transport_count_ = 0;
-    faction_production_lines_.clear();
-    completed_constructions_.clear();
+    state_.resource_nodes.clear();
+    state_.extractors.clear();
+    state_.next_extractor_id = 1000000;
+    state_.storages.clear();
+    state_.production_lines.clear();
+    state_.transports.clear();
+    state_.extraction_count = 0;
+    state_.construction_count = 0;
+    state_.transport_count = 0;
+    state_.faction_production_lines.clear();
+    state_.completed_constructions.clear();
 }
 
 
 void ProductionManager::add_faction_production_line(FactionId faction_id, EntityId line_id) {
-    faction_production_lines_[faction_id] = line_id;
+    state_.faction_production_lines[faction_id] = line_id;
 }
 
 bool ProductionManager::can_produce_unit(FactionId faction_id, UnitType unit_type) {
@@ -407,11 +407,11 @@ float ProductionManager::get_unit_metal_cost(FactionId faction_id, UnitType unit
 }
 
 bool ProductionManager::deduct_faction_resources(FactionId faction, float metal, float energy) {
-    auto line_it = production_lines_.find(faction_line(faction));
-    if (line_it == production_lines_.end()) return false;
+    auto line_it = state_.production_lines.find(faction_line(faction));
+    if (line_it == state_.production_lines.end()) return false;
     
-    auto storage_it = storages_.find(line_it->second.storage_id);
-    if (storage_it == storages_.end()) return false;
+    auto storage_it = state_.storages.find(line_it->second.storage_id);
+    if (storage_it == state_.storages.end()) return false;
     
     auto& funds = storage_it->second;
     if (funds.tactical.materials.current < metal) return false;
@@ -432,24 +432,24 @@ float ProductionManager::get_build_time_seconds(UnitType unit_type) const {
 
 
 EntityId ProductionManager::faction_line(FactionId faction) const {
-    auto it = faction_production_lines_.find(faction);
-    return it == faction_production_lines_.end() ? INVALID_ENTITY : it->second;
+    auto it = state_.faction_production_lines.find(faction);
+    return it == state_.faction_production_lines.end() ? INVALID_ENTITY : it->second;
 }
 EntityId ProductionManager::faction_storage(FactionId faction) const {
-    const auto line = production_lines_.find(faction_line(faction));
-    return line == production_lines_.end() ? INVALID_ENTITY : line->second.storage_id;
+    const auto line = state_.production_lines.find(faction_line(faction));
+    return line == state_.production_lines.end() ? INVALID_ENTITY : line->second.storage_id;
 }
 
 bool ProductionManager::can_queue_unit(EntityId line_id, FactionId faction, UnitType type) const {
-    auto line = production_lines_.find(line_id);
+    auto line = state_.production_lines.find(line_id);
     auto proto = get_unit_prototypes().find(type);
-    if (faction_line(faction) != line_id || line == production_lines_.end() ||
+    if (faction_line(faction) != line_id || line == state_.production_lines.end() ||
         proto == get_unit_prototypes().end() || proto->second.faction != faction || proto->second.cargo_transport ||
         line->second.queue.size() >= static_cast<size_t>(line->second.max_jobs)) return false;
     // Strategic authorization is a later migration. Tactical acquisition must
     // not use Research-project completion as a currency-like availability gate.
-    auto storage = storages_.find(line->second.storage_id);
-    if (storage == storages_.end()) return false;
+    auto storage = state_.storages.find(line->second.storage_id);
+    if (storage == state_.storages.end()) return false;
     const auto& funds = storage->second;
     const auto& p = proto->second;
     const float ferry_material = p.is_aircraft && p.requires_runway ? p.operational_material : 0.0f;
@@ -458,8 +458,8 @@ bool ProductionManager::can_queue_unit(EntityId line_id, FactionId faction, Unit
 bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType type, float x, float y) {
     if (!can_queue_unit(line_id, faction, type)) return false;
     const auto& p = get_unit_prototypes().at(type);
-    auto& line = production_lines_.at(line_id);
-    auto& funds = storages_.at(line.storage_id);
+    auto& line = state_.production_lines.at(line_id);
+    auto& funds = state_.storages.at(line.storage_id);
     // Reserve full build costs once.
     const float ferry_material = p.is_aircraft && p.requires_runway ? p.operational_material : 0.0f;
     funds.tactical.materials.current -= p.material_cost + ferry_material;
@@ -476,18 +476,18 @@ bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType
 bool ProductionManager::can_queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type,
     float earthworks_material, float earthworks_fuel, int earthworks_jobs) const {
     if (structure_type > 3 || faction_line(faction) != line_id) return false;
-    auto line = production_lines_.find(line_id);
-    if (line == production_lines_.end() ||
+    auto line = state_.production_lines.find(line_id);
+    if (line == state_.production_lines.end() ||
         line->second.queue.size() + static_cast<size_t>(earthworks_jobs) >= static_cast<size_t>(line->second.max_jobs)) return false;
-    auto storage = storages_.find(line->second.storage_id);
-    if (storage == storages_.end()) return false;
+    auto storage = state_.storages.find(line->second.storage_id);
+    if (storage == state_.storages.end()) return false;
     const float metal = structure_metal_cost(structure_type) + earthworks_material;
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= metal && funds.tactical.fuel.current >= earthworks_fuel;
 }
 void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, uint8_t graded_structure, float x, float y,
     float material, float fuel, float seconds) {
-    auto& line = production_lines_.at(line_id);
+    auto& line = state_.production_lines.at(line_id);
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::BUILDING;
     entry.unit_type = static_cast<UnitType>(0);
@@ -507,7 +507,7 @@ void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, ui
 }
 bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type, float x, float y) {
     if (!can_queue_structure(line_id, faction, structure_type)) return false;
-    auto& line = production_lines_.at(line_id);
+    auto& line = state_.production_lines.at(line_id);
     const float metal = structure_metal_cost(structure_type);
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::BUILDING;
@@ -527,12 +527,12 @@ bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uin
 bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId faction, UnitType type, float x, float y) const {
     (void)x; (void)y;
     if (faction_line(faction) != line_id) return false;
-    auto line = production_lines_.find(line_id);
-    if (line == production_lines_.end() || line->second.queue.size() >= static_cast<size_t>(line->second.max_jobs)) return false;
+    auto line = state_.production_lines.find(line_id);
+    if (line == state_.production_lines.end() || line->second.queue.size() >= static_cast<size_t>(line->second.max_jobs)) return false;
     auto proto = get_unit_prototypes().find(type);
     if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return false;
-    auto storage = storages_.find(line->second.storage_id);
-    if (storage == storages_.end()) return false;
+    auto storage = state_.storages.find(line->second.storage_id);
+    if (storage == state_.storages.end()) return false;
     const auto& funds = storage->second;
     const auto& p = proto->second;
     const float ferry_material = p.is_aircraft && p.requires_runway ? p.operational_material : 0.0f;
@@ -540,8 +540,8 @@ bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId factio
 }
 bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, UnitType type, float x, float y) {
     if (!can_queue_requisition(line_id, faction, type, x, y)) return false;
-    auto& line = production_lines_.at(line_id);
-    auto& funds = storages_.at(line.storage_id);
+    auto& line = state_.production_lines.at(line_id);
+    auto& funds = state_.storages.at(line.storage_id);
     const auto& p = get_unit_prototypes().at(type);
     float ferry_material = 0.0f;
     if (p.is_aircraft && p.requires_runway) {

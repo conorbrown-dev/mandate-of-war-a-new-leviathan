@@ -34,6 +34,8 @@ add_library(mow_sim STATIC
 add_library(mow::sim ALIAS mow_sim)
 target_include_directories(mow_sim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 mow_sim_apply_strict_flags(mow_sim)
+# Linked into a shared library on non-Windows platforms.
+set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_executable(mow_sim_tests
     tests/main.cpp

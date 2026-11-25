@@ -16,6 +16,7 @@
 #include "logistics/logistics.hpp"
 #include "combat/combat_manager.hpp"
 #include "production/production_manager.hpp"
+#include "mow/sim/bytes.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -332,6 +333,13 @@ public:
     // A hash of everything that decides the match. Two runs that agree on every
     // hash played out the same way.
     uint64_t state_hash() const;
+    // The whole simulation state as bytes (little-endian, field by field, ids in
+    // ascending order) and a hash of those bytes. Unlike state_hash(), which is a
+    // fixed digest of the parts that decide a match (kept for the legacy golden
+    // until S13 replaces it), this grows as each manager's state moves into a world
+    // resource (S9) until nothing is left out.
+    void write_full_state(mow::sim::ByteWriter& out) const;
+    uint64_t full_state_hash() const;
     // Feeds recorded orders back in at the tick each one originally ran.
     // Turn the AI off first: its orders are already in the recording.
     void play_back_commands(std::vector<InputCommand> commands);

@@ -1,0 +1,287 @@
+#include "production/production_state.hpp"
+
+#include <cstring>
+#include <queue>
+#include <string>
+
+namespace rts {
+
+namespace {
+
+using mow::sim::ByteReader;
+using mow::sim::ByteWriter;
+
+// Floats travel as their IEEE-754 bit pattern. (The fixed-point conversion
+// stage replaces these with integers; the layout stays field by field.)
+void put_f32(ByteWriter& out, float v) {
+    uint32_t bits = 0;
+    static_assert(sizeof(bits) == sizeof(v), "float is 32 bits");
+    std::memcpy(&bits, &v, sizeof(bits));
+    out.u32(bits);
+}
+
+float get_f32(ByteReader& in) {
+    const uint32_t bits = in.u32();
+    float v = 0.0f;
+    std::memcpy(&v, &bits, sizeof(v));
+    return v;
+}
+
+// A count read from a file is checked against what is left, so a corrupt
+// length can neither allocate gigabytes nor loop for minutes.
+bool plausible_count(const ByteReader& in, uint32_t count, size_t min_bytes_each) {
+    return in.ok() && static_cast<uint64_t>(count) * min_bytes_each <= in.remaining();
+}
+
+void put_resource_node(ByteWriter& out, const ResourceNode& n) {
+    put_f32(out, n.x); put_f32(out, n.y);
+    put_f32(out, n.amount); put_f32(out, n.max_amount);
+    out.u8(static_cast<uint8_t>(n.type));
+    out.boolean(n.depleted);
+}
+
+ResourceNode get_resource_node(ByteReader& in) {
+    ResourceNode n{};
+    n.x = get_f32(in); n.y = get_f32(in);
+    n.amount = get_f32(in); n.max_amount = get_f32(in);
+    n.type = static_cast<ResourceNode::Type>(in.u8());
+    n.depleted = in.boolean();
+    return n;
+}
+
+void put_extractor(ByteWriter& out, const Extractor& e) {
+    put_f32(out, e.x); put_f32(out, e.y);
+    out.u32(e.resource_node_id);
+    put_f32(out, e.extraction_rate);
+    put_f32(out, e.last_extraction_tick);
+    out.boolean(e.active);
+    out.u32(e.storage_id);
+}
+
+Extractor get_extractor(ByteReader& in) {
+    Extractor e{};
+    e.x = get_f32(in); e.y = get_f32(in);
+    e.resource_node_id = in.u32();
+    e.extraction_rate = get_f32(in);
+    e.last_extraction_tick = get_f32(in);
+    e.active = in.boolean();
+    e.storage_id = in.u32();
+    return e;
+}
+
+void put_storage(ByteWriter& out, const Storage& s) {
+    put_f32(out, s.x); put_f32(out, s.y);
+    put_f32(out, s.metal_storage); put_f32(out, s.energy_storage);
+    put_f32(out, s.metal_capacity); put_f32(out, s.energy_capacity);
+    put_f32(out, s.tactical.materials.current);
+    put_f32(out, s.tactical.materials.max);
+    put_f32(out, s.tactical.materials.generation_rate);
+    put_f32(out, s.tactical.fuel.current);
+    put_f32(out, s.tactical.fuel.capacity);
+    put_f32(out, s.tactical.power.generation_mw);
+    put_f32(out, s.tactical.power.demand_mw);
+}
+
+Storage get_storage(ByteReader& in) {
+    Storage s{};
+    s.x = get_f32(in); s.y = get_f32(in);
+    s.metal_storage = get_f32(in); s.energy_storage = get_f32(in);
+    s.metal_capacity = get_f32(in); s.energy_capacity = get_f32(in);
+    s.tactical.materials.current = get_f32(in);
+    s.tactical.materials.max = get_f32(in);
+    s.tactical.materials.generation_rate = get_f32(in);
+    s.tactical.fuel.current = get_f32(in);
+    s.tactical.fuel.capacity = get_f32(in);
+    s.tactical.power.generation_mw = get_f32(in);
+    s.tactical.power.demand_mw = get_f32(in);
+    return s;
+}
+
+void put_entry(ByteWriter& out, const ConstructionQueueEntry& e) {
+    out.u32(e.entity_id);
+    out.u8(static_cast<uint8_t>(e.type));
+    out.u8(static_cast<uint8_t>(e.unit_type));
+    out.u8(static_cast<uint8_t>(e.faction_id));
+    put_f32(out, e.build_progress);
+    put_f32(out, e.total_cost_metal);
+    put_f32(out, e.total_cost_energy);
+    put_f32(out, e.metal_per_tick);
+    put_f32(out, e.energy_per_tick);
+    put_f32(out, e.build_time_seconds);
+    out.boolean(e.completed);
+    out.u8(e.structure_type);
+    out.u32(static_cast<uint32_t>(e.display_name.size()));
+    for (const char c : e.display_name) out.u8(static_cast<uint8_t>(c));
+    put_f32(out, e.target_x);
+    put_f32(out, e.target_y);
+    out.u8(e.graded_structure);
+    put_f32(out, e.total_cost_fuel);
+    put_f32(out, e.fuel_per_tick);
+}
+
+bool get_entry(ByteReader& in, ConstructionQueueEntry& e) {
+    e.entity_id = in.u32();
+    e.type = static_cast<ConstructionQueueEntry::Type>(in.u8());
+    e.unit_type = static_cast<UnitType>(in.u8());
+    e.faction_id = static_cast<FactionId>(in.u8());
+    e.build_progress = get_f32(in);
+    e.total_cost_metal = get_f32(in);
+    e.total_cost_energy = get_f32(in);
+    e.metal_per_tick = get_f32(in);
+    e.energy_per_tick = get_f32(in);
+    e.build_time_seconds = get_f32(in);
+    e.completed = in.boolean();
+    e.structure_type = in.u8();
+    const uint32_t name_size = in.u32();
+    if (!plausible_count(in, name_size, 1)) return false;
+    e.display_name.clear();
+    for (uint32_t i = 0; i < name_size; ++i) e.display_name.push_back(static_cast<char>(in.u8()));
+    e.target_x = get_f32(in);
+    e.target_y = get_f32(in);
+    e.graded_structure = in.u8();
+    e.total_cost_fuel = get_f32(in);
+    e.fuel_per_tick = get_f32(in);
+    return in.ok();
+}
+
+void put_line(ByteWriter& out, const ProductionLine& line) {
+    out.u32(line.storage_id);
+    put_f32(out, line.build_speed_metal);
+    put_f32(out, line.build_speed_energy);
+    out.i32(line.active_jobs);
+    out.i32(line.max_jobs);
+    auto queue = line.queue;  // a queue cannot be walked; copy and drain the copy
+    out.u32(static_cast<uint32_t>(queue.size()));
+    while (!queue.empty()) {
+        put_entry(out, queue.front());
+        queue.pop();
+    }
+}
+
+bool get_line(ByteReader& in, ProductionLine& line) {
+    line = ProductionLine{};
+    line.storage_id = in.u32();
+    line.build_speed_metal = get_f32(in);
+    line.build_speed_energy = get_f32(in);
+    line.active_jobs = in.i32();
+    line.max_jobs = in.i32();
+    const uint32_t count = in.u32();
+    if (!plausible_count(in, count, 40)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        ConstructionQueueEntry entry{};
+        if (!get_entry(in, entry)) return false;
+        line.queue.push(std::move(entry));
+    }
+    return in.ok();
+}
+
+void put_transport(ByteWriter& out, const Transport& t) {
+    put_f32(out, t.x); put_f32(out, t.y);
+    put_f32(out, t.target_x); put_f32(out, t.target_y);
+    put_f32(out, t.metal_cargo); put_f32(out, t.energy_cargo);
+    put_f32(out, t.cargo_capacity); put_f32(out, t.speed);
+    out.u8(static_cast<uint8_t>(t.state));
+    out.u32(t.source_storage_id);
+    out.u32(t.destination_id);
+}
+
+Transport get_transport(ByteReader& in) {
+    Transport t{};
+    t.x = get_f32(in); t.y = get_f32(in);
+    t.target_x = get_f32(in); t.target_y = get_f32(in);
+    t.metal_cargo = get_f32(in); t.energy_cargo = get_f32(in);
+    t.cargo_capacity = get_f32(in); t.speed = get_f32(in);
+    t.state = static_cast<Transport::State>(in.u8());
+    t.source_storage_id = in.u32();
+    t.destination_id = in.u32();
+    return t;
+}
+
+void put_completed(ByteWriter& out, const CompletedConstruction& c) {
+    out.u32(c.queue_entity_id);
+    out.u8(static_cast<uint8_t>(c.unit_type));
+    out.u8(static_cast<uint8_t>(c.faction_id));
+    put_f32(out, c.x); put_f32(out, c.y);
+    out.boolean(c.is_structure);
+    out.u8(c.structure_type);
+    out.u8(c.graded_structure);
+}
+
+CompletedConstruction get_completed(ByteReader& in) {
+    CompletedConstruction c{};
+    c.queue_entity_id = in.u32();
+    c.unit_type = static_cast<UnitType>(in.u8());
+    c.faction_id = static_cast<FactionId>(in.u8());
+    c.x = get_f32(in); c.y = get_f32(in);
+    c.is_structure = in.boolean();
+    c.structure_type = in.u8();
+    c.graded_structure = in.u8();
+    return c;
+}
+
+template<typename Map, typename Put>
+void put_map(ByteWriter& out, const Map& map, Put put) {
+    out.u32(static_cast<uint32_t>(map.size()));
+    for (const auto& [id, value] : map) {  // ascending id: the map is ordered
+        out.u32(static_cast<uint32_t>(id));
+        put(out, value);
+    }
+}
+
+}  // namespace
+
+void write_production_state(ByteWriter& out, const ProductionState& s) {
+    put_map(out, s.resource_nodes, put_resource_node);
+    put_map(out, s.extractors, put_extractor);
+    out.u32(s.next_extractor_id);
+    put_map(out, s.storages, put_storage);
+    put_map(out, s.production_lines, put_line);
+    put_map(out, s.transports, put_transport);
+    put_map(out, s.faction_production_lines, [](ByteWriter& o, EntityId line) { o.u32(line); });
+    out.i32(s.extraction_count);
+    out.i32(s.construction_count);
+    out.i32(s.transport_count);
+    put_map(out, s.unit_slots, [](ByteWriter& o, int slots) { o.i32(slots); });
+    out.u32(static_cast<uint32_t>(s.completed_constructions.size()));
+    for (const auto& completed : s.completed_constructions) put_completed(out, completed);
+}
+
+bool read_production_state(ByteReader& in, ProductionState& s) {
+    s = ProductionState{};
+    const auto read_map = [&in](auto& map, size_t min_bytes, auto get) {
+        const uint32_t count = in.u32();
+        if (!plausible_count(in, count, min_bytes + 4)) return false;
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto id = in.u32();
+            if (!get(map, id)) return false;
+        }
+        return in.ok();
+    };
+    if (!read_map(s.resource_nodes, 18, [&in](auto& m, uint32_t id) { m[id] = get_resource_node(in); return true; })) return false;
+    if (!read_map(s.extractors, 25, [&in](auto& m, uint32_t id) { m[id] = get_extractor(in); return true; })) return false;
+    s.next_extractor_id = in.u32();
+    if (!read_map(s.storages, 52, [&in](auto& m, uint32_t id) { m[id] = get_storage(in); return true; })) return false;
+    if (!read_map(s.production_lines, 20, [&in](auto& m, uint32_t id) { return get_line(in, m[id]); })) return false;
+    if (!read_map(s.transports, 37, [&in](auto& m, uint32_t id) { m[id] = get_transport(in); return true; })) return false;
+    if (!read_map(s.faction_production_lines, 4, [&in](auto& m, uint32_t id) {
+            m[static_cast<FactionId>(id)] = in.u32(); return true; })) return false;
+    s.extraction_count = in.i32();
+    s.construction_count = in.i32();
+    s.transport_count = in.i32();
+    if (!read_map(s.unit_slots, 4, [&in](auto& m, uint32_t id) {
+            m[static_cast<FactionId>(id)] = in.i32(); return true; })) return false;
+    const uint32_t completed = in.u32();
+    if (!plausible_count(in, completed, 17)) return false;
+    for (uint32_t i = 0; i < completed; ++i) s.completed_constructions.push_back(get_completed(in));
+    return in.ok();
+}
+
+uint64_t hash_production_state(const ProductionState& state) {
+    ByteWriter bytes;
+    write_production_state(bytes, state);
+    mow::sim::Fnv1a64 hash;
+    hash.bytes(bytes.data());
+    return hash.digest();
+}
+
+}  // namespace rts

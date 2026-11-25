@@ -1,4 +1,5 @@
 #include <unordered_map>
+#include "mow/sim/hash.hpp"
 #include <set>
 #include "combat/air_domain.hpp"
 #include <algorithm>
@@ -3405,6 +3406,19 @@ uint64_t Simulation::state_hash() const {
     for (const auto held : key_sites_held_) mix(&held, sizeof(held));
     for (const auto ticks : key_site_hold_ticks_) mix(&ticks, sizeof(ticks));
     return hash;
+}
+
+void Simulation::write_full_state(mow::sim::ByteWriter& out) const {
+    out.u32(static_cast<uint32_t>(tick_));
+    write_production_state(out, production_manager_.state());
+}
+
+uint64_t Simulation::full_state_hash() const {
+    mow::sim::ByteWriter bytes;
+    write_full_state(bytes);
+    mow::sim::Fnv1a64 hash;
+    hash.bytes(bytes.data());
+    return hash.digest();
 }
 
 MatchSample Simulation::sample_factions() const {

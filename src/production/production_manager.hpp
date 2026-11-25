@@ -1,26 +1,17 @@
 #pragma once
 
-#include <unordered_map>
+#include <map>
 #include <vector>
 #include <queue>
 
 #include "ecs/entity.hpp"
 #include "ecs/components/production.hpp"
 #include "ecs/components/factions.hpp"
+#include "production/production_state.hpp"
 
 namespace rts {
 
 class Simulation;
-
-struct CompletedConstruction {
-    EntityId queue_entity_id;
-    UnitType unit_type;
-    FactionId faction_id;
-    float x, y;
-    bool is_structure = false;
-    uint8_t structure_type = 0;
-    uint8_t graded_structure = 0;
-};
 
 class ProductionManager {
 public:
@@ -47,7 +38,7 @@ public:
     // Remaining unit completions allowed for a faction this tick. A unit at the
     // head of a queue pauses, spending nothing, while its faction has no slots.
     // Factions with no recorded value are unlimited.
-    void set_unit_slots(FactionId faction_id, int slots) { unit_slots_[faction_id] = slots; }
+    void set_unit_slots(FactionId faction_id, int slots) { state_.unit_slots[faction_id] = slots; }
     
     void add_transport(EntityId transport_id, const Transport& transport);
     void update_transports(float delta_ms);
@@ -55,15 +46,18 @@ public:
     void update_all(float delta_ms);
     void reset();
 
-    std::unordered_map<EntityId, ResourceNode>& resource_nodes() { return resource_nodes_; }
-    const std::unordered_map<EntityId, ResourceNode>& resource_nodes() const { return resource_nodes_; }
-    std::unordered_map<EntityId, Extractor>& extractors() { return extractors_; }
-    const std::unordered_map<EntityId, Extractor>& extractors() const { return extractors_; }
-    std::unordered_map<EntityId, Storage>& storages() { return storages_; }
-    const std::unordered_map<EntityId, Storage>& storages() const { return storages_; }
-    std::unordered_map<EntityId, ProductionLine>& production_lines() { return production_lines_; }
-    const std::unordered_map<EntityId, ProductionLine>& production_lines() const { return production_lines_; }
-    std::unordered_map<EntityId, Transport>& transports() { return transports_; }
+    std::map<EntityId, ResourceNode>& resource_nodes() { return state_.resource_nodes; }
+    const std::map<EntityId, ResourceNode>& resource_nodes() const { return state_.resource_nodes; }
+    std::map<EntityId, Extractor>& extractors() { return state_.extractors; }
+    const std::map<EntityId, Extractor>& extractors() const { return state_.extractors; }
+    std::map<EntityId, Storage>& storages() { return state_.storages; }
+    const std::map<EntityId, Storage>& storages() const { return state_.storages; }
+    std::map<EntityId, ProductionLine>& production_lines() { return state_.production_lines; }
+    const std::map<EntityId, ProductionLine>& production_lines() const { return state_.production_lines; }
+    std::map<EntityId, Transport>& transports() { return state_.transports; }
+
+    const ProductionState& state() const { return state_; }
+    ProductionState& state() { return state_; }
 
     bool verify_extraction_rate(EntityId extractor_id, float expected_rate, float tolerance = 0.01f);
     bool verify_storage_capacity(EntityId storage_id, float expected_metal, float expected_energy);
@@ -92,12 +86,12 @@ public:
     
     
     // Completed constructions since last update
-    std::vector<CompletedConstruction>& get_completed_constructions() { return completed_constructions_; }
-    void clear_completed_constructions() { completed_constructions_.clear(); }
+    std::vector<CompletedConstruction>& get_completed_constructions() { return state_.completed_constructions; }
+    void clear_completed_constructions() { state_.completed_constructions.clear(); }
     
-    int get_extraction_count() const { return extraction_count_; }
-    int get_construction_count() const { return construction_count_; }
-    int get_transport_count() const { return transport_count_; }
+    int get_extraction_count() const { return state_.extraction_count; }
+    int get_construction_count() const { return state_.construction_count; }
+    int get_transport_count() const { return state_.transport_count; }
     
     // Extractor lookup/creation for HARVEST command
     bool find_or_create_extractor(float x, float y, EntityId& extractor_id, EntityId& node_id);
@@ -110,25 +104,8 @@ public:
     void assign_fuel_depot(EntityId depot_id, EntityId storage_id, bool drawing);
 
 private:
-    std::unordered_map<EntityId, ResourceNode> resource_nodes_;
-    std::unordered_map<EntityId, Extractor> extractors_;
-    // Never reused: a destroyed site must not free an id another site holds.
-    EntityId next_extractor_id_ = 1000000;
-    std::unordered_map<EntityId, Storage> storages_;
-    std::unordered_map<EntityId, ProductionLine> production_lines_;
-    std::unordered_map<EntityId, Transport> transports_;
-    
-    // Faction production lines keyed by faction_id
-    std::unordered_map<FactionId, EntityId> faction_production_lines_;
-
-    int extraction_count_ = 0;
-    int construction_count_ = 0;
-    int transport_count_ = 0;
-    
-    std::unordered_map<FactionId, int> unit_slots_;
-    
-    // Queue of completed constructions (to be spawned by Simulation)
-    std::vector<CompletedConstruction> completed_constructions_;
+    // The manager is a system: it keeps no state of its own. All of it is here.
+    ProductionState state_;
 
     void update_extractors(float delta_ms);
     void update_construction_queues(float delta_ms);

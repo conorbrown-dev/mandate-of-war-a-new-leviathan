@@ -60,6 +60,7 @@ set(SIMULATION_SOURCES
      src/combat/projectile_manager.cpp
      src/combat/combat_manager.cpp
      src/production/production_manager.cpp
+     src/production/production_state.cpp
      src/production/requisition_manager.cpp
      src/network/buffer.cpp
     src/network/serializer.cpp
@@ -89,6 +90,8 @@ else()
     add_library(rts_simulation SHARED ${SIMULATION_SOURCES})
 endif()
 target_include_directories(rts_simulation PUBLIC ${CMAKE_SOURCE_DIR}/src)
+# The simulation core: byte writer, hashing, fixed point. State serializers use it.
+target_link_libraries(rts_simulation PUBLIC mow_sim)
 
 # === Network library ===
 
@@ -269,6 +272,7 @@ add_executable(rts_integration_tests
     tests/test_step.cpp
     tests/test_host_io.cpp
     tests/test_ecs_storage.cpp
+    tests/test_production_state.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)
