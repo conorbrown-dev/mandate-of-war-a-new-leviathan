@@ -18,6 +18,7 @@ std::string start_world(Simulation& simulation, const ReplaySetup& setup) {
     const std::string path = host_io().data_path("scenarios/" + setup.scenario_id + "/scenario.json");
     std::string problem = load_scenario(path, definition, static_cast<double>(setup.map_size_km) / 40.0);
     if (!problem.empty()) return problem;
+    if (setup.has_seed) definition.layout.seed = setup.seed;
     if (!setup.ai_doctrine.empty()) definition.sides[1].ai_doctrine = setup.ai_doctrine;
     if (!setup.ai_difficulty.empty()) definition.sides[1].ai_difficulty = setup.ai_difficulty;
     WorldBuildOptions options;

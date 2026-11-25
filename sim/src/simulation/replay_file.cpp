@@ -30,6 +30,8 @@ std::vector<uint8_t> replay_to_bytes(const Replay& replay) {
     out.u32(kReplayFormatVersion);
     state_io::put_string(out, replay.setup.scenario_id);
     out.u32(replay.setup.map_size_km);
+    out.boolean(replay.setup.has_seed);
+    out.u64(replay.setup.seed);
     out.boolean(replay.setup.ai_assault);
     state_io::put_string(out, replay.setup.ai_doctrine);
     state_io::put_string(out, replay.setup.ai_difficulty);
@@ -74,6 +76,8 @@ std::string replay_from_bytes(std::span<const uint8_t> bytes, Replay& replay) {
     mow::sim::ByteReader in(body.subspan(8));
     if (!get_text(in, parsed.setup.scenario_id)) return "the replay is damaged: its scenario name is unreadable";
     parsed.setup.map_size_km = in.u32();
+    parsed.setup.has_seed = in.boolean();
+    parsed.setup.seed = in.u64();
     parsed.setup.ai_assault = in.boolean();
     if (!get_text(in, parsed.setup.ai_doctrine) || !get_text(in, parsed.setup.ai_difficulty)) {
         return "the replay is damaged: its AI settings are unreadable";

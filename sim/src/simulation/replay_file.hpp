@@ -7,8 +7,8 @@
 //
 //   bytes 0..3   the letters "MOWR"
 //   u32          format version (kReplayFormatVersion)
-//   setup        scenario id (string), map size in km (u32), AI assault (bool), AI style and
-//                difficulty overrides (strings, empty = the scenario's own)
+//   setup        scenario id (string), map size in km (u32), seed (bool, u64), AI assault (bool),
+//                AI style and difficulty overrides (strings, empty = the scenario's own)
 //   u32 + ...    the orders: tick, entity, player, type, x, y, extra, in ascending tick
 //   u32, u64     the last tick and the hash of the whole simulation there
 //   u32 + ...    checkpoints: a tick and a hash, every kReplayCheckpointTicks ticks
@@ -33,6 +33,8 @@ inline constexpr uint32_t kReplayCheckpointTicks = 100;
 struct ReplaySetup {
     std::string scenario_id;
     uint32_t map_size_km = 40;
+    bool has_seed = false;       // true: the layout generator starts from `seed`, not the scenario's own
+    uint64_t seed = 0;
     bool ai_assault = true;
     std::string ai_doctrine;     // empty: the scenario's own
     std::string ai_difficulty;   // empty: the scenario's own

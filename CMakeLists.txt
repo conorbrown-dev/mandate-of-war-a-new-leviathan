@@ -284,6 +284,13 @@ target_include_directories(rts_legacy_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME legacy_golden COMMAND rts_legacy_golden)
 set_tests_properties(legacy_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} SKIP_RETURN_CODE 77)
 
+# The headless runner (migration S13): runs the simulation with no Godot, and saves, loads,
+# records and replays. Lands in build/tools/ (and build/tools/<config>/ with a multi-config generator).
+add_executable(mow_runner tools/mow_runner.cpp)
+target_link_libraries(mow_runner rts_content rts_simulation)
+target_include_directories(mow_runner PUBLIC ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(mow_runner PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
 # Empty or corrupt executables must not be mistaken for passing suites.
 set_tests_properties(rts_tests rts_integration_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
 set_tests_properties(test_portable_snapshot PROPERTIES PASS_REGULAR_EXPRESSION "All portable_snapshot tests passed")
@@ -297,4 +304,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py)
     add_test(NAME bridge_methods_checker_self_test
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py --self-test)
+    # mow_runner end to end: deterministic, save and load, record and replay, bad input refused.
+    add_test(NAME runner_end_to_end
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_runner.py $<TARGET_FILE:mow_runner> ${CMAKE_SOURCE_DIR})
+    set_tests_properties(runner_end_to_end PROPERTIES TIMEOUT 900)
 endif()
