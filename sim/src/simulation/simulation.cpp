@@ -137,6 +137,7 @@ void Simulation::clear_entities() {
     orders_.ferry_flights.clear();
     orders_.air_orbits.clear();
     orders_.pending_builds.clear();
+    layout_ = LayoutState{};
     orders_.placed_builds.clear();
     component_manager_.cleanup_all();
     spatial_grid_.clear();

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "simulation/coord.hpp"
+#include "simulation/layout_definition.hpp"
 
 namespace rts {
 
@@ -110,6 +111,7 @@ struct ScenarioDefinition {
     bool forces_by_transport = false;
     bool ground_vehicles_burn_fuel = false;
     ScenarioVictory victory;
+    LayoutDefinition layout;   // optional: roads, villages, buildings and feeders generated at the start
 };
 
 // Choices made by whoever starts the match, not by the scenario.

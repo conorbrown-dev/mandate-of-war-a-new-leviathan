@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "building_types": [
+    {"id": "residential", "size": [55, 45, 35], "weight": 7},
+    {"id": "warehouse", "size": [70, 50, 110], "weight": 3},
+    {"id": "utility", "size": [52, 38, 46], "weight": 3},
+    {"id": "office_tower", "size": [55, 170, 55], "weight": 2},
+    {"id": "water_tower", "size": [30, 70, 30], "weight": 1},
+    {"id": "house", "size": [22, 12, 16], "weight": 10},
+    {"id": "shed", "size": [26, 9, 18], "weight": 4}
+  ],
+  "clusters": [
+    {"center": [-14500, -11200], "spread": [1300, 700], "count": 18, "seed": 401},
+    {"center": [-14500, 11200], "spread": [1100, 650], "count": 15, "seed": 402},
+    {"center": [14500, -11200], "spread": [1200, 650], "count": 17, "seed": 403},
+    {"center": [14500, 11200], "spread": [1000, 600], "count": 14, "seed": 404}
+  ]
+}

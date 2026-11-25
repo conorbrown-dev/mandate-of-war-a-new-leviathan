@@ -4,8 +4,8 @@
 // fixed order, so entity ids and every table come out the same each time:
 //   world and terrain, start, bases and engineers, starting stock, sites and depots,
 //   power grid, ports, then the match itself (AI style, victory, rules, routes, assault).
-// The generated layout (public roads, settlements) is a step of its own, added in S12h
-// between the ports and the match.
+// The generated layout (villages, public roads, feeders, buildings) is the step between the
+// ports and the match (world_layout.cpp).
 #include <string>
 
 #include "ai/ai_doctrine.hpp"
@@ -123,7 +123,10 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         }
     }
 
-    // 7. The match: the AI's style, the posts, the victory rule, the rules, the routes, the assault.
+    // 7. The generated layout: villages, public roads, village feeders, buildings.
+    if (scenario.layout.present) generate_layout(scenario);
+
+    // 8. The match: the AI's style, the posts, the victory rule, the rules, the routes, the assault.
     const ScenarioSide& ai_side = scenario.sides[1];
     const AIDoctrine* doctrine = find_ai_doctrine(ai_side.ai_doctrine);
     const AIDifficulty* difficulty = find_ai_difficulty(ai_side.ai_difficulty);

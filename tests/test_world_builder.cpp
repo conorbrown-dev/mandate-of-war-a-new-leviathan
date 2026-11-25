@@ -141,17 +141,21 @@ void the_old_way(Simulation& s) {
     s.ai_manager().configure_assault(f(area[0]), f(area[1]), f(area[2]), f(area[3]), 6, 4, 24);
 }
 
-ScenarioDefinition load(double scale = 1.0) {
+ScenarioDefinition load(double scale = 1.0, bool with_layout = true) {
     content::install_file_host_io();
     ScenarioDefinition definition;
     const std::string problem = content::load_scenario(kScenario, definition, scale);
     check(problem.empty(), problem.c_str());
+    // The equivalence tests compare the world main.gd builds before its generated layout.
+    if (!with_layout) definition.layout.present = false;
     return definition;
 }
 }  // namespace
 
 TEST(the_scenario_files_load_into_definition_structs) {
     const auto definition = load();
+    check(definition.layout.present && definition.layout.building_types.size() == 7 && definition.layout.clusters.size() == 4,
+          "the layout data loads with it");
     check(definition.id == "broken_strait" && definition.landmasses.size() == 2 && definition.sides.size() == 2, "sides and landmasses");
     check(!definition.sides[0].is_ai && definition.sides[1].is_ai && definition.sides[1].has_assault, "the player first, then the AI with its assault");
     check(definition.sites.size() == 10 && definition.power_nodes.size() == 12 && definition.power_lines.size() == 10, "sites and grid");
@@ -187,7 +191,7 @@ TEST(the_content_built_world_is_the_world_main_gd_used_to_build) {
     Simulation old_way, from_content;
     content::install_file_host_io();
     the_old_way(old_way);
-    const std::string problem = from_content.build_world(load());
+    const std::string problem = from_content.build_world(load(1.0, false));
     check(problem.empty(), problem.c_str());
     check(old_way.entity_count() == from_content.entity_count(), "the same number of entities");
     check(old_way.full_state_hash() == from_content.full_state_hash(), "the same world, byte for byte, at tick 0");
@@ -197,7 +201,7 @@ TEST(both_worlds_play_out_identically_with_the_ai_running) {
     Simulation old_way, from_content;
     content::install_file_host_io();
     the_old_way(old_way);
-    check(from_content.build_world(load()).empty(), "built");
+    check(from_content.build_world(load(1.0, false)).empty(), "built");
     for (int tick = 1; tick <= 600; ++tick) {
         old_way.step();
         from_content.step();
@@ -211,7 +215,7 @@ TEST(holding_the_ai_assault_back_is_a_choice_of_the_one_who_starts_the_match) {
     content::install_file_host_io();
     WorldBuildOptions hold;
     hold.ai_assault = false;
-    check(held.build_world(load(), hold).empty() && free_running.build_world(load()).empty(), "both built");
+    check(held.build_world(load(1.0, false), hold).empty() && free_running.build_world(load(1.0, false)).empty(), "both built");
     check(held.full_state_hash() != free_running.full_state_hash(), "without the assault plan the AI's memory differs");
 }
 

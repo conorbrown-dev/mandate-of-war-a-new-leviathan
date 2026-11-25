@@ -246,6 +246,87 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             out.power_lines.push_back(line);
         }
     }
+
+    const std::string layout_name = r.text(root, "layout");
+    if (!layout_name.empty()) {
+        JsonValue file;
+        if (auto problem = read_json(beside(layout_name), file); !problem.empty()) return problem;
+        LayoutDefinition& layout = out.layout;
+        layout.present = true;
+        layout.seed = static_cast<uint64_t>(r.number(file, "seed", 7700.0));
+        layout.map_scale = static_cast<Coord>(scale);
+        layout.map_size_km = static_cast<int>(out.world_width / 1000.0f + 0.5f);
+        if (const auto roads = file.get("roads")) {
+            layout.road_neighbours = r.integer(*roads, "neighbours", 5);
+            layout.road_min_length_m = static_cast<Coord>(r.number(*roads, "min_length_m", 100.0));
+            layout.road_max_length_m = static_cast<Coord>(r.number(*roads, "max_length_m", 9000.0));
+            layout.road_extra_share_percent = r.integer(*roads, "extra_share_percent", 20);
+            layout.road_clearance_m = static_cast<Coord>(r.number(*roads, "clearance_m", 40.0));
+        }
+        const auto pair_of = [&r](const JsonValue& object, const char* key, Coord& low, Coord& high) {
+            r.point(object, key, low, high, false);
+        };
+        if (const auto settlements = file.get("settlements")) {
+            layout.settlements_per_km2_milli = r.integer(*settlements, "per_km2_milli", 12);
+            layout.max_settlements = r.integer(*settlements, "max", 48);
+            layout.settlement_spacing_m = static_cast<Coord>(r.number(*settlements, "spacing_m", 1300.0));
+            layout.settlement_keep_clear_m = static_cast<Coord>(r.number(*settlements, "keep_clear_m", 1200.0));
+            layout.landmass_edge_percent = r.integer(*settlements, "landmass_edge_percent", 92);
+            pair_of(*settlements, "spread_x", layout.spread_min_x, layout.spread_max_x);
+            pair_of(*settlements, "spread_y", layout.spread_min_y, layout.spread_max_y);
+            Coord low = 6, high = 24;
+            pair_of(*settlements, "count", low, high);
+            layout.count_min = static_cast<int>(low);
+            layout.count_max = static_cast<int>(high);
+            layout.first_generated_seed = static_cast<uint32_t>(r.integer(*settlements, "first_generated_seed", 9000));
+        }
+        if (const auto buildings = file.get("buildings")) {
+            layout.building_keep_clear_m = static_cast<Coord>(r.number(*buildings, "keep_clear_m", 650.0));
+            layout.corridor_keep_clear_m = static_cast<Coord>(r.number(*buildings, "corridor_keep_clear_m", 160.0));
+            layout.support_height_limit_m = static_cast<Coord>(r.number(*buildings, "support_height_limit_m", 12.0));
+            layout.block_radius_permille = r.integer(*buildings, "block_radius_permille", 320);
+            layout.attempts_per_building = r.integer(*buildings, "attempts_per_building", 24);
+            Coord low = 820, high = 1160;
+            pair_of(*buildings, "scale_permille", low, high);
+            layout.scale_min_permille = static_cast<int>(low);
+            layout.scale_max_permille = static_cast<int>(high);
+        }
+        if (const auto feeders = file.get("feeders")) {
+            layout.feeder_first_id = static_cast<uint32_t>(r.integer(*feeders, "first_id", 500));
+            layout.feeder_max_length_m = static_cast<Coord>(r.number(*feeders, "max_length_m", 5000.0));
+            layout.feeder_min_length_m = static_cast<Coord>(r.number(*feeders, "min_length_m", 60.0));
+        }
+        const std::string towns_name = r.text(file, "settlements_file");
+        if (!towns_name.empty()) {
+            JsonValue towns;
+            if (auto problem = read_json(beside(layout_name).parent_path() / towns_name, towns); !problem.empty()) return problem;
+            for (const JsonValue& entry : r.list(towns, "building_types")) {
+                LayoutBuildingType type;
+                type.id = r.text(entry, "id");
+                const auto size = entry.get("size");
+                if (!size || size->type() != JsonValue::Type::Array || size->array_size() != 3) {
+                    r.fail("a building size must be [x, y, z]");
+                    continue;
+                }
+                type.size_x = static_cast<Coord>(size->as_array()[0].as_number());
+                type.size_y = static_cast<Coord>(size->as_array()[1].as_number());
+                type.size_z = static_cast<Coord>(size->as_array()[2].as_number());
+                type.weight = r.integer(entry, "weight", 1);
+                layout.building_types.push_back(type);
+            }
+            const Coord spread_scale = static_cast<Coord>(std::min(2.0, std::max(0.5, scale)));
+            for (const JsonValue& entry : r.list(towns, "clusters")) {
+                LayoutCluster cluster;
+                r.point(entry, "center", cluster.center_x, cluster.center_y);
+                r.point(entry, "spread", cluster.spread_x, cluster.spread_y, false);
+                cluster.spread_x *= spread_scale;
+                cluster.spread_y *= spread_scale;
+                cluster.count = r.integer(entry, "count", 0);
+                cluster.seed = static_cast<uint32_t>(r.integer(entry, "seed", 1));
+                layout.clusters.push_back(cluster);
+            }
+        }
+    }
     return r.error;
 }
 

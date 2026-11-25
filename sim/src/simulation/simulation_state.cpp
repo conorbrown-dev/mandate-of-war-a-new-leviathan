@@ -152,6 +152,18 @@ void Simulation::write_full_state(ByteWriter& out) const {
     put_int_array(out, ships_lost_);
     put_int_array(out, paradrops_lost_);
 
+    // What the layout generator made.
+    out.u32(layout_.villages_generated);
+    out.u32(layout_.roads_built);
+    out.u32(layout_.feeders_built);
+    out.u32(static_cast<uint32_t>(layout_.buildings.size()));
+    for (const GeneratedBuilding& building : layout_.buildings) {
+        put_f32(out, building.x); put_f32(out, building.y);
+        out.u8(building.type);
+        out.u16(building.scale_permille);
+        out.u16(building.yaw_turns);
+    }
+
     // Managers whose state lives in their own resources.
     write_production_state(out, production_manager_.state());
     write_combat_state(out, combat_manager_.state());

@@ -243,6 +243,7 @@ add_executable(rts_integration_tests
     tests/test_orders_as_commands.cpp
     tests/test_engineer_builds.cpp
     tests/test_world_builder.cpp
+    tests/test_world_layout.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)
@@ -255,6 +256,11 @@ add_test(NAME faction_balance COMMAND rts_balance_benchmark)
 set_tests_properties(faction_balance PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Logistics benchmark
+# Prints the generated starting layout, for tools/layout_report.py.
+add_executable(rts_layout_dump tools/layout_dump.cpp)
+target_link_libraries(rts_layout_dump rts_content rts_simulation)
+target_include_directories(rts_layout_dump PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
 add_executable(rts_logistics_benchmark benchmark/logistics_benchmark.cpp)
 target_link_libraries(rts_logistics_benchmark rts_content rts_simulation)
 target_include_directories(rts_logistics_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)

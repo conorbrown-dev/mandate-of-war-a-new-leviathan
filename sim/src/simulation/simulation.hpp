@@ -360,6 +360,8 @@ public:
     // Builds a match's initial world from a scenario, in one fixed order (world_builder.cpp).
     // Returns empty on success, or why it could not. This replaces main.gd's set-up calls.
     std::string build_world(const ScenarioDefinition& scenario, const WorldBuildOptions& options = {});
+    // What the layout generator made: the civilian buildings in the order they were placed.
+    const LayoutState& layout() const { return layout_; }
     bool ai_enabled() const { return ai_enabled_; }
 
     // Match recording. begin_match starts a record; it closes when the match ends.
@@ -630,6 +632,7 @@ private:
     int unit_cap_per_player_ = MAX_UNITS_PER_PLAYER;
 
     bool running_{false};
+    LayoutState layout_;
     bool intelligence_tracking_ = false;
     FactionId intelligence_observer_ = FactionId::ELITE_PRECISION;
     bool ai_enabled_ = true;
@@ -783,6 +786,7 @@ private:
     // False (and the build is dropped) if there is nowhere to send it.
     bool start_engineer_build(EntityId engineer, PendingBuild& build);
     void update_player_intelligence();
+    void generate_layout(const ScenarioDefinition& scenario);
     void logistics_phase(float delta_ms);
     void economy_phase(float delta_ms);
     void update_harvesters(float delta_ms);

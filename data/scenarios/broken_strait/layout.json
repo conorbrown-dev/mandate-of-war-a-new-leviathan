@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "seed": 7700,
+  "roads": {"neighbours": 5, "min_length_m": 100, "max_length_m": 9000, "extra_share_percent": 20, "clearance_m": 40},
+  "settlements": {"per_km2_milli": 12, "max": 48, "spacing_m": 1300, "keep_clear_m": 1200, "landmass_edge_percent": 92, "spread_x": [220, 650], "spread_y": [200, 600], "count": [6, 24], "first_generated_seed": 9000},
+  "buildings": {"keep_clear_m": 650, "corridor_keep_clear_m": 160, "support_height_limit_m": 12, "block_radius_permille": 320, "attempts_per_building": 24, "scale_permille": [820, 1160]},
+  "feeders": {"first_id": 500, "max_length_m": 5000, "min_length_m": 60},
+  "settlements_file": "settlements.json"
+}
