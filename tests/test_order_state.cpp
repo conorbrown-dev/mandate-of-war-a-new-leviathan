@@ -1,0 +1,140 @@
+#include <stdexcept>
+#include <vector>
+
+#include "simulation/order_state.hpp"
+#include "simulation/simulation.hpp"
+#include "test_framework.hpp"
+
+using namespace rts;
+
+namespace {
+void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
+
+std::vector<uint8_t> bytes_of(const OrderState& state) {
+    mow::sim::ByteWriter out;
+    write_order_state(out, state);
+    return out.data();
+}
+
+MoveTarget move(float x, float y) { return MoveTarget{Position{x, y, 0.0f}, Position{x + 1.0f, y + 1.0f, 0.0f}}; }
+
+OrderState sample() {
+    OrderState s;
+    s.move_targets[7] = move(10.0f, 20.0f);
+    s.move_targets[2] = move(-5.0f, 5.0f);
+    s.queued_moves[7] = {move(1.0f, 2.0f), move(3.0f, 4.0f), move(5.0f, 6.0f)};
+    s.patrol_orders[9] = PatrolOrder{Position{0, 0, 0}, Position{100, 50, 0}, true};
+    ReconFlight recon;
+    recon.x = 3.0f; recon.y = 4.0f; recon.loiter_ms = 250.0f; recon.on_station = true; recon.next_leg_tick = 99; recon.leg = 2;
+    s.recon_flights[31] = recon;
+    FerryFlight ferry;
+    ferry.sortie = true; ferry.taxiing = true; ferry.parking_slot = 3; ferry.taxi_leg = 2;
+    ferry.airfield_x = 40.0f; ferry.airfield_y = -60.0f;
+    ferry.approach.emplace(-2000.0f, 3000.0f, 1.2f, 40.0f, -60.0f, 90.0f);
+    ferry.approach->advance(4.0f);
+    s.ferry_flights[32] = ferry;
+    s.ferry_flights[33] = FerryFlight{};  // no approach yet
+    s.air_orbits[31] = AirOrbit{1.0f, 2.0f, 0.5f, 800.0f};
+    return s;
+}
+}  // namespace
+
+TEST(order_state_round_trips_byte_for_byte) {
+    const auto written = bytes_of(sample());
+    OrderState restored;
+    mow::sim::ByteReader reader(written);
+    check(read_order_state(reader, restored), "a buffer we wrote reads back");
+    check(reader.remaining() == 0, "the whole buffer is consumed");
+    check(bytes_of(restored) == written, "writing the restored state gives the same bytes");
+    check(restored.queued_moves.at(7).size() == 3 && restored.queued_moves.at(7)[2].arrival.x == 5.0f, "queued waypoints keep their order");
+    check(restored.ferry_flights.at(32).approach.has_value() && !restored.ferry_flights.at(33).approach.has_value(), "an approach is present only where it was");
+}
+
+TEST(a_restored_approach_flies_on_exactly_as_the_original_would) {
+    OrderState original = sample();
+    OrderState restored;
+    const auto written = bytes_of(original);
+    mow::sim::ByteReader reader(written);
+    check(read_order_state(reader, restored), "reads back");
+    auto& a = *original.ferry_flights.at(32).approach;
+    auto& b = *restored.ferry_flights.at(32).approach;
+    for (int step = 0; step < 400; ++step) {
+        a.advance(0.05f);
+        b.advance(0.05f);
+        check(a.pose.x == b.pose.x && a.pose.y == b.pose.y && a.pose.altitude == b.pose.altitude &&
+              a.pose.heading == b.pose.heading && a.pose.speed == b.pose.speed && a.pose.finished == b.pose.finished,
+              "the restored flight stays in step with the original");
+    }
+}
+
+TEST(order_state_refuses_short_and_hostile_buffers) {
+    const auto written = bytes_of(sample());
+    for (const size_t keep : {size_t{0}, size_t{2}, size_t{40}, written.size() / 2, written.size() - 1}) {
+        std::vector<uint8_t> cut(written.begin(), written.begin() + static_cast<std::ptrdiff_t>(keep));
+        OrderState state;
+        mow::sim::ByteReader reader(cut);
+        check(!read_order_state(reader, state), "a truncated buffer is refused");
+    }
+    std::vector<uint8_t> hostile{0xFF, 0xFF, 0xFF, 0xFF};
+    OrderState state;
+    mow::sim::ByteReader reader(hostile);
+    check(!read_order_state(reader, state), "an absurd order count is refused");
+}
+
+TEST(order_state_does_not_depend_on_insertion_order) {
+    OrderState forward, backward;
+    for (const EntityId id : {4u, 1u, 8u}) forward.move_targets[id] = move(static_cast<float>(id), 0.0f);
+    for (const EntityId id : {8u, 4u, 1u}) backward.move_targets[id] = move(static_cast<float>(id), 0.0f);
+    check(bytes_of(forward) == bytes_of(backward), "insertion order is not part of the state");
+    std::vector<EntityId> seen;
+    for (const auto& entry : forward.move_targets) seen.push_back(entry.first);
+    check((seen == std::vector<EntityId>{1, 4, 8}), "iteration is in ascending id order");
+}
+
+TEST(every_order_field_is_covered_by_the_bytes) {
+    const auto reference = bytes_of(sample());
+    const auto changed = [&](auto mutate) {
+        auto s = sample();
+        mutate(s);
+        return bytes_of(s) != reference;
+    };
+    check(!changed([](OrderState&) {}), "an untouched copy matches");
+    check(changed([](OrderState& s) { s.move_targets.at(7).arrival.x += 1; }), "move arrival");
+    check(changed([](OrderState& s) { s.move_targets.at(7).strategic_route.y += 1; }), "move route");
+    check(changed([](OrderState& s) { s.move_targets.erase(2); }), "a move being gone");
+    check(changed([](OrderState& s) { s.queued_moves.at(7).pop_front(); }), "queued waypoint");
+    check(changed([](OrderState& s) { std::swap(s.queued_moves.at(7)[0], s.queued_moves.at(7)[1]); }), "waypoint order");
+    check(changed([](OrderState& s) { s.patrol_orders.at(9).returning = false; }), "patrol direction");
+    check(changed([](OrderState& s) { s.patrol_orders.at(9).destination.x += 1; }), "patrol destination");
+    check(changed([](OrderState& s) { s.recon_flights.at(31).loiter_ms += 1; }), "recon loiter");
+    check(changed([](OrderState& s) { s.recon_flights.at(31).leaving = true; }), "recon leaving");
+    check(changed([](OrderState& s) { s.recon_flights.at(31).leg += 1; }), "recon leg");
+    check(changed([](OrderState& s) { s.recon_flights.at(31).next_leg_tick += 1; }), "recon next leg");
+    check(changed([](OrderState& s) { s.ferry_flights.at(32).landed = true; }), "ferry landed");
+    check(changed([](OrderState& s) { s.ferry_flights.at(32).parking_slot = 4; }), "ferry slot");
+    check(changed([](OrderState& s) { s.ferry_flights.at(32).taxi_leg += 1; }), "ferry taxi leg");
+    check(changed([](OrderState& s) { s.ferry_flights.at(32).airfield_x += 1; }), "ferry airfield");
+    check(changed([](OrderState& s) { s.ferry_flights.at(32).approach->advance(1.0f); }), "ferry approach progress");
+    check(changed([](OrderState& s) { s.ferry_flights.at(32).approach.reset(); }), "ferry approach existing");
+    check(changed([](OrderState& s) { s.ferry_flights.at(33).leaving = true; }), "ferry leaving");
+    check(changed([](OrderState& s) { s.air_orbits.at(31).angle += 0.1f; }), "orbit angle");
+    check(changed([](OrderState& s) { s.air_orbits.at(31).radius += 1; }), "orbit radius");
+}
+
+TEST(standing_orders_are_part_of_the_full_simulation_hash) {
+    Simulation a, b;
+    for (Simulation* simulation : {&a, &b}) {
+        simulation->start();
+        simulation->enable_ai(false);
+    }
+    const auto unit_a = static_cast<EntityId>(a.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const auto unit_b = static_cast<EntityId>(b.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    check(a.full_state_hash() == b.full_state_hash(), "two identical matches agree");
+    a.issue_commands({unit_a}, FactionId::ELITE_PRECISION, CommandType::MOVE, 120.0f, 80.0f);
+    b.issue_commands({unit_b}, FactionId::ELITE_PRECISION, CommandType::MOVE, 120.0f, 80.0f);
+    for (int tick = 0; tick < 3; ++tick) { a.step(); b.step(); }
+    check(!a.order_state().move_targets.empty(), "the move order is standing state");
+    check(a.full_state_hash() == b.full_state_hash(), "the same orders give the same hash");
+    b.order_state().move_targets.clear();
+    check(a.full_state_hash() != b.full_state_hash(), "dropping a standing order changes the hash");
+}

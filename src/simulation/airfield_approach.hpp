@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
+
+#include "mow/sim/bytes.hpp"
 
 namespace rts {
 
@@ -61,6 +65,29 @@ public:
             before = point;
         }
         pose = {x, y, 160.0f, heading, 0, 0, float(cruise_), false};
+    }
+
+    // Every field, so a flight in progress can be hashed and saved. Doubles go
+    // out as their IEEE-754 bit patterns; the fixed-point stage replaces them.
+    void write(mow::sim::ByteWriter& out) const {
+        const auto f64 = [&out](double v) { std::uint64_t bits = 0; std::memcpy(&bits, &v, sizeof(bits)); out.u64(bits); };
+        const auto f32 = [&out](float v) { std::uint32_t bits = 0; std::memcpy(&bits, &v, sizeof(bits)); out.u32(bits); };
+        for (const Point& point : controls_) { f64(point.x); f64(point.y); }
+        for (const double length : lengths_) f64(length);
+        f64(distance_); f64(roll_time_); f64(sign_); f64(runway_x_); f64(runway_y_); f64(cruise_);
+        f32(pose.x); f32(pose.y); f32(pose.altitude); f32(pose.heading); f32(pose.pitch); f32(pose.bank); f32(pose.speed);
+        out.boolean(pose.finished);
+    }
+
+    bool read(mow::sim::ByteReader& in) {
+        const auto f64 = [&in]() { const std::uint64_t bits = in.u64(); double v = 0.0; std::memcpy(&v, &bits, sizeof(v)); return v; };
+        const auto f32 = [&in]() { const std::uint32_t bits = in.u32(); float v = 0.0f; std::memcpy(&v, &bits, sizeof(v)); return v; };
+        for (Point& point : controls_) { point.x = f64(); point.y = f64(); }
+        for (double& length : lengths_) length = f64();
+        distance_ = f64(); roll_time_ = f64(); sign_ = f64(); runway_x_ = f64(); runway_y_ = f64(); cruise_ = f64();
+        pose.x = f32(); pose.y = f32(); pose.altitude = f32(); pose.heading = f32(); pose.pitch = f32(); pose.bank = f32(); pose.speed = f32();
+        pose.finished = in.boolean();
+        return in.ok();
     }
 
     void advance(float seconds) {

@@ -17,6 +17,7 @@
 #include "combat/combat_manager.hpp"
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
+#include "simulation/order_state.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -53,11 +54,6 @@ struct SimulationState {
     std::vector<float> health_current;
     std::vector<float> health_max;
     std::vector<uint8_t> is_dead;
-};
-
-struct MoveTarget {
-    Position arrival;
-    Position strategic_route;
 };
 
 class Simulation {
@@ -339,6 +335,8 @@ public:
     // until S13 replaces it), this grows as each manager's state moves into a world
     // resource (S9) until nothing is left out.
     void write_full_state(mow::sim::ByteWriter& out) const;
+    const OrderState& order_state() const { return orders_; }
+    OrderState& order_state() { return orders_; }
     uint64_t full_state_hash() const;
     // Feeds recorded orders back in at the tick each one originally ran.
     // Turn the AI off first: its orders are already in the recording.
@@ -529,7 +527,7 @@ public:
     bool vision_active() const { return vision_active_; }
     const SightingLog& last_known(FactionId faction) const { return sightings_[static_cast<size_t>(faction)]; }
     int recon_flights_in_air(FactionId faction) const;
-    bool on_recon_flight(EntityId entity) const { return recon_flights_.contains(entity); }
+    bool on_recon_flight(EntityId entity) const { return orders_.recon_flights.contains(entity); }
     std::vector<EntityId> seen_enemies(FactionId faction) const;
 
     bool request_fuel_shipment(FactionId player);
@@ -610,14 +608,11 @@ private:
     NetworkPort* network_ = nullptr;
     CommandManager command_manager_;
     std::function<void(Simulation&)> tick_observer_;
-    std::unordered_map<EntityId, MoveTarget> move_targets_;
-    // Waypoints after the current move target, in driving order.
-    std::unordered_map<EntityId, std::deque<MoveTarget>> queued_moves_;
+    // Every standing movement order and flight plan: a world resource, not private memory.
+    OrderState orders_;
     bool assign_move_target(EntityId entity, float x, float y, float route_x, float route_y);
     bool trace_route_leg(EntityId entity, float from_x, float from_y, const MoveTarget& target,
                          std::vector<std::pair<float, float>>& route) const;
-    struct PatrolOrder { Position origin; Position destination; bool returning = false; };
-    std::unordered_map<EntityId, PatrolOrder> patrol_orders_;
     Terrain terrain_;
     struct SiteClaim {
         float x, y, half_x, half_y, pad_height;
@@ -644,38 +639,9 @@ private:
     bool nearest_friendly_airfield(FactionId faction, float x, float y, float& ax, float& ay) const;
     bool begin_airfield_return(EntityId entity);
     struct VisionSource { FactionId faction; float x, y, radius, eye_height; };
-    struct ReconFlight {
-        float x = 0.0f;
-        float y = 0.0f;
-        float loiter_ms = 0.0f;
-        bool on_station = false;
-        bool leaving = false;
-        uint32_t next_leg_tick = 0;
-        int leg = 0;
-    };
-    std::map<EntityId, ReconFlight> recon_flights_;
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).
     bool retasks_recon_flight(const InputCommand& cmd) const;
     bool retask_recon_flight(const InputCommand& cmd);
-    // Manufactured runway aircraft ferrying in to their side's airfield.
-    // They roll out on the main runway, then taxi to distinct apron slots.
-    // `sortie` marks a plane heading home on low fuel; with no airfield left it
-    // goes back to orbiting instead of leaving the map.
-    struct FerryFlight {
-        bool leaving = false;
-        bool sortie = false;
-        bool landed = false;
-        bool taxiing = false;
-        int parking_slot = -1;
-        size_t taxi_leg = 0;
-        float airfield_x = 0, airfield_y = 0;
-        std::optional<AirfieldApproach> approach;
-    };
-    std::map<EntityId, FerryFlight> ferry_flights_;
-    // A conventional aircraft cannot hold still: with no order it flies a wide
-    // circle that passes through the point it was sent to.
-    struct AirOrbit { float cx = 0.0f; float cy = 0.0f; float angle = 0.0f; float radius = 0.0f; };
-    std::unordered_map<EntityId, AirOrbit> air_orbits_;
     FactionSightings sightings_{};
     uint32_t vision_terrain_revision_ = 0;
     std::vector<VisionSource> vision_sources_;

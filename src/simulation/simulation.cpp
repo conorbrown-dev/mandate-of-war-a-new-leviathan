@@ -111,7 +111,7 @@ void Simulation::start() {
     vision_active_ = false;
     intel_map_.clear();
     for (auto& contacts : radar_contacts_) contacts.clear();
-    recon_flights_.clear();
+    orders_.recon_flights.clear();
     for (auto& log : sightings_) log.clear();
     pathfinding_.clear_traversal_costs();
     naval_pathfinding_.clear_traversal_costs();
@@ -130,11 +130,11 @@ void Simulation::reset() {
 }
 
 void Simulation::clear_entities() {
-    move_targets_.clear();
-    queued_moves_.clear();
-    patrol_orders_.clear();
-    ferry_flights_.clear();
-    air_orbits_.clear();
+    orders_.move_targets.clear();
+    orders_.queued_moves.clear();
+    orders_.patrol_orders.clear();
+    orders_.ferry_flights.clear();
+    orders_.air_orbits.clear();
     component_manager_.cleanup_all();
     spatial_grid_.clear();
     entity_manager_.clear();
@@ -338,24 +338,24 @@ void Simulation::move_unit(EntityId entity, float x, float y) {
 }
 
 void Simulation::move_unit_with_route(EntityId entity, float x, float y, float route_x, float route_y) {
-    queued_moves_.erase(entity);
+    orders_.queued_moves.erase(entity);
     assign_move_target(entity, x, y, route_x, route_y);
 }
 
 bool Simulation::queue_unit_move_with_route(EntityId entity, float x, float y, float route_x, float route_y) {
-    if (move_targets_.find(entity) == move_targets_.end()) {
-        queued_moves_.erase(entity);
+    if (orders_.move_targets.find(entity) == orders_.move_targets.end()) {
+        orders_.queued_moves.erase(entity);
         return assign_move_target(entity, x, y, route_x, route_y);
     }
     const auto& navigation = navigation_for(entity);
     const auto* position = component_manager_.get_component<Position>(entity);
-    auto& queue = queued_moves_[entity];
+    auto& queue = orders_.queued_moves[entity];
     if (!position || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(route_x) || !std::isfinite(route_y) ||
         queue.size() + 1 >= MAX_MOVE_WAYPOINTS ||
         !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y)) ||
         !navigation.is_walkable(navigation.to_grid_x(route_x), navigation.to_grid_y(route_y))) {
-        if (queue.empty()) queued_moves_.erase(entity);
+        if (queue.empty()) orders_.queued_moves.erase(entity);
         return false;
     }
     queue.push_back({{x, y, position->z}, {route_x, route_y, position->z}});
@@ -364,18 +364,18 @@ bool Simulation::queue_unit_move_with_route(EntityId entity, float x, float y, f
 
 std::vector<std::pair<float, float>> Simulation::get_unit_waypoints(EntityId entity) const {
     std::vector<std::pair<float, float>> waypoints;
-    const auto target = move_targets_.find(entity);
-    if (target == move_targets_.end()) return waypoints;
+    const auto target = orders_.move_targets.find(entity);
+    if (target == orders_.move_targets.end()) return waypoints;
     waypoints.emplace_back(target->second.arrival.x, target->second.arrival.y);
-    if (const auto queue = queued_moves_.find(entity); queue != queued_moves_.end()) {
+    if (const auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
         for (const auto& waypoint : queue->second) waypoints.emplace_back(waypoint.arrival.x, waypoint.arrival.y);
     }
     return waypoints;
 }
 
 std::size_t Simulation::queued_waypoint_count(EntityId entity) const {
-    const auto queue = queued_moves_.find(entity);
-    return queue == queued_moves_.end() ? 0 : queue->second.size();
+    const auto queue = orders_.queued_moves.find(entity);
+    return queue == orders_.queued_moves.end() ? 0 : queue->second.size();
 }
 
 bool Simulation::assign_move_target(EntityId entity, float x, float y, float route_x, float route_y) {
@@ -407,10 +407,10 @@ bool Simulation::assign_move_target(EntityId entity, float x, float y, float rou
             aircraft->mission = Aircraft::Mission::PATROL;
         }
     }
-    if (const auto ferry = ferry_flights_.find(entity); ferry != ferry_flights_.end() && ferry->second.landed)
-        ferry_flights_.erase(ferry);
-    air_orbits_.erase(entity);
-    move_targets_[entity] = {
+    if (const auto ferry = orders_.ferry_flights.find(entity); ferry != orders_.ferry_flights.end() && ferry->second.landed)
+        orders_.ferry_flights.erase(ferry);
+    orders_.air_orbits.erase(entity);
+    orders_.move_targets[entity] = {
         {x, y, position->z},
         {route_x, route_y, position->z}
     };
@@ -483,8 +483,8 @@ void Simulation::move_units_formation(
 }
 
 void Simulation::stop_unit(EntityId entity) {
-    patrol_orders_.erase(entity);
-    queued_moves_.erase(entity);
+    orders_.patrol_orders.erase(entity);
+    orders_.queued_moves.erase(entity);
     combat_manager_.unregister_entity(entity);
     auto* vel = component_manager_.get_component<Velocity>(entity);
     if (vel) {
@@ -492,7 +492,7 @@ void Simulation::stop_unit(EntityId entity) {
         vel->y = 0.0f;
         vel->z = 0.0f;
     }
-    move_targets_.erase(entity);
+    orders_.move_targets.erase(entity);
 }
 
 void Simulation::attack_unit(EntityId entity, EntityId target_id) {
@@ -503,7 +503,7 @@ void Simulation::patrol_unit(EntityId entity, float x, float y) {
     auto* position = component_manager_.get_component<Position>(entity);
     if (!position) return;
     stop_unit(entity);
-    patrol_orders_[entity] = {*position, {x, y, position->z}, false};
+    orders_.patrol_orders[entity] = {*position, {x, y, position->z}, false};
     move_unit(entity, x, y);
 }
 
@@ -1456,8 +1456,8 @@ void Simulation::update_site_captures() {
             component_manager_.add_component(capture.unit, Harvester{capture.node, 0.0f, 0.0f});
             return true;
         }
-        const auto target = move_targets_.find(capture.unit);
-        return target == move_targets_.end() ||
+        const auto target = orders_.move_targets.find(capture.unit);
+        return target == orders_.move_targets.end() ||
             std::hypot(target->second.arrival.x - node->second.x, target->second.arrival.y - node->second.y) > kSiteCaptureRadius;
     });
 }
@@ -1764,9 +1764,9 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     }
     if (type == CommandType::MOVE) {
         if ((cmd.extra & MOVE_QUEUE_FLAG) != 0) {
-            const auto queue = queued_moves_.find(cmd.entity_id);
-            const std::size_t held = (move_targets_.count(cmd.entity_id) ? 1u : 0u) +
-                (queue == queued_moves_.end() ? 0u : queue->second.size());
+            const auto queue = orders_.queued_moves.find(cmd.entity_id);
+            const std::size_t held = (orders_.move_targets.count(cmd.entity_id) ? 1u : 0u) +
+                (queue == orders_.queued_moves.end() ? 0u : queue->second.size());
             if (held >= MAX_MOVE_WAYPOINTS) {
                 log_message("VALIDATE_FAIL: MOVE queue full (entity=%u)\n", cmd.entity_id);
                 return false;
@@ -1962,15 +1962,15 @@ void Simulation::prediction_phase(float delta_ms) {
 
         // Runway approaches own movement through rollout; generic point
         // steering must not move the plane a second time or stop it in mid-air.
-        if (const auto ferry = ferry_flights_.find(entity_id); ferry != ferry_flights_.end() &&
+        if (const auto ferry = orders_.ferry_flights.find(entity_id); ferry != orders_.ferry_flights.end() &&
             !ferry->second.leaving && !ferry->second.landed) continue;
 
         auto& navigation = navigation_for(entity_id);
         bool road_marching = false;
         const float heading_x = vel->x;
         const float heading_y = vel->y;
-        auto target = move_targets_.find(entity_id);
-        if (target != move_targets_.end()) {
+        auto target = orders_.move_targets.find(entity_id);
+        if (target != orders_.move_targets.end()) {
             const float dx = target->second.arrival.x - pos->x;
             const float dy = target->second.arrival.y - pos->y;
             const float distance = std::sqrt(dx * dx + dy * dy);
@@ -2109,11 +2109,11 @@ void Simulation::prediction_phase(float delta_ms) {
             }
         }
 
-        if (aircraft && move_targets_.find(entity_id) == move_targets_.end() && orbit_eligible(entity_id)) {
+        if (aircraft && orders_.move_targets.find(entity_id) == orders_.move_targets.end() && orbit_eligible(entity_id)) {
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
             const float speed = std::max(data ? data->speed : aircraft->cruise_speed, 1.0f);
-            auto orbit = air_orbits_.find(entity_id);
-            if (orbit == air_orbits_.end()) {
+            auto orbit = orders_.air_orbits.find(entity_id);
+            if (orbit == orders_.air_orbits.end()) {
                 float hx = heading_x, hy = heading_y;
                 const float length = std::hypot(hx, hy);
                 if (length < 1e-3f) { hx = 1.0f; hy = 0.0f; } else { hx /= length; hy /= length; }
@@ -2122,7 +2122,7 @@ void Simulation::prediction_phase(float delta_ms) {
                 created.cx = pos->x - hy * created.radius;
                 created.cy = pos->y + hx * created.radius;
                 created.angle = std::atan2(pos->y - created.cy, pos->x - created.cx);
-                orbit = air_orbits_.emplace(entity_id, created).first;
+                orbit = orders_.air_orbits.emplace(entity_id, created).first;
             }
             auto& circle = orbit->second;
             circle.angle = std::remainder(circle.angle + speed / circle.radius * dt, 2.0f * std::numbers::pi_v<float>);
@@ -2188,8 +2188,8 @@ void Simulation::prediction_phase(float delta_ms) {
         if (component_manager_.get_component<Carrier>(entity_id)) {
             logistics_manager_.update_recovery_facility_position(entity_id, pos->x, pos->y);
         }
-        auto patrol = patrol_orders_.find(entity_id);
-        if (patrol != patrol_orders_.end() && move_targets_.find(entity_id) == move_targets_.end()) {
+        auto patrol = orders_.patrol_orders.find(entity_id);
+        if (patrol != orders_.patrol_orders.end() && orders_.move_targets.find(entity_id) == orders_.move_targets.end()) {
             patrol->second.returning = !patrol->second.returning;
             const auto target_position = patrol->second.returning ? patrol->second.origin : patrol->second.destination;
             move_unit(entity_id, target_position.x, target_position.y);
@@ -2211,23 +2211,23 @@ void Simulation::complete_move(EntityId entity) {
             steering->yielding = false;
             steering->yield_ticks_left = 0;
             steering->yield_cooldown = movement::kYieldCooldownTicks;
-        } else if (const auto target = move_targets_.find(entity); target != move_targets_.end()) {
+        } else if (const auto target = orders_.move_targets.find(entity); target != orders_.move_targets.end()) {
             steering->has_settled_goal = true;
             steering->settled_goal_x = target->second.arrival.x;
             steering->settled_goal_y = target->second.arrival.y;
         }
     }
-    move_targets_.erase(entity);
+    orders_.move_targets.erase(entity);
     // Drive the next queued leg. A waypoint that is no longer
     // walkable is skipped rather than ending the queue.
-    if (auto queue = queued_moves_.find(entity); queue != queued_moves_.end()) {
+    if (auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
         while (!queue->second.empty()) {
             const MoveTarget next = queue->second.front();
             queue->second.pop_front();
             if (assign_move_target(entity, next.arrival.x, next.arrival.y,
                                    next.strategic_route.x, next.strategic_route.y)) break;
         }
-        if (queue->second.empty()) queued_moves_.erase(queue);
+        if (queue->second.empty()) orders_.queued_moves.erase(queue);
     }
 }
 
@@ -2254,12 +2254,12 @@ void Simulation::separate_ground_units() {
         auto* pos = component_manager_.get_component<Position>(id);
         auto* steering = component_manager_.get_component<GroundSteering>(id);
         if (!pos || !steering || !std::isfinite(pos->x) || !std::isfinite(pos->y)) continue;
-        const auto target = move_targets_.find(id);
+        const auto target = orders_.move_targets.find(id);
         // A yield ends when its move does: it arrived, was stopped, or timed out.
         if (steering->yield_cooldown > 0) --steering->yield_cooldown;
         if (steering->yield_retry > 0) --steering->yield_retry;
         if (steering->yielding) {
-            if (target == move_targets_.end()) {
+            if (target == orders_.move_targets.end()) {
                 steering->yielding = false;
                 steering->yield_ticks_left = 0;
                 steering->yield_cooldown = movement::kYieldCooldownTicks;
@@ -2269,7 +2269,7 @@ void Simulation::separate_ground_units() {
             }
         }
         bodies.push_back({id, pos, steering->footprint_radius,
-                          target == move_targets_.end() ? nullptr : &target->second, steering});
+                          target == orders_.move_targets.end() ? nullptr : &target->second, steering});
         max_radius = std::max(max_radius, steering->footprint_radius);
     }
     if (bodies.size() < 2 || max_radius <= 0.0f) return;
@@ -2362,7 +2362,7 @@ void Simulation::separate_ground_units() {
         if (assign_move_target(body.id, hx, hy, hx, hy)) {
             gs.yielding = true;
             gs.yield_ticks_left = movement::kYieldMaxTicks;
-            body.target = &move_targets_.find(body.id)->second;
+            body.target = &orders_.move_targets.find(body.id)->second;
             reserve(hx, hy, body.radius);
         }
     }
@@ -2560,7 +2560,7 @@ void Simulation::separate_ground_units() {
                         gs.yield_home_y = home_y;
                         gs.yield_home_wait = movement::kYieldReturnWaitTicks;
                     }
-                    mover.target = &move_targets_.find(mover.id)->second;
+                    mover.target = &orders_.move_targets.find(mover.id)->second;
                     reserve(best_x, best_y, mover.radius);
                     ++started;
                 }
@@ -2863,7 +2863,7 @@ void Simulation::economy_phase(float delta_ms) {
             if (!flight_plan) {
                 // A ferried aircraft flies to its own airfield and lands there.
                 territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, destination_x, destination_y);
-                auto& flight = ferry_flights_[static_cast<EntityId>(spawned_id)];
+                auto& flight = orders_.ferry_flights[static_cast<EntityId>(spawned_id)];
                 flight = {};
                 flight.airfield_x = destination_x;
                 flight.airfield_y = destination_y;
@@ -2871,7 +2871,7 @@ void Simulation::economy_phase(float delta_ms) {
                                         destination_x, destination_y, proto->second.speed);
             }
             if (flight_plan) {
-                recon_flights_[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_seconds * 1000.0f};
+                orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_seconds * 1000.0f};
             }
             move_unit(static_cast<EntityId>(spawned_id), destination_x, destination_y);
         }
@@ -3007,7 +3007,7 @@ bool Simulation::has_unit_near(FactionId faction, float x, float y, float radius
 
 int Simulation::recon_flights_in_air(FactionId faction) const {
     int flights = 0;
-    for (const auto& [plane, flight] : recon_flights_) {
+    for (const auto& [plane, flight] : orders_.recon_flights) {
         (void)flight;
         const auto* owner = component_manager_.get_component<Faction>(plane);
         if (owner && owner->faction_id == faction) ++flights;
@@ -3020,7 +3020,7 @@ void Simulation::update_recon_flights(float delta_ms) {
     constexpr uint32_t kLegTicks = 20 * 8;
     const float map_edge = pathfinding_.min_world_x_center();
     std::vector<EntityId> finished;
-    for (auto& [plane, flight] : recon_flights_) {
+    for (auto& [plane, flight] : orders_.recon_flights) {
         const auto* position = component_manager_.get_component<Position>(plane);
         if (!position || get_unit_is_dead(plane)) {
             finished.push_back(plane);
@@ -3049,11 +3049,11 @@ void Simulation::update_recon_flights(float delta_ms) {
             flight.next_leg_tick = tick_ + kLegTicks;
         }
     }
-    for (const auto plane : finished) recon_flights_.erase(plane);
+    for (const auto plane : finished) orders_.recon_flights.erase(plane);
 }
 
 void Simulation::release_recon_flight(EntityId entity) {
-    if (recon_flights_.erase(entity) == 0) return;
+    if (orders_.recon_flights.erase(entity) == 0) return;
     const auto* data = component_manager_.get_component<UnitData>(entity);
     auto* aircraft = component_manager_.get_component<Aircraft>(entity);
     if (!data || !aircraft) return;
@@ -3078,7 +3078,7 @@ bool Simulation::orbit_eligible(EntityId entity) const {
     return aircraft && aircraft->status == Aircraft::Status::AIRBORNE &&
            aircraft->type == Aircraft::Type::CONVENTIONAL &&
            aircraft->mission != Aircraft::Mission::RECON &&
-           !ferry_flights_.contains(entity) && !queued_moves_.contains(entity);
+           !orders_.ferry_flights.contains(entity) && !orders_.queued_moves.contains(entity);
 }
 
 bool Simulation::begin_airfield_return(EntityId entity) {
@@ -3089,9 +3089,9 @@ bool Simulation::begin_airfield_return(EntityId entity) {
     if (!aircraft || !owner || !position || aircraft->status != Aircraft::Status::AIRBORNE ||
         aircraft->type != Aircraft::Type::CONVENTIONAL ||
         !nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay)) return false;
-    patrol_orders_.erase(entity);
-    queued_moves_.erase(entity);
-    ferry_flights_[entity] = {false, true};
+    orders_.patrol_orders.erase(entity);
+    orders_.queued_moves.erase(entity);
+    orders_.ferry_flights[entity] = {false, true};
     move_unit(entity, ax, ay);
     return true;
 }
@@ -3108,7 +3108,7 @@ void Simulation::update_air_discipline() {
         const auto* owner = component_manager_.get_component<Faction>(plane);
         if (!aircraft || !position || !owner || aircraft->status != Aircraft::Status::AIRBORNE ||
             aircraft->type != Aircraft::Type::CONVENTIONAL || aircraft->mission == Aircraft::Mission::RECON ||
-            ferry_flights_.contains(plane) || aircraft->cruise_speed <= 0.0f) continue;
+            orders_.ferry_flights.contains(plane) || aircraft->cruise_speed <= 0.0f) continue;
         float ax = 0.0f, ay = 0.0f;
         if (!nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay)) continue;
         // Reserve for the curved approach, straight final and rollout too.
@@ -3128,7 +3128,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
     std::vector<EntityId> departed;
     const float map_edge = pathfinding_.min_world_x_center();
     std::vector<EntityId> finished;
-    for (auto& [plane, flight] : ferry_flights_) {
+    for (auto& [plane, flight] : orders_.ferry_flights) {
         auto* position = component_manager_.get_component<Position>(plane);
         auto* aircraft = component_manager_.get_component<Aircraft>(plane);
         const auto* owner = component_manager_.get_component<Faction>(plane);
@@ -3203,7 +3203,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
             if (position->x <= map_edge + pathfinding_.cell_size()) {
                 departed.push_back(plane);
                 finished.push_back(plane);
-            } else if (move_targets_.find(plane) == move_targets_.end()) {
+            } else if (orders_.move_targets.find(plane) == orders_.move_targets.end()) {
                 move_unit(plane, map_edge, position->y);
             }
             continue;
@@ -3216,9 +3216,9 @@ void Simulation::update_ferry_flights(float delta_ms) {
                                     data ? data->speed : aircraft->cruise_speed);
             flight.airfield_x = airfield_x;
             flight.airfield_y = airfield_y;
-            air_orbits_.erase(plane);
-            move_targets_.erase(plane);
-            queued_moves_.erase(plane);
+            orders_.air_orbits.erase(plane);
+            orders_.move_targets.erase(plane);
+            orders_.queued_moves.erase(plane);
         }
         flight.approach->advance(delta_ms / 1000.0f);
         const auto& pose = flight.approach->pose;
@@ -3236,7 +3236,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
         if (pose.finished) {
             int slot = 0;
             // Reuse a slot vacated by a sortie, but never one still occupied.
-            while (std::any_of(ferry_flights_.begin(), ferry_flights_.end(), [&](const auto& entry) {
+            while (std::any_of(orders_.ferry_flights.begin(), orders_.ferry_flights.end(), [&](const auto& entry) {
                 const auto& other = entry.second;
                 return entry.first != plane && other.parking_slot == slot &&
                     other.airfield_x == flight.airfield_x && other.airfield_y == flight.airfield_y &&
@@ -3253,7 +3253,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
             aircraft->airborne_time_ms = 0.0f;
         }
     }
-    for (const auto plane : finished) ferry_flights_.erase(plane);
+    for (const auto plane : finished) orders_.ferry_flights.erase(plane);
     for (const auto plane : departed) destroy_unit(plane);
 }
 
@@ -3414,6 +3414,7 @@ void Simulation::write_full_state(mow::sim::ByteWriter& out) const {
     write_combat_state(out, combat_manager_.state());
     write_projectile_state(out, combat_manager_.projectile_manager().state());
     write_ai_state(out, ai_manager_->state());
+    write_order_state(out, orders_);
 }
 
 uint64_t Simulation::full_state_hash() const {
@@ -3528,8 +3529,8 @@ void Simulation::update_fuel_supply(float delta_ms) {
             production_manager_.assign_fuel_depot(capture.depot, production_manager_.faction_storage(faction->faction_id), true);
             return true;
         }
-        const auto target = move_targets_.find(capture.unit);
-        return target == move_targets_.end() ||
+        const auto target = orders_.move_targets.find(capture.unit);
+        return target == orders_.move_targets.end() ||
             std::hypot(target->second.arrival.x - depot_x, target->second.arrival.y - depot_y) > kFuelDepotCaptureRadius;
     });
 
@@ -3819,8 +3820,8 @@ void Simulation::update_power_grid(float delta_ms) {
             return true;
         }
         // A unit sent elsewhere, or one that has stopped short, gives up.
-        const auto target = move_targets_.find(task.unit);
-        return target == move_targets_.end() ||
+        const auto target = orders_.move_targets.find(task.unit);
+        return target == orders_.move_targets.end() ||
             std::hypot(target->second.arrival.x - task.x, target->second.arrival.y - task.y) > kPowerWorkRadius;
     });
     power_grid_.update(delta_ms);
@@ -3945,23 +3946,23 @@ float Simulation::get_unit_y(EntityId entity) const {
 }
 
 bool Simulation::has_move_target(EntityId entity) const {
-    return move_targets_.find(entity) != move_targets_.end();
+    return orders_.move_targets.find(entity) != orders_.move_targets.end();
 }
 
 bool Simulation::is_making_room(EntityId entity) const {
     const auto* steering = component_manager_.get_component<GroundSteering>(entity);
-    return steering && steering->yielding && move_targets_.find(entity) != move_targets_.end();
+    return steering && steering->yielding && orders_.move_targets.find(entity) != orders_.move_targets.end();
 }
 
 bool Simulation::get_unit_route(EntityId entity, std::vector<std::pair<float, float>>& route) const {
     route.clear();
-    const auto target = move_targets_.find(entity);
+    const auto target = orders_.move_targets.find(entity);
     const auto* position = component_manager_.get_component<Position>(entity);
-    if (target == move_targets_.end() || !position) return false;
+    if (target == orders_.move_targets.end() || !position) return false;
     route.emplace_back(position->x, position->y);
     if (!trace_route_leg(entity, position->x, position->y, target->second, route)) return true;
     // Each queued leg starts where the previous one arrives.
-    if (const auto queue = queued_moves_.find(entity); queue != queued_moves_.end()) {
+    if (const auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
         for (const auto& waypoint : queue->second) {
             const auto [from_x, from_y] = route.back();
             if (!trace_route_leg(entity, from_x, from_y, waypoint, route)) break;
@@ -4014,8 +4015,8 @@ bool Simulation::trace_route_leg(EntityId entity, float from_x, float from_y, co
 }
 
 bool Simulation::get_aircraft_approach_pose(EntityId entity, float& altitude, float& pitch, float& bank) const {
-    const auto it = ferry_flights_.find(entity);
-    if (it == ferry_flights_.end() || !it->second.approach || it->second.leaving) return false;
+    const auto it = orders_.ferry_flights.find(entity);
+    if (it == orders_.ferry_flights.end() || !it->second.approach || it->second.leaving) return false;
     const auto& pose = it->second.approach->pose;
     altitude = pose.altitude;
     pitch = pose.pitch;
@@ -4024,7 +4025,7 @@ bool Simulation::get_aircraft_approach_pose(EntityId entity, float& altitude, fl
 }
 
 float Simulation::get_unit_heading(EntityId entity) const {
-    if (const auto it = ferry_flights_.find(entity); it != ferry_flights_.end() && it->second.approach && !it->second.leaving)
+    if (const auto it = orders_.ferry_flights.find(entity); it != orders_.ferry_flights.end() && it->second.approach && !it->second.leaving)
         return it->second.approach->pose.heading;
     if (const auto* steering = component_manager_.get_component<GroundSteering>(entity)) {
         return steering->heading;
@@ -4086,8 +4087,8 @@ bool Simulation::get_unit_faction_id(EntityId entity, FactionId& faction_id) {
 }
 
 void Simulation::destroy_unit(EntityId entity) {
-    ferry_flights_.erase(entity);
-    air_orbits_.erase(entity);
+    orders_.ferry_flights.erase(entity);
+    orders_.air_orbits.erase(entity);
     if (!entity_manager_.destroy_entity(Entity(entity))) {
         return;
     }
@@ -4099,9 +4100,9 @@ void Simulation::destroy_unit(EntityId entity) {
     for (auto& [id, extractor] : production.extractors())
         if (extractor.storage_id == entity) extractor.active = false;
     combat_manager_.unregister_entity(entity);
-    move_targets_.erase(entity);
-    queued_moves_.erase(entity);
-    patrol_orders_.erase(entity);
+    orders_.move_targets.erase(entity);
+    orders_.queued_moves.erase(entity);
+    orders_.patrol_orders.erase(entity);
     logistics_manager_.archive_intelligence(entity);
     logistics_manager_.remove_aircraft(entity);
     component_manager_.remove_entity(entity);
@@ -5185,14 +5186,14 @@ void rts::Simulation::process_network_commands() {
 // the command was such an order (validate_command has already accepted it).
 bool rts::Simulation::retasks_recon_flight(const InputCommand& cmd) const {
     if (cmd.cmd_type != static_cast<uint8_t>(CommandType::MOVE) || (cmd.extra & MOVE_QUEUE_FLAG) != 0) return false;
-    const auto flight = recon_flights_.find(static_cast<EntityId>(cmd.entity_id));
-    return flight != recon_flights_.end() && !flight->second.leaving;
+    const auto flight = orders_.recon_flights.find(static_cast<EntityId>(cmd.entity_id));
+    return flight != orders_.recon_flights.end() && !flight->second.leaving;
 }
 
 bool rts::Simulation::retask_recon_flight(const InputCommand& cmd) {
     if (!retasks_recon_flight(cmd)) return false;
     const auto plane = static_cast<EntityId>(cmd.entity_id);
-    const auto flight = recon_flights_.find(plane);
+    const auto flight = orders_.recon_flights.find(plane);
     const float x = std::clamp(static_cast<float>(cmd.target_x) / command_position_scale_,
                                pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center());
     const float y = std::clamp(static_cast<float>(cmd.target_y) / command_position_scale_,
