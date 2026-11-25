@@ -1,29 +1,15 @@
 #include <cmath>
 #include "ecs/components/factions.hpp"
-#include <fstream>
-#include <iostream>
-#include <filesystem>
-#include <cstdlib>
-#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <unordered_set>
 #include <optional>
 #include <unordered_map>
 
 #include "data/json_parser.hpp"
-#include "util/environment.hpp"
+#include "util/host_io.hpp"
 
 namespace rts {
-
-namespace {
-
-std::filesystem::path content_data_path(const char* filename) {
-    if (const std::string configured_root = read_environment("RTS_DATA_ROOT"); !configured_root.empty()) {
-        return std::filesystem::path(configured_root) / filename;
-    }
-    return std::filesystem::path("data") / filename;
-}
-
-} // namespace
 
 std::string faction_name(FactionId faction) {
     const auto& factions = get_faction_start_data();
@@ -299,27 +285,19 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
 }
 
 static std::unordered_map<std::string, ResearchProject> load_research_projects_from_json() {
-    const std::filesystem::path data_path = content_data_path("research_projects.json");
-    
-    if (!std::filesystem::exists(data_path)) {
-        std::cerr << "Warning: " << data_path << " not found, using empty research data\n";
+    const std::string data_path = host_io().data_path("research_projects.json");
+
+    const auto contents = host_io().read_text(data_path);
+    if (!contents) {
+        log_message("Warning: %s not found, using empty research data\n", data_path.c_str());
         static std::unordered_map<std::string, ResearchProject> empty_projects;
         return empty_projects;
     }
-
-    std::ifstream file(data_path);
-    if (!file.is_open()) {
-        throw std::runtime_error("Failed to open " + data_path.string());
-    }
-
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    auto json_str = buffer.str();
-    file.close();
+    const std::string& json_str = *contents;
 
     auto parsed = rts::data::JsonParser::parse(json_str);
     if (!parsed) {
-        throw std::runtime_error("Failed to parse JSON from " + data_path.string());
+        throw std::runtime_error("Failed to parse JSON from " + data_path);
     }
     
     auto projects_opt = parsed.value().get("projects");
@@ -377,14 +355,12 @@ static std::unordered_map<std::string, ResearchProject> load_research_projects_f
 }
 
 static std::string read_required_content(const char* filename) {
-    const std::filesystem::path data_path = content_data_path(filename);
-    std::ifstream file(data_path);
-    if (!file.is_open()) {
-        throw std::runtime_error("Required game data is missing: " + data_path.string());
+    const std::string data_path = host_io().data_path(filename);
+    const auto contents = host_io().read_text(data_path);
+    if (!contents) {
+        throw std::runtime_error("Required game data is missing: " + data_path);
     }
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    return buffer.str();
+    return *contents;
 }
 
 std::unordered_map<UnitType, UnitPrototype> parse_unit_catalog(const std::string& json) {

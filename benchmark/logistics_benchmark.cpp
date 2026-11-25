@@ -1,3 +1,4 @@
+#include "content/file_host_io.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/airbase.hpp"
 #include "ecs/components/carrier.hpp"
@@ -271,6 +272,7 @@ bool verify_logistics(const LogisticsResult& result) {
 }
 
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     try {
         const int unit_count = argc > 1 ? parse_positive(argv[1], "unit_count", 10000) : 1000;
         const int carrier_count = argc > 2 ? parse_positive(argv[2], "carrier_count", 100) : 10;

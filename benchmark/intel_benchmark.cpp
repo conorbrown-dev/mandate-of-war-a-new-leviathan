@@ -1,3 +1,4 @@
+#include "content/file_host_io.hpp"
 #include "simulation/simulation.hpp"
 #include <algorithm>
 #include <chrono>
@@ -6,6 +7,7 @@
 #include <vector>
 using namespace rts;
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     try {
         const bool intel = argc < 2 || std::stoi(argv[1]) != 0;
         Simulation sim; sim.configure_world_size(40000,40000); sim.start(); sim.enable_ai(false);

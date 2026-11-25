@@ -3,7 +3,6 @@
 #include <cmath>
 #include <limits>
 #include <algorithm>
-#include <iostream>
 
 #include "spatial/spatial_grid.hpp"
 #include "ecs/components/factions.hpp"

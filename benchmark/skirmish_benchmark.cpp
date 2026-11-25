@@ -1,4 +1,5 @@
-#include "simulation/skirmish.hpp"
+#include "content/file_host_io.hpp"
+#include "content/skirmish.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -7,6 +8,7 @@
 #include <string>
 using namespace rts;
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     try {
         // Optional: units per side, then sampled ticks. Defaults are the accepted G08 workload.
         const int units_per_side = argc > 1 ? std::stoi(argv[1]) : 500;

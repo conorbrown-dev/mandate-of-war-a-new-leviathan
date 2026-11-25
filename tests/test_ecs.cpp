@@ -1,3 +1,4 @@
+#include "content/file_host_io.hpp"
 #include "test_framework.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
@@ -186,6 +187,7 @@ TEST(entity_id_reuse) {
 }
 
 int main() {
+    rts::content::install_file_host_io();
     using namespace rts::test;
     
     try {

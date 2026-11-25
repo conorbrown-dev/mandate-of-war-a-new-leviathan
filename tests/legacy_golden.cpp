@@ -13,6 +13,7 @@
 //
 // Exit codes: 0 match, 1 mismatch or error, 77 no recording for this platform
 // (CTest reports that as "Skipped", never as a pass).
+#include "content/file_host_io.hpp"
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -28,7 +29,7 @@
 #include "ecs/components/faction.hpp"
 #include "ecs/components/naval_vessel.hpp"
 #include "simulation/simulation.hpp"
-#include "simulation/skirmish.hpp"
+#include "content/skirmish.hpp"
 
 using namespace rts;
 
@@ -226,6 +227,7 @@ std::filesystem::path golden_path() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     const bool record = argc > 1 && std::string(argv[1]) == "--record";
     try {
         const auto path = golden_path();

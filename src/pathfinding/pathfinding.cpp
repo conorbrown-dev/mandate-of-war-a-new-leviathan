@@ -7,6 +7,8 @@
 #include <queue>
 #include <stdexcept>
 
+#include "util/host_io.hpp"
+
 namespace rts {
 
 namespace {
@@ -358,7 +360,7 @@ std::pair<float, float> Pathfinding::flow_direction(float x, float y, float dx, 
     const int dx_grid = to_grid_x(dx);
     const int dy_grid = to_grid_y(dy);
     if (!is_walkable(dx_grid, dy_grid)) {
-        std::fprintf(stderr, "DEBUG: flow_direction destination not walkable at (%d,%d)\n", dx_grid, dy_grid);
+        log_message("DEBUG: flow_direction destination not walkable at (%d,%d)\n", dx_grid, dy_grid);
         return {0.0f, 0.0f};
     }
 

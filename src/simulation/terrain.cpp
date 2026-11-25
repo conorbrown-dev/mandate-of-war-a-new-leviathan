@@ -1,20 +1,19 @@
 #include "simulation/terrain.hpp"
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <sstream>
+
 #include <stdexcept>
 #include <utility>
 
 #include "data/json_parser.hpp"
+#include "util/host_io.hpp"
 
 namespace rts {
 Heightfield read_heightfield(const std::string& path) {
-    std::ifstream input(path);
-    if (!input) throw std::runtime_error("Heightfield file unavailable: " + path);
-    std::stringstream buffer;
-    buffer << input.rdbuf();
-    const auto root = data::JsonParser::parse(buffer.str());
+    const auto contents = host_io().read_text(path);
+    if (!contents) throw std::runtime_error("Heightfield file unavailable: " + path);
+    const auto root = data::JsonParser::parse(*contents);
     if (!root) throw std::runtime_error("Heightfield is not valid JSON: " + path);
     const auto format = root->get("format");
     const auto width = root->get("width");
@@ -38,8 +37,7 @@ Heightfield read_heightfield(const std::string& path) {
 }
 
 void write_heightfield(const std::string& path, int width, int height, const std::vector<float>& heights) {
-    std::ofstream output(path, std::ios::trunc);
-    if (!output) throw std::runtime_error("Heightfield file unavailable: " + path);
+    std::ostringstream output;
     output << "{\"format\":\"heightfield\",\"version\":1,\"width\":" << width
            << ",\"height\":" << height << ",\"heights\":[";
     output.precision(9);
@@ -48,7 +46,7 @@ void write_heightfield(const std::string& path, int width, int height, const std
         output << heights[index];
     }
     output << "]}\n";
-    if (!output) throw std::runtime_error("Heightfield write failed: " + path);
+    if (!host_io().write_text(path, output.str())) throw std::runtime_error("Heightfield write failed: " + path);
 }
 
 void Terrain::load_from_file(const std::string& path, float height_scale) {

@@ -5,7 +5,6 @@
 #include <unordered_map>
 #include <vector>
 #include <algorithm>
-#include <iostream>
 
 #include "ecs/entity.hpp"
 #include "ecs/components/weapon.hpp"

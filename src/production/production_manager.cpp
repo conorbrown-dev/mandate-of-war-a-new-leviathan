@@ -1,5 +1,5 @@
 #include "production/production_manager.hpp"
-#include <iostream>
+#include "util/host_io.hpp"
 #include <algorithm>
 #include <cmath>
 #include "ecs/components/factions.hpp"
@@ -45,7 +45,7 @@ void ProductionManager::add_unit_to_queue(EntityId production_line_id, FactionId
     const auto& prototypes = get_unit_prototypes();
     auto it = prototypes.find(unit_type);
     if (it == prototypes.end()) {
-        std::cerr << "Unknown unit type: " << static_cast<int>(unit_type) << std::endl;
+        log_message("Unknown unit type: %d\n", static_cast<int>(unit_type));
         return;
     }
     

@@ -1,3 +1,4 @@
+#include "content/file_host_io.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"
@@ -242,6 +243,7 @@ bool verify_combat(const CombatResult& result) {
 }
 
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     try {
         const int units_per_faction = argc > 1 ? parse_positive(argv[1], "units_per_faction", 10000) : 500;
         const int tick_count = argc > 2 ? parse_positive(argv[2], "tick_count", 1000) : 100;

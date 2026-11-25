@@ -1,5 +1,5 @@
 #include "test_framework.hpp"
-#include "simulation/skirmish.hpp"
+#include "content/skirmish.hpp"
 #include <fstream>
 #include <filesystem>
 using namespace rts;

@@ -1,11 +1,9 @@
 #include "simulation/road_network.hpp"
-#include "util/environment.hpp"
+#include "util/host_io.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <fstream>
-#include <sstream>
 
 #include "data/json_parser.hpp"
 
@@ -14,13 +12,9 @@ namespace rts {
 const RoadSettings& get_road_settings() {
     static const RoadSettings settings = [] {
         RoadSettings result;
-        const std::string configured_root = read_environment("RTS_DATA_ROOT");
-        const std::string path = (configured_root.empty() ? std::string("data") : configured_root) + "/road_network.json";
-        std::ifstream input(path);
-        if (!input) return result;
-        std::stringstream contents;
-        contents << input.rdbuf();
-        const auto parsed = data::JsonParser::parse(contents.str());
+        const auto contents = host_io().read_text(host_io().data_path("road_network.json"));
+        if (!contents) return result;
+        const auto parsed = data::JsonParser::parse(*contents);
         if (!parsed || parsed->type() != data::JsonValue::Type::Object) return result;
         const auto number = [&parsed](const char* key, float fallback) {
             const auto value = parsed->get(key);

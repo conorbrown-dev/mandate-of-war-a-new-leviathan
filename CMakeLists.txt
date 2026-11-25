@@ -45,9 +45,8 @@ set(SIMULATION_SOURCES
     src/ecs/component_manager.cpp
     src/spatial/spatial_grid.cpp
     src/pathfinding/pathfinding.cpp
-    src/util/environment.cpp
+    src/util/host_io.cpp
     src/simulation/simulation.cpp
-    src/simulation/skirmish.cpp
     src/simulation/terrain.cpp
     src/simulation/road_network.cpp
     src/simulation/power_grid.cpp
@@ -68,10 +67,6 @@ set(SIMULATION_SOURCES
      src/ecs/components/factions.cpp
      src/ecs/components/territorial_control.cpp
     src/data/json_parser.cpp
-    src/content_id/content_id.cpp
-    src/mod/mod_manifest.cpp
-     src/map/map_loader.cpp
-      src/stats/stats_manager.cpp
       src/ai/ai_manager.cpp
       src/ai/ai_doctrine.cpp
       src/simulation/match_record.cpp
@@ -113,6 +108,25 @@ if(WIN32)
     target_link_libraries(rts_network PUBLIC ws2_32)
 endif()
 
+# === Content library ===
+
+# Everything that touches the file system or the environment: the HostIo
+# implementation the simulation calls through, the match/scenario loader
+# (Skirmish), maps, mods, content ids and match history. It depends on the
+# simulation, never the reverse. Migration step S7.
+add_library(rts_content STATIC
+    src/content/file_host_io.cpp
+    src/content/environment.cpp
+    src/content/skirmish.cpp
+    src/content_id/content_id.cpp
+    src/mod/mod_manifest.cpp
+    src/map/map_loader.cpp
+    src/stats/stats_manager.cpp
+)
+set_target_properties(rts_content PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(rts_content PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rts_content PUBLIC rts_simulation)
+
 # === Replay library ===
 
 # File recording and reading. Depends on the simulation, never the reverse: a
@@ -133,6 +147,7 @@ target_include_directories(rts_gdextension PUBLIC
     ${CMAKE_SOURCE_DIR}/src
 )
 target_link_libraries(rts_gdextension
+    rts_content
     rts_network
     rts_simulation
     godot::cpp
@@ -167,22 +182,22 @@ add_custom_command(TARGET rts_gdextension POST_BUILD
 
 # The accepted movement/formation harness (tools/validate.py simulation_scale_1000).
 add_executable(rts_intel_benchmark benchmark/intel_benchmark.cpp)
-target_link_libraries(rts_intel_benchmark rts_simulation)
+target_link_libraries(rts_intel_benchmark rts_content rts_simulation)
 target_include_directories(rts_intel_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 add_executable(rts_scale_benchmark benchmark/scale_benchmark.cpp)
-target_link_libraries(rts_scale_benchmark rts_simulation)
+target_link_libraries(rts_scale_benchmark rts_content rts_simulation)
 target_include_directories(rts_scale_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 if(WIN32)
     target_link_libraries(rts_scale_benchmark psapi)
 endif()
 
 add_executable(rts_balance_benchmark benchmark/balance_benchmark.cpp)
-target_link_libraries(rts_balance_benchmark rts_simulation)
+target_link_libraries(rts_balance_benchmark rts_content rts_simulation)
 target_include_directories(rts_balance_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 add_executable(rts_combat_benchmark benchmark/combat_benchmark.cpp)
-target_link_libraries(rts_combat_benchmark rts_simulation)
+target_link_libraries(rts_combat_benchmark rts_content rts_simulation)
 target_include_directories(rts_combat_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 # === Installation ===
@@ -205,7 +220,7 @@ add_executable(rts_tests
     tests/test_ecs.cpp
     tests/test_network.cpp
 )
-target_link_libraries(rts_tests rts_network rts_simulation)
+target_link_libraries(rts_tests rts_content rts_network rts_simulation)
 target_include_directories(rts_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_tests COMMAND rts_tests)
 set_tests_properties(rts_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -252,9 +267,10 @@ add_executable(rts_integration_tests
     tests/test_unit_data.cpp
     tests/test_unit_separation.cpp
     tests/test_step.cpp
+    tests/test_host_io.cpp
     tests/test_framework.hpp
 )
-target_link_libraries(rts_integration_tests rts_network rts_replay rts_simulation)
+target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)
 target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -265,18 +281,18 @@ set_tests_properties(faction_balance PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE
 
 # Logistics benchmark
 add_executable(rts_logistics_benchmark benchmark/logistics_benchmark.cpp)
-target_link_libraries(rts_logistics_benchmark rts_simulation)
+target_link_libraries(rts_logistics_benchmark rts_content rts_simulation)
 target_include_directories(rts_logistics_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 add_executable(rts_skirmish_benchmark benchmark/skirmish_benchmark.cpp)
-target_link_libraries(rts_skirmish_benchmark rts_simulation)
+target_link_libraries(rts_skirmish_benchmark rts_content rts_simulation)
 target_include_directories(rts_skirmish_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 # Legacy characterization (migration S1). Compares scripted-scenario fingerprints
 # of the float simulation to tests/golden/legacy-<platform>.txt. Exit 77 (no
 # recording for this platform) shows as Skipped. Retired when stage D lands.
 add_executable(rts_legacy_golden tests/legacy_golden.cpp)
-target_link_libraries(rts_legacy_golden rts_simulation)
+target_link_libraries(rts_legacy_golden rts_content rts_simulation)
 target_include_directories(rts_legacy_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME legacy_golden COMMAND rts_legacy_golden)
 set_tests_properties(legacy_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} SKIP_RETURN_CODE 77)

@@ -5,6 +5,7 @@
 // attack-move: close on the nearest enemy, then hold while one is in range. The
 // process fails if any pairing, averaged across sides of the field, leaves one
 // faction further ahead than the tolerance in the data file.
+#include "content/file_host_io.hpp"
 #include "data/json_parser.hpp"
 
 
@@ -171,6 +172,7 @@ FactionId faction_from_key(const std::string& key) {
 } // namespace
 
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     try {
         const auto root = load_matchups(argc > 1 ? argv[1] : "data/balance_matchups.json");
         const auto budget = static_cast<float>(root.get("budget")->as_number());

@@ -1,4 +1,4 @@
-#include "simulation/skirmish.hpp"
+#include "content/skirmish.hpp"
 #include "data/json_parser.hpp"
 #include "simulation/terrain.hpp"
 #include <fstream>
@@ -8,7 +8,7 @@
 #include <iomanip>
 #include <filesystem>
 #include "util/sha256.hpp"
-#include "util/environment.hpp"
+#include "content/environment.hpp"
 
 namespace rts {
 namespace {

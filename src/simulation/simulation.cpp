@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstring>
-#include <iostream>
+#include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
 #include "simulation/movement_tuning.hpp"
@@ -1597,21 +1597,21 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     if (cmd.tick_id != execution_tick || cmd.player_id > 2 ||
         cmd.cmd_type > static_cast<uint8_t>(CommandType::INSTALL) ||
         cmd.cmd_type == RETIRED_RESEARCH_COMMAND) {
-        fprintf(stderr, "VALIDATE_FAIL: tick_id mismatch or invalid player_id/cmd_type (entity=%u player=%u tick=%u exec=%u type=%u)\n", cmd.entity_id, cmd.player_id, cmd.tick_id, execution_tick, cmd.cmd_type);
+        log_message("VALIDATE_FAIL: tick_id mismatch or invalid player_id/cmd_type (entity=%u player=%u tick=%u exec=%u type=%u)\n", cmd.entity_id, cmd.player_id, cmd.tick_id, execution_tick, cmd.cmd_type);
         return false;
     }
     const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id);
     const auto* health = component_manager_.get_component<Health>(cmd.entity_id);
     if (!owner) {
-        fprintf(stderr, "VALIDATE_FAIL: no Faction component (entity=%u)\n", cmd.entity_id);
+        log_message("VALIDATE_FAIL: no Faction component (entity=%u)\n", cmd.entity_id);
         return false;
     }
     if (static_cast<uint8_t>(owner->faction_id) != cmd.player_id) {
-        fprintf(stderr, "VALIDATE_FAIL: faction mismatch (entity=%u faction=%u player=%u)\n", cmd.entity_id, static_cast<uint8_t>(owner->faction_id), cmd.player_id);
+        log_message("VALIDATE_FAIL: faction mismatch (entity=%u faction=%u player=%u)\n", cmd.entity_id, static_cast<uint8_t>(owner->faction_id), cmd.player_id);
         return false;
     }
     if (!health || health->is_dead || health->current <= 0) {
-        fprintf(stderr, "VALIDATE_FAIL: no Health or dead (entity=%u current=%.1f is_dead=%d)\n", cmd.entity_id, health ? health->current : -1.0f, health ? health->is_dead : -1);
+        log_message("VALIDATE_FAIL: no Health or dead (entity=%u current=%.1f is_dead=%d)\n", cmd.entity_id, health ? health->current : -1.0f, health ? health->is_dead : -1);
         return false;
     }
     if (cmd.cmd_type == static_cast<uint8_t>(CommandType::HARVEST)) {
@@ -1626,7 +1626,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     if (type != CommandType::MOVE && type != CommandType::PATROL && type != CommandType::DEFEND &&
         type != CommandType::BUILD && type != CommandType::INSTALL &&
         (cmd.target_x != 0 || cmd.target_y != 0)) {
-        fprintf(stderr, "VALIDATE_FAIL: invalid target for command type (entity=%u type=%u target=(%d,%d))\n", cmd.entity_id, cmd.cmd_type, cmd.target_x, cmd.target_y);
+        log_message("VALIDATE_FAIL: invalid target for command type (entity=%u type=%u target=(%d,%d))\n", cmd.entity_id, cmd.cmd_type, cmd.target_x, cmd.target_y);
         return false;
     }
     const auto* unit = component_manager_.get_component<UnitData>(cmd.entity_id);
@@ -1641,14 +1641,14 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     }
     if (type == CommandType::STOP) {
         if (cmd.extra != 0) {
-            fprintf(stderr, "VALIDATE_FAIL: STOP extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+            log_message("VALIDATE_FAIL: STOP extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
         return true;
     }
     if (type == CommandType::RETURN) {
         if (cmd.extra != 0) {
-            fprintf(stderr, "VALIDATE_FAIL: RETURN extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+            log_message("VALIDATE_FAIL: RETURN extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
         if (const auto* vessel=component_manager_.get_component<NavalVessel>(cmd.entity_id)) {
@@ -1657,7 +1657,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             const auto* position=component_manager_.get_component<Position>(base);
             const auto funds=production_manager_.storages().find(base);
             if(!base_hp || base_hp->is_dead || !position || funds==production_manager_.storages().end()) {
-                fprintf(stderr, "VALIDATE_FAIL: RETURN naval base check failed (entity=%u base=%u)\n", cmd.entity_id, base);
+                log_message("VALIDATE_FAIL: RETURN naval base check failed (entity=%u base=%u)\n", cmd.entity_id, base);
                 return false;
             }
             const EntityId naval_base=const_cast<LogisticsManager&>(logistics_manager_).find_nearest_recovery_facility(
@@ -1670,13 +1670,13 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             const float material_cost = needed_fuel * 0.1f;
             bool ok = facility && dx*dx+dy*dy<=facility->max_recovery_distance*facility->max_recovery_distance &&
                 funds->second.energy_storage>=needed_fuel && funds->second.metal_storage>=material_cost;
-            if (!ok) fprintf(stderr, "VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), funds->second.energy_storage - vessel->max_fuel + vessel->fuel);
+            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), funds->second.energy_storage - vessel->max_fuel + vessel->fuel);
             return ok;
         }
 
         const auto* aircraft = component_manager_.get_component<Aircraft>(cmd.entity_id);
         bool ok = aircraft && aircraft->status != Aircraft::Status::CRASHED;
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: RETURN aircraft check failed (entity=%u has_aircraft=%d status=%d)\n", cmd.entity_id, !!aircraft, aircraft ? (int)aircraft->status : -1);
+        if (!ok) log_message("VALIDATE_FAIL: RETURN aircraft check failed (entity=%u has_aircraft=%d status=%d)\n", cmd.entity_id, !!aircraft, aircraft ? (int)aircraft->status : -1);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra & STRUCTURE_ORDER_FLAG) != 0) {
@@ -1685,12 +1685,12 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         // order runs, because the ground can change in between.
         const uint32_t structure = cmd.extra & ~STRUCTURE_ORDER_FLAG;
         const bool ok = structure <= 3 && is_construction_unit(cmd.entity_id);
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: structure order needs a construction unit (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+        if (!ok) log_message("VALIDATE_FAIL: structure order needs a construction unit (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra == FUEL_SHIPMENT_ORDER_FLAG || cmd.extra == (FUEL_SHIPMENT_ORDER_FLAG | SEA_DELIVERY_ORDER_FLAG))) {
         const bool ok = production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: fuel shipment order must come from the command post (entity=%u)\n", cmd.entity_id);
+        if (!ok) log_message("VALIDATE_FAIL: fuel shipment order must come from the command post (entity=%u)\n", cmd.entity_id);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra & PARADROP_ORDER_FLAG) != 0) {
@@ -1700,21 +1700,21 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const bool ok = (cmd.extra & ~(PARADROP_ORDER_FLAG | (0xFFu << PARADROP_COUNT_SHIFT))) <= 255 &&
                         stick <= static_cast<uint32_t>(kMaxParadropStick) &&
                         production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: paradrop order must come from the command post (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+        if (!ok) log_message("VALIDATE_FAIL: paradrop order must come from the command post (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra & NAVAL_ORDER_FLAG) != 0) {
         const bool ok = (cmd.extra & ~(NAVAL_ORDER_FLAG | 0xFFu)) == 0 &&
             production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
             naval_order_refusal(owner->faction_id, static_cast<UnitType>(cmd.extra & 0xFFu)).empty();
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: warship order refused (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+        if (!ok) log_message("VALIDATE_FAIL: warship order refused (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra & SEA_DELIVERY_ORDER_FLAG) != 0) {
         const bool ok = (cmd.extra & ~(SEA_DELIVERY_ORDER_FLAG | 0xFFFFu)) == 0 &&
             production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
             sea_delivery_refusal(owner->faction_id, static_cast<UnitType>(cmd.extra & 0xFFu), (cmd.extra >> 8) & 0xFFu).empty();
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: sea delivery refused (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+        if (!ok) log_message("VALIDATE_FAIL: sea delivery refused (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD &&
@@ -1732,13 +1732,13 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         if (ok && prototype != get_unit_prototypes().end() && prototype->second.is_aircraft && prototype->second.requires_runway &&
             prototype->second.recon_loiter_seconds <= 0.0f)
             ok = territorial_control_.has_active_installation(owner->faction_id, InstallationType::AIRFIELD);
-        if (!ok) fprintf(stderr, "VALIDATE_FAIL: BUILD check failed (entity=%u extra=%u type=%u)\n", cmd.entity_id, cmd.extra, static_cast<unsigned>(cmd.extra));
+        if (!ok) log_message("VALIDATE_FAIL: BUILD check failed (entity=%u extra=%u type=%u)\n", cmd.entity_id, cmd.extra, static_cast<unsigned>(cmd.extra));
         return ok;
     }
     if (type == CommandType::INSTALL) {
         if (cmd.extra != static_cast<uint32_t>(InstallationType::FORWARD_OPERATING_BASE) ||
             !territorial_control_.has_capability(Entity{cmd.entity_id}, SeizureCapability::CONSTRUCT_FOB)) {
-            fprintf(stderr, "VALIDATE_FAIL: INSTALL requires FOB capability (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+            log_message("VALIDATE_FAIL: INSTALL requires FOB capability (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
         const float install_x = static_cast<float>(cmd.target_x) / command_position_scale_;
@@ -1747,7 +1747,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         return true;
     }
     if (unit && unit->speed <= 0) {
-        fprintf(stderr, "VALIDATE_FAIL: unit speed <= 0 (entity=%u speed=%.1f)\n", cmd.entity_id, unit->speed);
+        log_message("VALIDATE_FAIL: unit speed <= 0 (entity=%u speed=%.1f)\n", cmd.entity_id, unit->speed);
         return false;
     }
     const auto& navigation = navigation_for(cmd.entity_id);
@@ -1766,18 +1766,18 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             const std::size_t held = (move_targets_.count(cmd.entity_id) ? 1u : 0u) +
                 (queue == queued_moves_.end() ? 0u : queue->second.size());
             if (held >= MAX_MOVE_WAYPOINTS) {
-                fprintf(stderr, "VALIDATE_FAIL: MOVE queue full (entity=%u)\n", cmd.entity_id);
+                log_message("VALIDATE_FAIL: MOVE queue full (entity=%u)\n", cmd.entity_id);
                 return false;
             }
         }
         if ((cmd.extra & ~MOVE_QUEUE_FLAG) > 10000) {
-            fprintf(stderr, "VALIDATE_FAIL: MOVE spacing > 10000 (entity=%u spacing=%u)\n", cmd.entity_id, cmd.extra);
+            log_message("VALIDATE_FAIL: MOVE spacing > 10000 (entity=%u spacing=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
         return true;
     }
     if (cmd.extra != 0) {
-        fprintf(stderr, "VALIDATE_FAIL: non-MOVE command extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
+        log_message("VALIDATE_FAIL: non-MOVE command extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return false;
     }
     return true;
@@ -4944,7 +4944,7 @@ void Simulation::initialize_faction(FactionId faction_id, float x, float y) {
     const auto& faction_data = get_faction_start_data();
     auto it = faction_data.find(faction_id);
     if (it == faction_data.end()) {
-        std::cerr << "Unknown faction ID: " << static_cast<int>(faction_id) << std::endl;
+        log_message("Unknown faction ID: %d\n", static_cast<int>(faction_id));
         return;
     }
     
@@ -4992,7 +4992,7 @@ int rts::Simulation::create_unit_with_type(float x, float y, rts::UnitType unit_
     const auto& prototypes = get_unit_prototypes();
     auto proto_it = prototypes.find(unit_type);
     if (proto_it == prototypes.end()) {
-        std::cerr << "Unknown unit type: " << static_cast<int>(unit_type) << std::endl;
+        log_message("Unknown unit type: %d\n", static_cast<int>(unit_type));
         return -1;
     }
 

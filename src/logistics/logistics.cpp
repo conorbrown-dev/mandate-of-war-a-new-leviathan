@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iostream>
 
 #include "ecs/component_manager.hpp"
 #include "spatial/spatial_grid.hpp"

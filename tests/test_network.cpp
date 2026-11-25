@@ -3,7 +3,7 @@
 #include "network/serializer.hpp"
 #include "network/buffer.hpp"
 #include "network/network_manager.hpp"
-#include "simulation/skirmish.hpp"
+#include "content/skirmish.hpp"
 #include "simulation/command_manager.hpp"
 
 #include <cmath>

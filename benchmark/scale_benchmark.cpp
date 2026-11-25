@@ -1,3 +1,4 @@
+#include "content/file_host_io.hpp"
 #include "simulation/simulation.hpp"
 
 #include <algorithm>
@@ -420,6 +421,7 @@ void print_formation_result(const FormationResult& result) {
 } // namespace
 
 int main(int argc, char** argv) {
+    rts::content::install_file_host_io();
     try {
         if (argc > 1 && std::string(argv[1]) == "--formation") {
             const int unit_count = argc > 2 ? parse_positive(argv[2], "unit_count", 100000) : 1000;

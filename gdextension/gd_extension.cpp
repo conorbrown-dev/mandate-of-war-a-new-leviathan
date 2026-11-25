@@ -23,7 +23,8 @@
 
 #include "map/map_loader.hpp"
 #include "ecs/components/factions.hpp"
-#include "simulation/skirmish.hpp"
+#include "content/file_host_io.hpp"
+#include "content/skirmish.hpp"
 #include "simulation/simulation.hpp"
 #include "stats/stats_manager.hpp"
 
@@ -2247,6 +2248,8 @@ private:
 };
 
 void initialize_rts_extension_module(ModuleInitializationLevel level) {
+    // The simulation reads data files and logs through this; see util/host_io.hpp.
+    rts::content::install_file_host_io();
     if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
         GDREGISTER_CLASS(RtsExtension);
     }
