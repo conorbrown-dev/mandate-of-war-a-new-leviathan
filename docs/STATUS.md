@@ -1984,3 +1984,39 @@ centreline. Rail ballast uses the same texture tinted, without paint. The
 `ground_transport_routes` scenario asserts the textured material and UV layout
 and captures a close-up (`road_surface_closeup`); `ground_transport` still
 passes 16 checks. Not hand-played; roads meeting at junctions are not blended.
+
+## Infantry formations (2026-11-25, issue #34)
+
+Nine new unit types (ids 26 to 34): a Rifle Company, Brigade and Division for each
+faction (Vanguard, Levy, Garrison). One unit stands for a whole formation, not one
+soldier. `soldiers` (120, 3,000, 12,000), `echelon` and `figures` (12, 30, 48) are
+unit data, parsed into `UnitPrototype` and validated (no echelon, no figures, more
+figures than soldiers, or a fractional count refuses the file). Only companies are
+`airdrop`; infantry burn no fuel. Strategic Command lists them with no code change.
+
+- **Strength is hit points.** `formation_strength_fraction` (factions.hpp) scales a
+  formation's damage per shot by hit points left, applied in `CombatManager::resolve_fire`.
+  Vehicles are unaffected. Native tests: `tests/test_infantry.cpp` (7). Removing the
+  scaling makes `a_formation_that_has_lost_soldiers_fires_less_damage` fail with a damage
+  ratio of 1.0 instead of about 0.25.
+- **Drawn as a block of figures.** `infantry_formation.gd` builds one MultiMesh of the
+  Sketchfab soldier (2.7k-triangle LOD, rescaled to 2 m) per unit; figures are
+  `figures` of them, each standing for soldiers / figures. As hit points fall,
+  figures drop out scattered through the block. `UnitVisualRoot.configure_formation`
+  and `main.gd` (`_configure_infantry_formation`, `_update_formation_strengths`) wire it.
+  `test_infantry_formation.gd` passes 123 checks on the real model.
+- **Map and HUD.** APP-6 infantry symbol (crossed diagonals) with unit-size marks (one
+  bar, one cross, two crosses). The selection panel and hover show soldiers left.
+- **Model credit.** "Military RTS Character 1" by britdawgmasterfunk, Sketchfab, listed
+  as CC BY 4.0 (its title says CC0). In `credits.json` and `reference_models/CREDITS.md`.
+- **Not done.** The AI does not field infantry: its fighting line skips formations
+  (`is_infantry_formation` in ai_manager.cpp); without that it chose 6,500-material
+  divisions and `a_swarm_buys_its_cheapest_units...` failed. Stats are first-pass and
+  were not balance-tuned beyond the unchanged faction-balance gate. Figures do not
+  animate (the model has no rig) and no infantry sound exists yet. Not hand-played.
+- **Evidence (Windows, Release).** All 4 CTest programs pass (389 integration tests).
+  `demo_infantry.gd` records the mechanics: three echelons side by side, a division
+  selected, a move, a firefight (ours: company 75/120, brigade 2,927/3,000; enemy brigade
+  and company destroyed), and the map symbols. Run it with
+  `RTS_AUTO_START_SKIRMISH=1 godot --path godot/project --resolution 1280x720 --fixed-fps 30 --write-movie infantry.avi --script res://demo_infantry.gd`.
+  Output is in the git-ignored `validation/artifacts/infantry/`.

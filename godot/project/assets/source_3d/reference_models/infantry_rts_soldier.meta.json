@@ -1,0 +1,12 @@
+{
+  "category": "infantry",
+  "bounds_m": {"x": 24.845, "y": 9.011, "z": 2.21},
+  "triangles_all_exported_meshes": 9998,
+  "source": "https://sketchfab.com/3d-models/military-rts-character-1-cc0-908065a7006443b29edca30276750a6d",
+  "author": "britdawgmasterfunk",
+  "licence": "CC BY 4.0",
+  "sha256": "43f1716e4dd40ed34ba4bffaf6f8b73ecbd96af97e5a634c06fe48ba279d07df",
+  "meshes": "Three separate meshes, one per level of detail, laid out side by side: soldier1_low.001 (6,298 triangles), .002 (2,716) and .003 (984). infantry_formation.gd picks one by triangle rank (lod_rank in the visual definition) and ignores the others.",
+  "units_note": "File units are not metres. The figure is rescaled at load so it stands figure_height_m tall (2 m in the visual definitions).",
+  "source_pipeline": "Sketchfab glTF-binary download (1k textures), imported unchanged; credit in godot/project/credits.json"
+}

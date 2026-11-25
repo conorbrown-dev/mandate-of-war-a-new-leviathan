@@ -9,6 +9,7 @@ const UiIconRegistryScript := preload("res://ui/icons/ui_icon_registry.gd")
 
 # The APP-6 function each unit must show, by unit name (pins the data fix-ups).
 const EXPECTED_FUNCTION := {
+	"Vanguard Rifle Company": "infantry", "Vanguard Rifle Brigade": "infantry", "Vanguard Rifle Division": "infantry", "Levy Rifle Company": "infantry", "Levy Rifle Brigade": "infantry", "Levy Rifle Division": "infantry", "Garrison Rifle Company": "infantry", "Garrison Rifle Brigade": "infantry", "Garrison Rifle Division": "infantry",
 	"Elite MBT": "armour", "Swarm Tank": "armour", "Assault Vehicle": "armour", "Industrial MBT": "armour",
 	"Elite Artillery": "sp_artillery",
 	"Elite AA Vehicle": "air_defense", "Mass AA Vehicle": "air_defense",
@@ -25,6 +26,7 @@ const EXPECTED_FUNCTION := {
 }
 # Build-catalog symbol (UI icon registry id) that agrees with each map function.
 const CATALOG_SYMBOL := {
+	"infantry": ["infantry"],
 	"armour": ["medium_armor", "heavy_armor", "light_armor"],
 	"sp_artillery": ["self_propelled_artillery"],
 	"air_defense": ["air_defense", "short_range_air_defense", "long_range_sam"],

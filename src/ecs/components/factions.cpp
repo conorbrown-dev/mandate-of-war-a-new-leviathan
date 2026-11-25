@@ -123,6 +123,22 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         }
         prototype.airdrop = airdrop->as_bool();
     }
+    if (const auto soldiers = obj.get("soldiers"); soldiers) {
+        if (soldiers->type() != rts::data::JsonValue::Type::Number || !std::isfinite(soldiers->as_number()) ||
+            soldiers->as_number() < 1.0 || soldiers->as_number() > 100000.0 ||
+            soldiers->as_number() != std::floor(soldiers->as_number()))
+            throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid soldiers count");
+        prototype.soldiers = static_cast<int>(soldiers->as_number());
+        const auto echelon = obj.get("echelon");
+        if (!echelon || echelon->type() != rts::data::JsonValue::Type::String || echelon->as_string().empty())
+            throw std::runtime_error("Unit prototype " + prototype.key + " has soldiers but no echelon");
+        prototype.echelon = echelon->as_string();
+        const auto figures = obj.get("figures");
+        if (!figures || figures->type() != rts::data::JsonValue::Type::Number ||
+            figures->as_number() < 1.0 || figures->as_number() > prototype.soldiers)
+            throw std::runtime_error("Unit prototype " + prototype.key + " has invalid figures");
+        prototype.figures = static_cast<int>(figures->as_number());
+    }
     if (auto burn = obj.get("fuel_per_km"); burn) {
         if (burn->type() != rts::data::JsonValue::Type::Number || !std::isfinite(burn->as_number()) || burn->as_number() < 0.0) {
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid fuel_per_km");

@@ -22,6 +22,7 @@ const SCALE := 0.17 # Friendly land frame: 150 x 100 units -> about 26 x 17 px.
 
 # strategic_icon key -> battle dimension and function icon.
 const FUNCTIONS := {
+	"infantry": {"dimension": "land", "label": "Infantry"},
 	"armour": {"dimension": "land", "label": "Armour"},
 	"sp_artillery": {"dimension": "land", "label": "Self-propelled artillery"},
 	"air_defense": {"dimension": "land", "label": "Air defence (missile)"},
@@ -40,6 +41,11 @@ const FUNCTIONS := {
 static func function_for(unit_type: int) -> String:
 	var key := UnitCatalog.strategic_icon(unit_type)
 	return key if FUNCTIONS.has(key) else ""
+
+
+## company, brigade or division for an infantry formation; "" for any other unit.
+static func echelon_for(unit_type: int) -> String:
+	return String(UnitCatalog.units().get(unit_type, {}).get("echelon", ""))
 
 
 static func dimension_for(unit_type: int) -> String:
@@ -62,6 +68,7 @@ static func describe(unit_type: int, hostile: bool) -> Dictionary:
 		"dimension": dimension,
 		"affiliation": "hostile" if hostile else "friendly",
 		"frame": frame_for(dimension, hostile),
+		"echelon": echelon_for(unit_type),
 		"letters": String(FUNCTIONS.get(function, {}).get("letters", "")),
 		"fill": HOSTILE_FILL if hostile else FRIENDLY_FILL,
 	}
@@ -80,6 +87,7 @@ static func draw(canvas: CanvasItem, center: Vector2, unit_type: int, hostile: b
 	canvas.draw_polyline(stroke, HALO_COLOR, 3.2, true)
 	canvas.draw_polyline(stroke, LINE_COLOR, 1.6, true)
 	_draw_function(canvas, center, String(symbol.function), frame, font)
+	_draw_echelon(canvas, center, String(symbol.echelon), frame)
 	return symbol
 
 
@@ -137,6 +145,14 @@ static func _draw_function(canvas: CanvasItem, center: Vector2, function: String
 		"armour":
 			# Track outline (oval).
 			canvas.draw_polyline(_stadium(center, 50, 150, 80, 120), LINE_COLOR, 1.5, true)
+		"infantry":
+			# Crossed diagonals corner to corner.
+			if diamond:
+				_line(canvas, center, Vector2(64, 64), Vector2(136, 136))
+				_line(canvas, center, Vector2(64, 136), Vector2(136, 64))
+			else:
+				_line(canvas, center, Vector2(25, 50), Vector2(175, 150))
+				_line(canvas, center, Vector2(25, 150), Vector2(175, 50))
 		"sp_artillery":
 			# Field-artillery dot over a tracked-mobility oval.
 			canvas.draw_circle(_p(center, 100, 88), 15.0 * SCALE, LINE_COLOR)
@@ -185,6 +201,22 @@ static func _draw_function(canvas: CanvasItem, center: Vector2, function: String
 			canvas.draw_colored_polygon(hull, LINE_COLOR)
 			_line(canvas, center, Vector2(100, 104), Vector2(100, 78), 1.6)
 			_line(canvas, center, Vector2(88, 86), Vector2(112, 86), 1.4)
+
+
+## APP-6 unit-size marks above the frame: one bar for a company, a cross for a
+## brigade, two crosses for a division.
+static func _draw_echelon(canvas: CanvasItem, center: Vector2, echelon: String, frame: String) -> void:
+	var top := 28.0 if frame == "diamond" else 50.0
+	match echelon:
+		"company":
+			_line(canvas, center, Vector2(100, top - 30), Vector2(100, top - 8), 1.6)
+		"brigade":
+			_line(canvas, center, Vector2(88, top - 30), Vector2(112, top - 8), 1.6)
+			_line(canvas, center, Vector2(88, top - 8), Vector2(112, top - 30), 1.6)
+		"division":
+			for x in [72.0, 118.0]:
+				_line(canvas, center, Vector2(x - 12, top - 30), Vector2(x + 12, top - 8), 1.6)
+				_line(canvas, center, Vector2(x - 12, top - 8), Vector2(x + 12, top - 30), 1.6)
 
 
 static func _missile(canvas: CanvasItem, center: Vector2, top: float, bottom: float, half_width: float) -> void:

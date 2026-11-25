@@ -277,6 +277,8 @@ var prototype_visuals_enabled := false
 var prototype_visual_limit := 200
 var visual_registry
 var visual_spawn_bridge
+# Entities presented as infantry formations; their figures thin as they take losses.
+var formation_unit_ids: Array = []
 var prototype_visual_views: Dictionary = {}
 var unit_visual_headings: Dictionary = {}
 var aircraft_heights: Dictionary = {}
@@ -2957,6 +2959,26 @@ func _visual_id_for_unit_faction(unit_type: int, faction_id: int) -> String:
 	return String(extension.call("get_unit_visual_id", unit_type))
 
 
+# An infantry unit (soldiers in its unit data) is drawn as a block of figures.
+func _configure_infantry_formation(wrapper, entity_id: int, unit_type: int, color: Color) -> void:
+	var data: Dictionary = UnitCatalog.units().get(unit_type, {})
+	if int(data.get("soldiers", 0)) <= 0:
+		return
+	if wrapper.configure_formation(int(data.get("figures", 1)), int(data.soldiers), float(data.get("footprint_radius", 8.0)), color):
+		formation_unit_ids.append(entity_id)
+
+
+# Thins each formation's figures to the strength its unit has left.
+func _update_formation_strengths() -> void:
+	for entity_id in formation_unit_ids:
+		var wrapper = prototype_visual_views.get(entity_id)
+		if wrapper == null or not is_instance_valid(wrapper):
+			continue
+		var health: Array = extension.call("get_unit_health", entity_id)
+		if health.size() >= 2 and float(health[1]) > 0.0:
+			wrapper.set_formation_strength(float(health[0]) / float(health[1]))
+
+
 func _unit_model_ground_clearance(unit_type: int) -> float:
 	return ENGINEER_MODEL_GROUND_CLEARANCE if UnitCatalog.is_construction_unit(unit_type) else UNIT_MODEL_GROUND_CLEARANCE
 
@@ -2982,6 +3004,7 @@ func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, w
 		_configure_unit_ranges(wrapper, entity_id)
 		wrapper.set_range_terrain_height_sampler(func(world_x: float, world_z: float): return _terrain_height_at(world_x, world_z))
 		prototype_visual_views[entity_id] = wrapper
+		_configure_infantry_formation(wrapper, entity_id, unit_type, color)
 	else:
 		_create_demo_unit(entity_id, unit_type, color, Vector3(world.x, _terrain_height_at(world.x, world.y), world.y))
 	if player_controlled:
@@ -3049,6 +3072,7 @@ func _spawn_faction_units(side: Dictionary, color: Color, player_controlled: boo
 				wrapper.set_merged_ground_ranges(true)
 				wrapper.set_range_terrain_height_sampler(func(world_x: float, world_z: float): return _terrain_height_at(world_x, world_z))
 				prototype_visual_views[entity_id] = wrapper
+				_configure_infantry_formation(wrapper, entity_id, unit_type, color)
 			if player_controlled:
 				player_entity_ids.append(entity_id)
 			else:
@@ -3219,6 +3243,8 @@ func _sync_unit_transforms() -> Vector2:
 					Vector3(x, _terrain_height_at(x, z), z)
 				)
 				_set_unit_lod(demo_root)
+	if new_tick and not formation_unit_ids.is_empty():
+		_update_formation_strengths()
 	var upload_ms := float(Time.get_ticks_usec() - upload_start_us) / 1000.0
 	return Vector2(fetch_ms, upload_ms)
 
@@ -3680,7 +3706,7 @@ func _update_hover_context(pointer := Vector2.INF) -> void:
 				next_context = {
 					"key": "unit:%d" % entity_id,
 					"title": "%s // %s" % [allegiance, unit.get("name", "COMBAT UNIT")],
-					"detail": "INTEGRITY %.0f / %.0f  //  UNIT %d" % [unit.get("health", 0.0), unit.get("max_health", 0.0), entity_id],
+					"detail": ("%d / %d SOLDIERS  //  " % [unit.soldiers, unit.soldiers_total] if unit.has("soldiers") else "") + "INTEGRITY %.0f / %.0f  //  UNIT %d" % [unit.get("health", 0.0), unit.get("max_health", 0.0), entity_id],
 					"accent": Color("#7ad99b") if allegiance == "FRIENDLY" else Color("#ff6d65"),
 				}
 		for structure in completed_structure_views:
@@ -5588,6 +5614,8 @@ func _update_hud() -> void:
 		"unit_id": selected_unit.get("id", ""),
 		"unit_health": selected_unit.get("health", -1.0),
 		"unit_max_health": selected_unit.get("max_health", -1.0),
+		"unit_soldiers": selected_unit.get("soldiers", 0),
+		"unit_soldiers_total": selected_unit.get("soldiers_total", 0),
 		"off_road_wear": float(selected_off_road[0]) if selected_off_road.size() >= 3 else -1.0,
 		"off_road_distance": float(selected_off_road[1]) if selected_off_road.size() >= 3 else -1.0,
 		"off_road_speed_multiplier": float(selected_off_road[2]) if selected_off_road.size() >= 3 else -1.0,
@@ -5638,9 +5666,14 @@ func _selected_unit_snapshot(entity_id: int, health: Array = []) -> Dictionary:
 	var display_name := String(extension.call("get_unit_display_name", entity_id)).to_upper()
 	if health.is_empty():
 		health = extension.call("get_unit_health", entity_id)
-	return {
+	var snapshot := {
 		"id": entity_id,
 		"name": display_name if not display_name.is_empty() else "UNKNOWN UNIT",
 		"health": float(health[0]) if health.size() >= 2 else -1.0,
 		"max_health": float(health[1]) if health.size() >= 2 else -1.0,
 	}
+	var soldiers := int(UnitCatalog.units().get(int(entity_unit_types.get(entity_id, -1)), {}).get("soldiers", 0))
+	if soldiers > 0 and float(snapshot.max_health) > 0.0:
+		snapshot["soldiers"] = int(round(float(soldiers) * clampf(float(snapshot.health) / float(snapshot.max_health), 0.0, 1.0)))
+		snapshot["soldiers_total"] = soldiers
+	return snapshot

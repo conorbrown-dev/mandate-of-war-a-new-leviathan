@@ -367,6 +367,16 @@ void CombatManager::resolve_fire(
                     float vel_x = (mag > 0.0f) ? (dx / mag) * fire.projectile_speed : fire.projectile_speed;
                     float vel_y = (mag > 0.0f) ? (dy / mag) * fire.projectile_speed : 0.0f;
                     
+                    // An infantry formation fires with the soldiers it has left.
+                    float strength = 1.0f;
+                    if (const auto* unit_data = component_manager.get_component<UnitData>(entity_id)) {
+                        const auto& prototypes = get_unit_prototypes();
+                        const auto found = prototypes.find(static_cast<UnitType>(unit_data->unit_type));
+                        if (found != prototypes.end())
+                            strength = formation_strength_fraction(found->second.soldiers, health->current, health->max);
+                    }
+                    fire.damage *= strength;
+
                     const auto spawned_before = projectile_manager_.total_spawned();
                     projectile_manager_.spawn(
                         pos->x, pos->y, vel_x, vel_y, fire.projectile_speed,
