@@ -271,3 +271,14 @@ set_tests_properties(legacy_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_D
 # Empty or corrupt executables must not be mistaken for passing suites.
 set_tests_properties(rts_tests rts_integration_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
 set_tests_properties(test_portable_snapshot PROPERTIES PASS_REGULAR_EXPRESSION "All portable_snapshot tests passed")
+
+# Every method the Godot bridge binds must be classified (command, query, setup,
+# driver, io) and mid-match mutations outside the command queue may only go down
+# (migration S12). Needs Python, not Godot.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME bridge_methods_classified
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py)
+    add_test(NAME bridge_methods_checker_self_test
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py --self-test)
+endif()
