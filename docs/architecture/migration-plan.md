@@ -1,6 +1,17 @@
 # Migration plan: "ECS in the middle, clean edges around it"
 
-Status: **proposal, awaiting approval.** No gameplay code has moved.
+Status: **approved with the recommended defaults (2026-11-25). Stage A (S0 to S3) is done; Stage B has not started.**
+No gameplay code has moved. Next gate: open question 4 (the uncommitted infantry work in the primary checkout) must be settled before S4.
+
+| Step | State | Evidence |
+|---|---|---|
+| S0 baseline | done | MSVC 19.44 Release, 4 of 4 CTest programs passed before any change. `tools/build_windows.ps1` fails on this machine (it looks for `vswhere.exe`, which is not installed); builds used `vcvars64.bat` from VS 2022 Build Tools directly. |
+| S1 legacy golden | done | `tests/golden/legacy-msvc-windows.txt`, CTest `legacy_golden`. Only the MSVC recording exists; other platforms report Skipped until recorded. |
+| S2 `mow_sim` skeleton | done | 24 tests (108k checks), negative Godot-include test, purity check and its self-test, all passing; builds standalone. |
+| S3 CMake hygiene | done | Global `include_directories` removed; compile commands unchanged. |
+
+Known limits of the S1 recording: the AI-match scenario ends in a time-limit draw (21 entities left), and the scripted-assault scenario ends at tick 314 with a win, so late-match behavior is lightly covered. Add scenarios before any step that touches code they do not reach.
+
 Companion to `docs/architecture/audit.md` (the evidence for everything below)
 and `CLAUDE.md` (the rules this work is governed by).
 
