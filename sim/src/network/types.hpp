@@ -6,8 +6,8 @@
 #include <limits>
 #include <cstring>
 
-#include "../ecs/entity.hpp"
-#include "../spatial/spatial_grid.hpp"
+#include "ecs/entity.hpp"
+#include "spatial/spatial_grid.hpp"
 
 namespace rts {
 

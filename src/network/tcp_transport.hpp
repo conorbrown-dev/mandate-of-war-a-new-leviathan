@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "types.hpp"
+#include "network/types.hpp"
 
 namespace rts {
 

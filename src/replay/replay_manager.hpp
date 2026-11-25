@@ -1,6 +1,6 @@
 #include "file_format.hpp"
-#include "../network/serializer.hpp"
-#include "../network/portable_snapshot.hpp"
+#include "network/serializer.hpp"
+#include "network/portable_snapshot.hpp"
 
 #include <cstring>
 #include <cstdint>

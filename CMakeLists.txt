@@ -41,11 +41,11 @@ endif()
 # === Source files ===
 
 set(SIMULATION_SOURCES
-    src/ecs/entity.cpp
-    src/ecs/component_manager.cpp
-    src/spatial/spatial_grid.cpp
+    sim/src/ecs/entity.cpp
+    sim/src/ecs/component_manager.cpp
+    sim/src/spatial/spatial_grid.cpp
     src/pathfinding/pathfinding.cpp
-    src/util/host_io.cpp
+    sim/src/util/host_io.cpp
     src/simulation/simulation.cpp
     src/simulation/schedule.cpp
     src/simulation/order_state.cpp
@@ -67,12 +67,12 @@ set(SIMULATION_SOURCES
      src/production/production_manager.cpp
      src/production/production_state.cpp
      src/production/requisition_manager.cpp
-     src/network/buffer.cpp
-    src/network/serializer.cpp
-    src/network/portable_snapshot.cpp
-     src/ecs/components/factions.cpp
-     src/ecs/components/territorial_control.cpp
-    src/data/json_parser.cpp
+     sim/src/network/buffer.cpp
+    sim/src/network/serializer.cpp
+    sim/src/network/portable_snapshot.cpp
+     sim/src/ecs/components/factions.cpp
+     sim/src/ecs/components/territorial_control.cpp
+    sim/src/data/json_parser.cpp
       src/ai/ai_manager.cpp
       src/ai/ai_state.cpp
       src/ai/ai_doctrine.cpp
@@ -95,7 +95,7 @@ if(WIN32)
 else()
     add_library(rts_simulation SHARED ${SIMULATION_SOURCES})
 endif()
-target_include_directories(rts_simulation PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(rts_simulation PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/sim/src)
 # The simulation core: byte writer, hashing, fixed point. State serializers use it.
 target_link_libraries(rts_simulation PUBLIC mow_sim)
 
@@ -237,7 +237,7 @@ set_tests_properties(rts_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 # Portable snapshot tests (separate executable due to static init issues)
 add_executable(test_portable_snapshot
     tests/test_portable_snapshot.cpp
-    src/network/portable_snapshot.cpp
+    sim/src/network/portable_snapshot.cpp
 )
 target_link_libraries(test_portable_snapshot rts_simulation)
 target_include_directories(test_portable_snapshot PUBLIC ${CMAKE_SOURCE_DIR}/src)

@@ -4,10 +4,10 @@
 #include <vector>
 #include <optional>
 
-#include "buffer.hpp"
-#include "serializer.hpp"
-#include "portable_snapshot.hpp"
-#include "types.hpp"
+#include "network/buffer.hpp"
+#include "network/serializer.hpp"
+#include "network/portable_snapshot.hpp"
+#include "network/types.hpp"
 #include "discovery.hpp"
 #include "tcp_transport.hpp"
 #include "simulation/network_port.hpp"

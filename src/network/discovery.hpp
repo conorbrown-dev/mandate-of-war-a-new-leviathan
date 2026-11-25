@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "types.hpp"
-#include "serializer.hpp"
+#include "network/types.hpp"
+#include "network/serializer.hpp"
 
 namespace rts {
 

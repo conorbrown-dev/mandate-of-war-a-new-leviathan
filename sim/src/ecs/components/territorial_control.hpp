@@ -5,7 +5,7 @@
 #include <vector>
 #include <unordered_map>
 
-#include "../entity.hpp"
+#include "ecs/entity.hpp"
 
 namespace mow::sim { class ByteWriter; }
 
