@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <functional>
 #include <stdexcept>
 #include <vector>
@@ -211,4 +212,32 @@ TEST(an_ai_match_has_identical_full_hashes_on_every_checkpoint) {
     play(second);
     check(first == second, "the same match gives the same full-state hash at every checkpoint");
     check(first.front() != first.back(), "and it really is changing");
+}
+
+TEST(spatial_queries_return_ascending_ids_whatever_the_arrival_order) {
+    // Several entities in one cell and several cells, arriving in different orders.
+    const std::vector<EntityId> ids{40, 7, 300, 12, 99, 5, 61, 1000, 2};
+    const auto build = [&ids](bool reverse, bool move_some) {
+        SpatialGrid grid(100.0f);
+        std::vector<EntityId> order = ids;
+        if (reverse) std::reverse(order.begin(), order.end());
+        for (const EntityId id : order) grid.insert(id, static_cast<float>(id % 3) * 150.0f + 10.0f, static_cast<float>(id % 2) * 150.0f);
+        if (move_some) {  // leave and re-enter a cell: a different history, the same positions
+            for (const EntityId id : {7u, 12u, 99u}) {
+                grid.update(id, 5000.0f, 5000.0f);
+                grid.update(id, static_cast<float>(id % 3) * 150.0f + 10.0f, static_cast<float>(id % 2) * 150.0f);
+            }
+        }
+        return grid;
+    };
+    const auto a = build(false, false), b = build(true, false), c = build(false, true);
+    const auto all = a.query_all();
+    check(all == b.query_all() && all == c.query_all(), "query_all does not depend on arrival history");
+    check(std::is_sorted(all.begin(), all.end()), "query_all is ascending");
+    check(all.size() == ids.size(), "and holds everything once");
+    const auto ra = a.query_in_region(150.0f, 75.0f, 400.0f);
+    check(ra == b.query_in_region(150.0f, 75.0f, 400.0f) && ra == c.query_in_region(150.0f, 75.0f, 400.0f),
+          "query_in_region does not depend on arrival history");
+    check(std::is_sorted(ra.begin(), ra.end()) && !ra.empty(), "query_in_region is ascending");
+    check(bytes_of(a) == bytes_of(b) && bytes_of(a) == bytes_of(c), "so the index's saved bytes do not either");
 }

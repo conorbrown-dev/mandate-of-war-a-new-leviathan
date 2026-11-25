@@ -173,7 +173,9 @@ public:
                 }
             }
         }
-        
+        // Cells keep entities in the order they arrived, which is history. Results
+        // are ascending ids so they depend only on where things are.
+        std::sort(result.begin(), result.end());
         return result;
     }
     
@@ -187,6 +189,10 @@ public:
                 }
             }
         }
+        // The cells live in an unordered map, so the walk above visits them in
+        // the standard library's order, which differs between machines. Callers
+        // (fire order among them) get ascending ids instead.
+        std::sort(result.begin(), result.end());
         return result;
     }
 

@@ -132,3 +132,7 @@ Final state hash is identical before and after at both sizes (1,000 units:
 18010480966586210294, 5,000 units: 8030476276115019090), so the new storage and
 its ascending-id iteration changed no result in this workload. Run-to-run noise
 on this machine is about 5 percent.
+
+## S9g: canonical fire order (2026-11-25)
+
+`SpatialGrid::query_all()` and `query_in_region()` now return ascending entity ids. They used to follow the standard library's hash order over the cell map (and arrival order inside a cell), which is why fire order differed between compilers. `rts_combat_benchmark 2000 100`, Release, MSVC 19.44, three runs each: average tick 6.70, 6.70, 6.77 ms before; 7.19, 7.22, 7.36 ms after (about +7%, p50 5.7 to 6.5 ms). Sorting `query_in_region` on top of `query_all` made no measurable difference. The benchmark's final state hash changed with the order, as expected.

@@ -287,9 +287,9 @@ void Pathfinding::write(ByteWriter& out) const {
 
 void SpatialGrid::write(ByteWriter& out) const {
     put_f32(out, cell_size_);
-    // The cells sit in an unordered map. Cells go out in ascending key order;
-    // inside a cell the entities keep their stored order, because query results
-    // follow it (see the S9 findings in docs/architecture/migration-plan.md).
+    // The cells sit in an unordered map. Cells go out in ascending key order and
+    // the entities inside a cell in ascending id: queries return sorted ids, so
+    // arrival order inside a cell is history and not part of the state.
     std::vector<CellKey> keys;
     keys.reserve(grid_.size());
     for (const auto& entry : grid_) keys.push_back(entry.first);
@@ -298,7 +298,9 @@ void SpatialGrid::write(ByteWriter& out) const {
     for (const CellKey& key : keys) {
         out.i32(key.first);
         out.i32(key.second);
-        state_io::put_ids(out, grid_.at(key));
+        std::vector<EntityId> members = grid_.at(key);
+        std::sort(members.begin(), members.end());
+        state_io::put_ids(out, members);
     }
     std::vector<EntityId> ids;
     ids.reserve(positions_.size());
