@@ -15,6 +15,7 @@
 #include "ecs/components/recovery_facility.hpp"
 
 namespace mow::sim { class ByteWriter; }
+namespace mow::sim { class ByteReader; }
 
 namespace rts {
 
@@ -34,6 +35,9 @@ public:
     // Every field that can change what happens next, in a fixed order, for the
     // full-state hash and save files. See src/simulation/manager_state.cpp.
     void write(mow::sim::ByteWriter& out) const;
+    // The mirror of write(): replaces this state from bytes. False (state unspecified, the
+    // caller discards it) when the buffer is short or names something that cannot exist.
+    bool read(mow::sim::ByteReader& in);
 
     LogisticsManager() = default;
     void set_component_manager(ComponentManager* cm) { component_manager_ = cm; }

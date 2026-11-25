@@ -1,5 +1,7 @@
 #pragma once
 #include <optional>
+#include <span>
+#include <string>
 
 #include <array>
 #include <deque>
@@ -381,6 +383,14 @@ public:
     // until S13 replaces it), this grows as each manager's state moves into a world
     // resource (S9) until nothing is left out.
     void write_full_state(mow::sim::ByteWriter& out) const;
+    // The mirror of write_full_state: replaces the whole simulation from bytes, which must be
+    // exactly one save. All or nothing: the bytes are first read into a scratch simulation, and
+    // this one is touched only if that works. False when the buffer is short, has bytes left
+    // over, names something that cannot exist or does not agree with itself; then nothing here
+    // has changed and load_error() says where it stopped.
+    bool read_full_state(std::span<const uint8_t> bytes);
+    // Which part of the last read_full_state stopped it, or empty if it succeeded. Diagnostic only.
+    const std::string& load_error() const { return load_error_; }
     const OrderState& order_state() const { return orders_; }
     OrderState& order_state() { return orders_; }
     uint64_t full_state_hash() const;
@@ -642,6 +652,8 @@ private:
     LayoutState layout_;
     WorldSummary world_summary_;
     DeliveryRule delivery_rule_;
+    std::string load_error_;   // diagnostic of the last read_full_state; not state
+    bool read_state_fields(mow::sim::ByteReader& in);
     bool intelligence_tracking_ = false;
     FactionId intelligence_observer_ = FactionId::ELITE_PRECISION;
     bool ai_enabled_ = true;

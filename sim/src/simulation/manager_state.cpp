@@ -5,7 +5,7 @@
 // Each writes every field that can change what happens next, field by field,
 // little-endian, tables in ascending key order. They are members of their
 // classes (the fields are private) defined here so one file shows the whole
-// picture. Readers for save files arrive with S13.
+// picture. Each write() has its mirror read() further down, used by Simulation::read_full_state.
 //
 // Not written, and why:
 //  - Pathfinding flow-field cache: a pure function of the walkable grid and
@@ -35,9 +35,25 @@
 namespace rts {
 
 namespace {
+using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
+using state_io::get_f32;
+using state_io::get_ids;
+using state_io::get_string;
+using state_io::plausible;
 using state_io::put_f32;
 using state_io::put_string;
+
+// An enum is one byte on the wire and must be below `count`.
+template<typename E>
+bool get_enum(ByteReader& in, E& value, uint8_t count) {
+    const uint8_t raw = in.u8();
+    if (raw >= count) return false;
+    value = static_cast<E>(raw);
+    return true;
+}
+
+constexpr uint8_t kFactionValues = 3;  // FactionId has three values today
 }  // namespace
 
 void PowerGrid::write(ByteWriter& out) const {
@@ -325,6 +341,405 @@ void VisionMap::write(ByteWriter& out) const {
         out.u32(static_cast<uint32_t>(cells.size()));
         for (const uint8_t cell : cells) out.u8(cell);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Readers. Each takes exactly what the writer above wrote. A count read from a file may not claim
+// more elements than bytes remain, an enum must name something, and a table key must agree with
+// the id inside its row and not repeat.
+// ---------------------------------------------------------------------------------------------
+
+bool PowerGrid::read(ByteReader& in) {
+    nodes_.clear();
+    lines_.clear();
+    structure_demand_ = {};
+    const uint32_t node_count = in.u32();
+    if (!plausible(in, node_count, 25)) return false;
+    for (uint32_t i = 0; i < node_count; ++i) {
+        const uint32_t key = in.u32();
+        PowerNode node;
+        node.id = in.u32();
+        if (!get_enum(in, node.kind, 3)) return false;
+        node.x = get_f32(in); node.y = get_f32(in);
+        node.owner = in.i32();
+        node.output_mw = get_f32(in); node.demand_mw = get_f32(in);
+        if (!in.ok() || key != node.id || !nodes_.emplace(key, node).second) return false;
+    }
+    const uint32_t line_count = in.u32();
+    if (!plausible(in, line_count, 54)) return false;
+    for (uint32_t i = 0; i < line_count; ++i) {
+        const uint32_t key = in.u32();
+        PowerLine line;
+        line.id = in.u32(); line.from = in.u32(); line.to = in.u32();
+        if (!get_enum(in, line.kind, 2)) return false;
+        line.owner = in.i32();
+        line.intact = in.boolean();
+        const uint32_t points = in.u32();
+        if (!plausible(in, points, 8)) return false;
+        for (uint32_t k = 0; k < points; ++k) {
+            const auto x = get_f32(in);
+            const auto y = get_f32(in);
+            line.path.push_back({x, y});
+        }
+        line.length = get_f32(in);
+        line.cut_x = get_f32(in); line.cut_y = get_f32(in);
+        line.repair_remaining_ms = get_f32(in);
+        line.repair_faction = in.i32();
+        if (!in.ok() || key != line.id || !lines_.emplace(key, std::move(line)).second) return false;
+    }
+    for (auto& demand : structure_demand_) demand = get_f32(in);
+    return in.ok();
+}
+
+bool PortNetwork::read(ByteReader& in) {
+    ports_.clear();
+    const uint32_t count = in.u32();
+    if (!plausible(in, count, 57)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t key = in.u32();
+        Port port;
+        port.id = in.u32();
+        port.x = get_f32(in); port.y = get_f32(in);
+        port.berth_x = get_f32(in); port.berth_y = get_f32(in);
+        port.entry_x = get_f32(in); port.entry_y = get_f32(in);
+        port.owner = in.i32();
+        port.claimant = in.i32();
+        port.hold_ms = get_f32(in);
+        port.hp = get_f32(in);
+        port.destroyed = in.boolean();
+        port.entity = in.u32();
+        if (!in.ok() || key != port.id || !ports_.emplace(key, port).second) return false;
+    }
+    return in.ok();
+}
+
+bool ControlPointBattle::read(ByteReader& in) {
+    points_.clear();
+    if (!get_enum(in, player_, kFactionValues) || !get_enum(in, enemy_, kFactionValues) || !get_enum(in, result_, 4)) return false;
+    hold_elapsed_ms_ = get_f32(in);
+    hold_duration_ms_ = get_f32(in);
+    player_has_held_all_points_ = in.boolean();
+    const uint32_t count = in.u32();
+    if (!plausible(in, count, 25)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        ControlPointSnapshot point;
+        point.definition.x = get_f32(in); point.definition.y = get_f32(in);
+        point.definition.radius = get_f32(in);
+        if (!get_enum(in, point.state, 4)) return false;
+        point.capture_progress = get_f32(in);
+        point.friendly_units = in.u32();
+        point.enemy_units = in.u32();
+        points_.push_back(point);
+    }
+    return in.ok();
+}
+
+bool ReinforcementDelivery::read(ByteReader& in) {
+    if (!get_enum(in, state_, 6) || !get_enum(in, owner_, kFactionValues)) return false;
+    zone_x_ = get_f32(in); zone_y_ = get_f32(in); zone_radius_ = get_f32(in);
+    selected_x_ = get_f32(in); selected_y_ = get_f32(in);
+    elapsed_ms_ = get_f32(in);
+    delivery_completed_ = in.boolean();
+    if (!get_string(in, reason_)) return false;
+    package_.unit_type = static_cast<UnitType>(in.u8());   // unit types are data-driven
+    package_.material_cost = get_f32(in);
+    package_.delivery_duration_ms = get_f32(in);
+    return in.ok();
+}
+
+bool RequisitionManager::read(ByteReader& in) {
+    orders_.clear();
+    next_order_id_ = in.u32();
+    const uint32_t count = in.u32();
+    if (!plausible(in, count, 33)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        RequisitionOrder order{};
+        order.order_id = in.u32();
+        order.unit_type = static_cast<UnitType>(in.u8());
+        if (!get_enum(in, order.faction_id, kFactionValues)) return false;
+        order.destination_x = get_f32(in); order.destination_y = get_f32(in);
+        order.destination_entity_id = in.u32();
+        order.produced_unit_id = in.u32();
+        order.tick_ordered = in.u32();
+        order.tick_estimated_completion = in.u32();
+        order.in_progress = in.boolean();
+        order.completed = in.boolean();
+        order.cancelled = in.boolean();
+        orders_.push_back(order);
+    }
+    return in.ok();
+}
+
+bool RoadNetwork::read(ByteReader& in) {
+    segments_.clear();
+    next_id_ = in.u32();
+    const uint32_t count = in.u32();
+    if (!plausible(in, count, 42)) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        RoadSegment segment;
+        segment.id = in.u32();
+        segment.engineer = in.u32();
+        if (!get_enum(in, segment.owner, kFactionValues)) return false;
+        segment.start_x = get_f32(in); segment.start_y = get_f32(in);
+        segment.end_x = get_f32(in); segment.end_y = get_f32(in);
+        segment.width = get_f32(in);
+        segment.build_progress = get_f32(in);
+        segment.build_time_seconds = get_f32(in);
+        if (!get_ids(in, segment.connected_segments)) return false;
+        segment.completed = in.boolean();
+        segments_.push_back(std::move(segment));
+    }
+    return in.ok();
+}
+
+bool Terrain::read(ByteReader& in) {
+    heights_.clear();
+    world_width_ = get_f32(in);
+    world_height_ = get_f32(in);
+    revision_ = in.u32();
+    const uint32_t count = in.u32();
+    if (!plausible(in, count, 4)) return false;
+    heights_.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) heights_.push_back(get_f32(in));
+    return in.ok();
+}
+
+bool TerritorialControlManager::read(ByteReader& in) {
+    installations_.clear();
+    unit_capabilities_.clear();
+    zones_.clear();
+    const uint32_t installations = in.u32();
+    if (!plausible(in, installations, 27)) return false;
+    for (uint32_t i = 0; i < installations; ++i) {
+        InstallationData item{};
+        item.x = get_f32(in); item.y = get_f32(in);
+        if (!get_enum(in, item.type, 7) || !get_enum(in, item.faction, kFactionValues)) return false;
+        item.built_tick = in.u32();
+        item.constructing = in.boolean();
+        item.construction_progress = get_f32(in);
+        item.construction_cost = get_f32(in);
+        item.construction_started_tick = in.u32();
+        installations_.push_back(item);
+    }
+    const uint32_t units = in.u32();
+    if (!plausible(in, units, 8)) return false;
+    for (uint32_t i = 0; i < units; ++i) {
+        const EntityId unit = in.u32();
+        const uint32_t capability_count = in.u32();
+        if (!plausible(in, capability_count, 1)) return false;
+        std::vector<SeizureCapability> capabilities;
+        for (uint32_t k = 0; k < capability_count; ++k) {
+            SeizureCapability capability{};
+            if (!get_enum(in, capability, 8)) return false;   // RECON .. HARVEST_SECURED
+            capabilities.push_back(capability);
+        }
+        if (!unit_capabilities_.emplace(unit, std::move(capabilities)).second) return false;
+    }
+    const uint32_t zones = in.u32();
+    if (!plausible(in, zones, 35)) return false;
+    for (uint32_t i = 0; i < zones; ++i) {
+        ZoneData zone{};
+        zone.center_x = get_f32(in); zone.center_y = get_f32(in);
+        zone.radius = get_f32(in);
+        if (!get_enum(in, zone.type, 8) || !get_enum(in, zone.state, 6) ||
+            !get_enum(in, zone.controlling_faction, kFactionValues)) return false;
+        zone.entry_tick = in.u32();
+        zone.last_update_tick = in.u32();
+        zone.security_score = get_f32(in);
+        zone.progress_value = get_f32(in);
+        zone.state_entry_tick = in.u32();
+        if (!get_ids(in, zone.assigned_units)) return false;
+        zones_.push_back(std::move(zone));
+    }
+    return in.ok();
+}
+
+bool LogisticsManager::read(ByteReader& in) {
+    flight_deck_operations_.clear();
+    recovery_facilities_by_type_.clear();
+    intelligence_memory_.clear();
+    facility_lookup_cache_.clear();
+    safe_return_cache_.clear();
+    safe_return_cache_hits_ = safe_return_cache_misses_ = 0;
+    facility_lookup_cache_hits_ = facility_lookup_cache_misses_ = 0;
+    const auto get_queue = [&in](std::deque<EntityId>& queue) {
+        queue.clear();
+        const uint32_t size = in.u32();
+        if (!plausible(in, size, 4)) return false;
+        for (uint32_t i = 0; i < size; ++i) queue.push_back(in.u32());
+        return in.ok();
+    };
+    const uint32_t decks = in.u32();
+    if (!plausible(in, decks, 24)) return false;
+    for (uint32_t i = 0; i < decks; ++i) {
+        const EntityId facility = in.u32();
+        FlightDeckOperations operations;
+        if (!get_queue(operations.takeoff_queue) || !get_queue(operations.landing_queue)) return false;
+        const uint32_t active = in.u32();
+        if (!plausible(in, active, 9)) return false;
+        for (uint32_t k = 0; k < active; ++k) {
+            RunwayOperation operation;
+            operation.aircraft_id = in.u32();
+            if (!get_enum(in, operation.type, 2)) return false;
+            operation.remaining_ms = get_f32(in);
+            operations.active.push_back(operation);
+        }
+        if (!get_ids(in, operations.recovering) || !get_ids(in, operations.stored_aircraft)) return false;
+        if (!flight_deck_operations_.emplace(facility, std::move(operations)).second) return false;
+    }
+    const uint32_t types = in.u32();
+    if (!plausible(in, types, 8)) return false;
+    for (uint32_t i = 0; i < types; ++i) {
+        const int32_t raw = in.i32();
+        if (raw < 0 || raw > 2) return false;
+        std::vector<EntityId> facilities;
+        if (!get_ids(in, facilities)) return false;
+        if (!recovery_facilities_by_type_.emplace(static_cast<RecoveryFacility::Type>(raw), std::move(facilities)).second) return false;
+    }
+    const uint32_t memories = in.u32();
+    if (!plausible(in, memories, 29)) return false;
+    for (uint32_t i = 0; i < memories; ++i) {
+        const EntityId key = in.u32();
+        Intelligence intel{};
+        intel.entity_id = in.u32();
+        intel.last_x = get_f32(in); intel.last_y = get_f32(in);
+        intel.last_seen_tick = in.u32();
+        intel.freshness = get_f32(in);
+        const int32_t confidence = in.i32();
+        if (confidence < 0 || confidence > 2) return false;
+        intel.confidence = static_cast<Intelligence::Confidence>(confidence);
+        intel.currently_observed = in.boolean();
+        if (!in.ok() || !intelligence_memory_.emplace(key, intel).second) return false;
+    }
+    facility_revision_ = in.u64();
+    crashed_aircraft_count_ = static_cast<size_t>(in.u64());
+    stranded_naval_count_ = static_cast<size_t>(in.u64());
+    const uint32_t lookups = in.u32();
+    if (!plausible(in, lookups, 44)) return false;
+    for (uint32_t i = 0; i < lookups; ++i) {
+        FacilityLookupKey key;
+        key.x = in.i32(); key.y = in.i32();
+        const int32_t type = in.i32();
+        if (type < 0 || type > 2) return false;
+        key.type = static_cast<RecoveryFacility::Type>(type);
+        key.faction = in.i32();
+        FacilityLookupCacheEntry entry;
+        entry.facility_id = in.u32();
+        entry.facility_revision = in.u64();
+        entry.origin_x = get_f32(in); entry.origin_y = get_f32(in);
+        entry.stable_radius = get_f32(in);
+        if (!in.ok() || !facility_lookup_cache_.emplace(key, entry).second) return false;
+    }
+    const uint32_t returns = in.u32();
+    if (!plausible(in, returns, 65)) return false;
+    for (uint32_t i = 0; i < returns; ++i) {
+        const EntityId id = in.u32();
+        SafeReturnCacheEntry entry;
+        entry.x = get_f32(in); entry.y = get_f32(in);
+        entry.facility_x = get_f32(in); entry.facility_y = get_f32(in);
+        entry.cruise_speed = get_f32(in);
+        entry.energy_rate = get_f32(in); entry.material_rate = get_f32(in);
+        entry.facility_revision = in.u64();
+        entry.estimate.facility_id = in.u32();
+        entry.estimate.distance = get_f32(in);
+        entry.estimate.energy_cost = get_f32(in);
+        entry.estimate.material_cost = get_f32(in);
+        entry.estimate.flight_time_ms = get_f32(in);
+        entry.estimate.safe = in.boolean();
+        if (!in.ok() || !safe_return_cache_.emplace(id, entry).second) return false;
+    }
+    return in.ok();
+}
+
+bool Pathfinding::read(ByteReader& in) {
+    const int32_t width = in.i32();
+    const int32_t height = in.i32();
+    const auto cell_size = get_f32(in);
+    const auto origin_x = get_f32(in);
+    const auto origin_y = get_f32(in);
+    const uint32_t cells = in.u32();
+    // A grid is at most a few hundred cells a side; refuse a header that cannot be one.
+    if (!in.ok() || width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
+        static_cast<uint64_t>(width) * static_cast<uint64_t>(height) != cells ||
+        !(cell_size > 0.0f) || !plausible(in, (static_cast<uint64_t>(cells) + 7) / 8, 1)) return false;
+    std::vector<bool> walkable(cells);
+    uint8_t packed = 0;
+    for (uint32_t i = 0; i < cells; ++i) {
+        if (i % 8 == 0) packed = in.u8();
+        walkable[i] = ((packed >> (i % 8)) & 1u) != 0;
+    }
+    const uint32_t cost_count = in.u32();
+    if (!plausible(in, cost_count, 4) || (cost_count != 0 && cost_count != cells)) return false;
+    decltype(traversal_costs_) costs;
+    costs.reserve(cost_count);
+    for (uint32_t i = 0; i < cost_count; ++i) costs.push_back(get_f32(in));
+    if (!in.ok()) return false;
+    grid_width_ = width;
+    grid_height_ = height;
+    cell_size_ = cell_size;
+    origin_x_ = origin_x;
+    origin_y_ = origin_y;
+    walkable_ = std::move(walkable);
+    traversal_costs_ = std::move(costs);
+    clear_cache();  // the flow-field cache is a pure function of the grid
+    return true;
+}
+
+bool SpatialGrid::read(ByteReader& in) {
+    grid_.clear();
+    positions_.clear();
+    entity_to_cell_.clear();
+    cell_size_ = get_f32(in);
+    if (!in.ok() || !(cell_size_ > 0.0f)) return false;
+    const uint32_t cells = in.u32();
+    if (!plausible(in, cells, 12)) return false;
+    for (uint32_t i = 0; i < cells; ++i) {
+        const int32_t x = in.i32();
+        const int32_t y = in.i32();
+        std::vector<EntityId> members;
+        if (!get_ids(in, members)) return false;
+        const CellKey key{x, y};
+        for (const EntityId id : members) {
+            if (!entity_to_cell_.emplace(id, key).second) return false;   // in two cells at once
+        }
+        if (!grid_.emplace(key, std::move(members)).second) return false;
+    }
+    const uint32_t positions = in.u32();
+    if (!plausible(in, positions, 16)) return false;
+    for (uint32_t i = 0; i < positions; ++i) {
+        const EntityId id = in.u32();
+        Position position{};
+        position.x = get_f32(in); position.y = get_f32(in); position.z = get_f32(in);
+        if (!in.ok() || !positions_.emplace(id, position).second) return false;
+    }
+    return in.ok() && positions_.size() == entity_to_cell_.size();
+}
+
+bool VisionMap::read(ByteReader& in) {
+    const int32_t width = in.i32();
+    const int32_t height = in.i32();
+    // The Simulation has configured this map for the world's size before reading into it.
+    if (!in.ok() || width != width_ || height != height_) return false;
+    for (auto* group : {&cells_, &sky_}) {
+        for (auto& cells : *group) {
+            const uint32_t count = in.u32();
+            if (!plausible(in, count, 1) || count != cells.size()) return false;
+            for (uint8_t& cell : cells) cell = in.u8();
+        }
+    }
+    return in.ok();
+}
+
+void VisionMap::write_heights(ByteWriter& out) const {
+    out.u32(static_cast<uint32_t>(heights_.size()));
+    for (const auto height : heights_) put_f32(out, height);
+}
+
+bool VisionMap::read_heights(ByteReader& in) {
+    const uint32_t count = in.u32();
+    if (!plausible(in, count, 4) || count != heights_.size()) return false;
+    for (auto& height : heights_) height = get_f32(in);
+    return in.ok();
 }
 
 }  // namespace rts
