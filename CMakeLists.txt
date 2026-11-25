@@ -44,7 +44,7 @@ set(SIMULATION_SOURCES
     sim/src/ecs/entity.cpp
     sim/src/ecs/component_manager.cpp
     sim/src/spatial/spatial_grid.cpp
-    src/pathfinding/pathfinding.cpp
+    sim/src/pathfinding/pathfinding.cpp
     sim/src/util/host_io.cpp
     src/simulation/simulation.cpp
     src/simulation/schedule.cpp

@@ -63,3 +63,9 @@ src/spatial/spatial_grid.hpp | unordered_ | 3 | legacy, not yet converted (itera
 src/util/host_io.cpp | include:<cstdio> | 1 | legacy, not yet converted (no file or console I/O in the simulation) | S25
 src/util/state_io.hpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/util/state_io.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
+src/pathfinding/pathfinding.cpp | double | 30 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S16
+src/pathfinding/pathfinding.cpp | float | 73 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S16
+src/pathfinding/pathfinding.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S16
+src/pathfinding/pathfinding.hpp | float | 51 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S16
+src/pathfinding/pathfinding.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S16
+src/pathfinding/pathfinding.hpp | unordered_ | 1 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S16
