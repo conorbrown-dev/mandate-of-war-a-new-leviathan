@@ -59,6 +59,7 @@ set(SIMULATION_SOURCES
     src/logistics/logistics.cpp
      src/combat/projectile_manager.cpp
      src/combat/combat_manager.cpp
+     src/combat/combat_state.cpp
      src/production/production_manager.cpp
      src/production/production_state.cpp
      src/production/requisition_manager.cpp
@@ -273,6 +274,7 @@ add_executable(rts_integration_tests
     tests/test_host_io.cpp
     tests/test_ecs_storage.cpp
     tests/test_production_state.cpp
+    tests/test_combat_state.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)

@@ -1,12 +1,13 @@
 #pragma once
 
-#include <unordered_set>
+#include <map>
+#include <set>
 #include <cstdint>
 #include <functional>
 #include <vector>
-#include <unordered_map>
 
 #include "ecs/component_manager.hpp"
+#include "combat/combat_state.hpp"
 #include "combat/projectile_manager.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"
@@ -31,17 +32,6 @@ public:
     );
 };
 
-struct FireSolution {
-    EntityId target_id;
-    float aim_x;
-    float aim_y;
-    float projectile_speed;
-    float damage;
-    float aoe_radius;
-    float lead_bias;
-    bool valid;
-};
-
 class CombatManager {
 public:
     CombatManager();
@@ -59,7 +49,7 @@ public:
     ProjectileManager& projectile_manager() { return projectile_manager_; }
     const ProjectileManager& projectile_manager() const { return projectile_manager_; }
     
-    std::vector<EntityId> damaged_entities() const { return damaged_entities_; }
+    std::vector<EntityId> damaged_entities() const { return state_.damaged_entities; }
     
     void reset();
     void set_event_sink(CombatEventSink sink) {
@@ -89,15 +79,15 @@ private:
 
     ProjectileManager projectile_manager_;
     InterceptCalculator intercept_calculator_;
-    std::vector<EntityId> damaged_entities_;
-    
-    std::unordered_map<EntityId, FireSolution> pending_fire_;
-    std::unordered_set<EntityId> explicit_attack_targets_;
-    
+    // The manager keeps no state of its own that decides a match.
+    CombatState state_;
+
 public:
-    const std::unordered_set<EntityId>& explicit_attack_targets() const { return explicit_attack_targets_; }
-    std::unordered_map<EntityId, FireSolution>& pending_fire() { return pending_fire_; }
-    const std::unordered_map<EntityId, FireSolution>& pending_fire() const { return pending_fire_; }
+    const CombatState& state() const { return state_; }
+    CombatState& state() { return state_; }
+    const std::set<EntityId>& explicit_attack_targets() const { return state_.explicit_attack_targets; }
+    std::map<EntityId, FireSolution>& pending_fire() { return state_.pending_fire; }
+    const std::map<EntityId, FireSolution>& pending_fire() const { return state_.pending_fire; }
     
     FireSolution find_target(
         float shooter_x, float shooter_y, float view_range, FactionId faction,

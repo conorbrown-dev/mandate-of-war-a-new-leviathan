@@ -90,8 +90,8 @@ void CombatManager::register_entity(EntityId entity) {
 }
 
 void CombatManager::unregister_entity(EntityId entity) {
-    pending_fire_.erase(entity);
-    explicit_attack_targets_.erase(entity);
+    state_.pending_fire.erase(entity);
+    state_.explicit_attack_targets.erase(entity);
 }
 
 void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, ComponentManager& component_manager) {
@@ -102,17 +102,17 @@ void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, Compon
         return;
     }
     
-    pending_fire_[shooter_id].target_id = target_id;
-    pending_fire_[shooter_id].valid = true;
-    explicit_attack_targets_.insert(shooter_id);
+    state_.pending_fire[shooter_id].target_id = target_id;
+    state_.pending_fire[shooter_id].valid = true;
+    state_.explicit_attack_targets.insert(shooter_id);
 }
 
 void CombatManager::reset() {
     sight_check_ = nullptr;
     projectile_manager_.clear();
-    damaged_entities_.clear();
-    pending_fire_.clear();
-    explicit_attack_targets_.clear();
+    state_.damaged_entities.clear();
+    state_.pending_fire.clear();
+    state_.explicit_attack_targets.clear();
 }
 
 FireSolution CombatManager::find_target(
@@ -336,7 +336,7 @@ void CombatManager::resolve_fire(
                     ? std::min(weapon->range, component_manager.get_component<UnitData>(entity_id)->view_range)
                     : weapon->range, faction->faction_id,
                 component_manager,
-                explicit_attack_targets_.count(entity_id) > 0 ? pending_fire_.at(entity_id).target_id : 0,
+                state_.explicit_attack_targets.count(entity_id) > 0 ? state_.pending_fire.at(entity_id).target_id : 0,
                 weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
             );
             

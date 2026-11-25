@@ -10,20 +10,21 @@
 
 namespace rts {
 
-ProjectileManager::ProjectileManager(size_t max_projectiles)
-    : max_projectiles_(max_projectiles) {}
+ProjectileManager::ProjectileManager(size_t max_projectiles) {
+    state_.max_projectiles = max_projectiles;
+}
 
 void ProjectileManager::spawn(float x, float y, float vel_x, float vel_y,
                               float speed, float damage, float aoe_radius,
                               float max_lifetime, FactionId faction_id,
                               bool hits_ground, bool hits_air,
                               float max_target_altitude) {
-    if (projectiles_.size() >= max_projectiles_) {
+    if (state_.projectiles.size() >= state_.max_projectiles) {
         return;
     }
     
     Projectile p{};
-    p.id = static_cast<EntityId>(projectiles_.size());
+    p.id = static_cast<EntityId>(state_.projectiles.size());
     p.x = x;
     p.y = y;
     
@@ -48,14 +49,14 @@ void ProjectileManager::spawn(float x, float y, float vel_x, float vel_y,
     p.max_lifetime = max_lifetime;
     p.active = true;
     
-    projectiles_.push_back(p);
-    ++total_spawned_;
+    state_.projectiles.push_back(p);
+    ++state_.total_spawned;
 }
 
 void ProjectileManager::update(float delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager) {
     float dt = delta_ms / 1000.0f;
     
-    for (auto& p : projectiles_) {
+    for (auto& p : state_.projectiles) {
         if (!p.active) continue;
         
         p.time_alive += dt;
@@ -94,7 +95,7 @@ void ProjectileManager::update(float delta_ms, SpatialGrid& spatial_grid, Compon
         p.x=old_x+dx*travel; p.y=old_y+dy*travel;
         if(impact<=1) check_impact(p, spatial_grid, component_manager);
     }
-    std::erase_if(projectiles_, [](const Projectile& p) { return !p.active; });
+    std::erase_if(state_.projectiles, [](const Projectile& p) { return !p.active; });
 }
 
 void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager) {
@@ -140,13 +141,13 @@ void ProjectileManager::apply_damage(EntityId entity_id, float damage, Component
 }
 
 void ProjectileManager::clear() {
-    projectiles_.clear();
-    total_spawned_ = 0;
+    state_.projectiles.clear();
+    state_.total_spawned = 0;
 }
 
 size_t ProjectileManager::active_count() const {
     size_t count = 0;
-    for (const auto& p : projectiles_) {
+    for (const auto& p : state_.projectiles) {
         if (p.active) count++;
     }
     return count;
