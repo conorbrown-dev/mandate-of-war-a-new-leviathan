@@ -69,3 +69,14 @@ src/pathfinding/pathfinding.cpp | include:<cmath> | 1 | legacy, not yet converte
 src/pathfinding/pathfinding.hpp | float | 51 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S16
 src/pathfinding/pathfinding.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S16
 src/pathfinding/pathfinding.hpp | unordered_ | 1 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S16
+src/combat/combat_manager.cpp | float | 56 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/combat_manager.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S18
+src/combat/combat_manager.hpp | float | 26 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/combat_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/combat_state.hpp | float | 6 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/engagement_altitude.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/presentation_event.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/projectile_manager.cpp | float | 28 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/projectile_manager.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S18
+src/combat/projectile_manager.hpp | float | 12 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
+src/combat/projectile_state.hpp | float | 10 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18

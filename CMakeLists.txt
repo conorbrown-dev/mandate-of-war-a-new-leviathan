@@ -61,9 +61,9 @@ set(SIMULATION_SOURCES
     src/simulation/reinforcement_delivery.cpp
     src/simulation/tick_manager.cpp
     src/logistics/logistics.cpp
-     src/combat/projectile_manager.cpp
-     src/combat/combat_manager.cpp
-     src/combat/combat_state.cpp
+     sim/src/combat/projectile_manager.cpp
+     sim/src/combat/combat_manager.cpp
+     sim/src/combat/combat_state.cpp
      src/production/production_manager.cpp
      src/production/production_state.cpp
      src/production/requisition_manager.cpp
