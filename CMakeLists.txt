@@ -60,7 +60,7 @@ set(SIMULATION_SOURCES
     src/simulation/control_point_battle.cpp
     src/simulation/reinforcement_delivery.cpp
     src/simulation/tick_manager.cpp
-    src/logistics/logistics.cpp
+    sim/src/logistics/logistics.cpp
      sim/src/combat/projectile_manager.cpp
      sim/src/combat/combat_manager.cpp
      sim/src/combat/combat_state.cpp
