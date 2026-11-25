@@ -1,6 +1,6 @@
 # Migration plan: "ECS in the middle, clean edges around it"
 
-Status: **approved with the recommended defaults (2026-11-25). Stage A (S0 to S3) is done. Stage B: S4 to S7 are done; S8 is next.**
+Status: **approved with the recommended defaults (2026-11-25). Stage A (S0 to S3) is done. Stage B: S4 to S8 are done; S9 to S11 remain (S9 needs a sizing decision, see below).**
 The infantry work (#34) was committed on `main` as `2a20c20` and merged into this branch before S4. Gameplay is unchanged so far: the legacy golden matches exactly after every step.
 
 | Step | State | Evidence |
@@ -13,6 +13,7 @@ The infantry work (#34) was committed on `main` as `2a20c20` and merged into thi
 | S5 network out | done | `Simulation` talks to an abstract `NetworkPort`; `NetworkManager` lives in the new `rts_network` library. `Simulation::step()` runs one tick. **Deviations:** the frame-time accumulator stays inside `Simulation::update` until S14, and `step()` takes no command list until S12. |
 | S6 replay and clock out | done | `ReplayRecorder` (new `rts_replay`) watches through `Simulation::set_tick_observer`; `step()` reads no clock (timing is in the legacy `update` driver). |
 | S7 file/env/console out | done | Rules code reaches the world only through `HostIo` (`src/util/host_io.hpp`); new `rts_content` library holds the file-backed host, `Skirmish`, maps, mods, content ids and match history. **Deviation:** JSON for units, research, roads, off-road and heightfields is still parsed inside the simulation library from host-supplied text; definition structs from `mow_content` replace that in S25. |
+| S8 paged component storage | done | `ComponentManager` keeps its API; storage is paged arrays plus a per-entity bit mask; `entities_with<>()` without a list is ascending-id. Legacy golden still exact, benchmark final hashes identical, 5,000-unit tick 1.60 to 1.28 ms (docs/PERFORMANCE.md). **Scope note:** entity-id allocation (free list) is unchanged and moves with S9. |
 
 Known limits of the S1 recording: the AI-match scenario ends in a time-limit draw (21 entities left), and the scripted-assault scenario ends at tick 314 with a win, so late-match behavior is lightly covered. Add scenarios before any step that touches code they do not reach.
 
@@ -440,3 +441,8 @@ entry (S5), 4 headless runner (S13), 5 determinism test (S13), 6 golden hash
    dummy renderer)?
 9. **Branching.** One long-lived branch, `arch-ecs-restructure` (now), with one
    commit per step and a PR per stage, or a PR per step?
+
+## Findings recorded during Stage B
+
+- **Godot contracts (2026-11-25, after S7):** `python tools/validate.py contracts` passes except `build_menu_hover`, which fails 21 checks, all for the nine infantry units: `godot/project/ui/build_descriptions.json` has no entry for any rifle company, brigade or division, and the unit data has no description. This comes from the infantry commit (`2a20c20`), not from the migration. `presentation_pacing` failed once while a compile ran in parallel and passed alone.
+- **Build-order pitfall:** restoring a file by copying keeps the copy's old timestamp, so ninja can keep objects built against a different version of a header. After swapping a header for a comparison, touch it and rebuild everything before trusting results.
