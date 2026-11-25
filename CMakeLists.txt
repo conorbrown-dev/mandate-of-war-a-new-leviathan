@@ -70,6 +70,7 @@ set(SIMULATION_SOURCES
      src/ecs/components/territorial_control.cpp
     src/data/json_parser.cpp
       src/ai/ai_manager.cpp
+      src/ai/ai_state.cpp
       src/ai/ai_doctrine.cpp
       src/simulation/match_record.cpp
 )
@@ -275,6 +276,7 @@ add_executable(rts_integration_tests
     tests/test_ecs_storage.cpp
     tests/test_production_state.cpp
     tests/test_combat_state.cpp
+    tests/test_ai_state.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)

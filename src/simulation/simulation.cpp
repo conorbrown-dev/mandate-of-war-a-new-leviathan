@@ -3413,6 +3413,7 @@ void Simulation::write_full_state(mow::sim::ByteWriter& out) const {
     write_production_state(out, production_manager_.state());
     write_combat_state(out, combat_manager_.state());
     write_projectile_state(out, combat_manager_.projectile_manager().state());
+    write_ai_state(out, ai_manager_->state());
 }
 
 uint64_t Simulation::full_state_hash() const {
