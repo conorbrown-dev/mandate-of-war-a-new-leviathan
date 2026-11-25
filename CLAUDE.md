@@ -11,13 +11,16 @@ Do all work in a dedicated git worktree on its own task branch, never in the pri
 Near-future RTS in C++ and Godot. The game rules run in a deterministic, engine-independent C++ simulation built as an ECS. Godot handles rendering, input, audio, and UI around it. Read this file fully before changing code.
 
 ## Commands
-- Build simulation library and tests (no Godot needed): <fill in>
-- Run unit tests: <fill in>
-- Run determinism, golden-hash, and replay tests: <fill in>
-- Run headless match: <fill in>
-- Build the GDExtension: <fill in>
-- Run the game in Godot: <fill in>
-- Banned-token check: <fill in>
+Migration status: the restructure in `docs/architecture/migration-plan.md` is in progress. Commands marked *(planned, S#)* do not exist until that step lands; do not invent them. Today everything builds as one CMake project.
+
+- Build everything (works today, Windows MSVC or Linux g++): `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build --config Release`. This fetches godot-cpp and glm.
+- Build the simulation alone, no Godot or network needed *(planned, S2)*: `cmake -S sim -B build-sim && cmake --build build-sim`.
+- Run unit and integration tests (works today): `ctest --test-dir build --output-on-failure -C Release`. Four programs: `rts_tests`, `test_portable_snapshot`, `rts_integration_tests`, `faction_balance`. A zero-test run is a failure.
+- Run determinism, golden-hash, and replay tests *(planned, S13 and S27)*: `ctest --test-dir build -R "determinism|golden|replay|roundtrip"`.
+- Run headless match *(planned, S13)*: `build/tools/mow_runner --seed N --ticks N --commands file`. Until then `Skirmish` (`src/simulation/skirmish.hpp`) runs a match with no Godot and is what `tests/test_skirmish.cpp` uses.
+- Build the GDExtension (works today): it is the `rts_gdextension` target of the same build; on Windows use `tools/build_windows.ps1`. It copies its DLL into `godot/project/bin/`.
+- Run the game in Godot (works today, Windows): `tools/run_game.ps1`, or double-click `Play vs AI.cmd` to build and start a skirmish. Godot validation scenarios: `python tools/validate.py contracts` or `python tools/validate.py <scenario>`.
+- Banned-token check *(planned, S2)*: `python tools/check_sim_purity.py` (also a CTest). Exceptions only in `sim/purity_allowlist.txt`, each with a reason and a removal step; counts may only go down.
 
 ## Architecture in one paragraph
 Everything that decides what happens in the game lives in mow_sim. Godot only (a) turns player input into commands and (b) draws what the simulation says is true. If a rule would come out differently depending on the machine, the frame rate, the compiler, or the graphics card, it is in the wrong place.
@@ -35,7 +38,7 @@ Dependencies point inward only. mow_sim never includes Godot headers, and the bu
 ## ECS conventions
 - Entity = an ID. Component = plain data, no logic. System = logic over every entity having certain components.
 - Prefer many small components over few large ones.
-- Systems run in one explicit order defined in <path>. That order is a gameplay rule; do not reorder without a test and a note.
+- Systems run in one explicit order defined in `sim/core/schedule.cpp` *(planned, S10; until then the order is the phase sequence in `Simulation::update`, `src/simulation/simulation.cpp`)*. That order is a gameplay rule; do not reorder without a test and a note.
 - Systems keep no hidden state. All state lives in components or world resources so it can be hashed, saved, and replayed.
 - Do not add rich entity classes, repositories, or per-entity update methods inside the simulation.
 - DDD gives us vocabulary and module boundaries (Economy, Combat, Pathfinding, FogOfWar, Production, AI). Use the names in docs/glossary.md and add new terms there.
@@ -86,7 +89,7 @@ Why: in lockstep multiplayer, all machines run the same simulation and only exch
 
 ## Game dev guidelines
 Time and loops
-- The simulation runs on a fixed timestep (default <20> ticks per second). The renderer runs as fast as it can and interpolates.
+- The simulation runs on a fixed timestep of 20 ticks per second (50 ms). This is one constant; changing it changes every golden hash. The renderer runs as fast as it can and interpolates.
 - Never tie rules to frame rate. If the game falls behind, run more ticks per frame up to a cap rather than lengthening the tick.
 
 Performance
@@ -115,10 +118,11 @@ C++ quality
 - Logging goes through the project's logger, never in hot loops. Use assertions in development builds; in release builds degrade deterministically.
 
 Assets and repo hygiene
-- Keep large binaries out of code directories and follow the existing asset pipeline (<fill in>). Use Git LFS or the repo's existing approach for large files.
+- Keep large binaries out of code directories and follow the existing asset pipeline (`docs/BUILDING_ASSETS.md`, `docs/AUDIO_SOURCES.md`, the generators under `tools/`, and the in-game credits in `godot/project/credits.json`). Git LFS is used only for the Godot Linux binary (`.gitattributes`); do not commit other large binaries without asking.
 - Placeholder art is fine; do not block gameplay work on final assets.
 
 ## Workflow rules for agents
+- The code does not yet match this file. `docs/architecture/audit.md` lists where it breaks the rules (floats, unordered containers, I/O inside the simulation, a god-class `Simulation`) and `docs/architecture/migration-plan.md` says when each is fixed. Legacy code in `src/` is not a model to copy: new code follows these rules, and legacy code moves only through the planned steps. Do not move gameplay code, change the build layout, or convert arithmetic outside an approved step.
 - Before editing, state which layer the change belongs to. If it changes what happens in the game, it belongs in mow_sim.
 - Make small commits, one concern each.
 - If a request would break a rule in this file, stop and explain the conflict instead of working around it.

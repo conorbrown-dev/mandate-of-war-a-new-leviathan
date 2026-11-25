@@ -1,0 +1,427 @@
+# Migration plan: "ECS in the middle, clean edges around it"
+
+Status: **proposal, awaiting approval.** No gameplay code has moved.
+Companion to `docs/architecture/audit.md` (the evidence for everything below)
+and `CLAUDE.md` (the rules this work is governed by).
+
+## 0. The shape of the plan in one paragraph
+
+The code is closer to the target than a first look suggests: the simulation
+already has no Godot includes, no RNG, no threads, a fixed 50 ms tick, a command
+pipeline, a replay format and a checksum exchange. What is wrong is (a) the
+simulation library also contains sockets, files, a renderer and clocks, (b) all
+arithmetic is `float`, (c) state is scattered across manager classes and
+unordered maps, so it cannot be hashed or saved whole, and (d) the Godot bridge
+and GDScript still mutate the world directly in places. The plan therefore
+separates the work into two kinds. **Structure changes** (stages A, B, C) are
+meant to leave gameplay *bit-identical*, and we prove it. **Arithmetic changes**
+(stage D, float to fixed-point) *will* change values slightly and need your
+sign-off per slice. Doing structure first means the arithmetic work happens
+inside a clean, tested boundary, and means cross-machine determinism is only
+claimed once it can actually be true.
+
+## 1. Target layout, mapped from today's
+
+New top-level folders are `sim/`, `content/`, `bridge/` and `net/`. Existing
+folders are removed as they empty. `data/` and `godot/project/` stay where
+they are.
+
+| Target | Today | Notes |
+|---|---|---|
+| `sim/` (`mow_sim`, static lib, own `CMakeLists.txt`, standalone-configurable) | `src/ecs`, `src/simulation` (rules part), `src/combat`, `src/logistics`, `src/production`, `src/pathfinding`, `src/spatial`, `src/ai`, `src/ecs/components/*` | Subfolders by DDD module: `sim/economy`, `sim/combat`, `sim/pathfinding`, `sim/fog`, `sim/production`, `sim/ai`, `sim/logistics`, `sim/territory`, `sim/ecs`, `sim/math`, `sim/core` (tick, schedule, commands, hash, serialize, rng). `src/production` becomes Economy and Production. `src/logistics` is split between Logistics (air, fuel, recovery) and Economy. |
+| `sim` command types and wire codec | `src/network/types.hpp` (`InputCommand`), `buffer.*`, `serializer.*` (command part) | The command definition and its byte encoding are part of the simulation's public contract. The transport is not. |
+| `sim/math` | new | Fixed-point type, table sin/cos/atan2, integer sqrt, PCG32. |
+| `content/` (`mow_content`) | `src/data/json_parser`, `src/content_id`, `src/mod`, `src/map`, the loaders in `src/ecs/components/factions.cpp`, `src/simulation/{skirmish,road_network,off_road,terrain}.cpp` file-reading parts, `src/util/environment.cpp`, `src/stats` (match history file) | May use filesystem and a JSON library. Produces plain definition structs plus a content hash. Parses decimals exactly (never `strtod`). |
+| `bridge/` (`mow_bridge`, the only godot-cpp user) | `gdextension/` (`gd_extension.cpp`, 121 bound methods) | Owns the time accumulator, command queue, snapshot buffers. |
+| `net/` (`mow_net`) | `src/network/{network_manager,tcp_transport,discovery,socket_compat,impl}`, `src/replay/` (file I/O) | Moves commands and hashes between peers. Does not read game state. |
+| `tools/` | `benchmark/`, `tools/*.py` plus new `tools/mow_runner` (headless match), `mow_replay`, `mow_determinism` | None needs Godot. |
+| `tests/` | `tests/*.cpp` | Sim-only tests move to `sim/tests/` as their module moves; tests that need content or net stay in `tests/`. |
+| Removed | `src/gdextension/` (not built), `src/render/` (dummy renderer, glm), `test_dl*.cpp` | glm leaves the project with `src/render`. |
+
+Build targets and allowed dependencies:
+
+```
+mow_sim      -> (standard library)
+mow_content  -> mow_sim, JSON parser (in repo)
+mow_net      -> mow_sim
+mow_bridge   -> mow_sim, mow_content, mow_net (optional), godot::cpp
+tools/*      -> mow_sim, mow_content, mow_net
+tests        -> whichever layer they test
+```
+
+`rts_simulation` (today's single library) survives as a **shrinking legacy
+target** that links `mow_sim`, until its last file moves. That is how the game
+stays buildable and playable at every step.
+
+## 2. How the build keeps Godot out of `mow_sim`
+
+Three independent layers, so one mistake cannot defeat all of them:
+
+1. **Its own CMake project.** `sim/CMakeLists.txt` declares
+   `project(mow_sim LANGUAGES CXX)` and works when configured alone:
+   `cmake -S sim -B build-sim`. That configure has no `FetchContent`, no network,
+   no godot-cpp and no glm, so a Godot include simply does not resolve. The
+   root `CMakeLists.txt` adds it with `add_subdirectory(sim)` **before** the
+   `FetchContent_MakeAvailable` call, and the global
+   `include_directories(${CMAKE_SOURCE_DIR}/src)` (which today leaks `src/` to
+   every target) is replaced by per-target includes. `mow_sim` links nothing
+   (`target_link_libraries` has no entries) and its include path is only
+   `sim/include` and `sim/src`.
+2. **A negative compile test.** A CTest target compiles
+   `sim/tests/negative/includes_godot.cpp` (which does
+   `#include <godot_cpp/godot.hpp>`) with `mow_sim`'s exact flags and include
+   paths, and passes only if the compile **fails**. A second one checks
+   `<random>`-style bans are caught by the script below.
+3. **A banned-token script**, `tools/check_sim_purity.py` (Python 3, already
+   used by the repo), registered as a CTest and runnable alone. It strips
+   comments and string literals, then fails with file, line, token and a
+   one-line reason for: `godot`, `godot_cpp`, `<random>`, `<chrono>`, `rand(`,
+   `srand(`, `time(`, `float`, `double`, `unordered_`, plus `<cmath>`,
+   `<filesystem>`, `<fstream>`, `<iostream>`, `<thread>`, `<mutex>`,
+   `getenv`, and `std::sort` (which must carry a trailing
+   `// total-order` comment, a human-checkable marker the script can verify
+   exists).
+   Exceptions live only in `sim/purity_allowlist.txt`, one line each: path or
+   glob, token, **maximum count**, reason, and the stage that removes it. It is
+   a **ratchet**: the count may only go down, a new file with a banned token
+   fails, and the file must reach zero float entries at the end of stage D.
+
+Compile flags on `mow_sim`: `-Wall -Wextra -Wconversion -Wshadow -Werror
+-fno-fast-math -ffp-contract=off` (GCC/Clang) and `/W4 /WX /fp:strict`
+(MSVC; `/fp:strict` also stops contraction). Then, once stage D ends, `-Wfloat-equal`
+and `-Wdouble-promotion` guard against floats creeping back.
+
+## 3. The ECS: choice and the ordering guarantee
+
+**Recommendation: a minimal in-repo ECS.** About 500 lines, replacing
+`ComponentManager`. The existing core is already about 600 lines and small
+enough that owning it costs less than adapting a library to our rules.
+
+**Why not EnTT or flecs.** The decisive reason is the ordering requirement.
+
+- *EnTT* is header-only, mature, fast and MIT licensed. But a view iterates the
+  *pool's dense array*, which is in insertion order and is reshuffled by
+  swap-and-pop on removal. Two machines with the same command history agree, but
+  a state **loaded from a save** has a different history from the uninterrupted
+  run, so it iterates in a different order, and anything order-sensitive
+  (first-to-claim, tie-breaking) then differs. That would break the
+  save/load round-trip test by construction. The cure is sorting every view by
+  entity ID, or never relying on pool order, and either defeats most of the
+  reason to use the library. We would also still write the same deterministic
+  wrapper around it.
+- *flecs* is a C library with its own scheduler, threading and internal hash
+  tables. Hard to prove order-stable, and a heavy dependency for ~35 component
+  types.
+- *Own ECS*: we control iteration order, memory layout and serialization
+  directly, and there is no third-party behavior to audit for determinism.
+
+**How the order is guaranteed.**
+
+1. An entity ID is `index (24 bits) + generation (8 bits)`. New IDs take the
+   **lowest free index**, found from an ordered free list that is part of the
+   saved and hashed state. The next ID is therefore a pure function of state,
+   not of history. (Today's code recycles from a plain `vector` free list; its
+   behavior is characterized first, see S8.)
+2. Each component type has a **paged array indexed by entity index** plus a
+   presence bitset. There is no swap-and-pop. Removing a component clears a bit.
+3. `world.view<A, B>()` walks the AND of the presence bitsets one 64-bit word at
+   a time in **ascending index order**. The order depends only on which
+   entities have which components, never on how the state was reached.
+4. Structural changes (create, destroy, add or remove component) made while a
+   system runs are queued and applied at the end of that system, in queue order.
+   No iterator is invalidated and order is unchanged.
+5. Component type IDs are an explicit list in one header, not registration
+   order. Serialization and hashing walk that list.
+6. **One schedule.** `sim/core/schedule.cpp` holds the array of systems in the
+   order they run each tick. A test records the list of names and fails if it
+   changes without being updated, so reordering is always a deliberate,
+   reviewed event.
+7. Anything that is not a component (resources, the RNG, the tick counter, the
+   free list, diplomatic and match state) is a **world resource** with a
+   serializer, listed in one place, so "all state is hashed" is checkable by a
+   test that fails if a resource has no serializer.
+
+Cost: sparse components use memory proportional to the highest entity index,
+mitigated by paging (4,096 entries per page, allocated on first use). With a
+2,000-unit-per-player cap and tens of thousands of entities that is small. We
+will measure with the existing `rts_scale_benchmark` before and after
+(see S8). If profiling ever shows this layout is the bottleneck, the narrow
+`view<>` API means EnTT can be swapped in behind a stable-order wrapper.
+
+## 4. Fixed-point math design
+
+Decision needed from you (open question 1). Recommendation:
+
+- **Type.** `Fixed`: a signed `int64_t` raw value with **16 fractional bits**
+  (Q47.16). Resolution about 15 micrometres. Range about plus or minus 1.4e14.
+  One game metre is `1 << 16`. Time is not Fixed: it is whole **ticks**
+  (`uint32_t`), 20 per second, a constant defined in one place.
+- **Why 64-bit.** The largest map is 26 km. A squared distance on it is
+  6.8e8 m², about 4.4e13 raw, which does not fit a 32-bit Q16.16 even though a
+  position (plus or minus 13 km, raw 8.5e8) does. A difference of two positions
+  can also overflow a 32-bit value. 64-bit removes that whole class of bug at
+  the price of 8 bytes per scalar. The bridge converts to `float32` when it
+  fills snapshot buffers, so Godot never sees `Fixed`.
+- **Multiply.** `(a * b) >> 16`. Fast path when both operands have magnitude
+  below 2^31 raw (about 32 km), where the 64-bit product cannot overflow.
+  Otherwise a portable 64x64 to 128-bit product (split into 32-bit halves, no
+  `__int128`, which MSVC lacks) with **saturation** at the type's range. Right
+  shift is arithmetic and **rounds half away from zero**, specified and tested.
+- **Divide.** `(a << 16) / b` through the same wide path; division by zero
+  returns a documented saturated value and is covered by a test (commands and
+  data can never crash the simulation).
+- **No signed overflow anywhere.** Add and subtract use unsigned arithmetic and
+  convert back, or saturating helpers. UBSan runs in CI to prove it.
+- **Trigonometry.** Angles are a 32-bit **binary angle** (a full turn is 2^32).
+  `sin`/`cos` use a 4,096-entry table with linear interpolation; `atan2` uses
+  octant reduction plus a table; `sqrt` is an integer routine on `uint64`
+  (bit-by-bit or Newton with fixed iteration count). The tables are generated
+  once by `tools/gen_trig_tables.py` and **checked in as source constants**, so
+  nothing at run time calls libm. A test checks the tables against their
+  defining properties (symmetry, `sin² + cos² ≈ 1`, monotonicity).
+- **Distances and ranges.** Prefer comparing squared distances (no sqrt).
+  `hypot` (57 uses today) becomes `distance(a, b)` using the integer sqrt only
+  where a real length is needed.
+- **Data in, exactly.** `mow_content` parses a JSON number token into a decimal
+  mantissa and exponent and converts to `Fixed` with exact integer arithmetic and
+  the documented rounding rule. `70.3` damage becomes the same raw value on every
+  machine. Per-second rates (speed 11 m/s) are converted to per-tick values at
+  load, once.
+- **Where float is still allowed.** `bridge/`, `godot/`, and tools that only
+  display. They never write back.
+
+## 5. The ordered migration steps
+
+Rules for every step: separate commit (or short series); the build stays green
+and the game stays runnable; tests added or updated in the same commit; run the
+full CTest suite and the relevant `tools/validate.py` scenarios before moving
+on; **stop and tell you** if a step proves wrong or larger than planned.
+
+**Characterization before every move.** Stage A builds a harness that records,
+for a fixed set of scenarios, the per-tick `Skirmish::checksum()` plus a summary
+(winner, final tick, unit counts, resources). Before a slice moves, we check the
+recording already covers the code the slice touches; if not, add a scenario that
+does. After the move the recording must match exactly (stages B and C) or, in
+stage D, match within a tolerance **you approve** (see 6).
+
+### Stage A: safety net and scaffolding (no gameplay code moves)
+
+- **S0. Baseline.** Build on MSVC in the worktree, run CTest and the
+  `contracts` validation, record counts. Resolve the uncommitted infantry work
+  in the primary checkout first (open question 4): it edits the same files the
+  next stages touch.
+- **S1. Legacy characterization harness.** `tools/legacy_golden`: at least
+  four scenarios (the checked-in skirmish scenarios, an AI versus AI match, a
+  command-driven build and move script, a logistics and paradrop script),
+  recorded to `tests/golden/legacy-<platform>.txt`, compared by a CTest. These
+  are float and compiler-specific by nature, so they are per platform and are
+  *retired* at the end of stage D.
+- **S2. `mow_sim` skeleton.** New `sim/` project containing only new code:
+  `Fixed`, trig tables, integer sqrt, PCG32, byte writer/reader, FNV-1a 64 and
+  SHA-256 (the existing `sha256.hpp` is dependency free), tick constants.
+  Unit and property tests (identities, saturation, rounding, table checks).
+  The three enforcement layers from section 2, with the allowlist initially
+  empty because no legacy code is in `sim/` yet.
+- **S3. CMake hygiene.** Remove the global `include_directories`, give every
+  target its own includes, make `rts_simulation` a composite of object
+  libraries. No source moves. Proves nothing leaks.
+
+### Stage B: structure (gameplay bit-identical; legacy golden must match exactly)
+
+- **S4. Delete dead code.** `src/gdextension/`, `test_dl*.cpp`, and the dummy
+  `src/render/` with `Simulation::renderer_` and the `render_*` bridge methods
+  (two benchmarks and one test touch them and are adjusted). glm is dropped.
+- **S5. Network out of the simulation.** `Simulation` stops owning
+  `NetworkManager`. It gains `step(const std::vector<InputCommand>&)`, which
+  runs exactly one tick. The legacy `update(float delta_ms)` becomes a small
+  wrapper outside `Simulation` (accumulator, speed scale, catch-up cap) that
+  gathers commands and calls `step`. `InputCommand` and its codec move to
+  `mow_sim`. `NetworkManager`, TCP and discovery move to `net/`.
+- **S6. Replay out of the simulation.** The simulation exposes a command-log
+  hook; the replay file writer and reader move to `tools/` and `net/`. The
+  clock reads in `simulation.cpp` go (tick timing is measured by the caller).
+- **S7. Content out of the simulation.** Loaders for unit stats, research,
+  doctrines, roads, off-road, maps, mods and scenarios move to `mow_content`
+  and hand the simulation a populated `ContentBundle`. No file, environment or
+  console access remains in the rules code. Still `float` at this point.
+- **S8. New ECS storage.** Introduce `World` (section 3) behind the existing
+  `ComponentManager` interface and swap the storage. This is the **one
+  structural step that can legitimately change results**, because today's
+  `entities_with<>()` iterates an `unordered_map` and the new order is ascending
+  ID. A diff in the legacy golden here means the old behavior depended on hash
+  order, which is exactly the latent desync we are hunting. Each difference is
+  investigated and shown to you, not silently re-recorded. Benchmarks recorded
+  before and after.
+- **S9. Hidden state becomes component or world state, one manager at a time.**
+  Production and economy, then combat, logistics, AI, movement orders and
+  patrol, spatial grid (derived data, rebuilt, excluded from hash and tested
+  with the cache cleared), pathfinding caches (pure memoization, same test).
+  After each, the full-state serializer and hash cover the new state in the same
+  commit.
+- **S10. One explicit schedule.** Split `Simulation::update` into systems in
+  `sim/*/…_system.cpp`, listed in `schedule.cpp` in today's exact order
+  (receive and apply commands, prediction, combat, environment, logistics,
+  economy, AI, match record). `Simulation` shrinks to a thin facade.
+- **S11. Physically move code into `sim/`.** One `git mv` commit per module
+  (spatial, pathfinding, combat, logistics, production to economy, ai,
+  simulation). The purity check becomes enforcing; every legacy `float`,
+  `<cmath>`, `unordered_` and similar is an allowlist line with its count, its
+  reason ("legacy float, removed in S23") and a removal stage. From here
+  `mow_sim` cannot see Godot even by accident.
+
+### Stage C: commands complete, first real determinism tests
+
+- **S12. No world change except by command.** Classify all 121 bridge methods
+  as command, query, or one-time setup. Mid-match actions that bypass commands
+  today (`queue_faction_structure`, `queue_faction_unit`, `queue_road`,
+  `destroy_resource_site`, `set_game_speed`, and the others in audit row 13)
+  become command types with deterministic validation and rejection. Scenario
+  set-up (unit spawns, depots, public roads) becomes part of the initial world
+  built from content, not live calls. The engineer's "get within 4 m, then
+  place" rule in `main.gd` becomes a "move then build" order inside the
+  simulation. The GDScript road and settlement generator moves to
+  `mow_content` using PCG32 and the same seeds' intent (layout may legitimately
+  differ; shown to you). A test asserts every bridge method is classified.
+- **S13. Whole-state hash, save, load, replay, headless runner.** Field-by-field
+  serialization in fixed byte order of every component and world resource; a
+  64-bit state hash per tick; versioned save and replay formats (old files
+  rejected, not guessed at); `tools/mow_runner` (N ticks from a seed and a
+  command list, no Godot); tests for determinism (same seed and commands twice,
+  hashes equal every tick), replay (record then replay, identical end state)
+  and round trip (save at tick T, load, continue, hash equals the uninterrupted
+  run). These pass on a single compiler at this point, with float arithmetic.
+  They are the net under stage D.
+
+### Stage E1: the Godot edge (before the long arithmetic stage)
+
+- **S14. Bridge rewrite.** `bridge/` exposes a small class: `submit_command`,
+  `advance(real_seconds)` with the accumulator and a cap on ticks per frame,
+  and double-buffered **packed snapshots** (`PackedFloat32Array` positions and
+  headings, `PackedInt32Array` ids, types, states, health, factions) plus
+  event buffers (combat, radio) read after each advance. `main.gd` moves to the
+  snapshot, interpolates between the last two snapshots with the tick fraction,
+  and drops per-unit calls. Legacy method names are kept as adapters until the
+  last GDScript caller is migrated, then removed. `tools/validate.py` scenarios
+  keep passing at every commit.
+
+### Stage D: arithmetic, float to fixed-point (values change; your sign-off per slice)
+
+This is the long pole: 1,925 lines mention `float` or `double`, 57 `hypot`,
+33 `sin` or `cos`, plus rounding calls. Each slice is one module, converted
+together with its tests, in dependency order:
+
+- **S15** geometry, terrain, spatial grid, road and off-road tables.
+- **S16** pathfinding and flow fields.
+- **S17** movement and steering, patrol and orders.
+- **S18** combat, projectiles, weapons, altitude bands.
+- **S19** vision, fog of war, intel.
+- **S20** logistics, fuel, aircraft, recovery.
+- **S21** economy, production, research, requisition.
+- **S22** territorial control, power grid, ports, control points.
+- **S23** AI. Time becomes ticks everywhere; `update(50.0f)` style deltas
+  disappear.
+- **S24** remove the last allowlist float entries; enable `-Wfloat-equal`;
+  retire the per-platform legacy goldens.
+
+For each slice you get a short table: behavior before, behavior after, and the
+difference (winner, final tick, unit counts, resource totals, balance gate
+result). Only after you approve does the new golden replace the old.
+
+### Stage E2: data, hash agreement, networking, CI
+
+- **S25. Balance into data.** The constants in audit row 16, plus AI thresholds
+  and the GDScript starting resources, move to `data/` files read by
+  `mow_content`. `mow_content` computes a **content hash** over the canonical
+  loaded definitions; it replaces the map hash in the handshake and is checked
+  by a test that changing any number in `data/` changes the hash.
+- **S26. `mow_net`.** Lockstep adapter: command batches with an input delay,
+  periodic state-hash exchange, a desync report that names the tick. The
+  existing TCP and UDP code is reused behind a small `Transport` interface;
+  whether the transport is that, ENet or WebRTC is open question 5.
+- **S27. Cross-platform golden and CI.** `tests/golden/scripted_match.hashes`
+  checked in, verified on at least MSVC and GCC (and Clang if you want it), plus
+  ASan and UBSan jobs for the `mow_sim` target and its tests. This is the first
+  moment the cross-compiler claim is meaningful, because it needs stage D done.
+- **S28. Documentation.** `docs/architecture/README.md`, `docs/glossary.md`
+  (Economy, Combat, Pathfinding, FogOfWar, Production, AI, Logistics,
+  Territory, with the code names that map to each), and `CLAUDE.md` updated to
+  match the code as it actually is.
+
+Deliverables to steps: 1 layers (S11, S14), 2 command pipeline (S12), 3 tick
+entry (S5), 4 headless runner (S13), 5 determinism test (S13), 6 golden hash
+(S27), 7 replay test (S13), 8 round trip (S13), 9 enforcement (S2, S11),
+10 balance in data (S25), 11 CI and sanitizers (S27).
+
+## 6. Proving "gameplay did not change"
+
+- **Stages B and C:** the recorded per-tick checksums and summaries must be
+  **identical** after each step, on the same compiler. Any difference stops the
+  work and is reported.
+- **Stage D:** values legitimately move. The test becomes behavioral: same
+  winner, same final tick within a stated window, unit and resource totals
+  within a stated percentage, and `faction_balance` still passing. Proposed
+  starting tolerance, to be agreed (open question 6): winner identical, final
+  tick within 2 percent, totals within 1 percent. Anything outside is shown to
+  you rather than re-recorded.
+- **Always:** `tools/validate.py` Godot scenarios pass, and you can play it.
+
+## 7. Risks
+
+1. **Float to fixed is large and changes balance.** The `faction_balance`
+   equal-budget matchups could flip. Mitigation: module-sized slices, tolerance
+   tests, your sign-off, and doing it last so everything else is already tested.
+2. **Order-dependent behavior surfaces in S8.** Some current results likely
+   depend on unordered-map order. Fixing them is the point, but it will change
+   outcomes that look "right" today.
+3. **The uncommitted infantry work** touches `factions.*`, `ai_manager.cpp`,
+   `combat_manager.cpp`, `CMakeLists.txt` and unit data. It must land (or be
+   parked on a branch) before S4, or every step will conflict with it.
+4. **`Simulation` is a god object** with well over a hundred public members used
+   by the bridge, the AI and about 30 test files. Slicing it will touch tests
+   heavily. Tests are updated with each slice, never loosened.
+5. **Hidden manager state** (S9) is where hash coverage is easiest to get wrong.
+   The "every world resource has a serializer" test and a mutation test (change
+   a field, expect the hash to change) are the guard.
+6. **The AI** reads the simulation through direct accessors (production
+   manager, component manager, vision). It must end up reading a read-only view
+   and acting only through commands, with no more information than a player has.
+7. **Performance.** A bitset ECS and 64-bit math can regress hot loops.
+   `rts_scale_benchmark` runs before and after S8 and each stage D slice;
+   numbers recorded in `docs/PERFORMANCE.md`.
+8. **Second compiler locally.** The development machine has MSVC only (no g++
+   or clang on the path). Docker is installed, so GCC and Clang runs can be done
+   in a container; otherwise they run in CI only.
+9. **Save and replay compatibility.** Existing replay files stop loading.
+   Policy: bump the version and reject old files with a clear message.
+10. **Godot 4.7.2 and godot-cpp pinned commit** are new; bridge work (S14) may
+    hit API surprises. Contained to `bridge/`.
+11. **Command coordinate range.** Today's `int16` position encoding with a
+    per-world scale caps resolution on large maps; not verified for 26 km
+    scenarios. Replaced by `Fixed` raw values in the new command codec (S12).
+12. **Scope.** This is a multi-week effort. Each step is small, but there are
+    about 28 of them, and S15 to S23 are the slow ones.
+
+## 8. Open questions (your decisions)
+
+1. **Fixed-point format.** Q47.16 in `int64` (recommended), or `int32` Q16.16
+   (half the memory, but squared distances and position differences need
+   separate wide handling and a world is capped near plus or minus 32 km)?
+2. **ECS.** In-repo minimal ECS (recommended) or EnTT behind a stable-order
+   wrapper?
+3. **Order of work.** Structure first with an allowlist ratchet and arithmetic
+   last (recommended), or convert each module to fixed-point as it moves?
+   The second gives cleaner `sim/` content early but changes values in every
+   step, so you cannot tell structure bugs from arithmetic drift.
+4. **Infantry WIP.** Commit it to a branch (or merge) before S4? Which?
+5. **Transport for `mow_net`.** Keep the existing TCP and UDP stack, or use
+   Godot ENet or WebRTC? "Peer to peer with no servers" needs either NAT
+   traversal (WebRTC with a signalling and STUN service) or players forwarding
+   ports. Not needed before S26, so it can wait.
+6. **Tolerances** for approving stage D changes (proposal in section 6).
+7. **Tick rate.** 20 ticks per second is hard-coded today (50 ms). Keep it as a
+   single constant in `mow_sim`, changeable only with a golden update.
+8. **Cleanup scope.** OK to delete `src/gdextension/`, `src/render/`, the
+   `test_dl*.cpp` files and the Linux-only `rts_benchmark` (which depends on the
+   dummy renderer)?
+9. **Branching.** One long-lived branch, `arch-ecs-restructure` (now), with one
+   commit per step and a PR per stage, or a PR per step?
