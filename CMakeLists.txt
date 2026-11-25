@@ -92,7 +92,6 @@ set(SIMULATION_SOURCES
 
 # === Include directories ===
 
-include_directories(${CMAKE_SOURCE_DIR}/src)
 # There is deliberately no directory-wide include_directories(): every target
 # names the include paths it needs, so a new layer cannot pick up src/ (or
 # anything else) by accident. See docs/architecture/migration-plan.md, S3.
