@@ -46,20 +46,20 @@ set(SIMULATION_SOURCES
     sim/src/spatial/spatial_grid.cpp
     sim/src/pathfinding/pathfinding.cpp
     sim/src/util/host_io.cpp
-    src/simulation/simulation.cpp
-    src/simulation/schedule.cpp
-    src/simulation/order_state.cpp
-    src/simulation/simulation_state.cpp
-    src/simulation/manager_state.cpp
-    src/simulation/terrain.cpp
-    src/simulation/road_network.cpp
-    src/simulation/power_grid.cpp
-    src/simulation/ports.cpp
-    src/simulation/off_road.cpp
-    src/simulation/command_manager.cpp
-    src/simulation/control_point_battle.cpp
-    src/simulation/reinforcement_delivery.cpp
-    src/simulation/tick_manager.cpp
+    sim/src/simulation/simulation.cpp
+    sim/src/simulation/schedule.cpp
+    sim/src/simulation/order_state.cpp
+    sim/src/simulation/simulation_state.cpp
+    sim/src/simulation/manager_state.cpp
+    sim/src/simulation/terrain.cpp
+    sim/src/simulation/road_network.cpp
+    sim/src/simulation/power_grid.cpp
+    sim/src/simulation/ports.cpp
+    sim/src/simulation/off_road.cpp
+    sim/src/simulation/command_manager.cpp
+    sim/src/simulation/control_point_battle.cpp
+    sim/src/simulation/reinforcement_delivery.cpp
+    sim/src/simulation/tick_manager.cpp
     sim/src/logistics/logistics.cpp
      sim/src/combat/projectile_manager.cpp
      sim/src/combat/combat_manager.cpp
@@ -76,7 +76,7 @@ set(SIMULATION_SOURCES
       sim/src/ai/ai_manager.cpp
       sim/src/ai/ai_state.cpp
       sim/src/ai/ai_doctrine.cpp
-      src/simulation/match_record.cpp
+      sim/src/simulation/match_record.cpp
 )
 
 # === Include directories ===
@@ -103,7 +103,7 @@ target_link_libraries(rts_simulation PUBLIC mow_sim)
 
 # The transport. It depends on the simulation (it hashes state and delivers
 # commands); the simulation does not know it exists, only the NetworkPort it
-# implements (src/simulation/network_port.hpp). Migration step S5.
+# implements (sim/src/simulation/network_port.hpp). Migration step S5.
 add_library(rts_network STATIC
     src/network/network_manager.cpp
     src/network/discovery.cpp
