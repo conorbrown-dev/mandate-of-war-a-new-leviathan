@@ -157,15 +157,52 @@ void Simulation::write_full_state(ByteWriter& out) const {
     write_ai_state(out, ai_manager_->state());
     write_order_state(out, orders_);
 
+    // World and infrastructure.
+    terrain_.write(out);
+    road_network_.write(out);
+    power_grid_.write(out);
+    port_network_.write(out);
+    territorial_control_.write(out);
+    control_point_battle_.write(out);
+    reinforcement_delivery_.write(out);
+    requisition_manager_.write(out);
+    logistics_manager_.write(out);
+
+    // Movement grids and the spatial index.
+    pathfinding_.write(out);
+    naval_pathfinding_.write(out);
+    air_pathfinding_.write(out);
+    spatial_grid_.write(out);
+
+    // What each side has seen. Sightings are the shared memory the player's map
+    // and the AI both read; the vision maps are refreshed every few ticks, so
+    // between refreshes they are state, not something to recompute.
+    out.boolean(vision_active_);
+    out.u32(vision_revision_);
+    out.u32(vision_terrain_revision_);
+    vision_map_.write(out);
+    intel_map_.write(out);
+    for (const SightingLog& log : sightings_) {
+        out.u32(static_cast<uint32_t>(log.size()));
+        for (const auto& [id, sighting] : log) {
+            out.u32(id);
+            put_f32(out, sighting.x); put_f32(out, sighting.y);
+            out.i32(sighting.unit_type);
+            out.u32(sighting.tick);
+            out.boolean(sighting.mobile);
+            out.boolean(sighting.in_view);
+        }
+    }
+
     // Not written, and why:
     //  - presentation only, never read by a rule: combat_events_, radio_events_
     //    and their sequence numbers, air_threats_ (it only triggers a radio
     //    call), fuel_supply_reasons_ and power_notices_ (HUD text).
     //  - the output record of the match, not an input to it: match_record_.
-    //  - derived each tick from the state above: contact_grid_,
-    //    combat_observers_, radar_contacts_, vision_sources_, spatial_grid_.
-    //  - still to come (later S9 slices): component data (S13), terrain, road,
-    //    power, port and logistics managers, vision memory, pathfinding grids.
+    //  - rebuilt on every use from the state above: contact_grid_,
+    //    combat_observers_, radar_contacts_, vision_sources_.
+    //  - what the sub-managers leave out is listed in manager_state.cpp.
+    //  - still to come: component data (S13) and the readers for saves.
 }
 
 uint64_t Simulation::full_state_hash() const {

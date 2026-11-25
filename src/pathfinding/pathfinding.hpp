@@ -7,10 +7,16 @@
 #include <utility>
 #include <vector>
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 class Pathfinding {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     static constexpr std::size_t MAX_CACHED_FLOW_FIELDS = 128;
 
     Pathfinding(

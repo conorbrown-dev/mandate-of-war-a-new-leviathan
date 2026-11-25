@@ -8,6 +8,8 @@
 
 #include "ecs/components/factions.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 // What each faction can see right now. Rebuilt from scratch on every refresh, so
@@ -18,6 +20,10 @@ namespace rts {
 // from the far side of that hill.
 class VisionMap {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     static constexpr float kCellMeters = 100.0f;
     static constexpr size_t kFactions = 3;
     // A ground target shows if this much of it clears the crest in front of it.

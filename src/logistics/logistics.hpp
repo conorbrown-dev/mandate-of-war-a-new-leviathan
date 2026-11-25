@@ -14,6 +14,8 @@
 #include "ecs/components/intelligence.hpp"
 #include "ecs/components/recovery_facility.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 class ComponentManager;
@@ -29,6 +31,10 @@ struct SafeReturnEstimate {
 
 class LogisticsManager {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     LogisticsManager() = default;
     void set_component_manager(ComponentManager* cm) { component_manager_ = cm; }
 

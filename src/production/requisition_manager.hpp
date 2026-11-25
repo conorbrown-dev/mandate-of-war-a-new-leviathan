@@ -7,6 +7,8 @@
 #include "ecs/components/factions.hpp"
 #include "ecs/components/territorial_control.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 class ProductionManager;
@@ -29,6 +31,10 @@ struct RequisitionOrder {
 
 class RequisitionManager {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     RequisitionManager() = default;
     
     void add_requisition_order(FactionId faction_id, UnitType unit_type, float destination_x, float destination_y, EntityId destination_entity_id);

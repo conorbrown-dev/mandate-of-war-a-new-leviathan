@@ -6,6 +6,8 @@
 #include "ecs/entity.hpp"
 #include "ecs/components/factions.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 struct RoadSettings {
@@ -35,6 +37,10 @@ struct RoadSegment {
 
 class RoadNetwork {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     bool queue(EntityId engineer, FactionId owner, float start_x, float start_y,
                float end_x, float end_y, float build_time_seconds);
     // A finished road that belongs to nobody (scenery the map starts with).

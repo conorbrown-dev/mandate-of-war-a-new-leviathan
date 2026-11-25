@@ -5,6 +5,8 @@
 #include <map>
 #include <vector>
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 // Power is carried, not stored. A power station feeds a side only while an
@@ -70,6 +72,10 @@ struct PowerSupply {
 
 class PowerGrid {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     static constexpr int kFactions = 3;
 
     void reset();

@@ -7,6 +7,8 @@
 
 #include "../entity.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 // Territorial control states
@@ -88,6 +90,10 @@ struct InstallationState {
 // Territorial control manager interface
 class TerritorialControlManager {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     // Zone management
     void assign_zone(float x, float y, float radius, ZoneType zone_type, FactionId faction);
     void update_zone_state(float x, float y, float radius, TerritorialControlState state);

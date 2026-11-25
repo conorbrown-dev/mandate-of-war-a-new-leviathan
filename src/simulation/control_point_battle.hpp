@@ -5,6 +5,8 @@
 
 #include "ecs/components/factions.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 enum class ControlPointState : uint8_t {
@@ -48,6 +50,10 @@ struct ControlPointSnapshot {
 // explicit skirmish objective rather than a replacement territory system.
 class ControlPointBattle {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     static constexpr float kCaptureRatePerUnitPerSecond = 0.20f;
 
     bool begin(const std::vector<ControlPointDefinition>& points, FactionId player,

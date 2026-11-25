@@ -5,6 +5,8 @@
 
 #include "ecs/components/factions.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 enum class ReinforcementDeliveryState : uint8_t { INACTIVE = 0, READY = 1, SELECTED = 2, INCOMING = 3, COMPLETED = 4, REJECTED = 5 };
@@ -17,6 +19,10 @@ struct ReinforcementPackage {
 
 class ReinforcementDelivery {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     bool configure(float zone_x, float zone_y, float zone_radius, FactionId owner);
     bool select_airfield(float x, float y);
     void require_airfield_selection();

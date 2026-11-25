@@ -9,6 +9,8 @@
 #include "ecs/entity.hpp"
 #include "ecs/components/weapon.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 struct Position {
@@ -84,6 +86,10 @@ struct GroundSteering {
 
 class SpatialGrid {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     SpatialGrid(float cell_size = 100.0f)
         : cell_size_(cell_size) {}
     

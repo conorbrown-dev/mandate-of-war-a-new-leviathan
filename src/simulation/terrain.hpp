@@ -3,6 +3,8 @@
 #include <vector>
 #include <string>
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 // A heightfield file is JSON: {"format":"heightfield","version":1,"width":W,
 // "height":H,"heights":[...]}, in row order with heights in meters.
@@ -16,6 +18,10 @@ void write_heightfield(const std::string& path, int width, int height, const std
 
 class Terrain {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     static constexpr int GRID_SIZE = 320;
     // height_scale multiplies every sample, so a theater drawn at another size
     // keeps the slopes of the authored one.

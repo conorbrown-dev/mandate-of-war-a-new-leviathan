@@ -6,6 +6,8 @@
 
 #include "ecs/entity.hpp"
 
+namespace mow::sim { class ByteWriter; }
+
 namespace rts {
 
 // A port is a map site on the coast. The side that holds it can bring forces
@@ -63,6 +65,10 @@ struct PortPresence {
 
 class PortNetwork {
 public:
+    // Every field that can change what happens next, in a fixed order, for the
+    // full-state hash and save files. See src/simulation/manager_state.cpp.
+    void write(mow::sim::ByteWriter& out) const;
+
     static constexpr int kFactions = 3;
 
     void reset() { ports_.clear(); }
