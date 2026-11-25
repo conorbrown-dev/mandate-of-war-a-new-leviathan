@@ -3408,23 +3408,6 @@ uint64_t Simulation::state_hash() const {
     return hash;
 }
 
-void Simulation::write_full_state(mow::sim::ByteWriter& out) const {
-    out.u32(static_cast<uint32_t>(tick_));
-    write_production_state(out, production_manager_.state());
-    write_combat_state(out, combat_manager_.state());
-    write_projectile_state(out, combat_manager_.projectile_manager().state());
-    write_ai_state(out, ai_manager_->state());
-    write_order_state(out, orders_);
-}
-
-uint64_t Simulation::full_state_hash() const {
-    mow::sim::ByteWriter bytes;
-    write_full_state(bytes);
-    mow::sim::Fnv1a64 hash;
-    hash.bytes(bytes.data());
-    return hash.digest();
-}
-
 MatchSample Simulation::sample_factions() const {
     MatchSample sample;
     sample.tick = tick_;

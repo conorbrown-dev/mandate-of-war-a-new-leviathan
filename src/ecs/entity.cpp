@@ -40,4 +40,32 @@ void EntityManager::clear() {
     next_id_ = 1;
 }
 
+
+void EntityManager::write(mow::sim::ByteWriter& out) const {
+    out.boolean(recycle_ids_);
+    out.u32(next_id_);
+    out.u32(static_cast<uint32_t>(entities_.size()));
+    for (const EntityId id : entities_) out.u32(id);
+    out.u32(static_cast<uint32_t>(free_list_.size()));
+    for (const EntityId id : free_list_) out.u32(id);
+}
+
+bool EntityManager::read(mow::sim::ByteReader& in) {
+    const bool recycle = in.boolean();
+    const EntityId next = in.u32();
+    std::vector<EntityId> entities, free_list;
+    const uint32_t live = in.u32();
+    if (!in.ok() || static_cast<uint64_t>(live) * 4 > in.remaining()) return false;
+    for (uint32_t i = 0; i < live; ++i) entities.push_back(in.u32());
+    const uint32_t freed = in.u32();
+    if (!in.ok() || static_cast<uint64_t>(freed) * 4 > in.remaining()) return false;
+    for (uint32_t i = 0; i < freed; ++i) free_list.push_back(in.u32());
+    if (!in.ok()) return false;
+    recycle_ids_ = recycle;
+    next_id_ = next;
+    entities_ = std::move(entities);
+    free_list_ = std::move(free_list);
+    return true;
+}
+
 } // namespace rts

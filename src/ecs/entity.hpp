@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "mow/sim/bytes.hpp"
+
 namespace rts {
 
 using EntityId = uint32_t;
@@ -32,6 +34,12 @@ public:
     void clear();
     bool is_alive(EntityId entity) const;
     
+    // The whole allocator: live ids in their current order (swap-and-pop makes
+    // that order part of the state), the free list in reuse order, and the next
+    // fresh id. read() returns false on a short or malformed buffer.
+    void write(mow::sim::ByteWriter& out) const;
+    bool read(mow::sim::ByteReader& in);
+
     size_t entity_count() const { return entities_.size(); }
     const std::vector<EntityId>& get_entities() const { return entities_; }
     

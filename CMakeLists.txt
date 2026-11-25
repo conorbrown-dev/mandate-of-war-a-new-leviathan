@@ -48,6 +48,7 @@ set(SIMULATION_SOURCES
     src/util/host_io.cpp
     src/simulation/simulation.cpp
     src/simulation/order_state.cpp
+    src/simulation/simulation_state.cpp
     src/simulation/terrain.cpp
     src/simulation/road_network.cpp
     src/simulation/power_grid.cpp
@@ -279,6 +280,7 @@ add_executable(rts_integration_tests
     tests/test_combat_state.cpp
     tests/test_ai_state.cpp
     tests/test_order_state.cpp
+    tests/test_simulation_state.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)
