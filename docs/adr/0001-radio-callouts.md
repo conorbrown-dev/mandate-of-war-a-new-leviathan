@@ -5,7 +5,7 @@ Date: 2026-11-10. Issue: #3. Status: accepted for slices A to C.
 ## Decision
 
 1. **The simulation reports; Godot speaks.** `Simulation` raises a `RadioEvent`
-   (`src/simulation/radio_events.hpp`) on a real state change, addressed to one
+   (`sim/src/simulation/radio_events.hpp`) on a real state change, addressed to one
    listening side. It is transient presentation evidence like the combat
    events: not hashed, not recorded, not networked, not read by the AI. Each
    side has its own bounded history (64) and its own sequence, so a cursor says

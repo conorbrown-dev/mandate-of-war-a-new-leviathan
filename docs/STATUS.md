@@ -87,7 +87,7 @@ friendly unit or structure scouts them; their world models and map markers then
 remain visible with the last observed owner. Enemy forces remain visible only
 while watched.
 
-`src/simulation/vision_map.hpp` holds what each faction sees right now, rebuilt
+`sim/src/simulation/vision_map.hpp` holds what each faction sees right now, rebuilt
 every 0.25 seconds in 100 m cells, so ground stops being watched as soon as
 nothing is looking at it. It uses each unit's `view_range` and each structure's
 `structure_view_range`. The presentation only learns about enemies through
@@ -112,13 +112,13 @@ Highwatch Strategic Recon Plane (Elite, tier 3, unit id 20, 2,400 m sight). Any
 recon card in Strategic Command starts the map click for that plane's flight.
 
 Altitude decides which air-capable weapons can reach an aircraft. A weapon must
-first hit air at all (`weapon.targets`, see `src/combat/air_domain.hpp`). Then its
+first hit air at all (`weapon.targets`, see `sim/src/combat/air_domain.hpp`). Then its
 ceiling (`weapon.max_target_altitude_m`, 15,000 m by default) must reach the
 aircraft's cruise altitude (`flight_altitude_m` in the unit data, 1,500 m by
 default). Aircraft on the ground count as zero. Highwatch flies at 24,000 m, so
 the T1 fighter and the VTOL cannot touch it, and ground guns never could. Only
 the two anti-air vehicles (ceiling 30,000 m) can. `CombatManager::find_target` and
-the projectile hit tests apply both rules (`src/combat/engagement_altitude.hpp`).
+the projectile hit tests apply both rules (`sim/src/combat/engagement_altitude.hpp`).
 They are covered by `tests/test_air_altitude.cpp` and the `high_altitude_recon`
 contract. The game has no tier 2 fighter yet. Highwatch is unarmed like the other
 recon planes.
@@ -154,7 +154,7 @@ clock and its unit-data fuel rates, so it returns to an airfield if one exists a
 otherwise runs out of airframe time like any other plane (issue #32,
 `Simulation::release_recon_flight`). Cargo airlifters take no orders at all.
 
-`src/simulation/sighting_log.hpp` records where each faction last saw each enemy.
+`sim/src/simulation/sighting_log.hpp` records where each faction last saw each enemy.
 The map shows these as `?` markers with their age, merged when they would overlap.
 A record goes when its unit is seen again, when a friendly unit reaches the spot
 and can see it,
@@ -386,7 +386,7 @@ and landing is still used.
 
 ## Ports and cargo ships (issue #23, 2026-11-23)
 
-Sea landings are done. A port is a coastal site (`src/simulation/ports.hpp`, `Simulation::add_port`).
+Sea landings are done. A port is a coastal site (`sim/src/simulation/ports.hpp`, `Simulation::add_port`).
 Broken Strait has five (`ports` in `commander_start_skirmish.json`, scaled with the map size): Eastern
 Pier (the player's), West Quay (the AI's) and three neutral, North Harbor, Central Quay and South Harbor.
 
@@ -531,7 +531,7 @@ Known gaps:
 
 ## Structure sites and earthworks
 
-`src/simulation/structure_sites.hpp` holds the placement limits. Ground within the
+`sim/src/simulation/structure_sites.hpp` holds the placement limits. Ground within the
 direct limits takes a structure as it stands. Steeper ground up to a 0.70 slope
 needs earthworks, a queue job that runs first and costs Materials and fuel by
 how much ground moves. It changes the simulation heightfield, so units, later
@@ -566,7 +566,7 @@ earlier crossed 1,200 m runways reached about 300 m beyond the levelled site.
 
 ## Fuel supply
 
-`src/simulation/fuel_supply.hpp` holds the rules, and
+`sim/src/simulation/fuel_supply.hpp` holds the rules, and
 `godot/project/scenarios/fuel_depots.json` places the depots. A depot is a
 finite store, not a source: it never refills.
 
@@ -1851,7 +1851,7 @@ passes 81/81. This package remains open pending those failures.
 
 ## Power grid and power lines (2026-11-10, issue #4)
 
-Power is now carried by lines, not simply granted. `src/simulation/power_grid.hpp`
+Power is now carried by lines, not simply granted. `sim/src/simulation/power_grid.hpp`
 holds the rules and `godot/project/scenarios/power_grid.json` places the grid.
 
 - **Stations, loads and lines.** A power station has an output in megawatts. A

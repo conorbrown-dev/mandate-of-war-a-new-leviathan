@@ -5,7 +5,7 @@
 # That configure fetches nothing and has no Godot, godot-cpp, glm or network in
 # reach, so a Godot include cannot resolve. The root CMakeLists.txt adds this
 # directory BEFORE it fetches godot-cpp or sets any global include directory.
-# mow_sim links nothing: the standard library only.
+# mow_sim links nothing: the standard library only. mow_sim_legacy (below) links mow_sim.
 cmake_minimum_required(VERSION 3.20)
 project(mow_sim VERSION 0.1.0 LANGUAGES CXX)
 
@@ -37,6 +37,64 @@ mow_sim_apply_strict_flags(mow_sim)
 # Linked into a shared library on non-Windows platforms.
 set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# --- Legacy simulation (shrinking) ---------------------------------------------
+# The rules code that moved here in S11, still in floating point and still using
+# unordered containers in places. It is part of this project, so the standalone
+# configure builds it with no Godot, godot-cpp, glm or network in reach, and
+# tools/check_sim_purity.py scans it. Every banned token it still holds is a line
+# in purity_allowlist.txt with a count and the step that removes it; the list may
+# only shrink. It does NOT get the strict flags above: /fp:strict and -Werror
+# would change float results and fail on legacy conversions, so it builds with
+# the defaults it always had until Stage D converts it (S24 deletes this target).
+set(MOW_SIM_LEGACY_SOURCES
+    src/ecs/entity.cpp
+    src/ecs/component_manager.cpp
+    src/spatial/spatial_grid.cpp
+    src/pathfinding/pathfinding.cpp
+    src/util/host_io.cpp
+    src/simulation/simulation.cpp
+    src/simulation/schedule.cpp
+    src/simulation/order_state.cpp
+    src/simulation/simulation_state.cpp
+    src/simulation/manager_state.cpp
+    src/simulation/terrain.cpp
+    src/simulation/road_network.cpp
+    src/simulation/power_grid.cpp
+    src/simulation/ports.cpp
+    src/simulation/off_road.cpp
+    src/simulation/command_manager.cpp
+    src/simulation/control_point_battle.cpp
+    src/simulation/reinforcement_delivery.cpp
+    src/simulation/tick_manager.cpp
+    src/logistics/logistics.cpp
+    src/combat/projectile_manager.cpp
+    src/combat/combat_manager.cpp
+    src/combat/combat_state.cpp
+    src/production/production_manager.cpp
+    src/production/production_state.cpp
+    src/production/requisition_manager.cpp
+    src/network/buffer.cpp
+    src/network/serializer.cpp
+    src/network/portable_snapshot.cpp
+    src/ecs/components/factions.cpp
+    src/ecs/components/territorial_control.cpp
+    src/data/json_parser.cpp
+    src/ai/ai_manager.cpp
+    src/ai/ai_state.cpp
+    src/ai/ai_doctrine.cpp
+    src/simulation/match_record.cpp
+)
+
+add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})
+add_library(mow::sim_legacy ALIAS mow_sim_legacy)
+target_include_directories(mow_sim_legacy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(mow_sim_legacy PUBLIC mow_sim)
+set_target_properties(mow_sim_legacy PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+    target_compile_definitions(mow_sim_legacy PRIVATE NOMINMAX _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(mow_sim_legacy PRIVATE /utf-8 /bigobj)
+endif()
+
 add_executable(mow_sim_tests
     tests/main.cpp
     tests/test_core.cpp
@@ -58,11 +116,11 @@ set_tests_properties(mow_sim_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: 
 # ever puts Godot on mow_sim's include path, the negative test starts passing
 # the compile and this CTest goes red.
 add_library(mow_sim_negative_control OBJECT EXCLUDE_FROM_ALL tests/negative/control.cpp)
-target_link_libraries(mow_sim_negative_control PRIVATE mow_sim)
+target_link_libraries(mow_sim_negative_control PRIVATE mow_sim mow_sim_legacy)
 mow_sim_apply_strict_flags(mow_sim_negative_control)
 
 add_library(mow_sim_negative_godot OBJECT EXCLUDE_FROM_ALL tests/negative/includes_godot.cpp)
-target_link_libraries(mow_sim_negative_godot PRIVATE mow_sim)
+target_link_libraries(mow_sim_negative_godot PRIVATE mow_sim mow_sim_legacy)
 mow_sim_apply_strict_flags(mow_sim_negative_godot)
 
 add_test(NAME sim_negative_control

@@ -130,7 +130,7 @@ Never translate a headless simulation result into a rendering/FPS claim.
 | `gdextension/gd_extension.cpp` | Active Godot native binding |
 | `godot/project/main.gd` | Godot presentation and controls |
 | `godot/project/test.gd` | Native integration smoke test |
-| `src/simulation/` | C++ simulation core |
+| `sim/` | C++ simulation core (`mow_sim`; legacy rules code in `sim/src/<module>/`, built as `mow_sim_legacy`) |
 | `benchmark/scale_benchmark.cpp` | Accepted assertion-backed Goal 02 movement/formation harness |
 | `docs/adr/` | Architecture decisions |
 

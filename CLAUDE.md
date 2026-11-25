@@ -14,10 +14,10 @@ Near-future RTS in C++ and Godot. The game rules run in a deterministic, engine-
 Migration status: the restructure in `docs/architecture/migration-plan.md` is in progress. Commands marked *(planned, S#)* do not exist until that step lands; do not invent them. Today everything builds as one CMake project.
 
 - Build everything (works today, Windows MSVC or Linux g++): `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build --config Release`. This fetches godot-cpp.
-- Build and test the simulation alone, no Godot, network or downloads (works today): `cmake -S sim -B build-sim && cmake --build build-sim && ctest --test-dir build-sim --output-on-failure`.
+- Build and test the whole simulation alone (`mow_sim` plus the legacy rules code `mow_sim_legacy`), no Godot, network or downloads (works today): `cmake -S sim -B build-sim && cmake --build build-sim && ctest --test-dir build-sim --output-on-failure`.
 - Run unit and integration tests (works today): `ctest --test-dir build --output-on-failure -C Release`. Four programs: `rts_tests`, `test_portable_snapshot`, `rts_integration_tests`, `faction_balance`. A zero-test run is a failure.
 - Run determinism, golden-hash, and replay tests *(planned, S13 and S27)*: `ctest --test-dir build -R "determinism|golden|replay|roundtrip"`.
-- Run headless match *(planned, S13)*: `build/tools/mow_runner --seed N --ticks N --commands file`. Until then `Skirmish` (`src/simulation/skirmish.hpp`) runs a match with no Godot and is what `tests/test_skirmish.cpp` uses.
+- Run headless match *(planned, S13)*: `build/tools/mow_runner --seed N --ticks N --commands file`. Until then `Skirmish` (`src/content/skirmish.hpp`) runs a match with no Godot and is what `tests/test_skirmish.cpp` uses.
 - Build the GDExtension (works today): it is the `rts_gdextension` target of the same build; on Windows use `tools/build_windows.ps1`. It copies its DLL into `godot/project/bin/`.
 - Run the game in Godot (works today, Windows): `tools/run_game.ps1`, or double-click `Play vs AI.cmd` to build and start a skirmish. Godot validation scenarios: `python tools/validate.py contracts` or `python tools/validate.py <scenario>`.
 - Banned-token check (works today, also CTests `sim_purity` and `sim_cannot_include_godot`): `python tools/check_sim_purity.py`. Exceptions only in `sim/purity_allowlist.txt`, each with a reason and a removal step; counts may only go down.
@@ -38,7 +38,7 @@ Dependencies point inward only. mow_sim never includes Godot headers, and the bu
 ## ECS conventions
 - Entity = an ID. Component = plain data, no logic. System = logic over every entity having certain components.
 - Prefer many small components over few large ones.
-- Systems run in one explicit order defined in `src/simulation/schedule.cpp` (moves to `sim/core/schedule.cpp` in S11); `Simulation::step()` walks it and `Simulation::run_system` holds the code for each id. That order is a gameplay rule; do not reorder without a test (`tests/test_schedule.cpp` pins it) and a note.
+- Systems run in one explicit order defined in `sim/src/simulation/schedule.cpp`; `Simulation::step()` walks it and `Simulation::run_system` holds the code for each id. That order is a gameplay rule; do not reorder without a test (`tests/test_schedule.cpp` pins it) and a note.
 - Systems keep no hidden state. All state lives in components or world resources so it can be hashed, saved, and replayed.
 - Do not add rich entity classes, repositories, or per-entity update methods inside the simulation.
 - DDD gives us vocabulary and module boundaries (Economy, Combat, Pathfinding, FogOfWar, Production, AI). Use the names in docs/glossary.md and add new terms there.

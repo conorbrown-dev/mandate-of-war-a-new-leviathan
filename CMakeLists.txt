@@ -40,44 +40,7 @@ endif()
 
 # === Source files ===
 
-set(SIMULATION_SOURCES
-    sim/src/ecs/entity.cpp
-    sim/src/ecs/component_manager.cpp
-    sim/src/spatial/spatial_grid.cpp
-    sim/src/pathfinding/pathfinding.cpp
-    sim/src/util/host_io.cpp
-    sim/src/simulation/simulation.cpp
-    sim/src/simulation/schedule.cpp
-    sim/src/simulation/order_state.cpp
-    sim/src/simulation/simulation_state.cpp
-    sim/src/simulation/manager_state.cpp
-    sim/src/simulation/terrain.cpp
-    sim/src/simulation/road_network.cpp
-    sim/src/simulation/power_grid.cpp
-    sim/src/simulation/ports.cpp
-    sim/src/simulation/off_road.cpp
-    sim/src/simulation/command_manager.cpp
-    sim/src/simulation/control_point_battle.cpp
-    sim/src/simulation/reinforcement_delivery.cpp
-    sim/src/simulation/tick_manager.cpp
-    sim/src/logistics/logistics.cpp
-     sim/src/combat/projectile_manager.cpp
-     sim/src/combat/combat_manager.cpp
-     sim/src/combat/combat_state.cpp
-     sim/src/production/production_manager.cpp
-     sim/src/production/production_state.cpp
-     sim/src/production/requisition_manager.cpp
-     sim/src/network/buffer.cpp
-    sim/src/network/serializer.cpp
-    sim/src/network/portable_snapshot.cpp
-     sim/src/ecs/components/factions.cpp
-     sim/src/ecs/components/territorial_control.cpp
-    sim/src/data/json_parser.cpp
-      sim/src/ai/ai_manager.cpp
-      sim/src/ai/ai_state.cpp
-      sim/src/ai/ai_doctrine.cpp
-      sim/src/simulation/match_record.cpp
-)
+# The rules code lives in sim/ (target mow_sim_legacy): see sim/CMakeLists.txt.
 
 # === Include directories ===
 
@@ -87,17 +50,12 @@ set(SIMULATION_SOURCES
 
 # === Simulation library ===
 
-# Windows links the simulation into the extension DLL: nothing here marks
-# symbols for export, and one DLL has no dependency to resolve at load time.
-if(WIN32)
-    add_library(rts_simulation STATIC ${SIMULATION_SOURCES})
-
-else()
-    add_library(rts_simulation SHARED ${SIMULATION_SOURCES})
-endif()
-target_include_directories(rts_simulation PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/sim/src)
-# The simulation core: byte writer, hashing, fixed point. State serializers use it.
-target_link_libraries(rts_simulation PUBLIC mow_sim)
+# rts_simulation is the name the rest of the build already links. The rules code
+# itself is built by the sim/ project (mow_sim_legacy on top of mow_sim); this
+# only adds the include path for the layers around it.
+add_library(rts_simulation INTERFACE)
+target_include_directories(rts_simulation INTERFACE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rts_simulation INTERFACE mow_sim_legacy mow_sim)
 
 # === Network library ===
 
@@ -161,7 +119,7 @@ target_link_libraries(rts_gdextension
     rts_simulation
     godot::cpp
 )
-# The extension finds the simulation library beside itself in godot/project/bin.
+# The simulation is linked into the extension (static), so there is nothing else to find at load time.
 if(APPLE)
     set(RTS_LOADER_RPATH "@loader_path")
 else()
@@ -177,10 +135,6 @@ set_target_properties(rts_gdextension PROPERTIES
 add_custom_command(TARGET rts_gdextension POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory
         ${CMAKE_SOURCE_DIR}/godot/project/bin
-    COMMAND $<$<NOT:$<PLATFORM_ID:Windows>>:${CMAKE_COMMAND}> $<$<NOT:$<PLATFORM_ID:Windows>>:-E> $<$<NOT:$<PLATFORM_ID:Windows>>:copy_if_different>
-        $<$<NOT:$<PLATFORM_ID:Windows>>:$<TARGET_FILE:rts_simulation>>
-        $<$<NOT:$<PLATFORM_ID:Windows>>:${CMAKE_SOURCE_DIR}/godot/project/bin/$<TARGET_FILE_NAME:rts_simulation>>
-    COMMAND_EXPAND_LISTS
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:rts_gdextension>
         ${CMAKE_SOURCE_DIR}/godot/project/bin/$<TARGET_FILE_NAME:rts_gdextension>
@@ -211,7 +165,7 @@ target_include_directories(rts_combat_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 # === Installation ===
 
-install(TARGETS rts_simulation
+install(TARGETS mow_sim_legacy mow_sim
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib
 )
