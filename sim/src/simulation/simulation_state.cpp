@@ -61,8 +61,6 @@ void Simulation::write_full_state(ByteWriter& out) const {
 
     // Orders in and out.
     put_commands(out, command_log_);
-    put_commands(out, playback_);
-    out.u64(playback_cursor_);
     put_commands(out, command_manager_.get_local_commands());
 
     // The match and how it ends.
@@ -250,6 +248,9 @@ void Simulation::write_full_state(ByteWriter& out) const {
     //    and their sequence numbers, air_threats_ (it only triggers a radio
     //    call), fuel_supply_reasons_ and power_notices_ (HUD text).
     //  - the output record of the match, not an input to it: match_record_.
+    //  - the playback script and its cursor (play_back_commands): how orders are being supplied
+    //    from outside, like the network port, not the match. A replay run and the match it
+    //    replays must hash alike, which they could not if the script were in the hash.
     //  - rebuilt on every use from the state above: combat_observers_.
     //  - what the sub-managers leave out is listed in manager_state.cpp.
 }
@@ -359,9 +360,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // Orders in and out.
     stage = "commands";
     std::vector<InputCommand> local_commands;
-    if (!get_commands(in, command_log_) || !get_commands(in, playback_)) return fail();
-    playback_cursor_ = static_cast<size_t>(in.u64());
-    if (!get_commands(in, local_commands) || playback_cursor_ > playback_.size()) return fail();
+    if (!get_commands(in, command_log_) || !get_commands(in, local_commands)) return fail();
     command_manager_.clear();
     if (!command_manager_.inject_local_commands(local_commands)) return fail();
 

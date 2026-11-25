@@ -1,0 +1,59 @@
+#pragma once
+
+// A replay: how a match started and every order that came in from outside the AI, with a hash of
+// the whole simulation every few ticks. Playing it back means building the same world, feeding the
+// same orders on the same ticks, and checking the hashes; a difference is a desync, and the first
+// checkpoint that disagrees names the tick it happened in.
+//
+//   bytes 0..3   the letters "MOWR"
+//   u32          format version (kReplayFormatVersion)
+//   setup        scenario id (string), map size in km (u32), AI assault (bool), AI style and
+//                difficulty overrides (strings, empty = the scenario's own)
+//   u32 + ...    the orders: tick, entity, player, type, x, y, extra, in ascending tick
+//   u32, u64     the last tick and the hash of the whole simulation there
+//   u32 + ...    checkpoints: a tick and a hash, every kReplayCheckpointTicks ticks
+//   u64          FNV-1a 64 of every byte above
+//
+// Little-endian. Another version is refused with both versions in the message. The AI is not
+// recorded: it is part of the simulation and runs again, identically, from the same start. So the
+// orders kept are the ones that did not come from it (see content/match_replay.hpp).
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "network/types.hpp"
+
+namespace rts {
+
+inline constexpr uint32_t kReplayFormatVersion = 1;
+inline constexpr uint32_t kReplayCheckpointTicks = 100;
+
+struct ReplaySetup {
+    std::string scenario_id;
+    uint32_t map_size_km = 40;
+    bool ai_assault = true;
+    std::string ai_doctrine;     // empty: the scenario's own
+    std::string ai_difficulty;   // empty: the scenario's own
+};
+
+struct ReplayCheckpoint {
+    uint32_t tick = 0;
+    uint64_t hash = 0;
+};
+
+struct Replay {
+    ReplaySetup setup;
+    std::vector<InputCommand> commands;      // ascending by tick
+    uint32_t end_tick = 0;
+    uint64_t end_hash = 0;
+    std::vector<ReplayCheckpoint> checkpoints;   // ascending by tick, none after end_tick
+};
+
+std::vector<uint8_t> replay_to_bytes(const Replay& replay);
+
+// Empty on success, otherwise why the bytes are not a replay this build can play.
+std::string replay_from_bytes(std::span<const uint8_t> bytes, Replay& replay);
+
+}  // namespace rts

@@ -58,6 +58,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/simulation_state.cpp
     src/simulation/component_state.cpp
     src/simulation/save_game.cpp
+    src/simulation/replay_file.cpp
     src/simulation/world_builder.cpp
     src/simulation/world_layout.cpp
     src/simulation/manager_state.cpp
