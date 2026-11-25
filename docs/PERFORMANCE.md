@@ -116,3 +116,19 @@ Simulation and presentation measured separately; neither is a frame-rate claim.
   one packet of 2,000 synthetic reports and ends with at most six queued. The
   bridge can deliver at most 64 per side, so a real packet costs about 0.25 ms.
   An idle or speaking announcer costs about 2 microseconds a frame.
+
+# ECS component storage: hash maps to paged arrays (migration step S8) — 2026-11-25
+
+Release build, Windows x86_64, MSVC 19.44. `rts_scale_benchmark <units> 100 100`
+(movement and formation, 100 fixed 50 ms ticks, cache-hit ticks). Three runs
+each, built from the commit before S8 and from S8. Not a rendering or FPS claim.
+
+| Units | Before (avg tick ms, 3 runs) | After (avg tick ms, 3 runs) |
+|---|---|---|
+| 1,000 | 0.260, 0.256, 0.267 | 0.261, 0.247, 0.241 |
+| 5,000 | 1.604, 1.631, 1.628 | 1.316, 1.330, 1.227 |
+
+Final state hash is identical before and after at both sizes (1,000 units:
+18010480966586210294, 5,000 units: 8030476276115019090), so the new storage and
+its ascending-id iteration changed no result in this workload. Run-to-run noise
+on this machine is about 5 percent.

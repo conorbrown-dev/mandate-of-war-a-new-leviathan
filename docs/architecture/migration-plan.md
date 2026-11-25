@@ -1,7 +1,7 @@
 # Migration plan: "ECS in the middle, clean edges around it"
 
-Status: **approved with the recommended defaults (2026-11-25). Stage A (S0 to S3) is done; Stage B has not started.**
-No gameplay code has moved. Next gate: open question 4 (the uncommitted infantry work in the primary checkout) must be settled before S4.
+Status: **approved with the recommended defaults (2026-11-25). Stage A (S0 to S3) is done. Stage B: S4 to S7 are done; S8 is next.**
+The infantry work (#34) was committed on `main` as `2a20c20` and merged into this branch before S4. Gameplay is unchanged so far: the legacy golden matches exactly after every step.
 
 | Step | State | Evidence |
 |---|---|---|
@@ -9,6 +9,10 @@ No gameplay code has moved. Next gate: open question 4 (the uncommitted infantry
 | S1 legacy golden | done | `tests/golden/legacy-msvc-windows.txt`, CTest `legacy_golden`. Only the MSVC recording exists; other platforms report Skipped until recorded. |
 | S2 `mow_sim` skeleton | done | 24 tests (108k checks), negative Godot-include test, purity check and its self-test, all passing; builds standalone. |
 | S3 CMake hygiene | done | Global `include_directories` removed; compile commands unchanged. |
+| S4 dead code | done | `src/render` (dummy renderer, the only glm user), unbuilt `src/gdextension`, `test_dl*.cpp` and Linux-only `rts_benchmark` deleted; glm is no longer fetched. |
+| S5 network out | done | `Simulation` talks to an abstract `NetworkPort`; `NetworkManager` lives in the new `rts_network` library. `Simulation::step()` runs one tick. **Deviations:** the frame-time accumulator stays inside `Simulation::update` until S14, and `step()` takes no command list until S12. |
+| S6 replay and clock out | done | `ReplayRecorder` (new `rts_replay`) watches through `Simulation::set_tick_observer`; `step()` reads no clock (timing is in the legacy `update` driver). |
+| S7 file/env/console out | done | Rules code reaches the world only through `HostIo` (`src/util/host_io.hpp`); new `rts_content` library holds the file-backed host, `Skirmish`, maps, mods, content ids and match history. **Deviation:** JSON for units, research, roads, off-road and heightfields is still parsed inside the simulation library from host-supplied text; definition structs from `mow_content` replace that in S25. |
 
 Known limits of the S1 recording: the AI-match scenario ends in a time-limit draw (21 entities left), and the scripted-assault scenario ends at tick 314 with a win, so late-match behavior is lightly covered. Add scenarios before any step that touches code they do not reach.
 

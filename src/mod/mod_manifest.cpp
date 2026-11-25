@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include "mod_manifest.hpp"
 #include "data/json_parser.hpp"
 #include "simulation/simulation.hpp"

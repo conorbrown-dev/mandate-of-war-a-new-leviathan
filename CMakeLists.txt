@@ -268,6 +268,7 @@ add_executable(rts_integration_tests
     tests/test_unit_separation.cpp
     tests/test_step.cpp
     tests/test_host_io.cpp
+    tests/test_ecs_storage.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)

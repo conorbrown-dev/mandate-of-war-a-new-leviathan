@@ -1,12 +1,12 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "ecs/entity.hpp"
@@ -42,124 +42,162 @@ ComponentMask component_mask() {
     return ComponentMask{1} << component_type<T>();
 }
 
+
+namespace detail {
+
+// A sparse array indexed by entity id, with a defined order.
+//
+// Two levels: a directory per 65,536 ids holding a page per 256 ids, both
+// allocated the first time they are written. Reads are O(1) and never allocate,
+// addresses stay valid until clear(), and for_each() visits ids in ASCENDING
+// order, a function of which ids are present and nothing else (no hashing, no
+// insertion history). Unwritten slots read as V{} (zero).
+template<typename V>
+class PagedArray {
+public:
+    static constexpr uint32_t kPageBits = 8;
+    static constexpr uint32_t kPageSize = 1u << kPageBits;
+    static constexpr uint32_t kDirBits = 8;
+    static constexpr uint32_t kDirPages = 1u << kDirBits;
+
+    V* find(EntityId id) {
+        const auto top = id >> (kPageBits + kDirBits);
+        if (top >= dirs_.size() || !dirs_[top]) return nullptr;
+        auto& page = dirs_[top]->pages[(id >> kPageBits) & (kDirPages - 1)];
+        return page ? &page->values[id & (kPageSize - 1)] : nullptr;
+    }
+    const V* find(EntityId id) const { return const_cast<PagedArray*>(this)->find(id); }
+
+    V& ensure(EntityId id) {
+        const auto top = id >> (kPageBits + kDirBits);
+        if (top >= dirs_.size()) dirs_.resize(static_cast<size_t>(top) + 1);
+        if (!dirs_[top]) dirs_[top] = std::make_unique<Dir>();
+        auto& page = dirs_[top]->pages[(id >> kPageBits) & (kDirPages - 1)];
+        if (!page) page = std::make_unique<Page>();
+        return page->values[id & (kPageSize - 1)];
+    }
+
+    void clear() { dirs_.clear(); }
+
+    // Calls f(id, value) for every slot of every allocated page, ascending by id.
+    // Callers skip slots they consider empty (a zero mask, for instance).
+    template<typename F>
+    void for_each(F&& f) const {
+        for (size_t top = 0; top < dirs_.size(); ++top) {
+            if (!dirs_[top]) continue;
+            for (uint32_t page_index = 0; page_index < kDirPages; ++page_index) {
+                const auto& page = dirs_[top]->pages[page_index];
+                if (!page) continue;
+                const EntityId base = static_cast<EntityId>((top << (kPageBits + kDirBits)) | (page_index << kPageBits));
+                for (uint32_t slot = 0; slot < kPageSize; ++slot) f(static_cast<EntityId>(base + slot), page->values[slot]);
+            }
+        }
+    }
+
+private:
+    struct Page {
+        std::array<V, kPageSize> values{};
+    };
+    struct Dir {
+        std::array<std::unique_ptr<Page>, kDirPages> pages;
+    };
+    std::vector<std::unique_ptr<Dir>> dirs_;
+};
+
+}  // namespace detail
+
+// Component storage. An entity is an id; a component is a plain struct kept in a
+// PagedArray per type; which components an entity has is one bit each in a
+// per-entity mask. Iteration order is ascending entity id wherever the order is
+// not supplied by the caller, so it never depends on hashing, the standard
+// library, or the order things were added and removed.
 class ComponentManager {
 public:
     ComponentManager() = default;
-     
-     template<typename T>
+
+    template<typename T>
     void add_component(EntityId entity, const T& value) {
-        auto& storage = ensure_storage<T>();
-        storage[entity] = value;
-        masks_[entity] |= component_mask<T>();
+        storage_for<T>().values.ensure(entity) = value;
+        masks_.ensure(entity) |= component_mask<T>();
     }
-    
+
     template<typename T>
     void remove_component(EntityId entity) {
+        auto* mask = masks_.find(entity);
+        if (!mask || (*mask & component_mask<T>()) == 0) return;
         if (auto* storage = find_storage<T>()) {
-            storage->erase(entity);
+            if (auto* slot = storage->values.find(entity)) *slot = T{};
         }
-
-        auto mask = masks_.find(entity);
-        if (mask != masks_.end()) {
-            mask->second &= ~component_mask<T>();
-            if (mask->second == 0) {
-                masks_.erase(mask);
-            }
-        }
+        *mask &= ~component_mask<T>();
     }
 
     void remove_entity(EntityId entity) {
-        for (auto& [type, storage] : storages_) {
-            storage->erase(entity);
+        auto* mask = masks_.find(entity);
+        if (!mask || *mask == 0) return;
+        for (size_t type = 0; type < storages_.size(); ++type) {
+            if ((*mask >> type) & 1u && storages_[type]) storages_[type]->erase(entity);
         }
-        masks_.erase(entity);
+        *mask = 0;
     }
-    
+
     void cleanup_dead_entities(const std::vector<EntityId>& active_entities) {
-        const std::unordered_set<EntityId> active(active_entities.begin(), active_entities.end());
+        std::vector<EntityId> active(active_entities);
+        std::sort(active.begin(), active.end());  // total-order: ids are unique values
         std::vector<EntityId> to_remove;
-        for (const auto& [entity_id, _] : masks_) {
-            if (!active.contains(entity_id)) {
-                to_remove.push_back(entity_id);
-            }
-        }
-        for (auto entity : to_remove) {
-            remove_entity(entity);
-        }
+        masks_.for_each([&](EntityId id, ComponentMask mask) {
+            if (mask != 0 && !std::binary_search(active.begin(), active.end(), id)) to_remove.push_back(id);
+        });
+        for (const auto entity : to_remove) remove_entity(entity);
     }
-    
+
     void cleanup_all() {
         masks_.clear();
         storages_.clear();
     }
-    
+
     template<typename T>
     T* get_component(EntityId entity) {
+        if (!has<T>(entity)) return nullptr;
         auto* storage = find_storage<T>();
-        if (!storage) {
-            return nullptr;
-        }
-        auto it = storage->find(entity);
-        if (it != storage->end()) {
-            return &it->second;
-        }
-        return nullptr;
-    }
-    
-    template<typename T>
-    const T* get_component(EntityId entity) const {
-        const auto* storage = find_storage<T>();
-        if (!storage) {
-            return nullptr;
-        }
-        auto it = storage->find(entity);
-        if (it != storage->end()) {
-            return &it->second;
-        }
-        return nullptr;
-    }
-    
-    ComponentMask get_mask(EntityId entity) const {
-        auto it = masks_.find(entity);
-        if (it != masks_.end()) {
-            return it->second;
-        }
-        return 0;
+        return storage ? storage->values.find(entity) : nullptr;
     }
 
+    template<typename T>
+    const T* get_component(EntityId entity) const {
+        if (!has<T>(entity)) return nullptr;
+        const auto* storage = find_storage<T>();
+        return storage ? storage->values.find(entity) : nullptr;
+    }
+
+    ComponentMask get_mask(EntityId entity) const {
+        const auto* mask = masks_.find(entity);
+        return mask ? *mask : 0;
+    }
+
+    // In the order of `active_entities`, which the caller owns.
     template<typename... Components>
     std::vector<EntityId> entities_with(const std::vector<EntityId>& active_entities) const {
         std::vector<EntityId> result;
         result.reserve(active_entities.size());
         const ComponentMask required = (component_mask<Components>() | ...);
-        
         for (auto entity : active_entities) {
-            auto it = masks_.find(entity);
-            if (it != masks_.end()) {
-                if ((it->second & required) == required) {
-                    result.push_back(entity);
-                }
-            }
+            if ((get_mask(entity) & required) == required) result.push_back(entity);
         }
         return result;
     }
-    
+
+    // Every entity that has all the components, in ascending id order.
     template<typename... Components>
     std::vector<EntityId> entities_with() const {
         std::vector<EntityId> result;
         const ComponentMask required = (component_mask<Components>() | ...);
-        for (const auto& [entity, mask] : masks_) {
-            if ((mask & required) == required) {
-                result.push_back(entity);
-            }
-        }
+        masks_.for_each([&](EntityId id, ComponentMask mask) {
+            if (mask != 0 && (mask & required) == required) result.push_back(id);
+        });
         return result;
     }
 
 private:
-    template<typename T>
-    using Storage = std::unordered_map<EntityId, T>;
-
     struct StorageBase {
         virtual ~StorageBase() = default;
         virtual void erase(EntityId entity) = 0;
@@ -167,43 +205,40 @@ private:
 
     template<typename T>
     struct TypedStorage final : StorageBase {
-        Storage<T> values;
-
+        detail::PagedArray<T> values;
         void erase(EntityId entity) override {
-            values.erase(entity);
+            if (auto* slot = values.find(entity)) *slot = T{};
         }
     };
 
     template<typename T>
-    Storage<T>& ensure_storage() {
+    bool has(EntityId entity) const {
+        const auto* mask = masks_.find(entity);
+        return mask && (*mask & component_mask<T>()) != 0;
+    }
+
+    template<typename T>
+    TypedStorage<T>& storage_for() {
         const ComponentType type = component_type<T>();
-        auto [it, inserted] = storages_.try_emplace(type);
-        if (inserted) {
-            it->second = std::make_unique<TypedStorage<T>>();
-        }
-        return static_cast<TypedStorage<T>*>(it->second.get())->values;
+        if (type >= storages_.size()) storages_.resize(static_cast<size_t>(type) + 1);
+        if (!storages_[type]) storages_[type] = std::make_unique<TypedStorage<T>>();
+        return *static_cast<TypedStorage<T>*>(storages_[type].get());
     }
 
     template<typename T>
-    Storage<T>* find_storage() {
-        auto it = storages_.find(component_type<T>());
-        if (it == storages_.end()) {
-            return nullptr;
-        }
-        return &static_cast<TypedStorage<T>*>(it->second.get())->values;
+    TypedStorage<T>* find_storage() {
+        const ComponentType type = component_type<T>();
+        return type < storages_.size() ? static_cast<TypedStorage<T>*>(storages_[type].get()) : nullptr;
     }
 
     template<typename T>
-    const Storage<T>* find_storage() const {
-        auto it = storages_.find(component_type<T>());
-        if (it == storages_.end()) {
-            return nullptr;
-        }
-        return &static_cast<const TypedStorage<T>*>(it->second.get())->values;
+    const TypedStorage<T>* find_storage() const {
+        const ComponentType type = component_type<T>();
+        return type < storages_.size() ? static_cast<const TypedStorage<T>*>(storages_[type].get()) : nullptr;
     }
 
-    std::unordered_map<ComponentType, std::unique_ptr<StorageBase>> storages_;
-    std::unordered_map<EntityId, ComponentMask> masks_;
+    detail::PagedArray<ComponentMask> masks_;
+    std::vector<std::unique_ptr<StorageBase>> storages_;  // indexed by ComponentType
 };
 
 } // namespace rts

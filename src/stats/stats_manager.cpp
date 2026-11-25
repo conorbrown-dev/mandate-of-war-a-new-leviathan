@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include "stats_manager.hpp"
 #include <fstream>
 #include <algorithm>

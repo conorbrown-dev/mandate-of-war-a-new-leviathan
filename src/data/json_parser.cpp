@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include "json_parser.hpp"
 #include <cctype>
 #include <stdexcept>

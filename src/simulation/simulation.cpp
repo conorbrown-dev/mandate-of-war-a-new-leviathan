@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include <set>
 #include "combat/air_domain.hpp"
 #include <algorithm>
