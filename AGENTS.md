@@ -53,7 +53,7 @@ Before making changes, read:
 5. **Tests must assert behavior.** Console claims, successful symbol lookup, or a zero exit code without assertions are not sufficient evidence.
 6. **Keep benchmarks honest.** Separate simulation timing from Godot presentation/FPS. Use representative moving/active workloads and isolated simulation state.
 7. **Use canonical Godot loading.** `godot/project/rts.gdextension` is the active descriptor; GDScript instantiates `RtsExtension`. Do not reintroduce `DynamicLibrary`, custom `project.godot` extension sections, or bare-name `dlopen`.
-8. **Do not mislabel rendering.** The visible unit view uses Godot `MultiMeshInstance3D`. The current C++ `Renderer` is a dummy CPU-side path, not proven GPU rendering.
+8. **Do not mislabel rendering.** The visible unit view uses Godot `MultiMeshInstance3D`. The C++ simulation has no renderer (the old dummy CPU renderer was removed in migration step S4).
 9. **Run milestone benchmarks** when scaling validation is required and record commands, build type, hardware, workload, and results in `docs/PERFORMANCE.md`.
 10. **Update documentation after every task.** Keep `docs/CURRENT_STATE.md`, `docs/NEXT_TASKS.md`, and when relevant `docs/OPENCODE_HANDOFF.md` aligned with verified reality.
 11. **Use Codex for required reviews** at the checkpoints named in the charter/milestone documents. Evaluate findings; do not blindly accept them.
@@ -132,7 +132,6 @@ Never translate a headless simulation result into a rendering/FPS claim.
 | `godot/project/test.gd` | Native integration smoke test |
 | `src/simulation/` | C++ simulation core |
 | `benchmark/scale_benchmark.cpp` | Accepted assertion-backed Goal 02 movement/formation harness |
-| `benchmark/benchmark.cpp` | Provisional integration diagnostic; not milestone benchmark evidence |
 | `docs/adr/` | Architecture decisions |
 
 ## Baseline Commands
@@ -157,4 +156,4 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-CTest currently discovers three executables: `rts_tests`, `test_portable_snapshot`, and `rts_integration_tests`. Report both the CTest discovery result and the direct runner assertion counts; do not treat console checkmarks from `rts_benchmark` as tests.
+CTest currently discovers three executables: `rts_tests`, `test_portable_snapshot`, and `rts_integration_tests`. Report both the CTest discovery result and the direct runner assertion counts; do not treat console checkmarks from benchmark programs as tests.

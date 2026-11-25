@@ -13,7 +13,7 @@ Near-future RTS in C++ and Godot. The game rules run in a deterministic, engine-
 ## Commands
 Migration status: the restructure in `docs/architecture/migration-plan.md` is in progress. Commands marked *(planned, S#)* do not exist until that step lands; do not invent them. Today everything builds as one CMake project.
 
-- Build everything (works today, Windows MSVC or Linux g++): `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build --config Release`. This fetches godot-cpp and glm.
+- Build everything (works today, Windows MSVC or Linux g++): `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build --config Release`. This fetches godot-cpp.
 - Build and test the simulation alone, no Godot, network or downloads (works today): `cmake -S sim -B build-sim && cmake --build build-sim && ctest --test-dir build-sim --output-on-failure`.
 - Run unit and integration tests (works today): `ctest --test-dir build --output-on-failure -C Release`. Four programs: `rts_tests`, `test_portable_snapshot`, `rts_integration_tests`, `faction_balance`. A zero-test run is a failure.
 - Run determinism, golden-hash, and replay tests *(planned, S13 and S27)*: `ctest --test-dir build -R "determinism|golden|replay|roundtrip"`.

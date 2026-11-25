@@ -25,13 +25,7 @@ FetchContent_Declare(
     GIT_TAG 9c8aeff0f58ad030f3d1030e8262de1322cd0ccd
     GIT_SHALLOW FALSE
 )
-FetchContent_Declare(
-    glm
-    GIT_REPOSITORY https://github.com/g-truc/glm.git
-    GIT_TAG 1.0.1
-    GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(godot-cpp glm)
+FetchContent_MakeAvailable(godot-cpp)
 
 enable_testing()
 
@@ -76,8 +70,6 @@ set(SIMULATION_SOURCES
     src/network/tcp_transport.cpp
     src/replay/replay_writer.cpp
     src/replay/replay_reader.cpp
-    src/render/mesh.cpp
-    src/render/renderer.cpp
      src/ecs/components/factions.cpp
      src/ecs/components/territorial_control.cpp
     src/data/json_parser.cpp
@@ -107,7 +99,6 @@ else()
     add_library(rts_simulation SHARED ${SIMULATION_SOURCES})
 endif()
 target_include_directories(rts_simulation PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(rts_simulation PUBLIC glm::glm)
 
 # === GDExtension library ===
 
@@ -145,15 +136,7 @@ add_custom_command(TARGET rts_gdextension POST_BUILD
     COMMENT "Copying RTS native libraries into the Godot project"
 )
 
-# === Benchmark ===
-
-# The integration diagnostic reads Linux process memory and loads the library
-# by path, so it is Linux-only.
-if(NOT WIN32)
-    add_executable(rts_benchmark benchmark/benchmark.cpp)
-    target_link_libraries(rts_benchmark rts_simulation)
-    target_include_directories(rts_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
-endif()
+# === Benchmarks ===
 
 # The accepted movement/formation harness (tools/validate.py simulation_scale_1000).
 add_executable(rts_intel_benchmark benchmark/intel_benchmark.cpp)

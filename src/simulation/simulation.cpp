@@ -1922,16 +1922,6 @@ size_t Simulation::issue_requisition_commands(const std::vector<EntityId>& ids, 
     return issue_commands(ids, player, CommandType::REQUISITION, x, y, static_cast<uint32_t>(unit_type));
 }
 
-void Simulation::render_add_unit(float x, float y, uint32_t unit_type) {
-    renderer_.add_unit_instance(x, y, unit_type);
-}
-
-void Simulation::render_update() {
-    renderer_.begin_frame();
-    renderer_.draw_all();
-    renderer_.end_frame();
-}
-
 namespace {
 constexpr uint32_t kVisionRefreshTicks = 5;
 }
@@ -4587,26 +4577,6 @@ extern "C" {
     int network_receive_delta_snapshot(uint32_t* snapshot_data) {
         DeltaSnapshot* snapshot = reinterpret_cast<DeltaSnapshot*>(snapshot_data);
         return get_simulation()->network_manager().receive_delta_snapshot(*snapshot) ? 1 : 0;
-    }
-    
-    // --- Rendering extern "C" wrappers ---
-    
-    void render_add_unit(float x, float y, uint32_t unit_type) {
-        get_simulation()->renderer().add_unit_instance(x, y, unit_type);
-    }
-    
-    void render_update() {
-        get_simulation()->renderer().begin_frame();
-        get_simulation()->renderer().draw_all();
-        get_simulation()->renderer().end_frame();
-    }
-    
-    void set_debug_mode(bool enabled) {
-        get_simulation()->renderer().set_debug_mode(enabled);
-    }
-    
-    int render_get_instance_count() {
-        return get_simulation()->renderer().get_instance_count();
     }
     
     // Faction extern "C" wrappers

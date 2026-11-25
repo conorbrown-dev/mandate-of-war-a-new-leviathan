@@ -130,10 +130,6 @@ int simulation_get_unit_positions(
 int simulation_get_unit_headings(const int32_t* entity_ids, int entity_count, float* headings, int heading_capacity);
 int simulation_get_unit_steering_state(int entity_id, float* heading, float* desired_heading, float* speed);
 int simulation_get_unit_off_road_state(int entity_id, float* wear, float* distance, float* speed_multiplier);
-void render_add_unit(float x, float y, uint32_t unit_type);
-void render_update();
-int render_get_instance_count();
-void set_debug_mode(bool enabled);
 void simulation_initialize_faction(int faction_id, float x, float y);
 int simulation_create_unit_with_type(float x, float y, int unit_type, int faction_id);
 int logistics_carrier_deck_occupancy(int facility_id);
@@ -2019,26 +2015,6 @@ public:
             state.clear();
         }
         return state;
-    }
-
-    void render_add_unit_instance(double x, double y, int64_t unit_type) const {
-        ::render_add_unit(
-            static_cast<float>(x),
-            static_cast<float>(y),
-            static_cast<uint32_t>(unit_type)
-        );
-    }
-
-    void update_renderer() const {
-        ::render_update();
-    }
-
-    int64_t get_render_instance_count() const {
-        return ::render_get_instance_count();
-    }
-
-    void set_renderer_debug_mode(bool enabled) const {
-        ::set_debug_mode(enabled);
     }
 
     Dictionary map_loader_load_map(const String& path) {

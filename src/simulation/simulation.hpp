@@ -17,7 +17,6 @@
 #include "production/production_manager.hpp"
 #include "network/network_manager.hpp"
 #include "replay/replay_writer.hpp"
-#include "render/renderer.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
 #include "airfield_approach.hpp"
@@ -198,11 +197,6 @@ public:
         UnitType unit_type
     );
 
-    // Rendering
-    void render_add_unit(float x, float y, uint32_t unit_type);
-    void render_update();
-    int render_get_instance_count() const { return renderer_.get_instance_count(); }
-
     size_t entity_count() const { return entity_manager_.entity_count(); }
     // Every unit and structure. A port's facility entity is not one: it exists
     // only so weapons can shoot at a held port.
@@ -250,7 +244,6 @@ public:
      NetworkManager& network_manager() { return network_manager_; }
      CommandManager& command_manager() { return command_manager_; }
      ComponentManager& component_manager() { return component_manager_; }
-     Renderer& renderer() { return renderer_; }
      AIManager& ai_manager() { return *ai_manager_; }
      Terrain& terrain() { return terrain_; }
      const Terrain& terrain() const { return terrain_; }
@@ -602,7 +595,6 @@ private:
     ProductionManager production_manager_;
     NetworkManager network_manager_;
     CommandManager command_manager_;
-    Renderer renderer_;
     ReplayWriter& replay_writer() { return replay_writer_; }
     ReplayWriter replay_writer_;
     std::unordered_map<EntityId, MoveTarget> move_targets_;
