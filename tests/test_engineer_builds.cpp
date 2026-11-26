@@ -110,6 +110,27 @@ TEST(a_dead_engineer_places_nothing) {
     check(camp.pending() == 0 && camp.queued() == 0, "the build goes with the engineer");
 }
 
+TEST(an_engineer_stands_off_a_site_on_the_line_it_approaches_from) {
+    // The engineer starts 300 m west and 400 m south of the site, so it waits on that same line.
+    Camp diagonal;
+    const auto walker = static_cast<EntityId>(diagonal.simulation.create_unit_with_type(-15800.0f, -1900.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
+    check(diagonal.simulation.issue_engineer_build_command(walker, kSide, kOutpost, -15500.0f, -1500.0f) == 1, "the order is queued");
+    diagonal.simulation.step();
+    const auto& build = diagonal.simulation.order_state().pending_builds.at(walker).front();
+    const float back_x = build.approach.x - build.target.x, back_y = build.approach.y - build.target.y;
+    const float distance = std::sqrt(back_x * back_x + back_y * back_y);
+    check(distance > 7.0f, "clear of the site");
+    check(std::abs(back_x / distance + 0.6f) < 0.001f && std::abs(back_y / distance + 0.8f) < 0.001f, "toward where it came from");
+
+    // Standing on the site there is no such line, so it backs off to the west.
+    Camp on_top;
+    const auto stander = static_cast<EntityId>(on_top.simulation.create_unit_with_type(-15500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
+    check(on_top.simulation.issue_engineer_build_command(stander, kSide, kOutpost, -15500.0f, -1500.0f) == 1, "the order is queued on the spot");
+    on_top.simulation.step();
+    const auto& here = on_top.simulation.order_state().pending_builds.at(stander).front();
+    check(here.approach.x < here.target.x - 7.0f && std::abs(here.approach.y - here.target.y) < 0.001f, "due west of the site");
+}
+
 TEST(a_build_order_is_refused_for_the_wrong_unit_side_or_site) {
     Camp camp;
     const auto tank = static_cast<EntityId>(camp.simulation.create_unit_with_type(-17400.0f, -1500.0f, UnitType::INDUSTRIAL_MBT, kSide));

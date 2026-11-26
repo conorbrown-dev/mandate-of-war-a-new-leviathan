@@ -98,4 +98,8 @@ inline bool in_reach(Coord ax, Coord ay, Coord bx, Coord by, Coord reach) {
     return within(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay), to_fixed(reach));
 }
 
+// The point a `fraction` (0 to 1) of the way from `a` to `b`, on one axis. Plain arithmetic, which
+// every machine rounds alike; std::lerp's formula is the library's own and may not be.
+inline Coord along(Coord a, Coord b, Coord fraction) { return a + (b - a) * fraction; }
+
 } // namespace rts::motion

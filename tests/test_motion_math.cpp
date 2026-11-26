@@ -139,3 +139,15 @@ TEST(spiral_placement_angles_agree_with_the_c_library_even_after_many_turns) {
               "the same direction as the library gives for that float angle");
     }
 }
+
+TEST(a_point_part_of_the_way_along_a_line_matches_the_c_library) {
+    // Road samples use this in place of std::lerp, whose formula differs between libraries.
+    mow::sim::Pcg32 rng(21, 1);
+    for (int i = 0; i < 20000; ++i) {
+        const auto place = [&rng] { return static_cast<float>(static_cast<int>(rng.bounded(160001)) - 80000) * 0.25f; };
+        const float a = place(), b = place();
+        const float fraction = static_cast<float>(rng.bounded(1001)) / 1000.0f;
+        check(std::abs(motion::along(a, b, fraction) - std::lerp(a, b, fraction)) < 0.005f, "within 5 mm anywhere on the largest map");
+        check(motion::along(a, b, 0.0f) == a && std::abs(motion::along(a, b, 1.0f) - b) < 0.005f, "it starts and ends at the ends");
+    }
+}

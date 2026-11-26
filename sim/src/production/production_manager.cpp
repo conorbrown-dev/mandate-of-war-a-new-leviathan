@@ -1,7 +1,7 @@
+#include "simulation/coord.hpp"
 #include "production/production_manager.hpp"
 #include "util/host_io.hpp"
 #include <algorithm>
-#include <cmath>
 #include "ecs/components/factions.hpp"
 #include "simulation/structure_sites.hpp"
 #include "simulation/fuel_supply.hpp"
@@ -75,13 +75,13 @@ void ProductionManager::add_resource_node(EntityId node_id, const ResourceNode& 
 }
 
 void ProductionManager::extract_resource(EntityId extractor_id, float delta_ms) {
-    if (!std::isfinite(delta_ms) || delta_ms <= 0) return;
+    if (!is_finite(delta_ms) || delta_ms <= 0) return;
     auto found = state_.extractors.find(extractor_id);
     if (found == state_.extractors.end()) return;
     auto& extractor = found->second;
     auto node_it = state_.resource_nodes.find(extractor.resource_node_id);
     if (!extractor.active || node_it == state_.resource_nodes.end() ||
-        !std::isfinite(extractor.extraction_rate) || extractor.extraction_rate <= 0) return;
+        !is_finite(extractor.extraction_rate) || extractor.extraction_rate <= 0) return;
     auto& node = node_it->second;
     if (node.depleted) return;
     float amount = std::min(node.amount, extractor.extraction_rate * delta_ms / 50.0f);
@@ -134,7 +134,7 @@ TacticalResources* ProductionManager::tactical_resources(EntityId storage_id) {
 }
 
 bool ProductionManager::set_tactical_power(EntityId storage_id, float generation_mw, float demand_mw) {
-    if (!std::isfinite(generation_mw) || !std::isfinite(demand_mw) || generation_mw < 0.0f || demand_mw < 0.0f) return false;
+    if (!is_finite(generation_mw) || !is_finite(demand_mw) || generation_mw < 0.0f || demand_mw < 0.0f) return false;
     auto* resources = tactical_resources(storage_id);
     if (!resources) return false;
     resources->power = {generation_mw, demand_mw};
@@ -183,7 +183,7 @@ void ProductionManager::update_transports(float delta_ms) {
 void ProductionManager::update_extractors(float delta_ms) {
     std::vector<EntityId> ids;
     for (const auto& [id, extractor] : state_.extractors) ids.push_back(id);
-    std::sort(ids.begin(), ids.end());
+    std::sort(ids.begin(), ids.end());   // total-order: ids are unique
     for (auto id : ids) extract_resource(id, delta_ms);
 }
 
@@ -191,7 +191,7 @@ void ProductionManager::update_construction_queues(float delta_ms) {
     const float dt = delta_ms / 1000.0f;
     std::vector<EntityId> ids;
     for (const auto& [id, line] : state_.production_lines) ids.push_back(id);
-    std::sort(ids.begin(), ids.end());
+    std::sort(ids.begin(), ids.end());   // total-order: ids are unique
     for (auto id : ids) {
         auto& line = state_.production_lines.at(id);
         line.active_jobs = 0;
@@ -227,7 +227,7 @@ void ProductionManager::update_construction_queues(float delta_ms) {
 }
 
 void ProductionManager::update_all(float delta_ms) {
-    if (!std::isfinite(delta_ms) || delta_ms <= 0) return;
+    if (!is_finite(delta_ms) || delta_ms <= 0) return;
     update_extractors(delta_ms);
     update_construction_queues(delta_ms);
     update_transports(delta_ms);

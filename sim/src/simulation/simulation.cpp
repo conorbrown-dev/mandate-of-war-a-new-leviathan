@@ -1430,14 +1430,14 @@ void Simulation::update_site_captures() {
         const auto* health = component_manager_.get_component<Health>(capture.unit);
         if (node == production_manager_.resource_nodes().end() || extractor == production_manager_.extractors().end() ||
             !position || !faction || (health && health->is_dead)) return true;
-        if (std::hypot(position->x - node->second.x, position->y - node->second.y) <= kSiteCaptureRadius) {
+        if (motion::in_reach(position->x, position->y, node->second.x, node->second.y, kSiteCaptureRadius)) {
             extractor->second.storage_id = production_manager_.faction_line(faction->faction_id);
             component_manager_.add_component(capture.unit, Harvester{capture.node, 0.0f, 0.0f});
             return true;
         }
         const auto target = orders_.move_targets.find(capture.unit);
         return target == orders_.move_targets.end() ||
-            std::hypot(target->second.arrival.x - node->second.x, target->second.arrival.y - node->second.y) > kSiteCaptureRadius;
+            !motion::in_reach(target->second.arrival.x, target->second.arrival.y, node->second.x, node->second.y, kSiteCaptureRadius);
     });
 }
 
@@ -2003,11 +2003,13 @@ constexpr Coord kBuildArrivalMeters = 4.0f;           // how close the engineer 
 bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     const auto* position = component_manager_.get_component<Position>(engineer);
     if (!position) return false;
-    Coord dx = build.target.x - position->x, dy = build.target.y - position->y;
-    Coord length = std::hypot(dx, dy);
-    if (length * length < 0.001f) { dx = 1.0f; dy = 0.0f; length = 1.0f; }
-    dx /= length;
-    dy /= length;
+    // The direction from the engineer to the site; due +x if it is standing on it.
+    Fixed toward_x = to_fixed(build.target.x) - to_fixed(position->x);
+    Fixed toward_y = to_fixed(build.target.y) - to_fixed(position->y);
+    Fixed length = motion::length(toward_x, toward_y);
+    if (length < to_fixed(0.0316227766f)) { toward_x = Fixed::one(); toward_y = Fixed::zero(); length = Fixed::one(); }
+    const Coord dx = to_coord(toward_x / length);
+    const Coord dy = to_coord(toward_y / length);
     Coord standoff = kUnitSiteStandoffMeters;
     if (build.build_type >= 100) {
         // Stand just past the structure's clearance, on the side the engineer comes from.
@@ -3008,8 +3010,8 @@ void Simulation::logistics_phase(float delta_ms) {
         const auto* facility=component_manager_.get_component<RecoveryFacility>(plane->target_base);
         if (!facility || get_unit_is_dead(plane->target_base)) continue;
         const float dx=facility->x-plane->x, dy=facility->y-plane->y;
-        const float distance=std::hypot(dx,dy);
-        const float step=std::min(distance,plane->cruise_speed*delta_ms/1000.0f);
+        const auto distance=motion::distance_between(plane->x,plane->y,facility->x,facility->y);
+        const auto step=std::min(distance,plane->cruise_speed*delta_ms/1000.0f);
         if (distance>0 && step>0) { plane->x+=dx/distance*step; plane->y+=dy/distance*step; }
         logistics_manager_.queue_aircraft_for_landing(id,plane->target_base);
     }
@@ -5102,15 +5104,15 @@ bool Simulation::validate_engineer_placement(float x, float y) const {
 bool Simulation::validate_road_placement(float start_x, float start_y, float end_x, float end_y) const {
     if (!std::isfinite(start_x) || !std::isfinite(start_y) ||
         !std::isfinite(end_x) || !std::isfinite(end_y)) return false;
-    const float length = std::hypot(end_x - start_x, end_y - start_y);
+    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
     if (length < pathfinding_.cell_size() || length > 12000.0f) return false;
 
     const int samples = std::max(2, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
     float previous_height = terrain_.height_at(start_x, start_y);
     for (int index = 0; index <= samples; ++index) {
         const float fraction = static_cast<float>(index) / static_cast<float>(samples);
-        const float x = std::lerp(start_x, end_x, fraction);
-        const float y = std::lerp(start_y, end_y, fraction);
+        const float x = motion::along(start_x, end_x, fraction);
+        const float y = motion::along(start_y, end_y, fraction);
         if (!is_land_position(x, y) ||
             !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return false;
         const float height = terrain_.height_at(x, y);
@@ -5123,7 +5125,7 @@ bool Simulation::validate_road_placement(float start_x, float start_y, float end
 
 bool Simulation::add_public_road(float start_x, float start_y, float end_x, float end_y) {
     if (!std::isfinite(start_x) || !std::isfinite(start_y) || !std::isfinite(end_x) || !std::isfinite(end_y)) return false;
-    const float length = std::hypot(end_x - start_x, end_y - start_y);
+    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
     if (length < 50.0f || length > 20000.0f) return false;
     const int count = std::max(1, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
     for (int sample = 0; sample <= count; ++sample) {
@@ -5143,7 +5145,7 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, float start_x, f
     const auto* faction = component_manager_.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner || !validate_road_placement(start_x, start_y, end_x, end_y)) return false;
 
-    const float length = std::hypot(end_x - start_x, end_y - start_y);
+    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
     const auto& road_settings = get_road_settings();
     if (!production_manager_.deduct_faction_resources(owner, to_coord(road_settings.material_cost), 0.0f)) return false;
     return road_network_.queue(
@@ -5195,13 +5197,13 @@ void Simulation::apply_completed_road(const RoadSegment& segment) {
     const Coord end_x = to_coord(segment.end_x), end_y = to_coord(segment.end_y);
     const Coord dx = end_x - start_x;
     const Coord dy = end_y - start_y;
-    const float length = std::hypot(dx, dy);
+    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
     const int samples = std::max(2, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
     const int cell_radius = std::max(0, static_cast<int>(std::ceil(to_coord(segment.width) / pathfinding_.cell_size())));
     for (int index = 0; index <= samples; ++index) {
         const float fraction = static_cast<float>(index) / static_cast<float>(samples);
-        const Coord x = std::lerp(start_x, end_x, fraction);
-        const Coord y = std::lerp(start_y, end_y, fraction);
+        const Coord x = motion::along(start_x, end_x, fraction);
+        const Coord y = motion::along(start_y, end_y, fraction);
         const int center_x = pathfinding_.to_grid_x(x);
         const int center_y = pathfinding_.to_grid_y(y);
         for (int row = center_y - cell_radius; row <= center_y + cell_radius; ++row) {
