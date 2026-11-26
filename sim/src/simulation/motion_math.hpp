@@ -41,6 +41,14 @@ inline int compare_distance(Fixed x, Fixed y, Fixed reach) {
     return squared < limit ? -1 : (squared == limit ? 0 : 1);
 }
 inline bool closer_than(Fixed x, Fixed y, Fixed reach) { return compare_distance(x, y, reach) < 0; }
+// Whether (x, y) is strictly shorter than (ox, oy), exactly.
+inline bool squared_less(Fixed x, Fixed y, Fixed ox, Fixed oy) {
+    const std::uint64_t ax = magnitude_of(x), ay = magnitude_of(y), bx = magnitude_of(ox), by = magnitude_of(oy);
+    if (ax > kExactLimit || ay > kExactLimit || bx > kExactLimit || by > kExactLimit) {
+        return mow::sim::length(x, y) < mow::sim::length(ox, oy);
+    }
+    return ax * ax + ay * ay < bx * bx + by * by;
+}
 inline bool within(Fixed x, Fixed y, Fixed reach) { return compare_distance(x, y, reach) <= 0; }
 
 // What a per-second amount adds in one tick. Dividing by the tick rate is exact for whole numbers
@@ -69,6 +77,16 @@ inline Angle orbit_step(Fixed speed, Fixed radius) {
     const std::int64_t per_second = speed.raw() * std::int64_t{683565276} / radius.raw();
     return Angle::from_raw(static_cast<std::uint32_t>(static_cast<std::uint64_t>(
         per_second / static_cast<std::int64_t>(mow::sim::kTicksPerSecond))));
+}
+
+// Which cell of a grid with cells `cell_metres` wide a coordinate is in: floor(value / cell),
+// exact (the conversion rounds down, so a point never crosses a cell edge).
+inline std::int64_t grid_cell(Coord value, int cell_metres) {
+    const std::int64_t at = to_fixed_floor(value).raw();
+    const std::int64_t cell = std::int64_t{cell_metres} * Fixed::kOneRaw;
+    std::int64_t index = at / cell;
+    if (at % cell != 0 && at < 0) --index;
+    return index;
 }
 
 } // namespace rts::motion

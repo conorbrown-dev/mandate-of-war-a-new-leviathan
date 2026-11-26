@@ -740,13 +740,13 @@ bool VisionMap::read(ByteReader& in) {
 
 void VisionMap::write_heights(ByteWriter& out) const {
     out.u32(static_cast<uint32_t>(heights_.size()));
-    for (const auto height : heights_) put_f32(out, height);
+    for (const Fixed height : heights_) out.i64(height.raw());
 }
 
 bool VisionMap::read_heights(ByteReader& in) {
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 4) || count != heights_.size()) return false;
-    for (auto& height : heights_) height = get_f32(in);
+    if (!plausible(in, count, 8) || count != heights_.size()) return false;
+    for (Fixed& height : heights_) height = Fixed::from_raw(in.i64());
     return in.ok();
 }
 

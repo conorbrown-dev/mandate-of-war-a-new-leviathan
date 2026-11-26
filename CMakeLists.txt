@@ -251,6 +251,7 @@ add_executable(rts_integration_tests
     tests/test_pathfinding_fixed.cpp
     tests/test_motion_math.cpp
     tests/test_combat_fixed.cpp
+    tests/test_vision_fixed.cpp
     tests/test_fuel_supply.cpp
     tests/test_power_grid.cpp
     tests/test_ports.cpp

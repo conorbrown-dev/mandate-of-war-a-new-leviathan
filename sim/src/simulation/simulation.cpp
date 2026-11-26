@@ -1506,7 +1506,10 @@ bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
 
 EntityId Simulation::find_nearest_visible_enemy(FactionId faction, float x, float y, float max_range) const {
     EntityId nearest = 0;
-    float nearest_dist_sq = max_range * max_range;
+    const Fixed from_x = to_fixed(x), from_y = to_fixed(y);
+    // The distance to beat: the range itself, then the nearest enemy found. Compared exactly.
+    Fixed best_x = mow::sim::min(mow::sim::max(to_fixed(max_range), Fixed::zero()), Fixed::from_int(40000));
+    Fixed best_y;
     
     for (auto enemy : spatial_grid().query_in_region(x, y, max_range)) {
         const auto* enemy_faction = component_manager_.get_component<Faction>(enemy);
@@ -1517,10 +1520,11 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, float x, floa
         const auto* position = component_manager_.get_component<Position>(enemy);
         if (!position) continue;
         
-        float dx = position->x - x, dy = position->y - y;
-        float dist_sq = dx*dx + dy*dy;
-        if (dist_sq < nearest_dist_sq && (!vision_active_ || is_watched(faction, enemy, position->x, position->y))) {
-            nearest_dist_sq = dist_sq;
+        const Fixed dx = to_fixed(position->x) - from_x, dy = to_fixed(position->y) - from_y;
+        if (motion::squared_less(dx, dy, best_x, best_y) &&
+            (!vision_active_ || is_watched(faction, enemy, position->x, position->y))) {
+            best_x = dx;
+            best_y = dy;
             nearest = enemy;
         }
     }
@@ -1528,11 +1532,14 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, float x, floa
 }
 
 bool Simulation::is_position_visible_to(FactionId faction, float x, float y) const {
-    if (!std::isfinite(x) || !std::isfinite(y)) return false;
+    if (!is_finite(x) || !is_finite(y)) return false;
     if (vision_active_) return vision_map_.visible(faction, x, y);
+    // Whether (x, y) lies within `reach` of a point.
+    const auto reaches = [at_x = to_fixed(x), at_y = to_fixed(y)](Coord from_x, Coord from_y, Coord reach) {
+        return motion::within(to_fixed(from_x) - at_x, to_fixed(from_y) - at_y, to_fixed(reach));
+    };
     for (const auto& source : vision_sources_) {
-        const float dx = source.x - x, dy = source.y - y;
-        if (source.faction == faction && dx * dx + dy * dy <= source.radius * source.radius) return true;
+        if (source.faction == faction && reaches(source.x, source.y, source.radius)) return true;
     }
     if (combat_observers_active_) {
         const size_t index = static_cast<size_t>(faction);
@@ -1543,9 +1550,8 @@ bool Simulation::is_position_visible_to(FactionId faction, float x, float y) con
             const auto* weapon = component_manager_.get_component<Weapon>(observer);
             const auto* origin = component_manager_.get_component<Position>(observer);
             if (!health || health->is_dead || health->current <= 0 || !origin) continue;
-            const float range = sensor ? sensor->view_range : (weapon ? weapon->range : 0);
-            const float dx = origin->x - x, dy = origin->y - y;
-            if (std::isfinite(range) && range > 0 && dx * dx + dy * dy <= range * range) return true;
+            const auto range = sensor ? sensor->view_range : (weapon ? weapon->range : 0);
+            if (is_finite(range) && range > 0 && reaches(origin->x, origin->y, range)) return true;
         }
         return false;
     }
@@ -2121,15 +2127,17 @@ void Simulation::refresh_contact_grid() {
         const auto* faction = component_manager_.get_component<Faction>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
         if (health && health->is_dead) continue;
-        const int cell_x = static_cast<int>(std::floor(position->x / movement::kContactCellMeters)) & (movement::kContactGridCells - 1);
-        const int cell_y = static_cast<int>(std::floor(position->y / movement::kContactCellMeters)) & (movement::kContactGridCells - 1);
+        constexpr int cell_metres = static_cast<int>(movement::kContactCellMeters);
+        const int cell_x = static_cast<int>(motion::grid_cell(position->x, cell_metres) & (movement::kContactGridCells - 1));
+        const int cell_y = static_cast<int>(motion::grid_cell(position->y, cell_metres) & (movement::kContactGridCells - 1));
         contact_grid_[cell_y * movement::kContactGridCells + cell_x] |= static_cast<uint8_t>(1u << static_cast<int>(faction->faction_id));
     }
 }
 
 bool Simulation::near_enemy(float x, float y, FactionId faction) const {
-    const int cell_x = static_cast<int>(std::floor(x / movement::kContactCellMeters));
-    const int cell_y = static_cast<int>(std::floor(y / movement::kContactCellMeters));
+    constexpr int cell_metres = static_cast<int>(movement::kContactCellMeters);
+    const int cell_x = static_cast<int>(motion::grid_cell(x, cell_metres));
+    const int cell_y = static_cast<int>(motion::grid_cell(y, cell_metres));
     const uint8_t own = static_cast<uint8_t>(1u << static_cast<int>(faction));
     for (int row = cell_y - 2; row <= cell_y + 2; ++row) {
         for (int column = cell_x - 2; column <= cell_x + 2; ++column) {
@@ -3260,8 +3268,7 @@ bool Simulation::has_unit_near(FactionId faction, float x, float y, float radius
         const auto* owner = component_manager_.get_component<Faction>(entity);
         const auto* position = component_manager_.get_component<Position>(entity);
         if (!owner || owner->faction_id != faction || !position || is_airborne(entity)) continue;
-        const float dx = position->x - x, dy = position->y - y;
-        if (dx * dx + dy * dy <= radius * radius) return true;
+        if (motion::within(to_fixed(position->x) - to_fixed(x), to_fixed(position->y) - to_fixed(y), to_fixed(radius))) return true;
     }
     return false;
 }
@@ -3579,10 +3586,10 @@ void Simulation::refresh_vision() {
                 is_watched(faction, entity, position->x, position->y)) continue;
             const bool detected = is_airborne(entity) ? intel_map_.visible_in_sky(faction, position->x, position->y)
                                                       : intel_map_.visible(faction, position->x, position->y);
-            if (detected) cells.emplace(static_cast<int>(std::floor(position->x / 100.0f)),
-                                        static_cast<int>(std::floor(position->y / 100.0f)));
+            if (detected) cells.emplace(static_cast<int>(motion::grid_cell(position->x, VisionMap::kCellSize)),
+                                        static_cast<int>(motion::grid_cell(position->y, VisionMap::kCellSize)));
         }
-        for (const auto& [x,y] : cells) contacts.push_back({x*100.0f+50.0f, y*100.0f+50.0f});
+        for (const auto& [x,y] : cells) contacts.push_back({static_cast<Coord>(x * 100 + 50), static_cast<Coord>(y * 100 + 50)});
     }
     update_air_threat_reports();
     ++vision_revision_;

@@ -18,7 +18,7 @@
 // fields (S14a), so a version 1 replay would report a desync that is not one.
 //
 // 3 the checkpoint hashes cover the fixed-point state of S15. 4 and of S16's pathfinding grids.
-// 5 and of S18's tick-counted reloads and shells.
+// 5 and of S18's tick-counted reloads and shells. 6 and of S19's vision heights.
 //
 // Little-endian. Another version is refused with both versions in the message. The AI is not
 // recorded: it is part of the simulation and runs again, identically, from the same start. So the
@@ -33,7 +33,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 5;
+inline constexpr uint32_t kReplayFormatVersion = 6;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 
 struct ReplaySetup {
