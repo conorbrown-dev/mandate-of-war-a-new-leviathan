@@ -264,6 +264,7 @@ TEST(attack_order_takes_a_vtol_off_its_way_home) {
     require(enemy >= 0, "enemy spawns");
     order_return(s, vtol);
     for (int tick = 0; tick < 10; ++tick) s.step();
+    require(plane(s, vtol).status == Aircraft::Status::RETURNING, "it was on its way");
     require(s.issue_attack_commands({vtol}, kFaction, static_cast<EntityId>(enemy)) == 1, "attack accepted");
     s.step();
     require(plane(s, vtol).status == Aircraft::Status::AIRBORNE, "no longer returning");
