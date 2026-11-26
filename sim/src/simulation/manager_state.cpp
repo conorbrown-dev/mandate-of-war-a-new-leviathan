@@ -286,9 +286,9 @@ void LogisticsManager::write(ByteWriter& out) const {
 void Pathfinding::write(ByteWriter& out) const {
     out.i32(grid_width_);
     out.i32(grid_height_);
-    put_f32(out, cell_size_);
-    put_f32(out, origin_x_);
-    put_f32(out, origin_y_);
+    out.i64(cell_size_.raw());
+    out.i64(origin_x_.raw());
+    out.i64(origin_y_.raw());
     out.u32(static_cast<uint32_t>(walkable_.size()));
     uint8_t packed = 0;
     int bits = 0;
@@ -298,7 +298,7 @@ void Pathfinding::write(ByteWriter& out) const {
     }
     if (bits != 0) out.u8(packed);
     out.u32(static_cast<uint32_t>(traversal_costs_.size()));
-    for (const float cost : traversal_costs_) put_f32(out, cost);
+    for (const Fixed cost : traversal_costs_) out.i64(cost.raw());
 }
 
 void SpatialGrid::write(ByteWriter& out) const {
@@ -648,14 +648,14 @@ bool LogisticsManager::read(ByteReader& in) {
 bool Pathfinding::read(ByteReader& in) {
     const int32_t width = in.i32();
     const int32_t height = in.i32();
-    const auto cell_size = get_f32(in);
-    const auto origin_x = get_f32(in);
-    const auto origin_y = get_f32(in);
+    const Fixed cell_size = Fixed::from_raw(in.i64());
+    const Fixed origin_x = Fixed::from_raw(in.i64());
+    const Fixed origin_y = Fixed::from_raw(in.i64());
     const uint32_t cells = in.u32();
     // A grid is at most a few hundred cells a side; refuse a header that cannot be one.
     if (!in.ok() || width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
         static_cast<uint64_t>(width) * static_cast<uint64_t>(height) != cells ||
-        !(cell_size > 0.0f) || !plausible(in, (static_cast<uint64_t>(cells) + 7) / 8, 1)) return false;
+        !(cell_size > Fixed::zero()) || !plausible(in, (static_cast<uint64_t>(cells) + 7) / 8, 1)) return false;
     std::vector<bool> walkable(cells);
     uint8_t packed = 0;
     for (uint32_t i = 0; i < cells; ++i) {
@@ -663,10 +663,10 @@ bool Pathfinding::read(ByteReader& in) {
         walkable[i] = ((packed >> (i % 8)) & 1u) != 0;
     }
     const uint32_t cost_count = in.u32();
-    if (!plausible(in, cost_count, 4) || (cost_count != 0 && cost_count != cells)) return false;
+    if (!plausible(in, cost_count, 8) || (cost_count != 0 && cost_count != cells)) return false;
     decltype(traversal_costs_) costs;
     costs.reserve(cost_count);
-    for (uint32_t i = 0; i < cost_count; ++i) costs.push_back(get_f32(in));
+    for (uint32_t i = 0; i < cost_count; ++i) costs.push_back(Fixed::from_raw(in.i64()));
     if (!in.ok()) return false;
     grid_width_ = width;
     grid_height_ = height;

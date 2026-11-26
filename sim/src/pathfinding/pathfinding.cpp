@@ -1,7 +1,7 @@
 #include "pathfinding/pathfinding.hpp"
 
 #include <algorithm>
-#include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <limits>
 #include <queue>
@@ -13,9 +13,9 @@ namespace rts {
 
 namespace {
 
-std::size_t checked_grid_size(int width, int height, float cell_size, float origin_x, float origin_y) {
-    if (width <= 0 || height <= 0 || !std::isfinite(cell_size) || cell_size <= 0.0f ||
-        !std::isfinite(origin_x) || !std::isfinite(origin_y)) {
+std::size_t checked_grid_size(int width, int height, Coord cell_size, Coord origin_x, Coord origin_y) {
+    if (width <= 0 || height <= 0 || !is_finite(cell_size) || to_fixed(cell_size) <= Fixed::zero() ||
+        !is_finite(origin_x) || !is_finite(origin_y)) {
         throw std::invalid_argument("Pathfinding grid dimensions, cell size, and origin must be finite and valid");
     }
 
@@ -27,50 +27,77 @@ std::size_t checked_grid_size(int width, int height, float cell_size, float orig
     return width_size * height_size;
 }
 
-int world_to_grid_coordinate(float value, float cell_size, float origin) {
-    const double scaled = (static_cast<double>(value) - static_cast<double>(origin)) /
-        static_cast<double>(cell_size);
-    if (!std::isfinite(scaled) ||
-        scaled < static_cast<double>(std::numeric_limits<int>::min()) ||
-        scaled > static_cast<double>(std::numeric_limits<int>::max())) {
-        return std::numeric_limits<int>::min();
-    }
-    return static_cast<int>(std::floor(scaled));
+// floor(a / b) for b > 0, exact in integers.
+std::int64_t floor_div(std::int64_t a, std::int64_t b) {
+    std::int64_t quotient = a / b;
+    if ((a % b != 0) && (a < 0)) --quotient;
+    return quotient;
 }
 
 constexpr int NEIGHBOR_X[] = {0, 0, -1, 1};
 constexpr int NEIGHBOR_Y[] = {-1, 1, 0, 0};
 
+// "How far along the ray" as an exact fraction: numerator / length, both whole numbers of raw
+// units. Two of them are compared by cross-multiplying in 128 bits, so a ray that passes exactly
+// through a corner is seen to, and one that misses it by a single unit is not.
+struct Crossing {
+    bool never = true;
+    std::uint64_t numerator = 0;
+    std::uint64_t length = 1;
+};
+
+// -1, 0 or 1 as a comes before, with, or after b.
+int compare(const Crossing& a, const Crossing& b) {
+    if (a.never || b.never) return a.never == b.never ? 0 : (a.never ? 1 : -1);
+    const auto left = mow::sim::detail::mul_u64(a.numerator, b.length);
+    const auto right = mow::sim::detail::mul_u64(b.numerator, a.length);
+    if (left.hi != right.hi) return left.hi < right.hi ? -1 : 1;
+    if (left.lo != right.lo) return left.lo < right.lo ? -1 : 1;
+    return 0;
+}
+
+std::uint64_t magnitude(std::int64_t value) {
+    return value < 0 ? static_cast<std::uint64_t>(-value) : static_cast<std::uint64_t>(value);
+}
+
 } // namespace
 
-Pathfinding::Pathfinding(int grid_width, int grid_height, float cell_size, float origin_x, float origin_y)
+Pathfinding::Pathfinding(int grid_width, int grid_height, Coord cell_size, Coord origin_x, Coord origin_y)
     : grid_width_(grid_width),
       grid_height_(grid_height),
-      cell_size_(cell_size),
-      origin_x_(origin_x),
-      origin_y_(origin_y),
+      cell_size_(to_fixed(cell_size)),
+      origin_x_(to_fixed(origin_x)),
+      origin_y_(to_fixed(origin_y)),
       walkable_(checked_grid_size(grid_width, grid_height, cell_size, origin_x, origin_y), true),
-      traversal_costs_(walkable_.size(), 1.0f) {}
+      traversal_costs_(walkable_.size(), Fixed::one()) {}
 
 int Pathfinding::index(int x, int y) const {
     return y * grid_width_ + x;
 }
 
-int Pathfinding::to_grid_x(float x) const {
-    return world_to_grid_coordinate(x, cell_size_, origin_x_);
+int Pathfinding::cell_of(Fixed value, Fixed origin) const {
+    const std::int64_t cell = floor_div((value - origin).raw(), cell_size_.raw());
+    if (cell < std::numeric_limits<int>::min() || cell > std::numeric_limits<int>::max()) {
+        return std::numeric_limits<int>::min();
+    }
+    return static_cast<int>(cell);
 }
 
-int Pathfinding::to_grid_y(float y) const {
-    return world_to_grid_coordinate(y, cell_size_, origin_y_);
+int Pathfinding::to_grid_x(Coord x) const {
+    return is_finite(x) ? cell_of(to_fixed_floor(x), origin_x_) : std::numeric_limits<int>::min();
 }
 
-float Pathfinding::to_world_x(int x) const {
-    return origin_x_ + x * cell_size_ + cell_size_ / 2.0f;
+int Pathfinding::to_grid_y(Coord y) const {
+    return is_finite(y) ? cell_of(to_fixed_floor(y), origin_y_) : std::numeric_limits<int>::min();
 }
 
-float Pathfinding::to_world_y(int y) const {
-    return origin_y_ + y * cell_size_ + cell_size_ / 2.0f;
+Fixed Pathfinding::cell_centre(int cell, Fixed origin) const {
+    return origin + Fixed::from_int(cell) * cell_size_ + cell_size_ / Fixed::from_int(2);
 }
+
+Coord Pathfinding::to_world_x(int x) const { return to_coord(cell_centre(x, origin_x_)); }
+
+Coord Pathfinding::to_world_y(int y) const { return to_coord(cell_centre(y, origin_y_)); }
 
 void Pathfinding::set_cell(int x, int y, bool walkable) {
     if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) {
@@ -84,10 +111,9 @@ void Pathfinding::set_cell(int x, int y, bool walkable) {
     }
 }
 
-void Pathfinding::set_traversal_cost(int x, int y, float cost) {
-    if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_ ||
-        !std::isfinite(cost) || cost <= 0.0f) return;
-    const float bounded_cost = std::clamp(cost, 0.25f, 4.0f);
+void Pathfinding::set_traversal_cost(int x, int y, Coord cost) {
+    if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_ || !is_finite(cost) || !(cost > 0)) return;
+    const Fixed bounded_cost = mow::sim::clamp(to_fixed(cost), Fixed::from_ratio(1, 4), Fixed::from_int(4));
     const int cell_index = index(x, y);
     if (traversal_costs_[cell_index] != bounded_cost) {
         traversal_costs_[cell_index] = bounded_cost;
@@ -96,46 +122,56 @@ void Pathfinding::set_traversal_cost(int x, int y, float cost) {
 }
 
 void Pathfinding::clear_traversal_costs() {
-    std::fill(traversal_costs_.begin(), traversal_costs_.end(), 1.0f);
+    std::fill(traversal_costs_.begin(), traversal_costs_.end(), Fixed::one());
     clear_cache();
 }
 
-float Pathfinding::traversal_cost(int x, int y) const {
-    if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) return 1.0f;
+Fixed Pathfinding::cost_at(int x, int y) const {
+    if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) return Fixed::one();
     return traversal_costs_[index(x, y)];
 }
 
-float Pathfinding::movement_speed_multiplier(float world_x, float world_y) const {
-    const float cost = traversal_cost(to_grid_x(world_x), to_grid_y(world_y));
-    return std::clamp(1.0f / cost, 0.5f, 1.75f);
+Coord Pathfinding::traversal_cost(int x, int y) const { return to_coord(cost_at(x, y)); }
+
+Coord Pathfinding::movement_speed_multiplier(Coord world_x, Coord world_y) const {
+    const Fixed cost = cost_at(to_grid_x(world_x), to_grid_y(world_y));
+    return to_coord(mow::sim::clamp(Fixed::one() / cost, Fixed::from_ratio(1, 2), Fixed::from_ratio(7, 4)));
 }
 
-void Pathfinding::block_world_area(float world_x, float world_y, float radius) {
-    if (!std::isfinite(world_x) || !std::isfinite(world_y) || !std::isfinite(radius) || radius < 0.0f) return;
+void Pathfinding::block_world_area(Coord world_x, Coord world_y, Coord radius) {
+    if (!is_finite(world_x) || !is_finite(world_y) || !is_finite(radius) || radius < 0) return;
     const int center_x = to_grid_x(world_x);
     const int center_y = to_grid_y(world_y);
-    const int cell_radius = std::max(0, static_cast<int>(std::ceil(radius / cell_size_)));
+    // ceil(radius / cell), in whole raw units.
+    const std::int64_t reach = to_fixed_ceil(radius).raw();
+    const int cell_radius = static_cast<int>(std::clamp<std::int64_t>(
+        floor_div(reach + cell_size_.raw() - 1, cell_size_.raw()), 0, grid_width_ + grid_height_));
+    // A cell is blocked when its distance in cells is at most cell_radius + 0.01. In whole numbers:
+    // 10000 * (dx*dx + dy*dy) <= (100 * cell_radius + 1) squared.
+    const std::int64_t limit = (std::int64_t{100} * cell_radius + 1) * (std::int64_t{100} * cell_radius + 1);
     for (int y = center_y - cell_radius; y <= center_y + cell_radius; ++y) {
         for (int x = center_x - cell_radius; x <= center_x + cell_radius; ++x) {
             if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) continue;
-            if (std::hypot(static_cast<float>(x - center_x), static_cast<float>(y - center_y)) <= static_cast<float>(cell_radius) + 0.01f) {
-                set_cell(x, y, false);
-            }
+            const std::int64_t dx = x - center_x, dy = y - center_y;
+            if (10000 * (dx * dx + dy * dy) <= limit) set_cell(x, y, false);
         }
     }
 }
 
-void Pathfinding::block_world_rectangle(float world_x, float world_y, float half_width, float half_height) {
-    if (!std::isfinite(world_x) || !std::isfinite(world_y) ||
-        !std::isfinite(half_width) || !std::isfinite(half_height) ||
-        half_width < 0.0f || half_height < 0.0f) return;
-    const int min_x = to_grid_x(world_x - half_width - cell_size_ * 0.5f);
-    const int max_x = to_grid_x(world_x + half_width + cell_size_ * 0.5f);
-    const int min_y = to_grid_y(world_y - half_height - cell_size_ * 0.5f);
-    const int max_y = to_grid_y(world_y + half_height + cell_size_ * 0.5f);
-    for (int y = min_y; y <= max_y; ++y) {
-        for (int x = min_x; x <= max_x; ++x) {
-            set_cell(x, y, false);
+void Pathfinding::block_world_rectangle(Coord world_x, Coord world_y, Coord half_width, Coord half_height) {
+    if (!is_finite(world_x) || !is_finite(world_y) || !is_finite(half_width) || !is_finite(half_height) ||
+        half_width < 0 || half_height < 0) return;
+    const Fixed half_cell = cell_size_ / Fixed::from_int(2);
+    const Fixed x = to_fixed(world_x), y = to_fixed(world_y);
+    const Fixed reach_x = to_fixed(half_width) + half_cell, reach_y = to_fixed(half_height) + half_cell;
+    // Clamped to the grid first, so a rectangle far outside costs nothing.
+    const int min_x = std::max(cell_of(x - reach_x, origin_x_), 0);
+    const int max_x = std::min(cell_of(x + reach_x, origin_x_), grid_width_ - 1);
+    const int min_y = std::max(cell_of(y - reach_y, origin_y_), 0);
+    const int max_y = std::min(cell_of(y + reach_y, origin_y_), grid_height_ - 1);
+    for (int row = min_y; row <= max_y; ++row) {
+        for (int column = min_x; column <= max_x; ++column) {
+            set_cell(column, row, false);
         }
     }
 }
@@ -152,14 +188,14 @@ void Pathfinding::clear_blocks() {
     clear_cache();
 }
 
-float Pathfinding::heuristic(int x, int y, int dx, int dy) const {
+Fixed Pathfinding::heuristic(int x, int y, int dx, int dy) {
     // Traversal costs may be lower than one on completed roads. Scale the
     // Manhattan lower bound by the cheapest possible cell so A* remains
     // admissible when road routes are cheaper than direct off-road travel.
-    return static_cast<float>(std::abs(x - dx) + std::abs(y - dy)) * 0.25f;
+    return Fixed::from_ratio(std::abs(x - dx) + std::abs(y - dy), 4);
 }
 
-std::vector<std::pair<float, float>> Pathfinding::find_path(float sx, float sy, float dx, float dy) const {
+std::vector<std::pair<Coord, Coord>> Pathfinding::find_path(Coord sx, Coord sy, Coord dx, Coord dy) const {
     const int sx_grid = to_grid_x(sx);
     const int sy_grid = to_grid_y(sy);
     const int dx_grid = to_grid_x(dx);
@@ -175,9 +211,10 @@ std::vector<std::pair<float, float>> Pathfinding::find_path(float sx, float sy, 
 
     struct OpenNode {
         int cell;
-        float g_score;
-        float f_score;
+        Fixed g_score;
+        Fixed f_score;
     };
+    // A strict total order (score, then distance, then cell), so every machine pops the same node.
     struct LowerScoreFirst {
         bool operator()(const OpenNode& lhs, const OpenNode& rhs) const {
             if (lhs.f_score != rhs.f_score) {
@@ -193,13 +230,14 @@ std::vector<std::pair<float, float>> Pathfinding::find_path(float sx, float sy, 
     const int cell_count = grid_width_ * grid_height_;
     const int start_cell = index(sx_grid, sy_grid);
     const int destination_cell = index(dx_grid, dy_grid);
-    std::vector<float> g_scores(cell_count, std::numeric_limits<float>::infinity());
-    std::vector<int> came_from(cell_count, -1);
-    std::vector<bool> closed(cell_count, false);
+    const Fixed unreached = Fixed::max();
+    std::vector<Fixed> g_scores(static_cast<std::size_t>(cell_count), unreached);
+    std::vector<int> came_from(static_cast<std::size_t>(cell_count), -1);
+    std::vector<bool> closed(static_cast<std::size_t>(cell_count), false);
     std::priority_queue<OpenNode, std::vector<OpenNode>, LowerScoreFirst> open_set;
 
-    g_scores[start_cell] = 0.0f;
-    open_set.push({start_cell, 0.0f, heuristic(sx_grid, sy_grid, dx_grid, dy_grid)});
+    g_scores[start_cell] = Fixed::zero();
+    open_set.push({start_cell, Fixed::zero(), heuristic(sx_grid, sy_grid, dx_grid, dy_grid)});
 
     while (!open_set.empty()) {
         const OpenNode current = open_set.top();
@@ -210,7 +248,7 @@ std::vector<std::pair<float, float>> Pathfinding::find_path(float sx, float sy, 
         }
 
         if (current.cell == destination_cell) {
-            std::vector<std::pair<float, float>> path;
+            std::vector<std::pair<Coord, Coord>> path;
             for (int cell = destination_cell; cell != -1; cell = came_from[cell]) {
                 path.push_back({to_world_x(cell % grid_width_), to_world_y(cell / grid_width_)});
             }
@@ -233,7 +271,7 @@ std::vector<std::pair<float, float>> Pathfinding::find_path(float sx, float sy, 
                 continue;
             }
 
-            const float tentative_g = current.g_score + traversal_cost(neighbor_x, neighbor_y);
+            const Fixed tentative_g = current.g_score + cost_at(neighbor_x, neighbor_y);
             if (tentative_g < g_scores[neighbor_cell]) {
                 g_scores[neighbor_cell] = tentative_g;
                 came_from[neighbor_cell] = current.cell;
@@ -249,13 +287,13 @@ std::vector<std::pair<float, float>> Pathfinding::find_path(float sx, float sy, 
     return {};
 }
 
-std::vector<std::pair<float, float>> Pathfinding::generate_flow_field(float dx, float dy) const {
+std::vector<std::pair<Coord, Coord>> Pathfinding::generate_flow_field(Coord dx, Coord dy) const {
     const int dx_grid = to_grid_x(dx);
     const int dy_grid = to_grid_y(dy);
     const CachedFlowField* cached = ensure_flow_field(dx_grid, dy_grid);
-    std::vector<std::pair<float, float>> flow_field(
+    std::vector<std::pair<Coord, Coord>> flow_field(
         static_cast<std::size_t>(grid_width_ * grid_height_),
-        {0.0f, 0.0f}
+        {Coord(0), Coord(0)}
     );
     if (!cached) {
         return flow_field;
@@ -263,14 +301,14 @@ std::vector<std::pair<float, float>> Pathfinding::generate_flow_field(float dx, 
 
     for (std::size_t cell = 0; cell < cached->size(); ++cell) {
         flow_field[cell] = {
-            static_cast<float>((*cached)[cell].x),
-            static_cast<float>((*cached)[cell].y)
+            static_cast<Coord>((*cached)[cell].x),
+            static_cast<Coord>((*cached)[cell].y)
         };
     }
     return flow_field;
 }
 
-bool Pathfinding::prewarm_flow_field(float dx, float dy) const {
+bool Pathfinding::prewarm_flow_field(Coord dx, Coord dy) const {
     return ensure_flow_field(to_grid_x(dx), to_grid_y(dy)) != nullptr;
 }
 
@@ -290,17 +328,20 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
         static_cast<std::size_t>(grid_width_ * grid_height_),
         CachedDirection{0, 0}
     );
-    std::vector<int> came_from(grid_width_ * grid_height_, -1);
-    std::vector<float> distance(grid_width_ * grid_height_, std::numeric_limits<float>::infinity());
-    using QueueEntry = std::pair<float, int>;
+    const Fixed unreached = Fixed::max();
+    std::vector<int> came_from(static_cast<std::size_t>(grid_width_ * grid_height_), -1);
+    std::vector<Fixed> distance(static_cast<std::size_t>(grid_width_ * grid_height_), unreached);
+    // (distance, cell) pairs pop in a strict total order.
+    using QueueEntry = std::pair<std::int64_t, int>;
     std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<QueueEntry>> queue;
     const int destination_cell = index(dx_grid, dy_grid);
-    queue.push({0.0f, destination_cell});
-    distance[destination_cell] = 0.0f;
+    queue.push({0, destination_cell});
+    distance[destination_cell] = Fixed::zero();
 
     while (!queue.empty()) {
-        const auto [current_distance, current_cell] = queue.top();
+        const auto [current_raw, current_cell] = queue.top();
         queue.pop();
+        const Fixed current_distance = Fixed::from_raw(current_raw);
         if (current_distance != distance[current_cell]) continue;
 
         const int x = current_cell % grid_width_;
@@ -313,11 +354,11 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
             }
 
             const int neighbor_cell = index(neighbor_x, neighbor_y);
-            const float candidate_distance = current_distance + traversal_cost(neighbor_x, neighbor_y);
+            const Fixed candidate_distance = current_distance + cost_at(neighbor_x, neighbor_y);
             if (candidate_distance < distance[neighbor_cell]) {
                 distance[neighbor_cell] = candidate_distance;
                 came_from[neighbor_cell] = current_cell;
-                queue.push({candidate_distance, neighbor_cell});
+                queue.push({candidate_distance.raw(), neighbor_cell});
             }
         }
     }
@@ -329,7 +370,7 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
                 continue;
             }
 
-            if (!std::isfinite(distance[cell])) {
+            if (distance[cell] == unreached) {
                 continue;
             }
 
@@ -354,19 +395,20 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
     return &inserted->second;
 }
 
-std::pair<float, float> Pathfinding::flow_direction(float x, float y, float dx, float dy) const {
+std::pair<Coord, Coord> Pathfinding::flow_direction(Coord x, Coord y, Coord dx, Coord dy) const {
     const int x_grid = to_grid_x(x);
     const int y_grid = to_grid_y(y);
     const int dx_grid = to_grid_x(dx);
     const int dy_grid = to_grid_y(dy);
+    const std::pair<Coord, Coord> nowhere{Coord(0), Coord(0)};
     if (!is_walkable(dx_grid, dy_grid)) {
         log_message("DEBUG: flow_direction destination not walkable at (%d,%d)\n", dx_grid, dy_grid);
-        return {0.0f, 0.0f};
+        return nowhere;
     }
 
     const CachedFlowField* cached = ensure_flow_field(dx_grid, dy_grid);
     if (!cached) {
-        return {0.0f, 0.0f};
+        return nowhere;
     }
 
     // A structure can finish on top of the engineer that built it. Let that unit
@@ -383,21 +425,18 @@ std::pair<float, float> Pathfinding::flow_direction(float x, float y, float dx, 
                 }
                 const CachedDirection neighbor_direction = (*cached)[index(neighbor_x, neighbor_y)];
                 if (neighbor_direction.x != 0 || neighbor_direction.y != 0) {
-                    return {
-                        static_cast<float>(NEIGHBOR_X[direction]),
-                        static_cast<float>(NEIGHBOR_Y[direction])
-                    };
+                    return {static_cast<Coord>(NEIGHBOR_X[direction]), static_cast<Coord>(NEIGHBOR_Y[direction])};
                 }
             }
         }
-        return {0.0f, 0.0f};
+        return nowhere;
     }
 
     const CachedDirection direction = (*cached)[index(x_grid, y_grid)];
-    return {static_cast<float>(direction.x), static_cast<float>(direction.y)};
+    return {static_cast<Coord>(direction.x), static_cast<Coord>(direction.y)};
 }
 
-bool Pathfinding::has_line_of_sight(float sx, float sy, float dx, float dy) const {
+bool Pathfinding::has_line_of_sight(Coord sx, Coord sy, Coord dx, Coord dy) const {
     int x = to_grid_x(sx);
     int y = to_grid_y(sy);
     const int destination_x = to_grid_x(dx);
@@ -406,40 +445,44 @@ bool Pathfinding::has_line_of_sight(float sx, float sy, float dx, float dy) cons
         return false;
     }
 
-    const double ray_x = static_cast<double>(dx) - static_cast<double>(sx);
-    const double ray_y = static_cast<double>(dy) - static_cast<double>(sy);
-    const int step_x = ray_x > 0.0 ? 1 : (ray_x < 0.0 ? -1 : 0);
-    const int step_y = ray_y > 0.0 ? 1 : (ray_y < 0.0 ? -1 : 0);
-    const double infinity = std::numeric_limits<double>::infinity();
+    // Both ends are inside the grid (they are in walkable cells), so every number here is small.
+    const Fixed start_x = to_fixed_floor(sx), start_y = to_fixed_floor(sy);
+    const std::int64_t ray_x = (to_fixed_floor(dx) - start_x).raw();
+    const std::int64_t ray_y = (to_fixed_floor(dy) - start_y).raw();
+    const int step_x = ray_x > 0 ? 1 : (ray_x < 0 ? -1 : 0);
+    const int step_y = ray_y > 0 ? 1 : (ray_y < 0 ? -1 : 0);
 
-    const double next_boundary_x = static_cast<double>(origin_x_) +
-        static_cast<double>(x + (step_x > 0 ? 1 : 0)) * static_cast<double>(cell_size_);
-    const double next_boundary_y = static_cast<double>(origin_y_) +
-        static_cast<double>(y + (step_y > 0 ? 1 : 0)) * static_cast<double>(cell_size_);
-    double next_x = step_x == 0 ? infinity : (next_boundary_x - static_cast<double>(sx)) / ray_x;
-    double next_y = step_y == 0 ? infinity : (next_boundary_y - static_cast<double>(sy)) / ray_y;
-    const double delta_x = step_x == 0 ? infinity : static_cast<double>(cell_size_) / std::abs(ray_x);
-    const double delta_y = step_y == 0 ? infinity : static_cast<double>(cell_size_) / std::abs(ray_y);
+    // How far (in raw units along its own axis) the ray must go to its first grid line.
+    const auto first_line = [this](int cell, int step, Fixed origin, Fixed start) {
+        const Fixed boundary = origin + Fixed::from_int(cell + (step > 0 ? 1 : 0)) * cell_size_;
+        return magnitude((boundary - start).raw());
+    };
+    Crossing next_x, next_y;
+    if (step_x != 0) next_x = {false, first_line(x, step_x, origin_x_, start_x), magnitude(ray_x)};
+    if (step_y != 0) next_y = {false, first_line(y, step_y, origin_y_, start_y), magnitude(ray_y)};
 
     while (x != destination_x || y != destination_y) {
         // An endpoint on a grid boundary belongs to its destination cell.
         // Do not step past that cell while the other axis catches up.
-        if (x == destination_x) next_x = infinity;
-        if (y == destination_y) next_y = infinity;
-        if (next_x < next_y) {
+        if (x == destination_x) next_x.never = true;
+        if (y == destination_y) next_y.never = true;
+        if (next_x.never && next_y.never) return false;   // cannot get there along this ray
+        const int order = compare(next_x, next_y);
+        if (order < 0) {
             x += step_x;
-            next_x += delta_x;
-        } else if (next_y < next_x) {
+            next_x.numerator += static_cast<std::uint64_t>(cell_size_.raw());
+        } else if (order > 0) {
             y += step_y;
-            next_y += delta_y;
+            next_y.numerator += static_cast<std::uint64_t>(cell_size_.raw());
         } else {
+            // Exactly through a corner: both cells beside it must be open.
             if (!is_walkable(x + step_x, y) || !is_walkable(x, y + step_y)) {
                 return false;
             }
             x += step_x;
             y += step_y;
-            next_x += delta_x;
-            next_y += delta_y;
+            next_x.numerator += static_cast<std::uint64_t>(cell_size_.raw());
+            next_y.numerator += static_cast<std::uint64_t>(cell_size_.raw());
         }
 
         if (!is_walkable(x, y)) {

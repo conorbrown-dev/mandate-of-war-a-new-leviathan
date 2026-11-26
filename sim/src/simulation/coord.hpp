@@ -35,6 +35,20 @@ inline Fixed to_fixed(Coord value) {
     return Fixed::from_raw(raw);
 }
 
+// Coord to Fixed rounding toward minus infinity (or plus infinity). Used where the result is
+// floor-divided into cells: floor(floor(v) / cell) is the same cell as floor(v / cell) exactly, so
+// a point is never moved across a cell edge by the conversion. NaN is 0.
+inline Fixed to_fixed_floor(Coord value) {
+    if (!(value == value)) return Fixed::zero();
+    const auto scaled = value * 65536.0;
+    if (scaled >= 9.0e18) return Fixed::max();
+    if (scaled <= -9.0e18) return Fixed::min();
+    std::int64_t raw = static_cast<std::int64_t>(scaled);
+    if (scaled < static_cast<decltype(scaled)>(raw)) --raw;
+    return Fixed::from_raw(raw);
+}
+inline Fixed to_fixed_ceil(Coord value) { return -to_fixed_floor(-value); }
+
 // Fixed to Coord: the nearest representable value (a conversion and an exact division by 2^16).
 inline Coord to_coord(Fixed value) {
     return static_cast<Coord>(value.raw()) / static_cast<Coord>(65536);

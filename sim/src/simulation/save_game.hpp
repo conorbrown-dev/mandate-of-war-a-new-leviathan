@@ -21,6 +21,7 @@
 // 3 the fixed-point stage began (S15): terrain, roads, off-road settings, the spatial grid and
 // airfield approaches hold Fixed values as raw 64-bit integers. Later slices of Stage D change
 // more of the state and bump this again when they land.
+// 4 the pathfinding grids (cell size, origin, traversal costs) are Fixed raw integers (S16).
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -34,7 +35,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 3;
+inline constexpr uint32_t kSaveFormatVersion = 4;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

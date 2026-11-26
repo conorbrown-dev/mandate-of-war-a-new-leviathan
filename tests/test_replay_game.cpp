@@ -126,7 +126,7 @@ TEST(a_file_that_is_not_a_replay_or_is_damaged_is_refused) {
     auto wrong_signature = good;
     wrong_signature[0] = 'X';
     check(replay_from_bytes(wrong_signature, target).find("signature") != std::string::npos, "wrong signature");
-    for (const uint32_t other : {0u, 1u, 2u, kReplayFormatVersion + 1, 77u}) {   // 1 is the version before S14a
+    for (const uint32_t other : {0u, 1u, 3u, kReplayFormatVersion + 1, 77u}) {   // 1 is the version before S14a
         auto versioned = good;
         versioned[4] = static_cast<uint8_t>(other);
         const std::string problem = replay_from_bytes(versioned, target);
