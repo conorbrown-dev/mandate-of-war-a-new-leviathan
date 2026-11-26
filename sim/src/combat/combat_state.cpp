@@ -85,8 +85,9 @@ void write_projectile_state(ByteWriter& out, const ProjectileState& s) {
         put_f32(out, p.x); put_f32(out, p.y);
         put_f32(out, p.vel_x); put_f32(out, p.vel_y);
         put_f32(out, p.speed); put_f32(out, p.damage);
-        put_f32(out, p.aoe_radius); put_f32(out, p.time_alive);
-        put_f32(out, p.max_lifetime);
+        put_f32(out, p.aoe_radius);
+        out.u32(p.age_ticks);
+        out.u32(p.lifetime_ticks);
         out.boolean(p.active);
         out.u8(static_cast<uint8_t>(p.faction_id));
         out.boolean(p.hits_ground);
@@ -107,8 +108,9 @@ bool read_projectile_state(ByteReader& in, ProjectileState& s) {
         p.x = get_f32(in); p.y = get_f32(in);
         p.vel_x = get_f32(in); p.vel_y = get_f32(in);
         p.speed = get_f32(in); p.damage = get_f32(in);
-        p.aoe_radius = get_f32(in); p.time_alive = get_f32(in);
-        p.max_lifetime = get_f32(in);
+        p.aoe_radius = get_f32(in);
+        p.age_ticks = in.u32();
+        p.lifetime_ticks = in.u32();
         p.active = in.boolean();
         p.faction_id = static_cast<FactionId>(in.u8());
         p.hits_ground = in.boolean();

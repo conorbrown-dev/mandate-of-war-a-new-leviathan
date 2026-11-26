@@ -39,7 +39,7 @@ ProjectileState sample_projectiles() {
     state.total_spawned = 5;
     Projectile a{};
     a.id = 0; a.x = 1.0f; a.y = 2.0f; a.vel_x = 3.0f; a.vel_y = 4.0f; a.speed = 5.0f; a.damage = 6.0f;
-    a.aoe_radius = 7.0f; a.time_alive = 0.5f; a.max_lifetime = 3.0f; a.active = true;
+    a.aoe_radius = 7.0f; a.age_ticks = 10; a.lifetime_ticks = 61; a.active = true;
     a.faction_id = FactionId::MASS_WARFARE; a.hits_air = true;
     Projectile b = a;
     b.id = 1; b.active = false; b.faction_id = FactionId::ELITE_PRECISION; b.hits_ground = false;
@@ -130,7 +130,7 @@ TEST(every_combat_field_is_covered_by_the_bytes) {
         return projectile_bytes(state) != shell_reference;
     };
     check(shell_changed([](ProjectileState& s) { s.projectiles[0].x += 0.5f; }), "shell position");
-    check(shell_changed([](ProjectileState& s) { s.projectiles[0].time_alive += 0.5f; }), "shell age");
+    check(shell_changed([](ProjectileState& s) { s.projectiles[0].age_ticks += 10; }), "shell age");
     check(shell_changed([](ProjectileState& s) { s.projectiles[1].active = true; }), "shell active flag");
     check(shell_changed([](ProjectileState& s) { s.projectiles[0].hits_air = false; }), "shell targeting");
     check(shell_changed([](ProjectileState& s) { s.projectiles[0].max_target_altitude += 1.0f; }), "shell ceiling");

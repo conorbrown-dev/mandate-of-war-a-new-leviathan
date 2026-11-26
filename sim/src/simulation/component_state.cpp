@@ -73,14 +73,14 @@ template<> struct Codec<Weapon> {
     static void write(ByteWriter& out, const Weapon& c) {
         put_f32(out, c.damage); put_f32(out, c.range); put_f32(out, c.fire_rate); put_f32(out, c.last_fired);
         put_f32(out, c.projectile_speed); put_f32(out, c.lead_bias); put_f32(out, c.aoe_radius);
-        put_f32(out, c.cooldown_remaining);
+        out.u32(c.cooldown_ticks);
         out.boolean(c.hits_ground); out.boolean(c.hits_air);
         put_f32(out, c.max_target_altitude);
     }
     static bool read(ByteReader& in, Weapon& c) {
         c.damage = get_f32(in); c.range = get_f32(in); c.fire_rate = get_f32(in); c.last_fired = get_f32(in);
         c.projectile_speed = get_f32(in); c.lead_bias = get_f32(in); c.aoe_radius = get_f32(in);
-        c.cooldown_remaining = get_f32(in);
+        c.cooldown_ticks = in.u32();
         c.hits_ground = in.boolean(); c.hits_air = in.boolean();
         c.max_target_altitude = get_f32(in);
         return in.ok();

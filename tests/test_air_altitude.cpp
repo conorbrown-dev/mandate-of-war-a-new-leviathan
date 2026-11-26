@@ -28,7 +28,7 @@ EntityId spawn(Simulation& s, UnitType type, FactionId faction, float x, float y
     if (auto* aircraft = s.component_manager().get_component<Aircraft>(entity))
         aircraft->status = Aircraft::Status::AIRBORNE;
     if (auto* weapon = s.component_manager().get_component<Weapon>(entity))
-        weapon->cooldown_remaining = 0.0f;
+        weapon->cooldown_ticks = 0;
     return entity;
 }
 

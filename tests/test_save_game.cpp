@@ -36,7 +36,7 @@ TEST(a_save_has_a_signature_a_version_and_the_tick_in_its_header) {
     for (int tick = 0; tick < 40; ++tick) s.step();
     const auto save = save_to_bytes(s);
     check(save.size() > 24 && save[0] == 'M' && save[1] == 'O' && save[2] == 'W' && save[3] == 'S', "the signature");
-    check(le32(save, 4) == kSaveFormatVersion && kSaveFormatVersion == 4, "the version");
+    check(le32(save, 4) == kSaveFormatVersion && kSaveFormatVersion == 5, "the version");
     check(le32(save, 8) == 40, "the tick");
 }
 
@@ -67,7 +67,7 @@ TEST(a_save_of_another_version_is_refused_and_names_both_versions) {
     Simulation s;
     start_match(s);
     auto save = save_to_bytes(s);
-    for (const uint32_t other : {0u, 1u, 3u, kSaveFormatVersion + 1, 99u}) {   // 1 is the version before S14a
+    for (const uint32_t other : {0u, 1u, 4u, kSaveFormatVersion + 1, 99u}) {   // 1 is the version before S14a
         auto changed = save;
         changed[4] = static_cast<uint8_t>(other);
         Simulation target;

@@ -116,7 +116,7 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
                 static_cast<rts::EntityId>(entity_id)
             );
             if (weapon) {
-                weapon->cooldown_remaining = 0.0f;
+                weapon->cooldown_ticks = 0;
             }
         }
 
@@ -132,7 +132,7 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
                 static_cast<rts::EntityId>(entity_id)
             );
             if (weapon) {
-                weapon->cooldown_remaining = 0.0f;
+                weapon->cooldown_ticks = 0;
             }
         }
     }

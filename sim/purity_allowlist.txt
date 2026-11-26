@@ -49,7 +49,7 @@ src/ecs/components/territorial_control.hpp | float | 58 | legacy, not yet conver
 src/ecs/components/territorial_control.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S22
 src/ecs/components/territorial_control.hpp | unordered_ | 1 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S22
 src/ecs/components/vtol.hpp | float | 5 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/ecs/components/weapon.hpp | float | 10 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/ecs/components/weapon.hpp | float | 9 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/ecs/system_manager.hpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/network/portable_snapshot.cpp | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
@@ -59,17 +59,7 @@ src/spatial/spatial_grid.hpp | float | 29 | legacy, not yet converted (game rule
 src/util/host_io.cpp | include:<cstdio> | 1 | legacy, not yet converted (no file or console I/O in the simulation) | S25
 src/util/state_io.hpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/util/state_io.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
-src/combat/combat_manager.cpp | float | 56 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/combat_manager.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S18
-src/combat/combat_manager.hpp | float | 26 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
 src/combat/combat_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/combat_state.hpp | float | 6 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/engagement_altitude.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/presentation_event.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/projectile_manager.cpp | float | 28 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/projectile_manager.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S18
-src/combat/projectile_manager.hpp | float | 12 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
-src/combat/projectile_state.hpp | float | 10 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
 src/logistics/logistics.cpp | float | 81 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/logistics/logistics.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S20
 src/logistics/logistics.cpp | std::sort | 3 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S20

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"
@@ -13,21 +14,22 @@ namespace rts {
 
 struct Projectile {
     EntityId id;
-    float x;
-    float y;
-    float vel_x;
-    float vel_y;
-    float speed;
-    float damage;
-    float aoe_radius;
-    float time_alive;
-    float max_lifetime;
+    Coord x;
+    Coord y;
+    Coord vel_x;
+    Coord vel_y;
+    Coord speed;
+    Coord damage;
+    Coord aoe_radius;
+    // Whole ticks flown, and the tick of its flight on which it expires (S18).
+    uint32_t age_ticks;
+    uint32_t lifetime_ticks;
     bool active;
     FactionId faction_id;
     bool hits_ground = true;
     bool hits_air = false;
     // Targets flying above this altitude, in metres, are out of reach.
-    float max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
+    Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
 };
 
 // Shells in flight, as plain data. A world resource: ProjectileManager is the

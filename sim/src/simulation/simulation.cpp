@@ -10,6 +10,7 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "combat/legacy_timing.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/movement_tuning.hpp"
 #include "network/types.hpp"
@@ -304,7 +305,7 @@ Entity Simulation::create_unit(float x, float y) {
     
     Faction faction = {FactionId::ELITE_PRECISION};
     
-    Weapon wep = {10.0f, 100.0f, 1.0f, 0.0f, 200.0f, 0.5f, 0.0f, 0.0f};
+    Weapon wep = {10.0f, 100.0f, 1.0f, 0.0f, 200.0f, 0.5f, 0.0f, 0};
     
     component_manager_.add_component(entity.id, pos);
     component_manager_.add_component(entity.id, vel);
@@ -5313,7 +5314,7 @@ int rts::Simulation::create_unit_with_type(float x, float y, rts::UnitType unit_
     // which would put every target search on the same tick.
     const float first_shot_delay = weapon.fire_rate * (0.25f + 0.75f * static_cast<float>(entity.id % 97u) / 96.0f);
     Weapon wep = {weapon.damage, weapon.range, weapon.fire_rate, 0.0f,
-                  weapon.projectile_speed, weapon.lead_bias, weapon.aoe_radius, first_shot_delay,
+                  weapon.projectile_speed, weapon.lead_bias, weapon.aoe_radius, combat::reload_ticks(first_shot_delay),
                   weapon.hits_ground, weapon.hits_air, weapon.max_target_altitude};
     
     component_manager_.add_component(entity.id, pos);

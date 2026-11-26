@@ -493,7 +493,7 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     if (!health || !weapon || !faction) return {};
     *health = {found->health, found->health};
     *weapon = {found->attack_range, found->attack_damage, found->attack_cooldown, 0.0f,
-               found->attack_range, 0.5f, 0.0f, 0.0f};
+               found->attack_range, 0.5f, 0.0f, 0};
     *faction = {faction_id};
     components.add_component(entity.id, UnitData{found->speed, found->view_range});
     return entity;

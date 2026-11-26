@@ -5,6 +5,7 @@
 #include <set>
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 #include "mow/sim/bytes.hpp"
 
@@ -12,12 +13,12 @@ namespace rts {
 
 struct FireSolution {
     EntityId target_id;
-    float aim_x;
-    float aim_y;
-    float projectile_speed;
-    float damage;
-    float aoe_radius;
-    float lead_bias;
+    Coord aim_x;
+    Coord aim_y;
+    Coord projectile_speed;
+    Coord damage;
+    Coord aoe_radius;
+    Coord lead_bias;
     bool valid;
 };
 

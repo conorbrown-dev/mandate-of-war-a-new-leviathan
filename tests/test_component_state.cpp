@@ -66,12 +66,12 @@ template<> bool same(const Faction& a, const Faction& b) { return SAME(faction_i
 
 template<> void fill(Weapon& c, int k) {
     c.damage = n(k); c.range = n(k + 1); c.fire_rate = n(k + 2); c.last_fired = n(k + 3);
-    c.projectile_speed = n(k + 4); c.lead_bias = n(k + 5); c.aoe_radius = n(k + 6); c.cooldown_remaining = n(k + 7);
+    c.projectile_speed = n(k + 4); c.lead_bias = n(k + 5); c.aoe_radius = n(k + 6); c.cooldown_ticks = static_cast<uint32_t>(k + 700);
     c.hits_ground = false; c.hits_air = true; c.max_target_altitude = n(k + 8);
 }
 template<> bool same(const Weapon& a, const Weapon& b) {
     return SAME(damage) && SAME(range) && SAME(fire_rate) && SAME(last_fired) && SAME(projectile_speed) && SAME(lead_bias) &&
-           SAME(aoe_radius) && SAME(cooldown_remaining) && SAME(hits_ground) && SAME(hits_air) && SAME(max_target_altitude);
+           SAME(aoe_radius) && SAME(cooldown_ticks) && SAME(hits_ground) && SAME(hits_air) && SAME(max_target_altitude);
 }
 
 template<> void fill(UnitData& c, int k) { c.speed = n(k); c.view_range = n(k + 1); c.unit_type = 7 + k; c.intel_range = n(k + 2); c.flight_altitude = n(k + 3); }

@@ -22,6 +22,7 @@
 // airfield approaches hold Fixed values as raw 64-bit integers. Later slices of Stage D change
 // more of the state and bump this again when they land.
 // 4 the pathfinding grids (cell size, origin, traversal costs) are Fixed raw integers (S16).
+// 5 weapon reloads and shell ages are whole ticks (S18).
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -35,7 +36,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 4;
+inline constexpr uint32_t kSaveFormatVersion = 5;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

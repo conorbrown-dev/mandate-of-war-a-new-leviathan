@@ -11,6 +11,7 @@
 #include "combat/projectile_manager.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"
+#include "simulation/coord.hpp"
 
 namespace rts {
 
@@ -18,17 +19,17 @@ class SpatialGrid;
 class ComponentManager;
 
 struct InterceptSolution {
-    float aim_x;
-    float aim_y;
-    float time_to_impact;
+    Coord aim_x;
+    Coord aim_y;
+    Coord time_to_impact;
     bool valid;
 };
 
 class InterceptCalculator {
 public:
     InterceptSolution calculate_intercept(
-        float shooter_x, float shooter_y, float projectile_speed,
-        float target_x, float target_y, float target_vel_x, float target_vel_y
+        Coord shooter_x, Coord shooter_y, Coord projectile_speed,
+        Coord target_x, Coord target_y, Coord target_vel_x, Coord target_vel_y
     );
 };
 
@@ -39,8 +40,8 @@ public:
     using SightCheck = std::function<bool(FactionId, EntityId)>;
     // Set during a match so nothing fires at a target its side cannot see.
     void set_sight_check(SightCheck check) { sight_check_ = std::move(check); }
-    void update(float delta_ms);
-    void update(float delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager);
+    void update(Coord delta_ms);
+    void update(Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager);
     
     void register_entity(EntityId entity);
     void unregister_entity(EntityId entity);
@@ -64,17 +65,20 @@ private:
     // a spatial-grid query plus component lookups for every nearby unit.
     struct TargetCandidate {
         EntityId id;
-        float x, y;
+        Fixed x, y;
+        Coord at_x, at_y;   // the position itself, for the aim point
         FactionId faction;
         bool in_air = false;
-        float altitude = 0.0f;
+        Coord altitude = 0;
     };
+    // How many whole target cells `offset` spans, rounded down.
+    int64_t floor_cells(Fixed offset) const;
     void build_target_index(const std::vector<EntityId>& entities, ComponentManager& component_manager);
     std::vector<TargetCandidate> target_candidates_;
     std::vector<TargetCandidate> target_sort_buffer_;
     std::vector<uint32_t> target_cell_starts_;
     std::vector<uint32_t> target_cell_cursor_;
-    float target_min_x_ = 0.0f, target_min_y_ = 0.0f, target_cell_size_ = 1.0f;
+    Fixed target_min_x_, target_min_y_, target_cell_size_ = Fixed::one();
     int target_columns_ = 0, target_rows_ = 0;
 
     ProjectileManager projectile_manager_;
@@ -90,21 +94,21 @@ public:
     const std::map<EntityId, FireSolution>& pending_fire() const { return state_.pending_fire; }
     
     FireSolution find_target(
-        float shooter_x, float shooter_y, float view_range, FactionId faction,
+        Coord shooter_x, Coord shooter_y, Coord view_range, FactionId faction,
         ComponentManager& component_manager,
         EntityId explicit_target = 0,
         bool hits_ground = true,
         bool hits_air = false,
-        float max_target_altitude = DEFAULT_WEAPON_CEILING_METERS
+        Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS
     );
     
     FireSolution calculate_fire_solution(
-        float shooter_x, float shooter_y, float target_x, float target_y,
-        float target_vel_x, float target_vel_y, const Weapon& weapon
+        Coord shooter_x, Coord shooter_y, Coord target_x, Coord target_y,
+        Coord target_vel_x, Coord target_vel_y, const Weapon& weapon
     );
     
     void resolve_fire(
-        float delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager
+        Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager
     );
 };
 

@@ -169,7 +169,7 @@ TEST(combat_manager_integration) {
     }
 
     auto* weapon = sim.component_manager().get_component<Weapon>(e1.id);
-    if (!weapon || weapon->cooldown_remaining != 0.0f) {
+    if (!weapon || weapon->cooldown_ticks != 0) {
         throw std::runtime_error("Single-faction combat should clamp ready cooldowns at zero");
     }
 
@@ -222,7 +222,7 @@ TEST(airborne_fighter_fires_at_ground_and_air_targets) {
         auto* weapon = sim.component_manager().get_component<Weapon>(fighter);
         if (!weapon || !weapon->hits_ground || !weapon->hits_air)
             throw std::runtime_error("Fighter weapon is not configured for both domains");
-        weapon->cooldown_remaining = 0.0f;
+        weapon->cooldown_ticks = 0;
         if (airborne_target) {
             auto* target_aircraft = sim.component_manager().get_component<Aircraft>(target);
             if (!target_aircraft) throw std::runtime_error("Air target lacks aircraft state");
