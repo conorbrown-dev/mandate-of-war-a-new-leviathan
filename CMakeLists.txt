@@ -1,6 +1,18 @@
 cmake_minimum_required(VERSION 3.20)
 project(rts_simulation VERSION 0.1.0 LANGUAGES CXX)
 
+# One C runtime for every target. godot-cpp (fetched below) links the runtime statically on
+# Windows unless GODOTCPP_USE_STATIC_CPP is off, but it says so only partway through the first
+# configure, after sim/ has been defined: a fresh build tree then compiled the simulation against
+# the DLL runtime and everything that linked it failed. Say it here, before any target.
+if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+    if(NOT DEFINED GODOTCPP_USE_STATIC_CPP OR GODOTCPP_USE_STATIC_CPP)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    else()
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    endif()
+endif()
+
 # mow_sim is its own CMake project (see sim/CMakeLists.txt). It is added first,
 # before godot-cpp is fetched and before any directory-wide include path is set,
 # so nothing Godot-related can ever be in its reach.
