@@ -658,7 +658,7 @@ bool Simulation::configure_transport_route(FactionId faction, GroundTransport mo
     if (side >= FACTION_COUNT || route < 0 || route >= 2 ||
         !std::isfinite(entry_x) || !std::isfinite(entry_y) ||
         !std::isfinite(terminal_x) || !std::isfinite(terminal_y)) return false;
-    const float length = std::hypot(terminal_x - entry_x, terminal_y - entry_y);
+    const auto length = motion::distance_between(entry_x, entry_y, terminal_x, terminal_y);
     if (length < 100.0f || length > 20000.0f) return false;
     for (int sample = 0, count = std::max(1, static_cast<int>(std::ceil(length / 100.0f))); sample <= count; ++sample) {
         const float fraction = static_cast<float>(sample) / static_cast<float>(count);
@@ -713,7 +713,7 @@ bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTran
     const float cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
     const auto route = transport_route(faction, mode);
-    const float length = std::hypot(route.terminal_x - route.entry_x, route.terminal_y - route.entry_y);
+    const auto length = motion::distance_between(route.entry_x, route.entry_y, route.terminal_x, route.terminal_y);
     const float speed = mode == GroundTransport::RAIL ? 45.0f : 25.0f;
     int queued_on_route = 0;
     for (const auto& inbound : inbound_forces_)
@@ -849,7 +849,7 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
     const auto ship = cargo_ship_type(faction);
     const float speed = ship ? std::max(get_unit_prototypes().at(*ship).speed, 1.0f) : 7.0f;
-    const float sailing = std::hypot(port->berth_x - port->entry_x, port->berth_y - port->entry_y) / speed;
+    const auto sailing = motion::distance_between(port->entry_x, port->entry_y, port->berth_x, port->berth_y) / speed;
     int queued_by_sea = 0;
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
@@ -1173,7 +1173,7 @@ void Simulation::deliver_inbound_forces() {
                 inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
                 continue;
             }
-            const float distance = std::hypot(position->x - flight.drop_x, position->y - flight.drop_y);
+            const auto distance = motion::distance_between(position->x, position->y, flight.drop_x, flight.drop_y);
             const auto* data = component_manager_.get_component<UnitData>(flight.transport);
             const float speed = std::max(data ? data->speed : 90.0f, 1.0f);
             if (distance <= kParadropReleaseRadius) {
@@ -1222,8 +1222,10 @@ void Simulation::deliver_inbound_forces() {
             for (int attempt = 0; attempt < 16 && !launched; ++attempt) {
                 const float angle = static_cast<float>(force.order_id + static_cast<uint32_t>(attempt) * 3u) * 2.39996323f;
                 const float radius = attempt == 0 ? 0.0f : 30.0f + 12.0f * static_cast<float>(attempt);
-                launched = create_unit_with_type(port->berth_x + std::cos(angle) * radius, port->berth_y + std::sin(angle) * radius,
-                    force.type, force.faction) >= 0;
+                const motion::Angle bearing = to_angle(angle);
+                const Fixed reach = to_fixed(radius);
+                launched = create_unit_with_type(to_coord(to_fixed(port->berth_x) + mow::sim::cos(bearing) * reach),
+                    to_coord(to_fixed(port->berth_y) + mow::sim::sin(bearing) * reach), force.type, force.faction) >= 0;
             }
             if (launched) inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
             else ++index;
@@ -1270,7 +1272,7 @@ void Simulation::deliver_inbound_forces() {
                 ++index;
                 continue;
             }
-            const float distance = std::hypot(position->x - port->berth_x, position->y - port->berth_y);
+            const auto distance = motion::distance_between(position->x, position->y, port->berth_x, port->berth_y);
             const auto* data = component_manager_.get_component<UnitData>(ship);
             const float speed = std::max(data ? data->speed : 7.0f, 1.0f);
             voyage.arrive_tick = tick_ + static_cast<uint32_t>(std::ceil(std::max(0.0f, distance - kPortBerthRadius) / speed * 20.0f));
@@ -1354,8 +1356,10 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         const float turn = static_cast<float>(sequence + static_cast<uint32_t>(attempt) * 7u);
         const float spread = 0.35f + 0.65f * static_cast<float>((hash >> 8) % 1000u) / 1000.0f;
         const float radius = kParadropScatterMeters * spread * std::min(1.0f, 0.4f + 0.1f * static_cast<float>(attempt));
-        const float x = force.drop_x + std::cos(turn * kGoldenAngle) * radius;
-        const float y = force.drop_y + std::sin(turn * kGoldenAngle) * radius;
+        const motion::Angle bearing = to_angle(turn * kGoldenAngle);
+        const Fixed reach = to_fixed(radius);
+        const Coord x = to_coord(to_fixed(force.drop_x) + mow::sim::cos(bearing) * reach);
+        const Coord y = to_coord(to_fixed(force.drop_y) + mow::sim::sin(bearing) * reach);
         if (!is_land_position(x, y) || !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
@@ -1466,7 +1470,7 @@ bool Simulation::destroy_resource_site(EntityId entity, float x, float y) {
     if (const EntityId depot = production_manager_.fuel_depot_at(x, y); depot != INVALID_ENTITY) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
-        if (!position || std::hypot(position->x - node.x, position->y - node.y) > kFuelDepotCaptureRadius) {
+        if (!position || !motion::in_reach(position->x, position->y, node.x, node.y, kFuelDepotCaptureRadius)) {
             return false;
         }
     }
@@ -1484,12 +1488,12 @@ void Simulation::defend_area(EntityId entity, float x, float y) {
     } else {
         const auto* enemy_pos = component_manager_.get_component<Position>(nearest_enemy);
         if (enemy_pos) {
-            float dx = enemy_pos->x - x, dy = enemy_pos->y - y;
-            float dist = std::sqrt(dx*dx + dy*dy);
-            if (dist > 0) {
-                float approach_point_x = x + (dx / dist) * 30.0f;
-                float approach_point_y = y + (dy / dist) * 30.0f;
-                move_unit(entity, approach_point_x, approach_point_y);
+            const Fixed dx = to_fixed(enemy_pos->x) - to_fixed(x), dy = to_fixed(enemy_pos->y) - to_fixed(y);
+            const Fixed dist = motion::length(dx, dy);
+            if (dist > Fixed::zero()) {
+                // 30 m from the spot, toward the enemy.
+                const Fixed stand = Fixed::from_int(30);
+                move_unit(entity, to_coord(to_fixed(x) + dx * stand / dist), to_coord(to_fixed(y) + dy * stand / dist));
             }
         }
     }
@@ -1935,7 +1939,7 @@ std::string Simulation::destroy_site_refusal(EntityId entity, Coord x, Coord y) 
     if (const EntityId depot = production_manager_.fuel_depot_at(x, y); depot != INVALID_ENTITY) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
-        if (!position || std::hypot(position->x - node.x, position->y - node.y) > kFuelDepotCaptureRadius) return "TOO FAR FROM THE DEPOT";
+        if (!position || !motion::in_reach(position->x, position->y, node.x, node.y, kFuelDepotCaptureRadius)) return "TOO FAR FROM THE DEPOT";
     }
     if (production_manager_.resource_site_at(x, y) == INVALID_ENTITY) return "NO SITE THERE";
     return {};
@@ -3302,7 +3306,7 @@ void Simulation::update_recon_flights(float delta_ms) {
             continue;
         }
         if (!flight.on_station) {
-            if (std::hypot(position->x - flight.x, position->y - flight.y) > kStationRadius) continue;
+            if (!motion::in_reach(position->x, position->y, flight.x, flight.y, kStationRadius)) continue;
             flight.on_station = true;
             flight.next_leg_tick = tick_;
         }
@@ -3381,7 +3385,7 @@ void Simulation::update_air_discipline() {
         if (!nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay)) continue;
         // Reserve for the curved approach, straight final and rollout too.
         // A straight-line estimate sent fighters home too late to fly a circuit.
-        const float seconds = (std::hypot(ax - position->x, ay - position->y) + kReserveDistance) /
+        const auto seconds = (motion::distance_between(position->x, position->y, ax, ay) + kReserveDistance) /
             std::min(aircraft->cruise_speed, 120.0f) + 65.0f;
         const bool low_fuel = aircraft->fuel <= (seconds * kReserveFraction + kReserveSeconds) * aircraft->fuel_consumption_rate;
         const bool low_material = aircraft->material_consumption_rate > 0.0f &&
@@ -3418,7 +3422,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
             while (remaining > 0.0f && flight.taxi_leg < route.size()) {
                 const auto [tx, ty] = route[flight.taxi_leg];
                 const float dx = tx - position->x, dy = ty - position->y;
-                const float distance = std::hypot(dx, dy);
+                const auto distance = to_coord(motion::length(to_fixed(dx), to_fixed(dy)));
                 if (distance <= remaining + 0.001f) {
                     position->x = tx;
                     position->y = ty;
@@ -3429,7 +3433,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
                     position->y += dy / distance * remaining;
                     remaining = 0.0f;
                 }
-                flight.approach->pose.heading = std::atan2(dx, dy);
+                flight.approach->pose.heading = to_radians(mow::sim::atan2(to_fixed(dx), to_fixed(dy)));
             }
             position->z = terrain_.height_at(position->x, position->y);
             aircraft->x = position->x;
@@ -3496,8 +3500,9 @@ void Simulation::update_ferry_flights(float delta_ms) {
         aircraft->x = pose.x;
         aircraft->y = pose.y;
         if (auto* velocity = component_manager_.get_component<Velocity>(plane)) {
-            velocity->x = std::sin(pose.heading) * pose.speed;
-            velocity->y = std::cos(pose.heading) * pose.speed;
+            const motion::Angle bearing = to_angle(pose.heading);
+            velocity->x = to_coord(mow::sim::sin(bearing) * to_fixed(pose.speed));
+            velocity->y = to_coord(mow::sim::cos(bearing) * to_fixed(pose.speed));
             velocity->z = 0;
         }
         spatial_grid_.update(plane, pose.x, pose.y);
@@ -3765,7 +3770,7 @@ void Simulation::update_fuel_supply(float delta_ms) {
             (health && health->is_dead)) return true;
         const float depot_x = depot->second.x;
         const float depot_y = depot->second.y;
-        if (std::hypot(position->x - depot_x, position->y - depot_y) <= kFuelDepotCaptureRadius) {
+        if (motion::in_reach(position->x, position->y, depot_x, depot_y, kFuelDepotCaptureRadius)) {
             // Both sides know this without sight: one is standing on the depot
             // and the other has just stopped receiving its fuel.
             const EntityId previous = production_manager_.fuel_depot_holder(capture.depot);
@@ -3782,7 +3787,7 @@ void Simulation::update_fuel_supply(float delta_ms) {
         }
         const auto target = orders_.move_targets.find(capture.unit);
         return target == orders_.move_targets.end() ||
-            std::hypot(target->second.arrival.x - depot_x, target->second.arrival.y - depot_y) > kFuelDepotCaptureRadius;
+            !motion::in_reach(target->second.arrival.x, target->second.arrival.y, depot_x, depot_y, kFuelDepotCaptureRadius);
     });
 
     (void)delta_ms;
@@ -3797,7 +3802,7 @@ void Simulation::update_fuel_supply(float delta_ms) {
         if (shipment.port_id != 0) {
             const Port* port = port_network_.port(shipment.port_id);
             if (!port) return true;
-            const float distance = std::hypot(position->x - port->berth_x, position->y - port->berth_y);
+            const auto distance = motion::distance_between(position->x, position->y, port->berth_x, port->berth_y);
             const auto* ship = component_manager_.get_component<UnitData>(shipment.transport);
             shipment.remaining_ms = std::max(0.0f, distance - kPortBerthRadius) / std::max(ship ? ship->speed : 20.0f, 1.0f) * 1000.0f;
             // The ship waits at the berth until its side holds the port.
@@ -3807,7 +3812,7 @@ void Simulation::update_fuel_supply(float delta_ms) {
             reason = "FUEL SHIPMENT DELIVERED";
             return true;
         }
-        const float distance = std::hypot(position->x - shipment.x, position->y - shipment.y);
+        const auto distance = motion::distance_between(position->x, position->y, shipment.x, shipment.y);
         const auto* data = component_manager_.get_component<UnitData>(shipment.transport);
         shipment.remaining_ms = std::max(0.0f, distance - kFuelShipmentLandingRadius) /
             std::max(data ? data->speed : 90.0f, 1.0f) * 1000.0f;
@@ -3941,7 +3946,7 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
         return false;
     }
     const float speed = std::max(get_unit_prototypes().at(*cargo_ship_type(player)).speed, 1.0f);
-    const float total_ms = std::hypot(port.berth_x - port.entry_x, port.berth_y - port.entry_y) / speed * 1000.0f;
+    const auto total_ms = motion::distance_between(port.entry_x, port.entry_y, port.berth_x, port.berth_y) / speed * 1000.0f;
     FuelShipment shipment{player, port.berth_x, port.berth_y, total_ms, ship, total_ms};
     shipment.port_id = port_id;
     fuel_shipments_.push_back(shipment);
@@ -4305,7 +4310,7 @@ float Simulation::get_unit_heading(EntityId entity) const {
     }
     if (const auto* velocity = component_manager_.get_component<Velocity>(entity);
         velocity && (std::abs(velocity->x) > 0.0001f || std::abs(velocity->y) > 0.0001f)) {
-        return std::atan2(velocity->x, velocity->y);
+        return to_radians(mow::sim::atan2(to_fixed(velocity->x), to_fixed(velocity->y)));
     }
     return 0.0f;
 }

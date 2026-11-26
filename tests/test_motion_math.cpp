@@ -113,3 +113,29 @@ TEST(an_orbit_turns_at_the_rate_its_speed_and_radius_give) {
     }
     check(motion::orbit_step(whole(100), Fixed::zero()) == motion::Angle::zero(), "no radius, no turn");
 }
+
+TEST(point_distances_at_the_coord_edge_match_the_c_library) {
+    mow::sim::Pcg32 rng(20, 1);
+    for (int i = 0; i < 20000; ++i) {
+        const auto place = [&rng] { return static_cast<float>(static_cast<int>(rng.bounded(160001)) - 80000) * 0.25f; };
+        const float ax = place(), ay = place(), bx = place(), by = place();
+        const double exact = std::hypot(static_cast<double>(bx) - ax, static_cast<double>(by) - ay);
+        check(std::abs(motion::distance_between(ax, ay, bx, by) - exact) < 0.005 + exact * 1e-7, "the same distance");
+        const float reach = static_cast<float>(rng.bounded(40000)) * 0.25f;
+        if (std::abs(exact - reach) > 0.001) check(motion::in_reach(ax, ay, bx, by, reach) == (exact <= reach), "the same side of the circle");
+    }
+    check(motion::in_reach(0.0f, 0.0f, 300.0f, 400.0f, 500.0f) && !motion::in_reach(0.0f, 0.0f, 300.0f, 400.0f, 499.99f),
+          "exactly on the circle is within it");
+}
+
+TEST(spiral_placement_angles_agree_with_the_c_library_even_after_many_turns) {
+    // Paradrops and sea landings place units on a golden-angle spiral: the angle is a running
+    // count times 2.4 radians, millions of radians late in a long match.
+    for (const std::uint32_t count : {0u, 1u, 7u, 100u, 5000u, 123456u, 4000000u}) {
+        const float angle = static_cast<float>(count) * 2.39996323f;
+        const motion::Angle bearing = to_angle(angle);
+        check(std::abs(real(mow::sim::cos(bearing)) - std::cos(static_cast<double>(angle))) < 5e-5 &&
+                  std::abs(real(mow::sim::sin(bearing)) - std::sin(static_cast<double>(angle))) < 5e-5,
+              "the same direction as the library gives for that float angle");
+    }
+}

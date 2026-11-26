@@ -1,11 +1,11 @@
 #include "logistics/logistics.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 #include "ecs/component_manager.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "ecs/components/faction.hpp"
+#include "simulation/motion_math.hpp"
 
 namespace rts {
 
@@ -29,8 +29,8 @@ bool LogisticsManager::is_in_powered_flight(Aircraft::Status status) {
 bool LogisticsManager::has_safe_return_reserves(
     const Aircraft& aircraft,
     const SafeReturnEstimate& estimate) {
-    if (estimate.facility_id == INVALID_ENTITY || !std::isfinite(estimate.energy_cost) ||
-        !std::isfinite(estimate.material_cost) || !std::isfinite(estimate.flight_time_ms)) {
+    if (estimate.facility_id == INVALID_ENTITY || !is_finite(estimate.energy_cost) ||
+        !is_finite(estimate.material_cost) || !is_finite(estimate.flight_time_ms)) {
         return false;
     }
 
@@ -61,10 +61,10 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
 
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
     if (!aircraft || !is_in_powered_flight(aircraft->status) ||
-        !std::isfinite(aircraft->x) || !std::isfinite(aircraft->y) ||
-        !std::isfinite(aircraft->cruise_speed) || aircraft->cruise_speed <= 0.0f ||
-        !std::isfinite(aircraft->fuel_consumption_rate) || aircraft->fuel_consumption_rate < 0.0f ||
-        !std::isfinite(aircraft->material_consumption_rate) || aircraft->material_consumption_rate < 0.0f) {
+        !is_finite(aircraft->x) || !is_finite(aircraft->y) ||
+        !is_finite(aircraft->cruise_speed) || aircraft->cruise_speed <= 0.0f ||
+        !is_finite(aircraft->fuel_consumption_rate) || aircraft->fuel_consumption_rate < 0.0f ||
+        !is_finite(aircraft->material_consumption_rate) || aircraft->material_consumption_rate < 0.0f) {
         if (aircraft) {
             apply_safe_return_diagnostics(*aircraft, unavailable);
         }
@@ -137,9 +137,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
         return estimate;
     }
 
-    const float dx = facility->x - aircraft->x;
-    const float dy = facility->y - aircraft->y;
-    const float straight_line_distance = std::sqrt(dx * dx + dy * dy);
+    const auto straight_line_distance = motion::distance_between(aircraft->x, aircraft->y, facility->x, facility->y);
     // Use the authoritative route when the theater has a traversable path.
     // Aircraft may legitimately cross water or leave the configured grid, so
     // retain a deterministic straight-line fallback when A* has no route.
@@ -153,15 +151,13 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     const auto route = route_query_valid && !direct_route_clear
         ? pathfinding.find_path(aircraft->x, aircraft->y, facility->x, facility->y)
         : std::vector<std::pair<float, float>>{};
-    float route_distance = 0.0f;
-    if (route.size() > 1) {
-        for (size_t i = 1; i < route.size(); ++i) {
-            const float segment_x = route[i].first - route[i - 1].first;
-            const float segment_y = route[i].second - route[i - 1].second;
-            route_distance += std::sqrt(segment_x * segment_x + segment_y * segment_y);
-        }
+    // The legs are added up in Fixed, where a long sum loses nothing.
+    Fixed route_total;
+    for (size_t i = 1; i < route.size(); ++i) {
+        route_total += motion::length(to_fixed(route[i].first) - to_fixed(route[i - 1].first),
+                                      to_fixed(route[i].second) - to_fixed(route[i - 1].second));
     }
-    const float travel_distance = route_distance > 0.0f ? route_distance : straight_line_distance;
+    const auto travel_distance = route_total > Fixed::zero() ? to_coord(route_total) : straight_line_distance;
     estimate.distance = travel_distance + SAFE_RETURN_DISTANCE_RESERVE;
     const float flight_time_seconds = estimate.distance / aircraft->cruise_speed;
     estimate.flight_time_ms = flight_time_seconds * 1000.0f;
@@ -195,14 +191,14 @@ bool LogisticsManager::compatible_facility(EntityId observer, EntityId facility)
 }
 
 EntityId LogisticsManager::find_nearest_recovery_facility(float x, float y, RecoveryFacility::Type type, EntityId observer) {
-    if (!component_manager_ || !std::isfinite(x) || !std::isfinite(y)) {
+    if (!component_manager_ || !is_finite(x) || !is_finite(y)) {
         return INVALID_ENTITY;
     }
 
     const auto* owner = component_manager_->get_component<Faction>(observer);
     const FacilityLookupKey key{
-        static_cast<int>(std::floor(x / FACILITY_LOOKUP_CELL_SIZE)),
-        static_cast<int>(std::floor(y / FACILITY_LOOKUP_CELL_SIZE)),
+        static_cast<int>(motion::grid_cell(x, static_cast<int>(FACILITY_LOOKUP_CELL_SIZE))),
+        static_cast<int>(motion::grid_cell(y, static_cast<int>(FACILITY_LOOKUP_CELL_SIZE))),
         type,
         owner ? static_cast<int>(owner->faction_id) : -1
     };
@@ -249,9 +245,7 @@ EntityId LogisticsManager::find_nearest_recovery_facility(float x, float y, Reco
             continue;
         }
 
-        const float dx = facility->x - x;
-        const float dy = facility->y - y;
-        const float distance = std::sqrt(dx * dx + dy * dy);
+        const auto distance = motion::distance_between(x, y, facility->x, facility->y);
         if (distance < nearest_distance ||
             (distance == nearest_distance && entity_id < nearest)) {
             second_distance = nearest_distance;
@@ -262,7 +256,7 @@ EntityId LogisticsManager::find_nearest_recovery_facility(float x, float y, Reco
         }
     }
 
-    const float stable_radius = std::isfinite(second_distance)
+    const float stable_radius = is_finite(second_distance)
         ? std::max(0.0f, (second_distance - nearest_distance) * 0.5f)
         : std::numeric_limits<float>::infinity();
     facility_lookup_cache_[key] = {
@@ -307,7 +301,7 @@ void LogisticsManager::index_recovery_facility(EntityId facility_id, RecoveryFac
     auto& facilities = recovery_facilities_by_type_[type];
     if (std::find(facilities.begin(), facilities.end(), facility_id) == facilities.end()) {
         facilities.push_back(facility_id);
-        std::sort(facilities.begin(), facilities.end());
+        std::sort(facilities.begin(), facilities.end());   // total-order: each id is listed once
     }
 }
 
@@ -318,7 +312,7 @@ void LogisticsManager::invalidate_facility_caches() {
 }
 
 bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, float x, float y) {
-    if (!component_manager_ || !std::isfinite(x) || !std::isfinite(y)) {
+    if (!component_manager_ || !is_finite(x) || !is_finite(y)) {
         return false;
     }
     auto* facility = component_manager_->get_component<RecoveryFacility>(facility_id);
@@ -425,7 +419,8 @@ std::vector<Intelligence> LogisticsManager::intelligence_snapshot() const {
     for (auto entity_id : component_manager_->entities_with<Intelligence>()) {
         if (const auto* intel = component_manager_->get_component<Intelligence>(entity_id)) snapshot.push_back(*intel);
     }
-    std::sort(snapshot.begin(), snapshot.end(), [](const Intelligence& a, const Intelligence& b) {
+    // An entity's record is either live or remembered, never both.
+    std::sort(snapshot.begin(), snapshot.end(), [](const Intelligence& a, const Intelligence& b) {   // total-order: one record per id
         return a.entity_id < b.entity_id;
     });
     return snapshot;
@@ -459,7 +454,7 @@ std::vector<EntityId> LogisticsManager::get_stale_intelligence(uint32_t current_
             stale.push_back(entity_id);
         }
     }
-    std::sort(stale.begin(), stale.end());
+    std::sort(stale.begin(), stale.end());   // total-order: whole ids, and equal ones are removed below
     stale.erase(std::unique(stale.begin(), stale.end()), stale.end());
     
     return stale;
@@ -467,7 +462,7 @@ std::vector<EntityId> LogisticsManager::get_stale_intelligence(uint32_t current_
 
 // Endurance updates
 void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id, float delta_ms) {
-    if (!component_manager_ || !std::isfinite(delta_ms) || delta_ms <= 0.0f) {
+    if (!component_manager_ || !is_finite(delta_ms) || delta_ms <= 0.0f) {
         return;
     }
 
@@ -500,7 +495,7 @@ void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id, float del
 }
 
 void LogisticsManager::update_naval_endurance(EntityId vessel_id, float delta_ms) {
-    if (!component_manager_ || !std::isfinite(delta_ms) || delta_ms <= 0.0f) {
+    if (!component_manager_ || !is_finite(delta_ms) || delta_ms <= 0.0f) {
         return;
     }
 
@@ -1119,7 +1114,7 @@ void LogisticsManager::batch_safe_return_check(const std::vector<EntityId>& airc
 }
 
 void LogisticsManager::update_all(float delta_ms) {
-    if (!component_manager_ || !std::isfinite(delta_ms) || delta_ms <= 0.0f) {
+    if (!component_manager_ || !is_finite(delta_ms) || delta_ms <= 0.0f) {
         return;
     }
     
@@ -1235,7 +1230,8 @@ bool LogisticsManager::verify_intelligence_staleness(EntityId intel_id, uint32_t
     float expected_freshness = std::max(0.0f, 1.0f - (actual_ticks_since * expected_decay_rate));
     float actual_freshness = intel->freshness;
 
-    return std::abs(actual_freshness - expected_freshness) < 0.01f;
+    const auto error = actual_freshness - expected_freshness;
+    return error < 0.01f && error > -0.01f;
 }
 
 int LogisticsManager::count_crashed_aircraft() {
