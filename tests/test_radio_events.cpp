@@ -38,11 +38,11 @@ struct RadioTheater {
     }
     ~RadioTheater() { simulation.stop(); }
 
-    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.update(50.0f); }
+    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     void capture() {
         verify(simulation.issue_harvest_commands({engineer}, FactionId::ELITE_PRECISION, kRadioDepotX, 0.0f) == 1,
                "capture order is accepted");
-        for (int tick = 0; tick < 4000 && simulation.fuel_depots().at(0).owner != 0; ++tick) simulation.update(50.0f);
+        for (int tick = 0; tick < 4000 && simulation.fuel_depots().at(0).owner != 0; ++tick) simulation.step();
         verify(simulation.fuel_depots().at(0).owner == 0, "the depot is captured");
     }
     EntityId fighter(float x, float y, FactionId owner, bool flying = true) {
@@ -100,9 +100,9 @@ TEST(radio_reads_do_not_consume_or_change_the_match) {
     queried.simulation.issue_harvest_commands({queried.engineer}, FactionId::ELITE_PRECISION, kRadioDepotX, 0.0f);
     control.simulation.issue_harvest_commands({control.engineer}, FactionId::ELITE_PRECISION, kRadioDepotX, 0.0f);
     for (int tick = 0; tick < 1500; ++tick) {
-        queried.simulation.update(50.0f);
+        queried.simulation.step();
         queried.simulation.radio_events_after(0, FactionId::ELITE_PRECISION);
-        control.simulation.update(50.0f);
+        control.simulation.step();
         verify(queried.simulation.state_hash() == control.simulation.state_hash(), "identical hashes with and without radio reads");
     }
     auto& sim = queried.simulation;
@@ -141,7 +141,7 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
     }
     // Aircraft cannot hold still; pin them so they stay in sight for the count.
     for (int tick = 0; tick < 200; ++tick) {
-        sim.update(50.0f);
+        sim.step();
         for (const EntityId plane : wave) {
             auto* position = sim.component_manager().get_component<Position>(plane);
             if (position) { position->x = 10.0f; position->y = 10.0f; }

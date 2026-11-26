@@ -1,4 +1,5 @@
 #include "test_framework.hpp"
+#include "drive.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/naval_vessel.hpp"
@@ -142,7 +143,7 @@ TEST(scenario_t1_carrier_enables_staged_crossing) {
     std::cerr << "AFTER TAKEOFF QUEUE: status=" << (int)fighter1_aircraft->status << ", queue_slot=" << fighter1_aircraft->queue_slot << "\n";
     std::cerr << "CARRIER (runway) INFO: usable=" << carrier.runway_usable << ", capacity=" << carrier.runway_capacity << "\n";
     for (int i = 0; i < 25; i++) {
-        simulation.update(50.0f);
+        simulation.step();
         std::cerr << "Tick " << (i+1) << ": status=" << (int)fighter1_aircraft->status << ", fuel=" << fighter1_aircraft->fuel << "\n";
         if (fighter1_aircraft->status == Aircraft::Status::AIRBORNE) {
             std::cerr << "TAKEOFF COMPLETED at tick " << (i+1) << "!\n";
@@ -169,7 +170,7 @@ TEST(scenario_t1_carrier_enables_staged_crossing) {
     std::cerr << "AFTER QUEUE: status=" << (int)fighter1_after_queue->status << ", pos=(" << fighter1_after_queue->x << "," << fighter1_after_queue->y << "), fuel=" << fighter1_after_queue->fuel << "\n";
     for (int i = 0; i < 33; i++) {
         std::cerr << "=== Before update i=" << i << " ===\n";
-        simulation.update(50.0f);
+        simulation.step();
         std::cerr << "=== After update i=" << i << " ===\n";
         auto* fighter1_check = simulation.component_manager().get_component<Aircraft>(fighter1.id);
         float fuel = fighter1_check ? fighter1_check->fuel : -1;
@@ -227,7 +228,7 @@ TEST(scenario_fighter_refuel_recover_on_carrier) {
         throw std::runtime_error("scenario_fighter_refuel_recover_on_carrier_launch");
 
     for (int tick = 0; tick < 22; ++tick) {
-        simulation.update(50.0f);
+        simulation.step();
         if (tick == 21 && fighter_aircraft->status == Aircraft::Status::AIRBORNE) {
             std::cerr << "Fighter airborne after tick 22\n";
         }
@@ -252,13 +253,13 @@ TEST(scenario_fighter_refuel_recover_on_carrier) {
     std::cerr << "AFTER LANDING QUEUE DEBUG: queue_size=" << simulation.logistics_manager().landing_queue_size(210) << "\n";
     
     for (int tick = 0; tick < 10; ++tick) {
-        simulation.update(50.0f);
+        simulation.step();
     }
     std::cerr << "AFTER LANDING QUEUE: status=" << static_cast<int>(fighter_aircraft->status)
               << " fuel=" << fighter_aircraft->fuel << "\n";
     
     for (int tick = 0; tick < 32; ++tick) {
-        simulation.update(50.0f);
+        simulation.step();
         if (tick % 10 == 0) {
             std::cerr << "RECOVERY TICK " << tick << ": status=" << static_cast<int>(fighter_aircraft->status)
                       << " fuel=" << fighter_aircraft->fuel << "\n";
@@ -345,7 +346,7 @@ TEST(scenario_overextended_conventional_aircraft_crashes) {
     aircraft_ptr->type = Aircraft::Type::CONVENTIONAL;
     aircraft_ptr->closest_recovery_facility = INVALID_ENTITY;
 
-    simulation.update(50.0f);
+    simulation.step();
     if (aircraft_ptr->status == Aircraft::Status::AIRBORNE)
         throw std::runtime_error("scenario_overextended_conventional_aircraft_crashes_not_crashed");
 
@@ -367,7 +368,7 @@ TEST(scenario_destroyer_has_finite_endurance) {
     vessel_ptr->max_fuel = 1000.0f;
     vessel_ptr->fuel_consumption_rate = 2.0f;
 
-    simulation.update(50.0f);
+    simulation.step();
     auto* vessel_after = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_after || vessel_after->fuel >= 100.0f)
         throw std::runtime_error("scenario_destroyer_has_finite_endurance_consumption");
@@ -386,7 +387,7 @@ TEST(scenario_destroyer_becomes_stranded_when_depleted) {
     vessel_ptr->max_fuel = 1000.0f;
     vessel_ptr->fuel_consumption_rate = 200.0f;
 
-    simulation.update(250.0f);
+    frame_ms(simulation, 250);
     auto* vessel_after = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_after || !vessel_after->is_stranded)
         throw std::runtime_error("scenario_destroyer_becomes_stranded_not_stranded");
@@ -522,7 +523,7 @@ TEST(scenario_complete_logistics_test_map) {
     if (!simulation.logistics_manager().queue_aircraft_for_takeoff(fighter1.id, 200))
         throw std::runtime_error("scenario_complete_logistics_test_map_fighter1_takeoff");
     for (int tick = 0; tick < 21; ++tick) {
-        simulation.update(50.0f);
+        simulation.step();
         if (tick == 20) {
             std::cerr << "Tick 21: status=" << (int)fighter1_aircraft->status << ", fuel=" << fighter1_aircraft->fuel << "\n";
         }
@@ -550,7 +551,7 @@ TEST(scenario_complete_logistics_test_map) {
     if (destroyer_ptr->fuel >= initial_destroyer_fuel)
         throw std::runtime_error("scenario_complete_logistics_test_map_destroyer_consumption");
     destroyer_ptr->fuel = 10.0f;
-    simulation.update(50.0f);
+    simulation.step();
     auto* destroyer_after = simulation.component_manager().get_component<NavalVessel>(destroyer.id);
     if (!destroyer_after || !destroyer_after->is_stranded)
         throw std::runtime_error("scenario_complete_logistics_test_map_destroyer_stranded");
@@ -565,7 +566,7 @@ TEST(scenario_complete_logistics_test_map) {
     if (!simulation.logistics_manager().queue_aircraft_for_takeoff(recon.id, 100))
         throw std::runtime_error("scenario_complete_logistics_test_map_recon_takeoff");
     for (int tick = 0; tick < 21; ++tick) {
-        simulation.update(50.0f);
+        simulation.step();
         if (tick == 20 && recon_aircraft->status == Aircraft::Status::AIRBORNE) {
             std::cerr << "Recon airborne after tick 21\n";
         }
@@ -621,7 +622,7 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
      if (!simulation.logistics_manager().queue_aircraft_for_takeoff(recon.id, 100))
          throw std::runtime_error("scenario_t3_recon_aircraft_crosses_theater_and_returns_takeoff");
      for (int tick = 0; tick < 22; ++tick) {
-         simulation.update(50.0f);
+         simulation.step();
          if (tick == 21 && recon_aircraft->status == Aircraft::Status::AIRBORNE) {
              std::cerr << "Recon airborne after tick 22\n";
          }
@@ -650,7 +651,7 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
      }
 
       for (int tick = 0; tick < 33; ++tick) {
-          simulation.update(50.0f);
+          simulation.step();
       }
       std::cerr << "After updates: recon at (" << recon_aircraft->x << ", " << recon_aircraft->y << "), status="<<(int)recon_aircraft->status
                 << ", target_base=" << recon_aircraft->target_base << ", fuel=" << recon_aircraft->fuel << ", material=" << recon_aircraft->material << "\n";
@@ -674,7 +675,7 @@ TEST(scenario_intel_becomes_stale_over_time) {
          throw std::runtime_error("scenario_intel_becomes_stale_over_time_initial");
 
      for (int i = 0; i < 150; ++i) {
-         simulation.update(50.0f);
+         simulation.step();
      }
 
      uint32_t current_tick = 1000 + 150;

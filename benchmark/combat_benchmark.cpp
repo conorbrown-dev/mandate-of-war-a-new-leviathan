@@ -147,7 +147,7 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
 
     for (int tick = 0; tick < tick_count; ++tick) {
         const auto tick_start = Clock::now();
-        simulation.update(50.0f);
+        simulation.step();
         tick_samples.push_back(elapsed_ms(tick_start, Clock::now()));
         
     }

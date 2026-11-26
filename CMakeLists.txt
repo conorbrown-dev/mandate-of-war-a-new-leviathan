@@ -110,6 +110,17 @@ set_target_properties(rts_replay PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_replay PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(rts_replay PUBLIC rts_simulation)
 
+# === Bridge core (Godot-free) ===
+
+# The bridge's rules that need no engine: the frame clock that turns real time into ticks
+# (S14). The GDExtension binds these to Godot types; tests and the runner use them directly.
+add_library(rts_bridge_core STATIC
+    src/bridge/frame_clock.cpp
+)
+set_target_properties(rts_bridge_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(rts_bridge_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(rts_bridge_core PUBLIC rts_simulation)
+
 # === GDExtension library ===
 
 add_library(rts_gdextension SHARED gdextension/gd_extension.cpp)
@@ -117,6 +128,7 @@ target_include_directories(rts_gdextension PUBLIC
     ${CMAKE_SOURCE_DIR}/src
 )
 target_link_libraries(rts_gdextension
+    rts_bridge_core
     rts_content
     rts_network
     rts_simulation
@@ -233,6 +245,7 @@ add_executable(rts_integration_tests
     tests/test_unit_data.cpp
     tests/test_unit_separation.cpp
     tests/test_step.cpp
+    tests/test_frame_clock.cpp
     tests/test_host_io.cpp
     tests/test_ecs_storage.cpp
     tests/test_production_state.cpp
@@ -252,7 +265,7 @@ add_executable(rts_integration_tests
     tests/test_world_layout.cpp
     tests/test_framework.hpp
 )
-target_link_libraries(rts_integration_tests rts_content rts_network rts_replay rts_simulation)
+target_link_libraries(rts_integration_tests rts_bridge_core rts_content rts_network rts_replay rts_simulation)
 target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

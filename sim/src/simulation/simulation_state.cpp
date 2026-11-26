@@ -46,9 +46,6 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.boolean(ai_enabled_);
     out.boolean(intelligence_tracking_);
     out.u8(static_cast<uint8_t>(intelligence_observer_));
-    put_f32(out, game_speed_);
-    put_f32(out, elapsed_ms_);
-    put_f32(out, last_tick_ms_);
     put_f32(out, command_position_scale_);
     out.boolean(theater_water_rules_enabled_);
     put_f32(out, world_width_);
@@ -343,9 +340,6 @@ bool Simulation::read_state_fields(ByteReader& in) {
     ai_enabled_ = in.boolean();
     intelligence_tracking_ = in.boolean();
     if (!get_faction(in, intelligence_observer_)) return fail();
-    game_speed_ = get_f32(in);
-    elapsed_ms_ = get_f32(in);
-    last_tick_ms_ = get_f32(in);
     command_position_scale_ = get_f32(in);
     theater_water_rules_enabled_ = in.boolean();
     world_width_ = get_f32(in);

@@ -8,33 +8,7 @@ using namespace rts;
 namespace {
 void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
 
-void build_battle(Simulation& simulation, std::vector<EntityId>& a, std::vector<EntityId>& b) {
-    simulation.start();
-    simulation.enable_ai(false);
-    for (int i = 0; i < 6; ++i) {
-        a.push_back(static_cast<EntityId>(simulation.create_unit_with_type(-40.0f + 4.0f * i, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION)));
-        b.push_back(static_cast<EntityId>(simulation.create_unit_with_type(40.0f - 4.0f * i, 0.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE)));
-    }
-    simulation.issue_commands(a, FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
-    simulation.issue_commands(b, FactionId::MASS_WARFARE, CommandType::MOVE, 0, 0);
-}
 }  // namespace
-
-TEST(step_advances_exactly_one_tick_and_matches_update) {
-    Simulation by_update, by_step;
-    std::vector<EntityId> ua, ub, sa, sb;
-    build_battle(by_update, ua, ub);
-    build_battle(by_step, sa, sb);
-    check(by_step.simulation_tick() == 0, "a fresh match starts at tick zero");
-    for (int tick = 1; tick <= 300; ++tick) {
-        by_update.update(50.0f);
-        by_step.step();
-        check(by_step.simulation_tick() == static_cast<uint32_t>(tick), "step advances exactly one tick");
-        const auto x = by_update.get_state(), y = by_step.get_state();
-        check(x.entity_ids == y.entity_ids && x.positions_x == y.positions_x && x.positions_y == y.positions_y &&
-              x.health_current == y.health_current, "step and update(50) produce identical state every tick");
-    }
-}
 
 TEST(step_does_nothing_unless_the_simulation_is_running) {
     Simulation simulation;
@@ -79,17 +53,19 @@ TEST(simulation_runs_with_no_network_attached_and_detaches_cleanly) {
     }
 }
 
-TEST(tick_observer_runs_once_per_update_tick_and_can_be_cleared) {
+TEST(tick_observer_runs_once_per_tick_whoever_drives_it_and_can_be_cleared) {
     Simulation simulation;
     simulation.start();
     int calls = 0;
     uint32_t last_tick = 0;
     simulation.set_tick_observer([&](Simulation& observed) { ++calls; last_tick = observed.simulation_tick(); });
-    simulation.update(150.0f);  // three 50 ms ticks
+    for (int tick = 0; tick < 3; ++tick) simulation.step();
     check(calls == 3 && last_tick == 3, "the observer runs after each tick with the clock already advanced");
+    simulation.stop();
     simulation.step();
-    check(calls == 3, "step() alone does not call the observer; only the frame driver does");
+    check(calls == 3, "a tick that does not run is not observed");
+    simulation.start();
     simulation.set_tick_observer(nullptr);
-    simulation.update(100.0f);
+    simulation.step();
     check(calls == 3, "a cleared observer is not called");
 }

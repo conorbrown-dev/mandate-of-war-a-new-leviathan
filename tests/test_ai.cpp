@@ -8,7 +8,7 @@ using namespace rts;
 
 extern "C" {
 void simulation_start();
-void simulation_update(float delta_ms);
+void simulation_step();
 int simulation_create_unit_with_type(float x, float y, int unit_type, int faction_id);
 }
 
@@ -129,7 +129,7 @@ TEST(ai_c_api_uses_simulation_owned_manager) {
     require(ai_get_visible_unit_count() == 1, "Invalid faction must not wrap into valid identity");
     ai_reset();
     require(ai_get_visible_unit_count() == 0 && ai_get_enemy_unit_count() == 0, "C API reset clears same manager");
-    for (int tick = 0; tick < 20; ++tick) simulation_update(50);
+    for (int tick = 0; tick < 20; ++tick) simulation_step();
     require(ai_get_visible_unit_count() == 1, "Fixed simulation ticks drive the exported manager");
     simulation_start();
     require(ai_get_visible_unit_count() == 0 && ai_get_enemy_unit_count() == 0, "Simulation restart clears exported AI state");
@@ -208,7 +208,7 @@ TEST(ai_strategic_production_uses_authoritative_commands) {
         production |= command.entity_id == base && command.cmd_type == static_cast<uint8_t>(CommandType::BUILD);
     }
     require(production, "Strategic AI must issue deterministic production through authoritative commands");
-    sim.update(50.0f);
+    sim.step();
     require(!sim.production_manager().production_lines().at(base).queue.empty(),
             "Strategic build command must enter the authoritative production queue");
 }
@@ -229,7 +229,7 @@ TEST(ai_strategic_expansion_claims_best_unclaimed_resource_with_authoritative_co
             command.target_x == 4000 && command.target_y == 0;
     }
     require(harvest, "Strategic expansion must submit an authoritative HARVEST command");
-    sim.update(50.0f);
+    sim.step();
     require(!sim.production_manager().extractors().empty() &&
             sim.production_manager().extractors().begin()->second.resource_node_id == 43,
             "Strategic expansion command must create an extractor on the selected resource node");

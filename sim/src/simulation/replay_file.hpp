@@ -14,6 +14,9 @@
 //   u32 + ...    checkpoints: a tick and a hash, every kReplayCheckpointTicks ticks
 //   u64          FNV-1a 64 of every byte above
 //
+// Versions: 1 the first container (S13d). 2 the checkpoint hashes cover a state without the pacing
+// fields (S14a), so a version 1 replay would report a desync that is not one.
+//
 // Little-endian. Another version is refused with both versions in the message. The AI is not
 // recorded: it is part of the simulation and runs again, identically, from the same start. So the
 // orders kept are the ones that did not come from it (see content/match_replay.hpp).
@@ -27,7 +30,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 1;
+inline constexpr uint32_t kReplayFormatVersion = 2;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 
 struct ReplaySetup {

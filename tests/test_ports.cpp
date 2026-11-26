@@ -35,7 +35,7 @@ struct PortTheater {
         simulation.add_port(kNeutralPort, kQuayX, -4000.0f, kBerthX, -4000.0f, kBerthX, -6000.0f, -1);
     }
     ~PortTheater() { simulation.stop(); }
-    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.update(50.0f); }
+    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     EntityId tank(float x, float y, FactionId faction) {
         const auto id = static_cast<EntityId>(simulation.create_unit_with_type(x, y,
             faction == FactionId::ELITE_PRECISION ? UnitType::ELITE_MAIN_BATTLE_TANK : UnitType::MASS_SWARM_TANK, faction));
@@ -222,7 +222,7 @@ TEST(the_ai_sends_a_squad_to_take_a_port_and_holds_it) {
     verify(simulation.ai_manager().port_squad_size() == 2, "it sends two units");
     // The neutral port is taken before the one the player holds.
     verify(simulation.ai_manager().port_target() == kNeutralPort, "a neutral port comes before an enemy one");
-    for (int tick = 0; tick < 20 * 60 * 12 && simulation.port_network().port(kNeutralPort)->owner != 1; ++tick) simulation.update(50.0f);
+    for (int tick = 0; tick < 20 * 60 * 12 && simulation.port_network().port(kNeutralPort)->owner != 1; ++tick) simulation.step();
     verify(simulation.port_network().port(kNeutralPort)->owner == 1, "the squad takes the port");
 }
 
@@ -234,7 +234,7 @@ TEST(the_ai_ships_forces_in_through_a_port_it_holds) {
     simulation.ai_manager().configure_assault(-19500.0f, -19000.0f, -5500.0f, 19000.0f, 100, 4, 200);
     int by_sea = 0;
     for (int tick = 0; tick < 20 * 120; ++tick) {
-        simulation.update(50.0f);
+        simulation.step();
         for (const auto& force : simulation.inbound_forces()) {
             if (force.faction == FactionId::MASS_WARFARE && force.route_mode == static_cast<uint8_t>(Simulation::GroundTransport::SEA)) ++by_sea;
         }
@@ -422,7 +422,7 @@ TEST(enemy_weapons_wear_a_port_down_and_leave_rubble) {
     theater.run(20 * 10);
     verify(simulation.port_network().port(kHomePort)->hp < kPortMaxHealth, "shells reduce the port's hit points");
     verify(simulation.port_network().port(kHomePort)->owner == 1, "shelling does not capture it");
-    for (int tick = 0; tick < 20 * 240 && !simulation.port_network().port(kHomePort)->destroyed; ++tick) simulation.update(50.0f);
+    for (int tick = 0; tick < 20 * 240 && !simulation.port_network().port(kHomePort)->destroyed; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kHomePort);
     verify(port->destroyed && port->hp == 0.0f, "it ends as rubble");
     verify(port->owner == 1, "a ruined port still belongs to its owner until it is captured");
@@ -585,12 +585,12 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     verify(simulation.ai_manager().port_repair_orders() == 0, "the opening is left to the airfield");
     verify(simulation.ai_manager().port_repair_target() == kNeutralPort, "the ruined port is already marked for repair");
     // The engineer gets there and starts the work with what the AI has in hand.
-    for (int tick = 0; tick < 20 * 60 * 6 && simulation.port_network().port(kNeutralPort)->destroyed; ++tick) simulation.update(50.0f);
+    for (int tick = 0; tick < 20 * 60 * 6 && simulation.port_network().port(kNeutralPort)->destroyed; ++tick) simulation.step();
     verify(simulation.ai_manager().port_repair_orders() >= 1, "the AI sent its engineer");
     verify(!simulation.port_network().port(kNeutralPort)->destroyed, "the ruin is back in service");
     // This test world has no income; top the AI up as an income would, and the work finishes.
     simulation.production_manager().update_storage(simulation.production_manager().faction_storage(FactionId::MASS_WARFARE), 600.0f, 0.0f);
-    for (int tick = 0; tick < 20 * 60 * 2 && simulation.port_network().port(kNeutralPort)->hp < kPortMaxHealth - 0.5f; ++tick) simulation.update(50.0f);
+    for (int tick = 0; tick < 20 * 60 * 2 && simulation.port_network().port(kNeutralPort)->hp < kPortMaxHealth - 0.5f; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kNeutralPort);
     verify(!port->destroyed, "the port is back in service");
     verify(port->hp >= kPortMaxHealth - 0.5f, "and fully rebuilt");

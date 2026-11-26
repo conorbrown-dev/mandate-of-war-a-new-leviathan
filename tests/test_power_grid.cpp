@@ -61,12 +61,12 @@ struct PowerTheater {
     const Power& power(EntityId base) { return simulation.production_manager().tactical_resources(base)->power; }
     float materials(EntityId base) { return simulation.production_manager().tactical_resources(base)->materials.current; }
     const PowerLine& line(uint32_t id) { return *simulation.power_grid().line(id); }
-    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.update(50.0f); }
+    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order(EntityId unit, FactionId side, Simulation::PowerOrder work, uint32_t target) {
         return simulation.issue_power_command(unit, side, work, target) == 1;
     }
     template <typename Done> bool run_until(Done done, int limit = 6000) {
-        for (int tick = 0; tick < limit && !done(); ++tick) simulation.update(50.0f);
+        for (int tick = 0; tick < limit && !done(); ++tick) simulation.step();
         return done();
     }
     float gap_to_line(EntityId unit, uint32_t id) {
@@ -92,7 +92,7 @@ TEST(a_side_with_no_grid_keeps_the_power_state_it_was_given) {
     simulation.enable_ai(false);
     const EntityId base = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     simulation.production_manager().set_tactical_power(base, 12.0f, 3.0f);
-    for (int tick = 0; tick < 5; ++tick) simulation.update(50.0f);
+    for (int tick = 0; tick < 5; ++tick) simulation.step();
     verify(simulation.production_manager().tactical_resources(base)->power.generation_mw == 12.0f,
         "a match without a grid does not touch Power");
     simulation.stop();
@@ -248,7 +248,7 @@ TEST(power_grid_orders_play_back_from_the_command_log) {
         verify(live.order(live.raider, FactionId::MASS_WARFARE, Simulation::PowerOrder::SEVER_LINE, kPlayerFeed), "cut ordered");
         verify(live.order(live.tank, FactionId::ELITE_PRECISION, Simulation::PowerOrder::CAPTURE_LINE, kEnemyFeed), "capture ordered");
         for (int tick = 0; tick < 1200; ++tick) {
-            live.simulation.update(50.0f);
+            live.simulation.step();
             if (tick % 20 == 0) hashes.push_back(live.simulation.state_hash());
         }
         verify(!live.line(kPlayerFeed).intact && live.line(kEnemyFeed).owner == 0, "both orders took effect live");
@@ -258,7 +258,7 @@ TEST(power_grid_orders_play_back_from_the_command_log) {
     replay.simulation.play_back_commands(orders);
     size_t sample = 0;
     for (int tick = 0; tick < 1200; ++tick) {
-        replay.simulation.update(50.0f);
+        replay.simulation.step();
         if (tick % 20 == 0) verify(replay.simulation.state_hash() == hashes[sample++], "playback matches the live run");
     }
     verify(!replay.line(kPlayerFeed).intact && replay.line(kEnemyFeed).owner == 0, "the grid ends in the same state");

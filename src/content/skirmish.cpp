@@ -181,7 +181,7 @@ void Skirmish::update(float milliseconds) {
     if (result_!=-1 || !std::isfinite(milliseconds) || milliseconds<=0) return;
     elapsed_=std::min(elapsed_+milliseconds,250.0f);
     while(elapsed_>=50 && result_==-1) {
-        simulation_.update(50); elapsed_-=50;
+        simulation_.step(); elapsed_-=50;
         checksums_.push_back(checksum());
         const std::array<bool,2> alive{!simulation_.get_unit_is_dead(bases_[0]), !simulation_.get_unit_is_dead(bases_[1])};
         if(!alive[0] || !alive[1] || simulation_.simulation_tick() >= MAX_MATCH_TICKS) {

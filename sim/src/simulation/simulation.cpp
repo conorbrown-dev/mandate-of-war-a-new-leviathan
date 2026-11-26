@@ -3,7 +3,6 @@
 #include <set>
 #include "combat/air_domain.hpp"
 #include <algorithm>
-#include <chrono>
 #include <numbers>
 #include <cmath>
 #include <cstdarg>
@@ -24,8 +23,6 @@
 namespace rts {
 
 namespace {
-
-constexpr float MAX_CATCH_UP_MS = 250.0f;
 
 } // namespace
 
@@ -58,10 +55,7 @@ void Simulation::start() {
     air_threats_ = {};
     running_ = true;
     tick_ = 0;
-    elapsed_ms_ = 0.0f;
-    game_speed_ = 1.0f;
-    last_tick_ms_ = 0.0f;
-    
+
     // Reset subsystems
     pathfinding_.clear_cache();
     logistics_manager_.reset();
@@ -161,48 +155,16 @@ int Simulation::unit_count(FactionId faction_id) const {
     return index < FACTION_COUNT ? unit_counts_[index] : 0;
 }
 
-bool Simulation::set_game_speed(float scale) {
-    if (is_multiplayer_session()) {
-        game_speed_ = 1.0f;
-        return false;
-    }
-    if (!std::isfinite(scale) || scale < 0.25f || scale > 1.75f) return false;
-    game_speed_ = scale;
-    return true;
-}
-
-void Simulation::update(float delta_ms) {
-    if (!running_ || !std::isfinite(delta_ms) || delta_ms <= 0.0f) {
-        return;
-    }
-
-    if (is_multiplayer_session()) game_speed_ = 1.0f;
-    // Clamp incoming wall time, then scale it. Preserve the fractional tick:
-    // capping the scaled accumulator discards time at 25/175% on long frames.
-    elapsed_ms_ += std::min(delta_ms, MAX_CATCH_UP_MS) * game_speed_;
-    
-    while (elapsed_ms_ >= 50.0f) {
-        // Wall-clock timing is a diagnostic of the driver, not part of the tick.
-        const auto tick_start = std::chrono::steady_clock::now();
-        step();
-        last_tick_ms_ = static_cast<float>(
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tick_start).count()
-        );
-        elapsed_ms_ -= 50.0f;
-        if (tick_observer_) tick_observer_(*this);
-    }
-}
-
-// Exactly one 50 ms simulation tick. This is the tick entry point: the phase
-// order below is a gameplay rule (docs/architecture/migration-plan.md, S10 turns
-// it into a declared schedule). update() above only turns frame time into calls
-// to this.
+// Exactly one 50 ms simulation tick. This is the tick entry point: the order of
+// systems is a gameplay rule (schedule.cpp). Turning frame time into calls to this
+// is the frame clock's job (src/bridge/frame_clock.hpp), not the simulation's.
 void Simulation::step() {
     if (!running_) return;
     run_tick_schedule([this](SystemId id) {
         if (system_observer_) system_observer_(id);
         run_system(id);
     });
+    if (tick_observer_) tick_observer_(*this);
 }
 
 // The code behind each id in the schedule (schedule.cpp). Listing the ids here
@@ -242,7 +204,7 @@ void Simulation::run_system(SystemId id) {
 SimulationState Simulation::get_state() const {
     SimulationState state;
     state.tick_number = tick_;
-    state.timestamp_ms = elapsed_ms_;
+    state.timestamp_ms = static_cast<decltype(state.timestamp_ms)>(tick_) * kTickMilliseconds;
     
     const auto& entities = entity_manager_.get_entities();
     
@@ -4423,8 +4385,9 @@ extern "C" {
         get_simulation()->reset();
     }
 
-    void simulation_update(float delta_ms) {
-        get_simulation()->update(delta_ms);
+    // One tick, for the C API tests; frame time is the bridge's (src/bridge/frame_clock.hpp).
+    void simulation_step() {
+        get_simulation()->step();
     }
 
     int simulation_create_unit(float x, float y) {
@@ -4462,10 +4425,6 @@ extern "C" {
 
     int simulation_entity_count() {
         return static_cast<int>(get_simulation()->entity_count());
-    }
-
-    float simulation_last_tick_ms() {
-        return get_simulation()->last_tick_ms();
     }
 
     float simulation_get_unit_x(int entity_id) {

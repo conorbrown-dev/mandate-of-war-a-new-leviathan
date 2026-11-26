@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
             // whereas a legitimate command-center kill may end a real match
             // mid-sample. Terminal/match-result behavior is covered by
             // test_skirmish; this is the isolated active-workload evidence.
-            simulation.update(50);
+            simulation.step();
             const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
             samples.push_back(elapsed);
             const auto state=simulation.get_state();

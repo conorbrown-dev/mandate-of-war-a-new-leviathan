@@ -1,3 +1,4 @@
+#include "drive.hpp"
 #include "test_framework.hpp"
 #include "network/network_manager.hpp"
 #include "simulation/simulation.hpp"
@@ -64,7 +65,7 @@ MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float t
                 throw std::runtime_error("ground maneuver retask was rejected");
             }
         }
-        simulation.update(50.0f);
+        simulation.step();
         const float x = simulation.get_unit_x(id);
         const float y = simulation.get_unit_y(id);
         const float dx = active_target_x - x;
@@ -119,7 +120,7 @@ TEST(commands_reject_identity_type_tick_and_duplicates) {
     c = move(id); check(s.submit_commands({c, c}) == 0, "duplicate batch rejected atomically");
     check(s.command_manager().local_command_count() == 0, "rejections do not mutate queue");
     check(s.submit_commands({c}) == 1, "next-tick owner command accepted");
-    s.update(50);
+    s.step();
     check(s.get_unit_x(id) < 0, "signed target moves unit west");
 }
 TEST(commands_reject_invalid_positions_and_capacity) {
@@ -139,17 +140,17 @@ TEST(commands_revalidate_at_execution_and_clear_on_reset) {
     Simulation s; s.start(); auto id = s.create_unit(0, 0).id;
     check(s.submit_commands({move(id)}) == 1, "queue valid command");
     s.set_unit_faction(id, FactionId::MASS_WARFARE);
-    s.update(50);
+    s.step();
     check(s.get_unit_x(id) == 0, "ownership changes invalidate queued command");
     auto injected = move(id, 99); injected.player_id = 1;
     s.command_manager().inject_local_command(injected);
-    s.update(50);
+    s.step();
     check(s.get_unit_x(id) == 0, "raw injection cannot bypass execution tick check");
     injected.tick_id = s.simulation_tick() + 1;
     s.command_manager().inject_local_command(injected);
     s.reset();
     auto replacement = s.create_unit(0, 0).id;
-    s.update(50);
+    s.step();
     check(s.command_manager().local_command_count() == 0 && s.get_unit_x(replacement) == 0, "rematch discards old commands before ID reuse");
 }
 TEST(commands_formation_and_stop_behavior) {
@@ -157,15 +158,15 @@ TEST(commands_formation_and_stop_behavior) {
     check(s.pathfinding().has_line_of_sight(0, 2, 12, 0), "boundary endpoint has line of sight on empty map");
     auto a = s.create_unit(0, 0).id, b = s.create_unit(0, 2).id;
     check(s.issue_move_commands({a,b}, FactionId::ELITE_PRECISION, 10, 0, 4) == 2, "formation accepted");
-    for (int i = 0; i < 30; ++i) s.update(50);
+    for (int i = 0; i < 30; ++i) s.step();
     if (!(std::abs(s.get_unit_x(a) - 8) <= movement::kArrivalRadiusMeters &&
           std::abs(s.get_unit_x(b) - 12) <= movement::kArrivalRadiusMeters))
         throw std::runtime_error("formation positions: " + std::to_string(s.get_unit_x(a)) + ", " + std::to_string(s.get_unit_x(b)));
     check(s.issue_move_commands({a}, FactionId::ELITE_PRECISION, 40, 0, 3) == 1, "second order accepted");
-    s.update(50);
+    s.step();
     check(s.issue_stop_commands({a}, FactionId::ELITE_PRECISION) == 1, "stop accepted");
-    s.update(50); const float x = s.get_unit_x(a);
-    s.update(200);
+    s.step(); const float x = s.get_unit_x(a);
+    frame_ms(s, 200);
     check(s.get_unit_x(a) == x, "stop cancels persistent movement");
 }
 TEST(commands_queued_waypoints_visit_in_order) {
@@ -179,7 +180,7 @@ TEST(commands_queued_waypoints_visit_in_order) {
           "second waypoint queued");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, stops[2].first, stops[2].second, 3, true) == 1,
           "third waypoint queued");
-    s.update(50);
+    s.step();
     const auto waypoints = s.get_unit_waypoints(id);
     check(waypoints.size() == 3, "unit holds three waypoints");
     for (std::size_t index = 0; index < 3; ++index)
@@ -193,7 +194,7 @@ TEST(commands_queued_waypoints_visit_in_order) {
 
     int visited[3] = {-1, -1, -1};
     for (int tick = 0; tick < 600 && s.has_move_target(id); ++tick) {
-        s.update(50);
+        s.step();
         for (int index = 0; index < 3; ++index) {
             const float dx = s.get_unit_x(id) - stops[index].first;
             const float dy = s.get_unit_y(id) - stops[index].second;
@@ -212,31 +213,30 @@ TEST(commands_plain_move_replaces_queue_and_stop_clears_it) {
     const auto id = s.create_unit(0, 0).id;
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 30, 0, 3, true) == 1,
           "queued order on an idle unit starts at once");
-    s.update(50);
+    s.step();
     check(s.has_move_target(id) && s.queued_waypoint_count(id) == 0, "idle unit drives its first queued waypoint");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 30, 30, 3, true) == 1 &&
           s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 0, 30, 3, true) == 1, "two more waypoints queued");
-    s.update(50);
+    s.step();
     check(s.get_unit_waypoints(id).size() == 3, "three waypoints held");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, -20, 0, 3) == 1, "plain move accepted");
-    s.update(50);
+    s.step();
     const auto replaced = s.get_unit_waypoints(id);
     check(replaced.size() == 1 && std::abs(replaced[0].first + 20) < 0.01f, "plain move replaces the whole queue");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, -20, 20, 3, true) == 1 &&
           s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 20, 20, 3, true) == 1, "queue rebuilt");
-    s.update(50);
+    s.step();
     check(s.get_unit_waypoints(id).size() == 3, "three waypoints before stop");
     check(s.issue_stop_commands({id}, FactionId::ELITE_PRECISION) == 1, "stop accepted");
-    s.update(50);
+    s.step();
     check(!s.has_move_target(id) && s.queued_waypoint_count(id) == 0 && s.get_unit_waypoints(id).empty(),
           "stop clears the current order and every queued waypoint");
     const float x = s.get_unit_x(id), y = s.get_unit_y(id);
-    for (int tick = 0; tick < 100; ++tick) s.update(50);
+    for (int tick = 0; tick < 100; ++tick) s.step();
     check(s.get_unit_x(id) == x && s.get_unit_y(id) == y, "a stopped unit does not resume a cleared waypoint");
     for (int index = 0; index < static_cast<int>(Simulation::MAX_MOVE_WAYPOINTS) + 4; ++index) {
         s.issue_move_commands({id}, FactionId::ELITE_PRECISION, static_cast<float>(index % 2 ? 20 : -20),
                               static_cast<float>(index % 3), 3, true);
-        s.update(1);
     }
     check(s.get_unit_waypoints(id).size() <= Simulation::MAX_MOVE_WAYPOINTS, "queue length is capped");
 }
@@ -245,13 +245,13 @@ TEST(commands_typed_units_remain_idle_until_ordered) {
     const int id = s.create_unit_with_type(17, -9, UnitType::ELITE_MAIN_BATTLE_TANK,
                                            FactionId::ELITE_PRECISION);
     check(id >= 0, "typed unit spawns");
-    s.update(500);
+    frame_ms(s, 500);
     check(s.get_unit_x(id) == 17 && s.get_unit_y(id) == -9,
           "newly spawned typed units do not drift without an order");
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::ELITE_PRECISION,
                                 27, -9, 3) == 1,
           "typed unit accepts move order");
-    s.update(500);
+    frame_ms(s, 500);
     check(s.get_unit_x(id) > 17,
           "typed unit moves after a valid order");
 }
@@ -263,7 +263,7 @@ TEST(commands_typed_ground_units_steer_on_flow_field_detours) {
     s.pathfinding().set_cell(s.pathfinding().to_grid_x(5), s.pathfinding().to_grid_y(0), false);
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::ELITE_PRECISION, 10, 0, 3) == 1,
           "typed ground unit accepts a detour order");
-    s.update(50);
+    s.step();
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(steering && steering->current_speed >= 0.0f && steering->current_speed < 3.5f &&
               std::abs(steering->heading) > 0.001f,
@@ -276,7 +276,7 @@ TEST(commands_wheeled_units_reverse_before_center_axis_spinning) {
                                            FactionId::INDUSTRIAL_EXPERIMENTAL);
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::INDUSTRIAL_EXPERIMENTAL, 0, -20, 3) == 1,
           "wheeled engineering unit accepts a destination directly behind its initial heading");
-    s.update(250);
+    frame_ms(s, 250);
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(steering && steering->current_speed < 0.0f && std::abs(steering->heading) < 0.01f,
           "wheeled unit chooses reverse travel instead of spinning in place toward a rear destination");
@@ -385,12 +385,12 @@ TEST(control_point_battle_contests_captures_holds_and_resets_natively) {
     const int enemy = s.create_unit_with_type(0.0f, 0.0f, UnitType::MASS_SWARM_TANK,
                                               FactionId::MASS_WARFARE);
     check(player > 0 && enemy > 0, "opposing ground units spawn at objective");
-    s.update(50.0f);
+    s.step();
     check(s.control_point_battle().points().front().state == ControlPointState::CONTESTED,
           "enemy presence prevents immediate player capture");
 
     s.destroy_unit(static_cast<EntityId>(enemy));
-    for (int tick = 0; tick < 110; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 110; ++tick) s.step();
     check(s.control_point_battle().points().front().state == ControlPointState::FRIENDLY,
           "remaining eligible ground unit captures the point through native progress");
     check(s.control_point_battle().result() == ControlPointBattleResult::VICTORY,
@@ -425,7 +425,7 @@ TEST(reinforcement_delivery_deducts_once_rejects_invalid_and_spawns_on_completio
     check(s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "funded request accepted once");
     check(s.production_manager().storages().at(line).metal_storage == material_before - 260.0f, "successful request deducts exact material once");
     check(!s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "duplicate request rejected while incoming");
-    for (int tick = 0; tick < 80; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 80; ++tick) s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::COMPLETED && s.entity_count() >= 2, "completion creates the native reinforcement unit");
     s.reset();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INACTIVE, "reset clears delivery state");
@@ -439,18 +439,18 @@ TEST(commands_ground_vehicles_brake_inside_arrival_radius_without_snapping) {
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::ELITE_PRECISION,
                                 8.0f, 0.0f, 3.0f) == 1,
           "ground tank accepts a valid move order");
-    s.update(50.0f); // Commands enter the deterministic queue for the next tick.
-    s.update(50.0f);
+    s.step(); // Commands enter the deterministic queue for the next tick.
+    s.step();
     const float first_step = std::hypot(s.get_unit_x(id), s.get_unit_y(id));
     check(first_step > 0.0f && first_step < 8.0f,
           "vehicle begins kinematic travel instead of snapping to its destination");
-    for (int tick = 0; tick < 240; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 240; ++tick) s.step();
     const float settled_x = s.get_unit_x(id);
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(std::abs(8.0f - settled_x) <= movement::kArrivalRadiusMeters && steering &&
               std::abs(steering->current_speed) < 0.0001f,
           "vehicle settles inside the documented arrival radius at zero speed");
-    s.update(250.0f);
+    frame_ms(s, 250);
     check(std::abs(s.get_unit_x(id) - settled_x) < 0.0001f,
           "settled vehicle does not endlessly jitter after arrival");
 }
@@ -463,8 +463,8 @@ TEST(commands_wheeled_tank_turns_while_advancing_not_by_pivoting) {
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::INDUSTRIAL_EXPERIMENTAL,
                                 30.0f, 0.0f, 3.0f) == 1,
           "wheeled tank accepts a lateral move order");
-    s.update(50.0f); // Queue command.
-    s.update(50.0f); // Begin the turn arc.
+    s.step(); // Queue command.
+    s.step(); // Begin the turn arc.
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(steering && !steering->can_pivot_turn && std::abs(steering->heading) > 0.0001f &&
               std::hypot(s.get_unit_x(id), s.get_unit_y(id)) > 0.0001f,
@@ -562,7 +562,7 @@ TEST(roads_validate_construct_and_apply_traversal_benefit) {
                        -15000.0f, -1500.0f, -12500.0f, -1500.0f),
           "engineer queues a connected road segment");
 
-    for (int tick = 0; tick < 700; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 700; ++tick) s.step();
     check(s.road_network().segments().size() == 2 &&
           s.road_network().segments()[0].completed && s.road_network().segments()[1].completed,
           "road construction completes and persists in the network");
@@ -596,7 +596,7 @@ TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
     check(s.issue_move_commands({road_tank}, FactionId::ELITE_PRECISION, 100.0f, 0.0f, 3) == 1 &&
           s.issue_move_commands({off_road_tank}, FactionId::ELITE_PRECISION, 100.0f, 10.0f, 3) == 1,
           "comparable vehicles accept road and off-road orders");
-    for (int tick = 0; tick < 250; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 250; ++tick) s.step();
     float road_wear = 0.0f;
     float road_distance = 0.0f;
     float road_speed = 0.0f;
@@ -635,7 +635,7 @@ TEST(commands_hidden_attack_and_visibility_loss) {
     s.component_manager().get_component<UnitData>(own)->view_range = 40;
     check(s.issue_attack_commands({own}, FactionId::ELITE_PRECISION, enemy) == 1, "visible attack accepted");
     s.component_manager().get_component<UnitData>(own)->view_range = 10;
-    s.update(50);
+    s.step();
     check(s.combat_manager().explicit_attack_targets().empty(), "sensor loss invalidates pending attack");
     check(s.combat_manager().projectile_manager().projectiles().empty(), "automatic fire must not reveal hidden targets");
 }
@@ -647,7 +647,7 @@ TEST(commands_explicit_attack_prefers_ordered_enemy) {
     s.component_manager().remove_component<Weapon>(near);
     s.component_manager().remove_component<Weapon>(ordered);
     check(s.issue_attack_commands({own}, FactionId::ELITE_PRECISION, ordered) == 1, "explicit enemy accepted");
-    s.update(50);
+    s.step();
     const auto& projectiles = s.combat_manager().projectile_manager().projectiles();
     check(!projectiles.empty(), "ordered attack fires projectile");
     check(std::abs(projectiles.front().vel_x) < 0.001f && projectiles.front().vel_y > 0, "projectile follows explicit target instead of nearer enemy");
@@ -655,7 +655,7 @@ TEST(commands_explicit_attack_prefers_ordered_enemy) {
 TEST(commands_stop_simulation_freezes_ticks) {
     Simulation s; s.start(); auto own = s.create_unit(0,0).id;
     s.issue_move_commands({own}, FactionId::ELITE_PRECISION, 20, 0, 3);
-    s.stop(); s.update(250);
+    s.stop(); frame_ms(s, 250);
     check(s.simulation_tick() == 0 && s.get_unit_x(own) == 0, "stopped simulation cannot consume commands or advance ticks");
 }
 TEST(commands_owned_factory_build_and_destruction) {
@@ -666,30 +666,30 @@ TEST(commands_owned_factory_build_and_destruction) {
     check(base != INVALID_ENTITY && other != INVALID_ENTITY && base != other, "real distinct factories created");
     auto& p = s.production_manager();
     const auto initial = p.storages().at(base);
-    s.update(50);
+    s.step();
     check(p.storages().at(base).metal_storage == initial.metal_storage &&
           p.storages().at(base).energy_storage == initial.energy_storage, "commander has no automatic local resource income");
     p.add_resource_node(900, ResourceNode{-80, 0, 100000, 100000, ResourceNode::Type::METAL, false});
     check(s.issue_harvest_commands({base}, FactionId::ELITE_PRECISION, -80, 0) == 1, "commander accepts a territory extraction claim");
-    s.update(50);
+    s.step();
     check(p.storages().at(base).metal_storage > initial.metal_storage, "claimed territory site credits shared materials to commander storage");
     check(s.issue_build_commands({other}, FactionId::ELITE_PRECISION, 0, 0, 0) == 0, "foreign factory rejects build");
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 0, 0, 3) == 0, "foreign prototype rejects build");
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, -90, 12, 0) == 1, "owned factory accepts unit with a player-selected rally target");
-    s.update(50);
+    s.step();
     check(p.production_lines().at(base).queue.size() == 1, "build command creates real queue");
     check(p.production_lines().at(base).queue.front().target_x == -90 &&
           p.production_lines().at(base).queue.front().target_y == 12,
           "build command preserves the selected rally target in the queue");
     check(p.storages().at(base).metal_storage < initial.metal_storage, "build reserves material");
-    for (int i = 0; i < 310; ++i) s.update(50);
+    for (int i = 0; i < 310; ++i) s.step();
     check(p.get_construction_count() == 1 && s.entity_count() == 3, "paid build produces unit through simulation");
     check(p.can_queue_unit(base, FactionId::ELITE_PRECISION, UnitType::ELITE_LONG_RANGE_ARTILLERY),
           "research is decided outside the match, so it does not gate artillery here");
     s.destroy_unit(base);
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 0, 0, 0) == 0, "destroyed factory cannot build");
     const auto balance = p.storages().at(base).metal_storage;
-    s.update(50);
+    s.step();
     check(p.storages().at(base).metal_storage == balance, "destroyed economy stops gathering");
 }
 TEST(commands_retired_research_command_is_refused) {
@@ -714,7 +714,7 @@ TEST(commands_runway_aircraft_ferries_in_airborne_from_outside_theater) {
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 0.0f, 0.0f,
                                  static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 1,
           "active airfield accepts the paid fighter ferry request");
-    for (int tick = 0; tick < 405; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 405; ++tick) s.step();
     const auto aircraft = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
     check(aircraft.size() == 1, "completed fighter creates one real aircraft entity");
     const auto fighter = aircraft.front();
@@ -723,7 +723,7 @@ TEST(commands_runway_aircraft_ferries_in_airborne_from_outside_theater) {
           "off-map fighter begins tactical ingress airborne");
     const float entry_x = s.get_unit_x(fighter);
     check(entry_x < -20000.0f, "fighter is initially observed beyond the west map edge");
-    for (int tick = 0; tick < 20; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 20; ++tick) s.step();
     check(s.get_unit_x(fighter) >= -20000.0f && s.get_unit_x(fighter) > entry_x,
           "airborne fighter crosses the theater boundary under simulation movement");
 }
@@ -744,7 +744,7 @@ TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
     bool landed = false;
     float closest = 1e9f;
     for (int tick = 0; tick < 20 * 600 && !landed; ++tick) {
-        s.update(50.0f);
+        s.step();
         if (fighter == INVALID_ENTITY) {
             const auto planes = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
             if (!planes.empty()) fighter = planes.front();
@@ -772,7 +772,7 @@ static EntityId landed_ferry_fighter(Simulation& s, float airfield_x, float airf
     s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 0.0f, 0.0f,
                            static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER));
     for (int tick = 0; tick < 20 * 600; ++tick) {
-        s.update(50.0f);
+        s.step();
         const auto planes = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
         if (planes.empty()) continue;
         const auto* state = s.component_manager().get_component<Aircraft>(planes.front());
@@ -792,7 +792,7 @@ TEST(commands_ordered_aircraft_orbits_its_destination_and_never_stops) {
     bool ever_stopped = false;
     float farthest = 0.0f;
     for (int tick = 0; tick < 20 * 120; ++tick) {
-        s.update(50.0f);
+        s.step();
         const float x = s.get_unit_x(fighter), y = s.get_unit_y(fighter);
         if (tick > 20 && std::hypot(x - px, y - py) < 0.5f) ever_stopped = true;
         if (tick > 20 * 30) farthest = std::max(farthest, std::hypot(x - target_x, y - target_y));
@@ -816,7 +816,7 @@ TEST(commands_aircraft_returns_to_airfield_before_fuel_runs_out) {
     bool landed = false, crashed = false, took_off = false;
     float farthest = 0.0f;
     for (int tick = 0; tick < 20 * 900 && !landed; ++tick) {
-        s.update(50.0f);
+        s.step();
         state = s.component_manager().get_component<Aircraft>(fighter);
         if (!state) { crashed = true; break; }
         if (state->status == Aircraft::Status::AIRBORNE) took_off = true;
@@ -878,9 +878,9 @@ TEST(harvest_command_creates_extractor_and_harvester_component) {
     s.set_unit_faction(unit_id, FactionId::ELITE_PRECISION);
     
     check(s.issue_harvest_commands({unit_id}, FactionId::ELITE_PRECISION, 50.0f, 50.0f) == 1, "harvest command accepted");
-    s.update(50);
+    s.step();
     check(s.component_manager().get_component<Harvester>(unit_id) == nullptr, "the site is not taken while the unit is still 70 m away");
-    for (int tick = 0; tick < 20 * 60 && !s.component_manager().get_component<Harvester>(unit_id); ++tick) s.update(50);
+    for (int tick = 0; tick < 20 * 60 && !s.component_manager().get_component<Harvester>(unit_id); ++tick) s.step();
     
     auto* harvester = s.component_manager().get_component<Harvester>(unit_id);
     check(harvester != nullptr, "unit has Harvester component once it reaches the site");
@@ -911,12 +911,12 @@ TEST(resource_sites_transfer_shared_materials_and_can_be_destroyed) {
 
     check(s.issue_harvest_commands({elite_unit}, FactionId::ELITE_PRECISION, 0, 0) == 1,
           "a unit is sent to claim the unowned material facility");
-    s.update(50);
+    s.step();
     check(owner() == -1 && s.material_sites().at(0).capturing, "the site is not claimed by the order alone");
     check(s.production_manager().storages().at(elite).metal_storage == elite_before, "and pays nothing yet");
-    for (int tick = 0; tick < 20 * 30 && owner() != 0; ++tick) s.update(50);
+    for (int tick = 0; tick < 20 * 30 && owner() != 0; ++tick) s.step();
     check(owner() == 0, "the site is claimed when the unit arrives");
-    s.update(50);
+    s.step();
     check(s.production_manager().storages().at(elite).metal_storage > elite_before,
           "claimed site increases the single Materials balance");
     check(s.production_manager().storages().at(mass).metal_storage == mass_before,
@@ -924,9 +924,9 @@ TEST(resource_sites_transfer_shared_materials_and_can_be_destroyed) {
 
     check(s.issue_harvest_commands({mass_unit}, FactionId::MASS_WARFARE, 0, 0) == 1,
           "an enemy unit may capture material facility");
-    for (int tick = 0; tick < 20 * 30 && owner() != 1; ++tick) s.update(50);
+    for (int tick = 0; tick < 20 * 30 && owner() != 1; ++tick) s.step();
     const float mass_captured = s.production_manager().storages().at(mass).metal_storage;
-    s.update(50);
+    s.step();
     check(owner() == 1 && s.production_manager().storages().at(mass).metal_storage > mass_captured,
           "captured site routes Materials to its new owner");
     check(s.destroy_resource_site(elite, 0, 0), "commander can destroy a material facility");
@@ -941,7 +941,7 @@ TEST(defend_command_moves_and_stops_unit) {
     s.set_unit_faction(unit_id, FactionId::ELITE_PRECISION);
     
     check(s.issue_defend_commands({unit_id}, FactionId::ELITE_PRECISION, 30.0f, 40.0f) == 1, "defend command accepted");
-    s.update(50);
+    s.step();
     
     float x = s.get_unit_x(unit_id);
     float y = s.get_unit_y(unit_id);
@@ -959,7 +959,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
         check(tank != INVALID_ENTITY, "route test creates a ground vehicle");
         check(s.issue_move_commands({tank}, FactionId::ELITE_PRECISION, 40.0f, 0.0f, 3) == 1,
               "route test vehicle accepts the move order");
-        s.update(50.0f);
+        s.step();
         return tank;
     };
     Simulation s;
@@ -1005,7 +1005,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     std::vector<float> closest(corners.size(), std::numeric_limits<float>::infinity());
     bool rerouted_from_unit = false;
     for (int tick = 0; tick < 1200 && s.has_move_target(tank); ++tick) {
-        s.update(50.0f);
+        s.step();
         const float x = s.get_unit_x(tank);
         const float y = s.get_unit_y(tank);
         for (std::size_t index = 0; index < corners.size(); ++index) {
@@ -1041,8 +1041,8 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     const auto untouched_tank = build(untouched);
     for (int tick = 0; tick < 200; ++tick) {
         queried.get_unit_route(queried_tank, route);
-        queried.update(50.0f);
-        untouched.update(50.0f);
+        queried.step();
+        untouched.step();
     }
     check(queried.get_unit_x(queried_tank) == untouched.get_unit_x(untouched_tank) &&
           queried.get_unit_y(queried_tank) == untouched.get_unit_y(untouched_tank),
@@ -1063,7 +1063,7 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
         float previous_x = 0, previous_y = 0, previous_heading = 0, previous_altitude = 160, previous_bank = 0;
         bool saw_descent = false, saw_roll = false, landed = false;
         for (int tick = 0; tick < 20*300 && !landed; ++tick) {
-            s.update(50);
+            s.step();
             if (fighter == INVALID_ENTITY) {
                 const auto planes = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
                 if (planes.empty()) continue;
@@ -1100,7 +1100,7 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
         }
         check(landed && saw_descent && saw_roll, "real fighter completes flying descent and forward rollout");
         const float parked_heading = s.get_unit_heading(fighter);
-        for (int i=0;i<20;++i) s.update(50);
+        for (int i=0;i<20;++i) s.step();
         check(std::abs(s.get_unit_heading(fighter)-parked_heading) < 0.001f, "parked aircraft retains runway heading");
         check(std::hypot(s.get_unit_x(fighter)-(ax+43.0f),s.get_unit_y(fighter)-(ay-94.0f))<0.02f,
               "fighter rests in its apron parking slot");
@@ -1123,7 +1123,7 @@ TEST(commands_multiple_fighters_taxi_to_distinct_apron_slots) {
               static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 1, "both fighters are ordered");
     bool both_parked = false;
     for (int tick = 0; tick < 20 * 700 && !both_parked; ++tick) {
-        s.update(50.0f);
+        s.step();
         const auto planes = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
         if (planes.size() != 2) continue;
         both_parked = std::all_of(planes.begin(), planes.end(), [&](EntityId id) {
@@ -1143,41 +1143,3 @@ TEST(commands_multiple_fighters_taxi_to_distinct_apron_slots) {
     }
 }
 
-TEST(game_speed_scales_wall_time_without_changing_fixed_tick_rules) {
-    for (const float speed : {0.25f,0.5f,0.75f,1.0f,1.25f,1.5f,1.75f}) {
-        Simulation actual, reference;
-        actual.start(); reference.start(); actual.enable_ai(false); reference.enable_ai(false);
-        const auto unit = actual.create_unit_with_type(0,0,UnitType::ELITE_MAIN_BATTLE_TANK,FactionId::ELITE_PRECISION);
-        const auto reference_unit = reference.create_unit_with_type(0,0,UnitType::ELITE_MAIN_BATTLE_TANK,FactionId::ELITE_PRECISION);
-        actual.move_unit(unit,100,0); reference.move_unit(reference_unit,100,0);
-        check(actual.set_game_speed(speed), "single-player accepts every speed step");
-        for(int i=0;i<100;++i) actual.update(10);
-        const int ticks = static_cast<int>(20*speed);
-        for(int i=0;i<ticks;++i) reference.update(50);
-        check(actual.simulation_tick() == static_cast<uint32_t>(ticks), "wall time produces the requested native tick rate");
-        check(actual.state_hash() == reference.state_hash(), "scaled time produces identical fixed-tick movement/state");
-        actual.reset(); actual.enable_ai(false);
-        check(actual.game_speed() == 1.0f, "fresh games always start at 100 percent");
-        actual.set_game_speed(speed);
-        for(int i=0;i<4;++i) actual.update(250);
-        check(actual.simulation_tick() == static_cast<uint32_t>(ticks), "long frames preserve fractional scaled ticks without time loss");
-    }
-}
-
-TEST(game_speed_rejects_invalid_values_and_locks_native_multiplayer_to_normal) {
-    Simulation sim; NetworkManager network; network.set_simulation(&sim); sim.start(); sim.enable_ai(false);
-    check(sim.set_game_speed(0.75f), "valid speed accepted");
-    for(const float invalid : {0.0f,-1.0f,0.24f,1.76f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()}) {
-        check(!sim.set_game_speed(invalid), "invalid speed rejected");
-        check(sim.game_speed()==0.75f, "invalid speed leaves current pacing intact");
-    }
-    check(sim.set_game_speed(1.75f), "offline game can speed up");
-    check(network.listen(0), "real native multiplayer listener opens");
-    check(sim.game_speed()==1.0f, "hosting immediately locks effective speed to normal");
-    check(!sim.set_game_speed(0.25f), "native API cannot slow multiplayer");
-    check(!sim.set_game_speed(1.75f), "native API cannot speed up multiplayer");
-    for(int i=0;i<4;++i) sim.update(250);
-    check(sim.simulation_tick()==20, "multiplayer clock remains exactly normal speed");
-    network.reset();
-    check(sim.game_speed()==1.0f, "leaving multiplayer does not restore an old fast speed");
-}

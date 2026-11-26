@@ -1,4 +1,5 @@
 #include "test_framework.hpp"
+#include "drive.hpp"
 #include <cmath>
 #include "ecs/entity.hpp"
 #include "ecs/component_manager.hpp"
@@ -575,7 +576,7 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
 
-    simulation.update(1000.0f);
+    frame_ms(simulation, 1000);
     auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft_entity.id);
     if (!aircraft_ptr || std::abs(aircraft_ptr->fuel - 19.5f) > 0.001f ||
         std::abs(aircraft_ptr->material - 9.75f) > 0.001f ||
@@ -588,7 +589,7 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     const float airborne_material = aircraft_ptr->material;
     const float airborne_time = aircraft_ptr->airborne_time_ms;
     aircraft_ptr->status = Aircraft::Status::ON_GROUND;
-    simulation.update(50.0f);
+    simulation.step();
     if (aircraft_ptr->fuel != airborne_fuel || aircraft_ptr->material != airborne_material ||
         aircraft_ptr->airborne_time_ms != airborne_time)
         throw std::runtime_error("grounded_aircraft_consumed_endurance");
@@ -608,7 +609,7 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
     simulation.logistics_manager().add_carrier(carrier_entity.id, carrier);
 
     simulation.move_unit(carrier_entity.id, 100.0f, 0.0f);
-    simulation.update(50.0f);
+    simulation.step();
 
     const auto* position = simulation.component_manager().get_component<Position>(carrier_entity.id);
     const auto* facility = simulation.component_manager().get_component<RecoveryFacility>(carrier_entity.id);
@@ -674,7 +675,7 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
     if (!simulation.logistics_manager().set_airbase_runway_usable(airbase_id, false))
         throw std::runtime_error("crash_fixture_runway_disable_failed");
 
-    simulation.update(50.0f);
+    simulation.step();
     if (simulation.entity_count() != 0 ||
         simulation.component_manager().get_component<Aircraft>(aircraft_entity.id) != nullptr ||
         simulation.logistics_manager().landing_queue_size(airbase_id) != 0 ||
@@ -699,13 +700,13 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
 
-    simulation.update(50.0f);
+    simulation.step();
     auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft_entity.id);
     if (!aircraft_ptr || aircraft_ptr->safe_return ||
         aircraft_ptr->closest_recovery_facility != INVALID_ENTITY)
         throw std::runtime_error("unreachable_aircraft_was_not_marked_unsafe");
 
-    simulation.update(50.0f);
+    simulation.step();
     if (simulation.entity_count() != 0 ||
         simulation.component_manager().get_component<Aircraft>(aircraft_entity.id) != nullptr ||
         simulation.logistics_manager().crashed_aircraft_count() != 1)

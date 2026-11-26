@@ -550,7 +550,7 @@ TEST(command_manager_process_attack) {
     }
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
-    sim.update(50);
+    sim.step();
     
     auto pending = sim.combat_manager().pending_fire();
     if (pending.find(shooter.id) == pending.end() || !pending.find(shooter.id)->second.valid) {
@@ -576,7 +576,7 @@ TEST(command_manager_reject_invalid_attack) {
     sim.set_unit_faction(alive_target.id, FactionId::ELITE_PRECISION);
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, alive_target.id);
-    sim.update(50);
+    sim.step();
     
     auto pending = sim.combat_manager().pending_fire();
     if (pending.find(shooter.id) != pending.end()) {
@@ -587,7 +587,7 @@ TEST(command_manager_reject_invalid_attack) {
     
     EntityId nonexistent_target = EntityId{9999};
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, nonexistent_target);
-    sim.update(50);
+    sim.step();
     
     auto pending2 = sim.combat_manager().pending_fire();
     if (pending2.find(shooter.id) != pending2.end()) {
@@ -610,7 +610,7 @@ TEST(command_manager_unregister_clears_attack_target) {
     sim.set_unit_faction(target.id, FactionId::MASS_WARFARE);
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
-    sim.update(50);
+    sim.step();
     
     auto before = sim.combat_manager().explicit_attack_targets().find(shooter.id);
     if (before == sim.combat_manager().explicit_attack_targets().end()) {

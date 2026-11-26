@@ -149,7 +149,7 @@ TEST(recon_plane_move_order_replots_its_flight) {
     require(s.order_unit(FactionId::ELITE_PRECISION, LONGSIGHT_RECON, 1000.0f, 1000.0f), "a recon flight is ordered");
     EntityId plane = INVALID_ENTITY;
     for (int tick = 0; tick < 2000 && plane == INVALID_ENTITY; ++tick) {
-        s.update(50.0f);
+        s.step();
         for (const auto id : s.get_entity_list())
             if (s.on_recon_flight(id)) plane = id;
     }
@@ -158,7 +158,7 @@ TEST(recon_plane_move_order_replots_its_flight) {
             "a move order to a recon plane is accepted");
     float closest = 1.0e9f;
     for (int tick = 0; tick < 1200; ++tick) {
-        s.update(50.0f);
+        s.step();
         if (!s.on_recon_flight(plane)) break;
         closest = std::min(closest, std::hypot(s.get_unit_x(plane) + 2000.0f, s.get_unit_y(plane) - 2500.0f));
     }
@@ -167,7 +167,7 @@ TEST(recon_plane_move_order_replots_its_flight) {
     float farthest_on_station = 0.0f;
     bool left = false;
     for (int tick = 0; tick < 4000 && !left; ++tick) {
-        s.update(50.0f);
+        s.step();
         const auto entities = s.get_entity_list();
         left = std::find(entities.begin(), entities.end(), plane) == entities.end();
         if (!left && s.on_recon_flight(plane) && s.get_unit_x(plane) > -2700.0f)

@@ -144,7 +144,7 @@ Outcome fight(const Army& first, const Army& second, float budget, float separat
         const auto window = static_cast<size_t>(tick / 2) * batch;
         if (tick % 2 == 0) order(simulation, first_force, second_force, first.faction, window % first_force.size(), batch);
         else order(simulation, second_force, first_force, second.faction, window % second_force.size(), batch);
-        simulation.update(50.0f);
+        simulation.step();
     }
     const double lost = 2.0 * budget - outcome.first_value - outcome.second_value;
     if (lost < budget * 0.5) throw std::runtime_error("Armies did not fight: " + first.name + " vs " + second.name);

@@ -191,7 +191,7 @@ Record scenario_bare_battle() {
         }
         if (t == 200) simulation.issue_attack_commands(a, FactionId::ELITE_PRECISION, b.front());
         if (t == 220) simulation.issue_attack_commands(b, FactionId::MASS_WARFARE, a.front());
-        simulation.update(50);
+        simulation.step();
         c.tick(simulation.simulation_tick(), state_fingerprint(simulation));
     }
     return c.finish(simulation.simulation_tick(), simulation.entity_count(), -1);

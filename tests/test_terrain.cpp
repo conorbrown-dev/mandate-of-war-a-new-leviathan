@@ -82,7 +82,7 @@ TEST(terrain_ground_units_follow_heightfield) {
     auto* position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(entity));
     verify(position && std::abs(position->z - 12.0f) < 0.001f, "ground unit spawns at terrain height");
     simulation.move_unit(static_cast<EntityId>(entity), -90.0f, -90.0f);
-    simulation.update(50.0f);
+    simulation.step();
     position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(entity));
     verify(position && std::abs(position->z - 12.0f) < 0.001f, "ground unit retains terrain height after movement");
 }
@@ -223,7 +223,7 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
 
     const uint32_t revision = simulation.terrain().revision();
     const int ticks = static_cast<int>(site.seconds * 20.0f) + 5;
-    for (int tick = 0; tick < ticks; ++tick) simulation.update(50.0f);
+    for (int tick = 0; tick < ticks; ++tick) simulation.step();
     funds = simulation.production_manager().tactical_resources(line);
     verify(simulation.terrain().revision() == revision + 1, "earthworks change the terrain once");
     const float level = simulation.terrain().height_at(-30.0f, 0.0f);

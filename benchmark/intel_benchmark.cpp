@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         std::vector<double> samples;
         bool contact=false;
         for(int i=0;i<100;++i) {
-            const auto start=std::chrono::steady_clock::now(); sim.update(50);
+            const auto start=std::chrono::steady_clock::now(); sim.step();
             samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
             contact=contact||!sim.radar_contacts(FactionId::ELITE_PRECISION).empty();
         }

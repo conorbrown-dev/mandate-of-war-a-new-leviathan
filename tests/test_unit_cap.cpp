@@ -39,7 +39,7 @@ TEST(unit_cap_slot_returns_after_a_unit_dies) {
     require(s.create_unit_with_type(16, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION) == -1,
             "the cap refuses a third unit");
     s.destroy_unit(static_cast<EntityId>(first));
-    s.update(50);
+    s.step();
     require(s.unit_count(FactionId::ELITE_PRECISION) == 1, "a destroyed unit leaves the count");
     require(s.create_unit_with_type(16, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION) >= 0,
             "the freed slot can be used");
@@ -49,22 +49,22 @@ TEST(unit_cap_pauses_production_without_spending_then_resumes) {
     Simulation s; s.start();
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, -100, 0);
     auto& p = s.production_manager();
-    s.update(50);
+    s.step();
     s.set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION) + 1);
     const int blocker = s.create_unit_with_type(-120, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     require(blocker >= 0, "the blocker fills the last slot");
     require(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, -90, 12, 0) == 1, "a queued build is still accepted at the cap");
-    s.update(50);
+    s.step();
     // Unit builds are paid for when the command is accepted, so the queued
     // order keeps its materials through the pause.
     const auto materials = p.storages().at(base).tactical.materials.current;
     const auto completed = p.get_construction_count();
     require(p.production_lines().at(base).queue.size() == 1, "the build is queued");
-    for (int i = 0; i < 400; ++i) s.update(50);
+    for (int i = 0; i < 400; ++i) s.step();
     require(p.storages().at(base).tactical.materials.current == materials, "a paused build spends nothing further");
     require(p.get_construction_count() == completed, "a paused build never completes");
     s.destroy_unit(static_cast<EntityId>(blocker));
-    for (int i = 0; i < 400; ++i) s.update(50);
+    for (int i = 0; i < 400; ++i) s.step();
     require(p.get_construction_count() == completed + 1, "production resumes when a slot opens");
     require(p.storages().at(base).tactical.materials.current == materials, "resuming does not charge a second time");
     require(s.at_unit_cap(FactionId::ELITE_PRECISION), "the finished unit takes the free slot");
@@ -76,7 +76,7 @@ TEST(unit_cap_rejects_reinforcement_without_charging) {
     s.territorial_control_manager().add_installation(-1000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     s.set_reinforcement_resources(FactionId::ELITE_PRECISION, 600.0f, 400.0f);
     require(s.configure_reinforcement_delivery(-999.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configures");
-    s.update(50);
+    s.step();
     s.set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION));
     const EntityId line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
     const auto before = s.production_manager().storages().at(line).tactical.materials.current;
@@ -87,7 +87,7 @@ TEST(unit_cap_rejects_reinforcement_without_charging) {
     s.set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION) + 1);
     require(s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "delivery proceeds once a slot exists");
     const int inbound_faction_units = s.unit_count(FactionId::ELITE_PRECISION);
-    for (int i = 0; i < 100; ++i) s.update(50);
+    for (int i = 0; i < 100; ++i) s.step();
     require(s.reinforcement_delivery().delivery_completed(), "delivery lands");
     require(s.unit_count(FactionId::ELITE_PRECISION) == inbound_faction_units + 1, "the delivered unit spawns in its reserved slot");
 }

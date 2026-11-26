@@ -49,7 +49,7 @@ std::vector<std::pair<float, float>> run_same_point_orders(Simulation& s, std::v
     for (const auto id : ids)
         expect(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 0.0f, 100.0f, 3.0f) == 1,
                "single move order accepted");
-    for (int tick = 0; tick < 1200; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 1200; ++tick) s.step();
     std::vector<std::pair<float, float>> positions;
     for (const auto id : ids) positions.emplace_back(s.get_unit_x(id), s.get_unit_y(id));
     return positions;
@@ -67,7 +67,7 @@ TEST(separation_units_ordered_to_one_point_end_a_hull_length_apart) {
     for (const auto id : ids) expect(!s.has_move_target(id), "every tank settles instead of circling the occupied point");
     std::vector<std::pair<float, float>> settled;
     for (const auto id : ids) settled.emplace_back(s.get_unit_x(id), s.get_unit_y(id));
-    for (int tick = 0; tick < 60; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 60; ++tick) s.step();
     for (size_t i = 0; i < ids.size(); ++i)
         expect(std::hypot(s.get_unit_x(ids[i]) - settled[i].first, s.get_unit_y(ids[i]) - settled[i].second) < 0.05f,
                "settled tanks do not keep jostling");
@@ -78,7 +78,7 @@ TEST(separation_tight_formation_spacing_does_not_overlap_hulls) {
     auto ids = spawn_tanks(s, 9, -40.0f, -80.0f, 10.0f);
     expect(s.issue_move_commands(ids, FactionId::ELITE_PRECISION, 0.0f, 60.0f, 3.0f) == ids.size(),
            "formation order accepted");
-    for (int tick = 0; tick < 1200; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 1200; ++tick) s.step();
     const float closest = min_pairwise_distance(s, ids);
     expect(closest >= 6.0f, "3 m formation slots overlap hulls: closest pair " + std::to_string(closest) + " m");
     expect(max_distance_to(s, ids, 0.0f, 60.0f) <= 15.0f,
@@ -89,7 +89,7 @@ TEST(separation_tight_formation_spacing_does_not_overlap_hulls) {
 TEST(separation_units_spawned_on_one_spot_are_pushed_apart) {
     Simulation s; s.start();
     auto ids = spawn_tanks(s, 6, 50.0f, 50.0f, 0.0f);
-    for (int tick = 0; tick < 200; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 200; ++tick) s.step();
     const float closest = min_pairwise_distance(s, ids);
     expect(closest >= 6.0f, "tanks spawned on one spot stay stacked: closest pair " + std::to_string(closest) + " m");
     expect(max_distance_to(s, ids, 50.0f, 50.0f) <= 20.0f, "spawn-stacked tanks only shuffle locally");
@@ -98,7 +98,7 @@ TEST(separation_units_spawned_on_one_spot_are_pushed_apart) {
 TEST(separation_overfilled_spawn_still_spreads_every_hull) {
     Simulation s; s.start();
     auto ids = spawn_tanks(s, 80, 50.0f, 50.0f, 0.0f);
-    for (int tick = 0; tick < 500; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 500; ++tick) s.step();
     const float closest = min_pairwise_distance(s, ids);
     expect(closest >= 6.0f, "bounded neighbor work leaves a stacked hull: closest pair " + std::to_string(closest) + " m");
 }
@@ -111,7 +111,7 @@ TEST(separation_never_pushes_units_into_blocked_cells) {
             if (s.pathfinding().to_world_x(gx) >= 2.0f) s.pathfinding().set_cell(gx, gy, false);
     auto ids = spawn_tanks(s, 6, 0.0f, 0.0f, 0.0f);
     for (int tick = 0; tick < 200; ++tick) {
-        s.update(50.0f);
+        s.step();
         for (const auto id : ids) {
             const auto& nav = s.pathfinding();
             expect(nav.is_walkable(nav.to_grid_x(s.get_unit_x(id)), nav.to_grid_y(s.get_unit_y(id))),
@@ -166,7 +166,7 @@ struct ThroughTraffic {
         s.enable_ai(false);
         parked = spawn_tanks(s, 6, 40.0f, 0.0f, 9.0f);
         mover = spawn_tanks(s, 1, 0.0f, 0.5f, 0.0f).front();
-        for (int tick = 0; tick < 20; ++tick) s.update(50.0f);
+        for (int tick = 0; tick < 20; ++tick) s.step();
         for (const auto id : parked) homes.emplace_back(s.get_unit_x(id), s.get_unit_y(id));
         expect(s.issue_move_commands({mover}, FactionId::ELITE_PRECISION, 140.0f, 0.5f, 3.0f) == 1, "the mover accepts its order");
     }
@@ -179,7 +179,7 @@ TEST(separation_parked_tanks_drive_aside_and_back_instead_of_sliding) {
     std::vector<StepWatcher> watchers;
     for (const auto id : traffic.parked) watchers.emplace_back(s, id);
     for (int tick = 0; tick < 400; ++tick) {
-        s.update(50.0f);
+        s.step();
         for (auto& watcher : watchers) watcher.step();
     }
     float driven = 0.0f;
@@ -190,7 +190,7 @@ TEST(separation_parked_tanks_drive_aside_and_back_instead_of_sliding) {
     }
     expect(driven > 20.0f, "the parked tanks made room for the tank driving through (" + std::to_string(driven) + " m driven)");
     expect(slid == 0, "parked tanks slid sideways " + std::to_string(slid) + " times instead of driving");
-    for (int tick = 0; tick < 700; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 700; ++tick) s.step();
     for (size_t i = 0; i < traffic.parked.size(); ++i) {
         const auto id = traffic.parked[i];
         expect(!s.has_move_target(id), "a tank that made room is stopped again");
@@ -206,11 +206,11 @@ TEST(separation_two_stopped_tanks_resolve_by_one_driving_away) {
     s.enable_ai(false);
     const auto ids = spawn_tanks(s, 2, 50.0f, 50.0f, 3.0f);
     const float held_x = s.get_unit_x(ids[0]), held_y = s.get_unit_y(ids[0]);
-    s.update(50.0f);
+    s.step();
     expect(s.has_move_target(ids[1]) && !s.has_move_target(ids[0]), "the higher id is told to make room, the lower holds its ground");
     StepWatcher watcher(s, ids[1]);
     for (int tick = 0; tick < 400; ++tick) {
-        s.update(50.0f);
+        s.step();
         watcher.step();
     }
     expect(watcher.slide_steps == 0, "the tank making room drove, it did not slide");
@@ -225,10 +225,10 @@ TEST(separation_a_new_order_while_making_room_is_obeyed) {
     Simulation s; s.start();
     s.enable_ai(false);
     const auto ids = spawn_tanks(s, 2, 50.0f, 50.0f, 3.0f);
-    s.update(50.0f);
+    s.step();
     expect(s.has_move_target(ids[1]), "the tank is making room");
     expect(s.issue_move_commands({ids[1]}, FactionId::ELITE_PRECISION, 50.0f, 120.0f, 3.0f) == 1, "it accepts a new order");
-    for (int tick = 0; tick < 900; ++tick) s.update(50.0f);
+    for (int tick = 0; tick < 900; ++tick) s.step();
     expect(std::hypot(s.get_unit_x(ids[1]) - 50.0f, s.get_unit_y(ids[1]) - 120.0f) < 6.0f,
            "it went where it was sent, not back to where it made room from");
     expect(!s.has_move_target(ids[1]), "and stopped there");
@@ -237,8 +237,8 @@ TEST(separation_a_new_order_while_making_room_is_obeyed) {
 TEST(separation_making_room_is_deterministic) {
     ThroughTraffic first, second;
     for (int tick = 0; tick < 700; ++tick) {
-        first.s.update(50.0f);
-        second.s.update(50.0f);
+        first.s.step();
+        second.s.step();
     }
     for (size_t i = 0; i < first.parked.size(); ++i) {
         expect(first.s.get_unit_x(first.parked[i]) == second.s.get_unit_x(second.parked[i]) &&

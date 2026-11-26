@@ -25,6 +25,7 @@
 #include "ecs/components/factions.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
+#include "bridge/frame_clock.hpp"
 #include "content/skirmish.hpp"
 #include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
@@ -32,10 +33,18 @@
 
 using namespace godot;
 
+namespace {
+// The one clock of the one simulation. It is a pacing object, not match state: a new match resets
+// it (start_simulation, reset_simulation, skirmish_load, scenario_start).
+rts::bridge::FrameClock& frame_clock() {
+    static rts::bridge::FrameClock clock(*rts::runtime_simulation());
+    return clock;
+}
+}  // namespace
+
 extern "C" {
 void simulation_start();
 void simulation_stop();
-void simulation_update(float delta_ms);
 void simulation_reset();
 int simulation_create_unit(float x, float y);
 void simulation_move_unit(int entity_id, float x, float y);
@@ -118,7 +127,6 @@ int simulation_issue_requisition_commands(
 );
 void simulation_destroy_unit(int entity_id);
 int simulation_entity_count();
-float simulation_last_tick_ms();
 float simulation_get_unit_x(int entity_id);
 float simulation_get_unit_y(int entity_id);
 int simulation_has_unit_move_target(int entity_id);
@@ -781,6 +789,7 @@ public:
         if (!skirmish_) skirmish_ = std::make_unique<rts::Skirmish>(*rts::runtime_simulation());
         if (!skirmish_->load(resolved_path.utf8().get_data())) return String(skirmish_->error().c_str());
         recorded_result_ = -1;
+        frame_clock().reset();
         started_ = true;
         return "";
     }
@@ -940,6 +949,7 @@ public:
     void start_simulation() {
         if (!started_) {
             simulation_start();
+            frame_clock().reset();
             started_ = true;
         }
     }
@@ -954,6 +964,7 @@ public:
     void reset_simulation() {
         started_ = false;
         simulation_reset();
+        frame_clock().reset();
     }
 
     void configure_world_size(double width, double height) const {
@@ -974,9 +985,11 @@ public:
             static_cast<float>(x), static_cast<float>(y), static_cast<float>(radius));
     }
 
+    // Real time in, whole ticks out: the frame clock (src/bridge/frame_clock.hpp) owns the
+    // accumulator, the game speed and the catch-up cap. delta_ms is the frame's real time.
     void update_simulation(double delta_ms) const {
         if (started_) {
-            simulation_update(static_cast<float>(delta_ms));
+            frame_clock().advance(delta_ms / 1000.0);
         }
     }
 
@@ -1162,6 +1175,7 @@ public:
             result["error"] = String(problem.c_str());
             return result;
         }
+        frame_clock().reset();
         started_ = true;
         result["ok"] = true;
         return result;
@@ -1332,10 +1346,8 @@ public:
 
     // [tick, fraction]: the last completed simulation tick and how far the
     // clock has run toward the next one (0 to 1), for frame interpolation.
-    bool set_game_speed(double scale) const {
-        return rts::runtime_simulation()->set_game_speed(static_cast<float>(scale));
-    }
-    double get_game_speed() const { return rts::runtime_simulation()->game_speed(); }
+    bool set_game_speed(double scale) const { return frame_clock().set_speed(scale); }
+    double get_game_speed() const { return frame_clock().speed(); }
     bool is_multiplayer_session() const {
         return rts::runtime_simulation()->is_multiplayer_session();
     }
@@ -1345,7 +1357,7 @@ public:
         clock.resize(2);
         const auto* simulation = rts::runtime_simulation();
         clock.set(0, simulation ? static_cast<double>(simulation->simulation_tick()) : 0.0);
-        clock.set(1, simulation ? std::clamp(static_cast<double>(simulation->tick_fraction()), 0.0, 1.0) : 0.0);
+        clock.set(1, simulation ? std::clamp(frame_clock().fraction(), 0.0, 1.0) : 0.0);
         return clock;
     }
 
@@ -1848,7 +1860,7 @@ public:
     }
 
     double get_simulation_tick_ms() const {
-        return simulation_last_tick_ms();
+        return frame_clock().last_tick_ms();
     }
 
     double get_unit_x(int64_t entity_id) const {

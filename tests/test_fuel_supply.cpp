@@ -39,12 +39,12 @@ struct FuelTheater {
     float materials(EntityId base) { return simulation.production_manager().tactical_resources(base)->materials.current; }
     float stock() { return simulation.production_manager().resource_nodes().at(kDepot).amount; }
     int owner() { return simulation.fuel_depots().at(0).owner; }
-    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.update(50.0f); }
+    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order_capture() {
         return simulation.issue_harvest_commands({engineer}, FactionId::ELITE_PRECISION, kDepotX, 0.0f) == 1;
     }
     void run_until_captured() {
-        for (int tick = 0; tick < 4000 && owner() != 0; ++tick) simulation.update(50.0f);
+        for (int tick = 0; tick < 4000 && owner() != 0; ++tick) simulation.step();
     }
     void add_airfield() {
         simulation.territorial_control_manager().add_installation(-1000.0f, 0.0f,

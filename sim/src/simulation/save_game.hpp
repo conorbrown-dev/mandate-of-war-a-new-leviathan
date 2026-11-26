@@ -16,6 +16,9 @@
 // writing a migration that reads the old version; the first version to need one is the
 // fixed-point change, which alters every number, so old saves are expected to be refused then.
 //
+// Versions: 1 the first container (S13c). 2 game speed, the frame accumulator and the last tick's
+// wall time left the state: they are pacing, owned by the bridge's frame clock (S14a).
+//
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
 
@@ -28,7 +31,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 1;
+inline constexpr uint32_t kSaveFormatVersion = 2;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

@@ -62,7 +62,7 @@ struct Front {
     ~Front() { simulation.stop(); }
 
     AIManager& ai() { return simulation.ai_manager(); }
-    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.update(50.0f); }
+    void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     EntityId spawn_tank(float offset) {
         const EntityId id = simulation.create_unit_with_type(offset, kHomeY - 60.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         simulation.stop_unit(id);
@@ -396,7 +396,7 @@ struct RecordedBattle {
         for (int tick = 0; tick < ticks; ++tick) {
             if (give_orders && tick == 100) simulation.issue_move_commands(player_tanks, FactionId::ELITE_PRECISION, -14000.0f, -3500.0f, 12.0f);
             if (give_orders && tick == 2400) simulation.issue_move_commands(player_tanks, FactionId::ELITE_PRECISION, -15000.0f, -6000.0f, 12.0f);
-            simulation.update(50.0f);
+            simulation.step();
         }
     }
 };

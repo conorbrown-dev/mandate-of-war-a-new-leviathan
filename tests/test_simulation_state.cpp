@@ -82,7 +82,6 @@ TEST(full_simulation_hash_covers_the_simulations_own_state) {
     check(hash_after([](Simulation&) {}) == reference, "an untouched match repeats");
     check(hash_after([](Simulation& s) { s.step(); }) != reference, "the tick counter");
     check(hash_after([](Simulation& s) { s.enable_ai(true); }) != reference, "the AI switch");
-    check(hash_after([](Simulation& s) { s.set_game_speed(1.5f); }) != reference, "game speed");
     check(hash_after([](Simulation& s) { s.set_unit_cap_per_player(7); }) != reference, "the unit cap");
     check(hash_after([](Simulation& s) { s.set_forces_by_transport(true); }) != reference, "transport rule");
     check(hash_after([](Simulation& s) { s.set_ground_fuel_burn(true); }) != reference, "fuel burn rule");

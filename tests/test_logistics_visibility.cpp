@@ -19,7 +19,6 @@ extern "C" {
     void logistics_add_carrier(int carrier_id, float x, float y, int deck_capacity);
     void logistics_add_aircraft(int aircraft_id, float x, float y, float fuel);
     void logistics_update_all(float delta_ms);
-    void simulation_update(float delta_ms);
 }
 
 TEST(logistics_visibility_carrier_occupancy) {
@@ -163,7 +162,7 @@ TEST(logistics_visibility_stale_intelligence) {
     Simulation simulation;
     simulation.start();
     
-    simulation.update(50.0f);
+    simulation.step();
     
     LogisticsManager& manager = simulation.logistics_manager();
     
@@ -174,7 +173,7 @@ TEST(logistics_visibility_stale_intelligence) {
     manager.update_intelligence(entity_id, x, y, simulation.simulation_tick());
     
     for (int i = 0; i < 150; ++i) {
-        simulation.update(50.0f);
+        simulation.step();
     }
     
     Intelligence* intel = manager.get_intelligence(entity_id);

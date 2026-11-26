@@ -143,7 +143,7 @@ TEST(replay_writer_portable_snapshot) {
     
     // Advance simulation to generate some state
     for (int frame = 0; frame < 5; ++frame) {
-        sim.update(50.0f);
+        sim.step();
     }
     
     // Write portable snapshot to replay using sim's writer

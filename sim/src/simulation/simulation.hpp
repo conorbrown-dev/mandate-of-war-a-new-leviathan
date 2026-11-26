@@ -72,14 +72,11 @@ public:
     void stop();
     void reset();
     void clear_entities();
-    // Legacy frame-time driver: accumulates delta_ms (scaled by game speed) and
-    // calls step() once per 50 ms. The accumulator leaves the simulation for the
-    // bridge in migration step S14.
-    void update(float delta_ms);
-    // Advances the world by exactly one tick. Does nothing before start() or after stop().
+    // Advances the world by exactly one tick, then tells the tick observer. Does nothing before
+    // start() or after stop(). Real time, game speed and the catch-up cap are not here: they are
+    // the frame clock's (src/bridge/frame_clock.hpp), which calls this once per tick it owes.
     void step();
-    bool set_game_speed(float scale);
-    float game_speed() const { return is_multiplayer_session() ? 1.0f : game_speed_; }
+    bool is_running() const { return running_; }
 
 
     SimulationState get_state() const;
@@ -237,7 +234,6 @@ public:
     // Every unit and structure. A port's facility entity is not one: it exists
     // only so weapons can shoot at a held port.
     std::vector<EntityId> get_entity_list() const;
-    float last_tick_ms() const { return last_tick_ms_; }
 
     bool get_unit_position(EntityId entity, float& x, float& y);
     bool has_move_target(EntityId entity) const;
@@ -305,7 +301,7 @@ public:
     TerritorialControlManager& territorial_control_manager() { return territorial_control_; }
 
 
-    // Called after every tick that update() runs, with the clock already advanced.
+    // Called after every tick step() runs, with the clock already advanced.
     // This is how a replay recorder (src/replay/replay_recorder.hpp) watches a
     // match without the simulation owning a file. One observer; null clears it.
     void set_tick_observer(std::function<void(Simulation&)> observer) { tick_observer_ = std::move(observer); }
@@ -349,9 +345,6 @@ public:
 
     
     uint32_t simulation_tick() const { return tick_; }
-    // How far the clock has run into the next 50 ms tick, from 0 to 1. The view
-    // blends the last two ticks by this so motion is smooth at any frame rate.
-    float tick_fraction() const { return elapsed_ms_ / 50.0f; }
     void enable_ai(bool enabled) { ai_enabled_ = enabled; }
     // The observing side's last-known record of enemy units. While tracking is on, a
     // system in the tick schedule keeps it: a contact in sight refreshes its last-known
@@ -661,9 +654,6 @@ private:
     bool ai_enabled_ = true;
     std::vector<InputCommand> command_log_;
     uint32_t tick_{0};
-    float game_speed_ = 1.0f;
-    float elapsed_ms_{0.0f};
-    float last_tick_ms_{0.0f};
     float command_position_scale_{INPUT_COMMAND_POSITION_SCALE};
     bool theater_water_rules_enabled_{false};
 

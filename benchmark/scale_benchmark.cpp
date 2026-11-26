@@ -186,7 +186,7 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     tick_samples.reserve(static_cast<std::size_t>(tick_count));
     for (int tick = 0; tick < tick_count; ++tick) {
         const auto tick_start = Clock::now();
-        simulation.update(50.0f);
+        simulation.step();
         tick_samples.push_back(elapsed_ms(tick_start, Clock::now()));
     }
 
@@ -333,14 +333,14 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     const double enqueue_ms = elapsed_ms(enqueue_start, Clock::now());
 
     const auto cold_start = Clock::now();
-    simulation.update(50.0f);
+    simulation.step();
     const double cold_first_tick_ms = elapsed_ms(cold_start, Clock::now());
 
     std::vector<double> cache_hit_ticks;
     cache_hit_ticks.reserve(static_cast<std::size_t>(std::max(0, tick_count - 1)));
     for (int tick = 1; tick < tick_count; ++tick) {
         const auto tick_start = Clock::now();
-        simulation.update(50.0f);
+        simulation.step();
         cache_hit_ticks.push_back(elapsed_ms(tick_start, Clock::now()));
     }
 
