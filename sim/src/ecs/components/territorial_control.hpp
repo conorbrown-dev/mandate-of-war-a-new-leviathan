@@ -1,9 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
-#include <unordered_map>
 
 #include "ecs/entity.hpp"
 
@@ -168,7 +168,7 @@ private:
     };
     
     std::vector<InstallationData> installations_;
-    std::unordered_map<EntityId, std::vector<SeizureCapability>> unit_capabilities_;
+    std::map<EntityId, std::vector<SeizureCapability>> unit_capabilities_;
     std::vector<ZoneData> zones_;
 };
 

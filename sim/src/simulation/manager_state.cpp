@@ -186,16 +186,9 @@ void TerritorialControlManager::write(ByteWriter& out) const {
         put_f32(out, item.construction_cost);
         out.u32(item.construction_started_tick);
     }
-    // An unordered map: written in ascending id so the bytes do not depend on
-    // the standard library's bucket order.
-    std::vector<EntityId> units;
-    units.reserve(unit_capabilities_.size());
-    for (const auto& entry : unit_capabilities_) units.push_back(entry.first);
-    std::sort(units.begin(), units.end());
-    out.u32(static_cast<uint32_t>(units.size()));
-    for (const EntityId unit : units) {
+    out.u32(static_cast<uint32_t>(unit_capabilities_.size()));
+    for (const auto& [unit, capabilities] : unit_capabilities_) {   // ascending id
         out.u32(unit);
-        const auto& capabilities = unit_capabilities_.at(unit);
         out.u32(static_cast<uint32_t>(capabilities.size()));
         for (const SeizureCapability capability : capabilities) out.u8(static_cast<uint8_t>(capability));
     }

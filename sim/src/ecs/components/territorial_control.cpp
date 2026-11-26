@@ -1,8 +1,8 @@
 #include <algorithm>
 #include <array>
-#include <cmath>
 
 #include "territorial_control.hpp"
+#include "simulation/coord.hpp"
 
 namespace rts {
 
@@ -232,7 +232,7 @@ size_t TerritorialControlManager::active_installation_count(FactionId faction, I
 bool TerritorialControlManager::get_active_installation_position_near(FactionId faction, InstallationType type,
                                                                         float query_x, float query_y, float max_distance,
                                                                         float& x, float& y) const {
-    if (!std::isfinite(query_x) || !std::isfinite(query_y) || !std::isfinite(max_distance) || max_distance < 0.0f) return false;
+    if (!is_finite(query_x) || !is_finite(query_y) || !is_finite(max_distance) || max_distance < 0.0f) return false;
     const float max_distance_sq = max_distance * max_distance;
     float best_distance_sq = max_distance_sq;
     bool found = false;
@@ -511,7 +511,7 @@ void TerritorialControlManager::reset() {
 }
 
 void TerritorialControlManager::update(float delta_ms) {
-    if (!std::isfinite(delta_ms) || delta_ms <= 0.0f) {
+    if (!is_finite(delta_ms) || delta_ms <= 0.0f) {
         return;
     }
 

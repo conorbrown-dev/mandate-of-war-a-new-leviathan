@@ -775,7 +775,7 @@ bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
         const float along = std::clamp(((position->x - port->entry_x) * lane_x + (position->y - port->entry_y) * lane_y) / lane_length_squared, 0.0f, 1.0f);
         const float nearest_x = port->entry_x + lane_x * along;
         const float nearest_y = port->entry_y + lane_y * along;
-        if (std::hypot(position->x - nearest_x, position->y - nearest_y) <= kSeaLaneClearance) return true;
+        if (motion::in_reach(position->x, position->y, nearest_x, nearest_y, kSeaLaneClearance)) return true;
     }
     return false;
 }
@@ -786,7 +786,7 @@ EntityId Simulation::port_attack_target(FactionId faction, float x, float y, flo
     for (const auto& [id, port] : port_network_.ports()) {
         if (port.owner < 0 || port.owner == static_cast<int>(faction) || port.destroyed || port.entity == INVALID_ENTITY) continue;
         if (!is_visible_to(faction, port.entity)) continue;
-        const float distance = std::hypot(port.x - x, port.y - y);
+        const auto distance = motion::distance_between(x, y, port.x, port.y);
         if (distance <= best_distance) {
             best_distance = distance;
             best = port.entity;
@@ -804,7 +804,7 @@ uint32_t Simulation::choose_port(FactionId faction) const {
         if (sea_lane_contested(faction, id)) continue;
         const Port& port = *port_network_.port(id);
         const float distance = storage == production_manager_.storages().end() ? 0.0f
-            : std::hypot(port.x - storage->second.x, port.y - storage->second.y);
+            : motion::distance_between(storage->second.x, storage->second.y, port.x, port.y);
         if (distance < best_distance) {
             best_distance = distance;
             best = id;
@@ -897,7 +897,7 @@ bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
     for (const uint32_t id : port_network_.usable_by(static_cast<int>(faction))) {
         const Port& port = *port_network_.port(id);
         const float distance = storage == production_manager_.storages().end() ? 0.0f
-            : std::hypot(port.x - storage->second.x, port.y - storage->second.y);
+            : motion::distance_between(storage->second.x, storage->second.y, port.x, port.y);
         if (distance < best) {
             best = distance;
             port_id = id;
@@ -948,8 +948,10 @@ bool Simulation::unload_at_port(const InboundForce& force, const Port& port) {
     for (int attempt = 0; attempt < 24; ++attempt) {
         const float turn = static_cast<float>(force.order_id + static_cast<uint32_t>(attempt) * 5u);
         const float radius = 25.0f + 8.0f * static_cast<float>(attempt);
-        const float x = port.x + std::cos(turn * kGoldenAngle) * radius;
-        const float y = port.y + std::sin(turn * kGoldenAngle) * radius;
+        const motion::Angle bearing = to_angle(turn * kGoldenAngle);
+        const Fixed reach = to_fixed(radius);
+        const Coord x = to_coord(to_fixed(port.x) + mow::sim::cos(bearing) * reach);
+        const Coord y = to_coord(to_fixed(port.y) + mow::sim::sin(bearing) * reach);
         if (!is_land_position(x, y)) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
@@ -993,7 +995,7 @@ void Simulation::repair_ports(float delta_ms) {
             const auto* health = component_manager_.get_component<Health>(unit);
             if (!position || !faction || static_cast<int>(faction->faction_id) != held.owner || (health && health->is_dead) ||
                 !is_construction_unit(unit)) continue;
-            if (std::hypot(position->x - held.x, position->y - held.y) <= kPortCaptureRadius) ++engineers;
+            if (motion::in_reach(held.x, held.y, position->x, position->y, kPortCaptureRadius)) ++engineers;
         }
         if (engineers == 0) continue;
         Port* port = port_network_.mutable_port(id);
@@ -3980,9 +3982,9 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
         // A station's own ground may be blocked; stop beside it.
         for (const float ring : {15.0f, 30.0f}) {
             for (int step = 0; step < 8; ++step) {
-                const float angle = static_cast<float>(step) * 0.78539816f;
-                const float px = node->x + std::cos(angle) * ring;
-                const float py = node->y + std::sin(angle) * ring;
+                const motion::Angle bearing = motion::Angle::from_raw(static_cast<std::uint32_t>(step) << 29);
+                const Coord px = to_coord(to_fixed(node->x) + mow::sim::cos(bearing) * to_fixed(ring));
+                const Coord py = to_coord(to_fixed(node->y) + mow::sim::sin(bearing) * to_fixed(ring));
                 if (reachable(px, py)) { x = px; y = py; return true; }
             }
         }
@@ -3996,7 +3998,7 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
     const float from_y = at_break ? line->cut_y : position->y;
     float best = std::numeric_limits<float>::infinity();
     for (const auto& point : power_grid_.sample_line(target, 20.0f)) {
-        const float distance = std::hypot(point[0] - from_x, point[1] - from_y);
+        const auto distance = motion::distance_between(from_x, from_y, point[0], point[1]);
         if (distance >= best || !reachable(point[0], point[1])) continue;
         best = distance;
         x = point[0];
@@ -4073,13 +4075,13 @@ void Simulation::update_power_grid(float delta_ms) {
         if (!position || !faction || (health && health->is_dead)) return true;
         const int side = static_cast<int>(faction->faction_id);
         const PowerNode* station = task.order == PowerOrder::CAPTURE_STATION ? power_grid_.node(task.target) : nullptr;
-        const float distance = station
-            ? std::min(std::hypot(position->x - station->x, position->y - station->y),
-                       std::hypot(position->x - task.x, position->y - task.y))
+        const auto at = [position](Coord x, Coord y) { return motion::in_reach(position->x, position->y, x, y, kPowerWorkRadius); };
+        const bool arrived = station
+            ? at(station->x, station->y) || at(task.x, task.y)
             : task.order == PowerOrder::REPAIR_LINE
-                ? std::hypot(position->x - task.x, position->y - task.y)
-                : power_grid_.distance_to_line(task.target, position->x, position->y);
-        if (distance <= kPowerWorkRadius) {
+                ? at(task.x, task.y)
+                : power_grid_.distance_to_line(task.target, position->x, position->y) <= kPowerWorkRadius;
+        if (arrived) {
             switch (task.order) {
                 case PowerOrder::CAPTURE_STATION: power_grid_.capture_station(task.target, side); break;
                 case PowerOrder::CAPTURE_LINE: power_grid_.capture_line(task.target, side); break;
@@ -4102,7 +4104,7 @@ void Simulation::update_power_grid(float delta_ms) {
         // A unit sent elsewhere, or one that has stopped short, gives up.
         const auto target = orders_.move_targets.find(task.unit);
         return target == orders_.move_targets.end() ||
-            std::hypot(target->second.arrival.x - task.x, target->second.arrival.y - task.y) > kPowerWorkRadius;
+            !motion::in_reach(target->second.arrival.x, target->second.arrival.y, task.x, task.y, kPowerWorkRadius);
     });
     power_grid_.update(delta_ms);
     for (size_t side = 0; side < FACTION_COUNT; ++side) {

@@ -1,22 +1,22 @@
 #include "simulation/control_point_battle.hpp"
+#include "simulation/coord.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 namespace rts {
 
 bool ControlPointBattle::begin(const std::vector<ControlPointDefinition>& definitions,
                                FactionId player, FactionId enemy, float hold_duration_ms) {
     if (definitions.empty() || definitions.size() > 3 || player == enemy ||
-        !std::isfinite(hold_duration_ms) || hold_duration_ms <= 0.0f) {
+        !is_finite(hold_duration_ms) || hold_duration_ms <= 0.0f) {
         return false;
     }
 
     points_.clear();
     points_.reserve(definitions.size());
     for (const auto& definition : definitions) {
-        if (!std::isfinite(definition.x) || !std::isfinite(definition.y) ||
-            !std::isfinite(definition.radius) || definition.radius <= 0.0f) {
+        if (!is_finite(definition.x) || !is_finite(definition.y) ||
+            !is_finite(definition.radius) || definition.radius <= 0.0f) {
             reset();
             return false;
         }
@@ -40,7 +40,7 @@ void ControlPointBattle::reset() {
 }
 
 void ControlPointBattle::update(float delta_ms, const std::vector<ControlPointUnitPresence>& units) {
-    if (result_ != ControlPointBattleResult::ACTIVE || !std::isfinite(delta_ms) || delta_ms <= 0.0f) return;
+    if (result_ != ControlPointBattleResult::ACTIVE || !is_finite(delta_ms) || delta_ms <= 0.0f) return;
 
     const float delta_progress = kCaptureRatePerUnitPerSecond * (delta_ms / 1000.0f);
     bool player_holding_all = true;
@@ -65,7 +65,7 @@ void ControlPointBattle::update(float delta_ms, const std::vector<ControlPointUn
         } else if (point.enemy_units > 0) {
             point.capture_progress = std::max(-1.0f, point.capture_progress - delta_progress * point.enemy_units);
             point.state = point.capture_progress <= -1.0f ? ControlPointState::ENEMY : ControlPointState::CONTESTED;
-        } else if (std::abs(point.capture_progress) < 0.0001f) {
+        } else if (point.capture_progress < 0.0001f && point.capture_progress > -0.0001f) {
             point.capture_progress = 0.0f;
             point.state = ControlPointState::NEUTRAL;
         } else {

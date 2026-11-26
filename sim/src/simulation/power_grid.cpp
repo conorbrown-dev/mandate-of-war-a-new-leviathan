@@ -1,7 +1,7 @@
 #include "simulation/power_grid.hpp"
+#include "simulation/motion_math.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include <set>
 
@@ -19,9 +19,9 @@ void PowerGrid::reset() {
 }
 
 bool PowerGrid::add_node(const PowerNode& node) {
-    if (node.id == 0 || nodes_.contains(node.id) || !std::isfinite(node.x) || !std::isfinite(node.y) ||
-        !valid_owner(node.owner) || !std::isfinite(node.output_mw) || node.output_mw < 0.0f ||
-        !std::isfinite(node.demand_mw) || node.demand_mw < 0.0f) return false;
+    if (node.id == 0 || nodes_.contains(node.id) || !is_finite(node.x) || !is_finite(node.y) ||
+        !valid_owner(node.owner) || !is_finite(node.output_mw) || node.output_mw < 0.0f ||
+        !is_finite(node.demand_mw) || node.demand_mw < 0.0f) return false;
     // A load belongs to the side it serves, for good.
     if (node.kind == PowerNodeKind::LOAD && !valid_faction(node.owner)) return false;
     nodes_[node.id] = node;
@@ -42,13 +42,13 @@ bool PowerGrid::add_line(uint32_t id, uint32_t from, uint32_t to, PowerLineKind 
     line.owner = owner;
     line.path.push_back({first->second.x, first->second.y});
     for (const auto& point : via) {
-        if (!std::isfinite(point[0]) || !std::isfinite(point[1])) return false;
+        if (!is_finite(point[0]) || !is_finite(point[1])) return false;
         line.path.push_back(point);
     }
     line.path.push_back({last->second.x, last->second.y});
     for (size_t index = 1; index < line.path.size(); ++index) {
-        line.length += std::hypot(line.path[index][0] - line.path[index - 1][0],
-                                  line.path[index][1] - line.path[index - 1][1]);
+        line.length += motion::distance_between(line.path[index - 1][0], line.path[index - 1][1],
+                                                line.path[index][0], line.path[index][1]);
     }
     if (line.length <= 0.0f) return false;
     lines_[id] = std::move(line);
@@ -121,7 +121,8 @@ float PowerGrid::repair_cost(uint32_t id) const {
     const PowerLine* found = line(id);
     if (!found) return 0.0f;
     const PowerLineRules rules = power_line_rules(found->kind);
-    return std::round(rules.material_base + rules.material_per_meter * found->length);
+    const auto cost = rules.material_base + rules.material_per_meter * found->length;
+    return static_cast<Coord>(to_fixed(cost).round_int());
 }
 
 float PowerGrid::repair_seconds(uint32_t id) const {
@@ -132,7 +133,7 @@ float PowerGrid::repair_seconds(uint32_t id) const {
 }
 
 void PowerGrid::add_structure_demand(int faction, float demand_mw) {
-    if (valid_faction(faction) && std::isfinite(demand_mw) && demand_mw > 0.0f) {
+    if (valid_faction(faction) && is_finite(demand_mw) && demand_mw > 0.0f) {
         structure_demand_[static_cast<size_t>(faction)] += demand_mw;
     }
 }
@@ -194,7 +195,7 @@ float PowerGrid::distance_to_line(uint32_t id, float x, float y, float* nearest_
         const float along = span > 0.0f ? std::clamp(((x - ax) * dx + (y - ay) * dy) / span, 0.0f, 1.0f) : 0.0f;
         const float px = ax + dx * along;
         const float py = ay + dy * along;
-        const float distance = std::hypot(x - px, y - py);
+        const auto distance = motion::distance_between(x, y, px, py);
         if (distance < best) {
             best = distance;
             if (nearest_x) *nearest_x = px;
@@ -212,11 +213,11 @@ std::vector<std::array<float, 2>> PowerGrid::sample_line(uint32_t id, float spac
     for (size_t index = 1; index < found->path.size(); ++index) {
         const auto& a = found->path[index - 1];
         const auto& b = found->path[index];
-        const float span = std::hypot(b[0] - a[0], b[1] - a[1]);
-        const int steps = std::max(1, static_cast<int>(std::ceil(span / spacing)));
+        const auto span = motion::distance_between(a[0], a[1], b[0], b[1]);
+        const int steps = std::max(1, static_cast<int>(motion::ceil_to_int(span / spacing)));
         for (int step = 1; step <= steps; ++step) {
-            const float along = static_cast<float>(step) / static_cast<float>(steps);
-            points.push_back({a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along});
+            const auto fraction = static_cast<Coord>(step) / static_cast<Coord>(steps);
+            points.push_back({motion::along(a[0], b[0], fraction), motion::along(a[1], b[1], fraction)});
         }
     }
     return points;

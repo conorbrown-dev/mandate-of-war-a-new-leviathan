@@ -102,4 +102,7 @@ inline bool in_reach(Coord ax, Coord ay, Coord bx, Coord by, Coord reach) {
 // every machine rounds alike; std::lerp's formula is the library's own and may not be.
 inline Coord along(Coord a, Coord b, Coord fraction) { return a + (b - a) * fraction; }
 
+// The smallest whole number not below `value`: how many steps cover a length.
+inline std::int64_t ceil_to_int(Coord value) { return -(-to_fixed_ceil(value)).floor_int(); }
+
 } // namespace rts::motion

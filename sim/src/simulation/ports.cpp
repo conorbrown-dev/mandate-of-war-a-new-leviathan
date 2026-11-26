@@ -1,7 +1,7 @@
 #include "simulation/ports.hpp"
+#include "simulation/motion_math.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 namespace rts {
 
@@ -11,8 +11,8 @@ bool valid_owner(int owner) { return owner >= -1 && owner < PortNetwork::kFactio
 
 bool PortNetwork::add(const Port& port) {
     if (port.id == 0 || ports_.contains(port.id) || !valid_owner(port.owner) ||
-        !std::isfinite(port.x) || !std::isfinite(port.y) || !std::isfinite(port.berth_x) ||
-        !std::isfinite(port.berth_y) || !std::isfinite(port.entry_x) || !std::isfinite(port.entry_y)) return false;
+        !is_finite(port.x) || !is_finite(port.y) || !is_finite(port.berth_x) ||
+        !is_finite(port.berth_y) || !is_finite(port.entry_x) || !is_finite(port.entry_y)) return false;
     Port stored = port;
     stored.claimant = -1;
     stored.hold_ms = 0.0f;
@@ -57,12 +57,12 @@ std::vector<uint32_t> PortNetwork::owned_by(int faction) const {
 
 std::vector<uint32_t> PortNetwork::update(float delta_ms, const std::vector<PortPresence>& ground_units) {
     std::vector<uint32_t> changed;
-    if (!std::isfinite(delta_ms) || delta_ms <= 0.0f) return changed;
+    if (!is_finite(delta_ms) || delta_ms <= 0.0f) return changed;
     for (auto& [id, port] : ports_) {
         unsigned present = 0;
         for (const auto& unit : ground_units) {
             if (unit.faction < 0 || unit.faction >= kFactions) continue;
-            if (std::hypot(unit.x - port.x, unit.y - port.y) <= kPortCaptureRadius) present |= 1u << unit.faction;
+            if (motion::in_reach(port.x, port.y, unit.x, unit.y, kPortCaptureRadius)) present |= 1u << unit.faction;
         }
         int sole = -1;
         if (present != 0 && (present & (present - 1)) == 0) {

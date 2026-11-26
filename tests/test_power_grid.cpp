@@ -240,6 +240,47 @@ TEST(finished_structures_add_to_a_sides_power_demand) {
     verify(structure_power_demand(2) > structure_power_demand(0), "an airfield draws more than an outpost");
 }
 
+TEST(a_power_lines_length_samples_and_distances_agree_with_plain_geometry) {
+    // Bent lines of both kinds, anywhere on the map, checked against double-precision geometry.
+    uint32_t draw = 22;
+    const auto place = [&draw] {
+        draw = draw * 1664525u + 1013904223u;
+        return static_cast<float>(static_cast<int>((draw >> 8) % 160001u) - 80000) * 0.25f;
+    };
+    for (int round = 0; round < 200; ++round) {
+        PowerGrid grid;
+        const float ax = place(), ay = place(), bx = place(), by = place(), cx = place(), cy = place();
+        const auto kind = round % 2 == 0 ? PowerLineKind::WOOD : PowerLineKind::STEEL;
+        verify(grid.add_node({1, PowerNodeKind::JUNCTION, ax, ay, -1, 0.0f, 0.0f}), "one end");
+        verify(grid.add_node({2, PowerNodeKind::JUNCTION, cx, cy, -1, 0.0f, 0.0f}), "other end");
+        verify(grid.add_line(9, 1, 2, kind, -1, {{bx, by}}), "bent line");
+        const double first = std::hypot(static_cast<double>(bx) - ax, static_cast<double>(by) - ay);
+        const double second = std::hypot(static_cast<double>(cx) - bx, static_cast<double>(cy) - by);
+        const float length = grid.line(9)->length;
+        verify(std::abs(length - (first + second)) < 0.01, "the same length");
+
+        const PowerLineRules rules = power_line_rules(kind);
+        verify(grid.repair_cost(9) == std::round(rules.material_base + rules.material_per_meter * length),
+               "repairs cost whole Materials, rounded to the nearest");
+
+        const auto samples = grid.sample_line(9, 20.0f);
+        verify(samples.front()[0] == ax && samples.front()[1] == ay, "samples start at one end");
+        verify(std::abs(samples.back()[0] - cx) < 0.005f && std::abs(samples.back()[1] - cy) < 0.005f, "and finish at the other");
+        for (size_t i = 1; i < samples.size(); ++i) {
+            verify(std::hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]) < 20.01f,
+                   "no further apart than asked");
+        }
+        // A point 30 m to the side of the middle of the first stretch is at most 30 m from the line.
+        const float side_x = static_cast<float>((ax + bx) * 0.5 - (by - ay) / first * 30.0);
+        const float side_y = static_cast<float>((ay + by) * 0.5 + (bx - ax) / first * 30.0);
+        float nx = 0.0f, ny = 0.0f;
+        const float distance = grid.distance_to_line(9, side_x, side_y, &nx, &ny);
+        verify(distance < 30.01f, "never further than the stretch it is beside");
+        verify(std::abs(distance - std::hypot(static_cast<double>(side_x) - nx, static_cast<double>(side_y) - ny)) < 0.005,
+               "and the nearest point given is that far away");
+    }
+}
+
 TEST(power_grid_orders_play_back_from_the_command_log) {
     std::vector<InputCommand> orders;
     std::vector<uint64_t> hashes;
