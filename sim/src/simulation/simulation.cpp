@@ -384,6 +384,7 @@ bool Simulation::assign_move_target(EntityId entity, float x, float y, float rou
         return false;
     }
 
+    abandon_vtol_return(entity);
     if(auto* aircraft=component_manager_.get_component<Aircraft>(entity);
        aircraft && aircraft->status==Aircraft::Status::ON_GROUND) {
         if(aircraft->type==Aircraft::Type::VTOL) logistics_manager_.launch_vtol(entity);
@@ -462,6 +463,7 @@ void Simulation::move_units_formation(
 }
 
 void Simulation::stop_unit(EntityId entity) {
+    abandon_vtol_return(entity);
     orders_.patrol_orders.erase(entity);
     orders_.queued_moves.erase(entity);
     combat_manager_.unregister_entity(entity);
@@ -475,6 +477,7 @@ void Simulation::stop_unit(EntityId entity) {
 }
 
 void Simulation::attack_unit(EntityId entity, EntityId target_id) {
+    abandon_vtol_return(entity);
     combat_manager_.start_attack(entity, target_id, component_manager_);
 }
 
@@ -486,7 +489,104 @@ void Simulation::patrol_unit(EntityId entity, float x, float y) {
     move_unit(entity, x, y);
 }
 
+bool Simulation::vtol_recovery_point(EntityId entity, VtolRecoveryPoint& point) {
+    const auto* aircraft = component_manager_.get_component<Aircraft>(entity);
+    const auto* owner = component_manager_.get_component<Faction>(entity);
+    if (!aircraft || !owner) return false;
+
+    bool found = false;
+    Coord airfield_x = 0, airfield_y = 0;
+    if (nearest_friendly_airfield(owner->faction_id, aircraft->x, aircraft->y, airfield_x, airfield_y)) {
+        point = {airfield_x, airfield_y, INVALID_ENTITY};
+        found = true;
+    }
+    const EntityId facility_id =
+        logistics_manager_.find_nearest_aircraft_recovery_facility(aircraft->x, aircraft->y, entity);
+    if (const auto* facility = component_manager_.get_component<RecoveryFacility>(facility_id)) {
+        // A tie goes to the recovery facility.
+        if (!found || !motion::squared_less(
+                to_fixed(point.x) - to_fixed(aircraft->x), to_fixed(point.y) - to_fixed(aircraft->y),
+                to_fixed(facility->x) - to_fixed(aircraft->x), to_fixed(facility->y) - to_fixed(aircraft->y))) {
+            point = {facility->x, facility->y, facility_id};
+        }
+        found = true;
+    }
+    if (found) return true;
+
+    // No airfield anywhere: it sets down beside its command post, clear of the building.
+    constexpr Fixed kCommandPostPadOffset = Fixed::from_int(15);
+    const EntityId post = production_manager_.faction_line(owner->faction_id);
+    const auto* position = component_manager_.get_component<Position>(post);
+    if (!position || get_unit_is_dead(post)) return false;
+    point = {to_coord(to_fixed(position->x) + kCommandPostPadOffset), position->y, INVALID_ENTITY};
+    return true;
+}
+
+// One tick of a VTOL's flight home.
+void Simulation::fly_vtol_home(EntityId entity, const VtolRecoveryPoint& point) {
+    auto* aircraft = component_manager_.get_component<Aircraft>(entity);
+    auto* position = component_manager_.get_component<Position>(entity);
+    if (!aircraft || !position) return;
+    aircraft->target_base = point.facility;
+
+    const Fixed dx = to_fixed(point.x) - to_fixed(aircraft->x);
+    const Fixed dy = to_fixed(point.y) - to_fixed(aircraft->y);
+    const Fixed distance = motion::length(dx, dy);
+    const Fixed speed = to_fixed(aircraft->cruise_speed);
+    const Fixed step = motion::per_tick(speed);
+    auto* velocity = component_manager_.get_component<Velocity>(entity);
+    if (distance > step) {
+        aircraft->x = to_coord(to_fixed(aircraft->x) + dx * step / distance);
+        aircraft->y = to_coord(to_fixed(aircraft->y) + dy * step / distance);
+        // The velocity gives the aircraft its heading, and lets fire control lead it.
+        if (velocity) {
+            velocity->x = to_coord(dx * speed / distance);
+            velocity->y = to_coord(dy * speed / distance);
+            velocity->z = 0;
+        }
+        return;
+    }
+
+    // Vertical touchdown, with no runway or queue. An airbase or carrier then services it from
+    // its stores over time; at a map airfield or the command post it is ready at once, free.
+    if (!logistics_manager_.land_vtol(entity, point.facility)) return;
+    aircraft->x = point.x;
+    aircraft->y = point.y;
+    aircraft->airborne_time_ms = 0;
+    if (aircraft->status == Aircraft::Status::ON_GROUND) {
+        aircraft->fuel = aircraft->max_fuel;
+        aircraft->material = aircraft->max_material;
+        aircraft->ammunition = aircraft->max_ammunition;
+    }
+    position->z = terrain_.height_at(point.x, point.y);
+    if (velocity) velocity->x = velocity->y = velocity->z = 0;
+}
+
+void Simulation::abandon_vtol_return(EntityId entity) {
+    auto* aircraft = component_manager_.get_component<Aircraft>(entity);
+    if (!aircraft || aircraft->type != Aircraft::Type::VTOL ||
+        aircraft->status != Aircraft::Status::RETURNING) return;
+    aircraft->status = Aircraft::Status::AIRBORNE;
+    aircraft->mission = Aircraft::Mission::PATROL;
+    aircraft->target_base = INVALID_ENTITY;
+    if (auto* velocity = component_manager_.get_component<Velocity>(entity))
+        velocity->x = velocity->y = velocity->z = 0;
+}
+
 void Simulation::return_unit(EntityId entity) {
+    // A VTOL is dealt with first: with an airfield to go to it needs no command post.
+    if (auto* aircraft = component_manager_.get_component<Aircraft>(entity);
+        aircraft && aircraft->type == Aircraft::Type::VTOL) {
+        VtolRecoveryPoint point;
+        if (aircraft->status != Aircraft::Status::AIRBORNE || !vtol_recovery_point(entity, point)) return;
+        stop_unit(entity);
+        orders_.air_orbits.erase(entity);
+        aircraft->status = Aircraft::Status::RETURNING;
+        aircraft->mission = Aircraft::Mission::REFUEL;
+        aircraft->target_base = point.facility;
+        return;
+    }
+
     const auto* owner = component_manager_.get_component<Faction>(entity);
     if (!owner) return;
     const auto base = production_manager_.faction_line(owner->faction_id);
@@ -2201,6 +2301,10 @@ void Simulation::prediction_phase(float delta_ms) {
 
         auto* aircraft = component_manager_.get_component<Aircraft>(entity_id);
         auto* vessel = component_manager_.get_component<NavalVessel>(entity_id);
+        // A VTOL flying home is moved by logistics_phase, which also sets its velocity.
+        if (aircraft && aircraft->type == Aircraft::Type::VTOL &&
+            aircraft->status == Aircraft::Status::RETURNING) continue;
+
         if ((aircraft && aircraft->status != Aircraft::Status::AIRBORNE) || (vessel && vessel->is_stranded)) {
             vel->x = vel->y = vel->z = 0;
             continue;
@@ -3009,6 +3113,13 @@ void Simulation::logistics_phase(float delta_ms) {
     for (auto id : aircraft) {
         auto* plane=component_manager_.get_component<Aircraft>(id);
         if (!plane || plane->status != Aircraft::Status::RETURNING) continue;
+        if (plane->type == Aircraft::Type::VTOL) {
+            // Chosen again each tick, so a lost airfield or a full carrier deck sends it on.
+            VtolRecoveryPoint point;
+            if (vtol_recovery_point(id, point)) fly_vtol_home(id, point);
+            else abandon_vtol_return(id);   // nowhere left to go: it holds where it is
+            continue;
+        }
         const auto* facility=component_manager_.get_component<RecoveryFacility>(plane->target_base);
         if (!facility || get_unit_is_dead(plane->target_base)) continue;
         const float dx=facility->x-plane->x, dy=facility->y-plane->y;

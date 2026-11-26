@@ -704,6 +704,17 @@ private:
     bool orbit_eligible(EntityId entity) const;
     bool nearest_friendly_airfield(FactionId faction, float x, float y, float& ax, float& ay) const;
     bool begin_airfield_return(EntityId entity);
+    // Where a returning VTOL sets down: the nearest friendly airfield or recovery facility, or
+    // else beside its command post. `facility` is set only for an airbase or carrier.
+    struct VtolRecoveryPoint {
+        Coord x = 0;
+        Coord y = 0;
+        EntityId facility = INVALID_ENTITY;
+    };
+    bool vtol_recovery_point(EntityId entity, VtolRecoveryPoint& point);
+    void fly_vtol_home(EntityId entity, const VtolRecoveryPoint& point);
+    // Any new order takes a VTOL off its way home.
+    void abandon_vtol_return(EntityId entity);
     struct VisionSource { FactionId faction; float x, y, radius, eye_height; };
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).
     bool retasks_recon_flight(const InputCommand& cmd) const;

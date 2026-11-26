@@ -80,7 +80,9 @@ public:
     bool order_aircraft_return(EntityId aircraft_id, EntityId facility_id);
     bool queue_aircraft_for_landing(EntityId aircraft_id, EntityId facility_id);
     bool launch_vtol(EntityId aircraft_id);
-    bool land_vtol(EntityId aircraft_id);
+    // Landing on an airbase or carrier (`facility_id`) leaves it RECOVERING until the deck has
+    // serviced it; landing anywhere else leaves it ON_GROUND.
+    bool land_vtol(EntityId aircraft_id, EntityId facility_id = INVALID_ENTITY);
     size_t takeoff_queue_size(EntityId facility_id) const;
     size_t landing_queue_size(EntityId facility_id) const;
     size_t active_runway_operations(EntityId facility_id) const;

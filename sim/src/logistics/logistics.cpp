@@ -756,10 +756,17 @@ bool LogisticsManager::launch_vtol(EntityId aircraft_id) {
     aircraft->mission = Aircraft::Mission::PATROL;
     aircraft->target_base = INVALID_ENTITY;
     aircraft->queue_slot = -1;
+    // Lifting off a carrier frees its deck slot.
+    for (auto& [facility_id, operations] : flight_deck_operations_) {
+        if (std::erase(operations.stored_aircraft, aircraft_id) > 0) {
+            sync_carrier_diagnostics(facility_id, operations);
+            invalidate_facility_caches();
+        }
+    }
     return true;
 }
 
-bool LogisticsManager::land_vtol(EntityId aircraft_id) {
+bool LogisticsManager::land_vtol(EntityId aircraft_id, EntityId facility_id) {
     if (!component_manager_) {
         return false;
     }
@@ -774,6 +781,19 @@ bool LogisticsManager::land_vtol(EntityId aircraft_id) {
     aircraft->target_base = INVALID_ENTITY;
     aircraft->closest_recovery_facility = INVALID_ENTITY;
     aircraft->safe_return = true;
+    // On an airbase or carrier it is serviced from the deck's stores, as a fighter is.
+    const auto operations = flight_deck_operations_.find(facility_id);
+    if (operations != flight_deck_operations_.end() && get_flight_deck(facility_id)) {
+        aircraft->status = Aircraft::Status::RECOVERING;
+        aircraft->target_base = facility_id;
+        operations->second.recovering.push_back(aircraft_id);
+        // On a carrier it also takes a deck slot, and so moves with the ship.
+        if (component_manager_->get_component<Carrier>(facility_id)) {
+            operations->second.stored_aircraft.push_back(aircraft_id);
+            sync_carrier_diagnostics(facility_id, operations->second);
+            invalidate_facility_caches();
+        }
+    }
     return true;
 }
 
