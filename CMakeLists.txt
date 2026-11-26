@@ -235,6 +235,7 @@ add_executable(rts_integration_tests
     tests/test_economy.cpp
     tests/test_terrain.cpp
     tests/test_fixed_modules.cpp
+    tests/test_airfield_approach_fixed.cpp
     tests/test_fuel_supply.cpp
     tests/test_power_grid.cpp
     tests/test_ports.cpp

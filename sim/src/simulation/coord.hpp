@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "mow/sim/fixed.hpp"
+#include "mow/sim/trig.hpp"
 
 namespace rts {
 
@@ -37,6 +38,23 @@ inline Fixed to_fixed(Coord value) {
 // Fixed to Coord: the nearest representable value (a conversion and an exact division by 2^16).
 inline Coord to_coord(Fixed value) {
     return static_cast<Coord>(value.raw()) / static_cast<Coord>(65536);
+}
+
+// Radians (a heading, as the legacy code keeps it) to the binary angle the trig tables use: 2^32 is
+// one turn and any number of whole turns wraps to the same angle. NaN is 0.
+inline mow::sim::Angle to_angle(Coord radians) {
+    if (!(radians == radians)) return mow::sim::Angle::zero();
+    const auto turns = radians * 0.15915494309189535;   // 1 / (2 pi)
+    auto whole = static_cast<std::int64_t>(turns);
+    if (turns < static_cast<decltype(turns)>(whole)) --whole;
+    const auto fraction = turns - static_cast<decltype(turns)>(whole);   // [0, 1)
+    return mow::sim::Angle::from_raw(static_cast<std::uint32_t>(static_cast<std::uint64_t>(fraction * 4294967296.0 + 0.5)));
+}
+
+// A binary angle to radians in (-pi, pi], the range atan2 gives: a half turn is +pi.
+inline Coord to_radians(mow::sim::Angle angle) {
+    if (angle.turn32 == 0x80000000u) return static_cast<Coord>(3.14159265358979323846);
+    return static_cast<Coord>(static_cast<std::int32_t>(angle.turn32)) * static_cast<Coord>(6.283185307179586 / 4294967296.0);
 }
 
 } // namespace rts

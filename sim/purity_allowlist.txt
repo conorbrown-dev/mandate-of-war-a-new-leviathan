@@ -100,9 +100,6 @@ src/ai/ai_manager.cpp | std::sort | 7 | legacy, not yet converted (equal element
 src/ai/ai_manager.hpp | float | 29 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
 src/ai/ai_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
 src/ai/ai_state.hpp | float | 8 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/simulation/airfield_approach.hpp | double | 31 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
-src/simulation/airfield_approach.hpp | float | 19 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
-src/simulation/airfield_approach.hpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S15
 src/simulation/combat_api.h | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/command_manager.cpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/command_manager.hpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
