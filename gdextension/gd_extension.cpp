@@ -1382,11 +1382,11 @@ public:
         for (const auto& segment : rts::runtime_simulation()->road_network().segments()) {
             if (!segment.completed) continue;
             segments.append(static_cast<float>(segment.id));
-            segments.append(segment.start_x);
-            segments.append(segment.start_y);
-            segments.append(segment.end_x);
-            segments.append(segment.end_y);
-            segments.append(segment.width);
+            segments.append(rts::to_coord(segment.start_x));
+            segments.append(rts::to_coord(segment.start_y));
+            segments.append(rts::to_coord(segment.end_x));
+            segments.append(rts::to_coord(segment.end_y));
+            segments.append(rts::to_coord(segment.width));
         }
         return segments;
     }

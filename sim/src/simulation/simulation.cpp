@@ -687,11 +687,11 @@ bool Simulation::configure_transport_route(FactionId faction, GroundTransport mo
     if (mode == GroundTransport::ROAD) {
         RoadSegment paved;
         paved.owner = faction;
-        paved.start_x = entry_x;
-        paved.start_y = entry_y;
-        paved.end_x = terminal_x;
-        paved.end_y = terminal_y;
-        paved.width = 12.0f;
+        paved.start_x = to_fixed(entry_x);
+        paved.start_y = to_fixed(entry_y);
+        paved.end_x = to_fixed(terminal_x);
+        paved.end_y = to_fixed(terminal_y);
+        paved.width = Fixed::from_int(12);
         paved.completed = true;
         apply_completed_road(paved);
     }
@@ -1920,7 +1920,7 @@ std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, C
     if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
     if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
     const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
-    if (!funds || funds->materials.current < get_road_settings().material_cost) return "INSUFFICIENT MATERIALS";
+    if (!funds || funds->materials.current < to_coord(get_road_settings().material_cost)) return "INSUFFICIENT MATERIALS";
     return {};
 }
 
@@ -2228,8 +2228,8 @@ void Simulation::prediction_phase(float delta_ms) {
                 ? 1.0f : navigation.movement_speed_multiplier(pos->x, pos->y);
             const auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id);
             const float wear_speed_penalty = off_road
-                ? std::min(get_off_road_settings().maximum_speed_penalty,
-                    off_road->accumulated * get_off_road_settings().speed_penalty_per_wear)
+                ? std::min(to_coord(get_off_road_settings().maximum_speed_penalty),
+                    off_road->accumulated * to_coord(get_off_road_settings().speed_penalty_per_wear))
                 : 0.0f;
             const auto* unit_faction = component_manager_.get_component<Faction>(entity_id);
             road_marching = !vessel && !aircraft && unit_faction &&
@@ -2416,14 +2416,14 @@ void Simulation::prediction_phase(float delta_ms) {
                 const bool on_road = navigation.traversal_cost(
                     navigation.to_grid_x(pos->x), navigation.to_grid_y(pos->y)) < 0.99f;
                 const auto& settings = get_off_road_settings();
-                const float terrain_factor = on_road ? settings.road_wear_multiplier : 1.0f;
+                const float terrain_factor = on_road ? to_coord(settings.road_wear_multiplier) : 1.0f;
                 const float unit_factor = off_road_unit_factor(off_road->unit_type);
                 off_road->distance_traveled += distance_traveled;
-                off_road->accumulated += distance_traveled * settings.wear_per_meter * terrain_factor *
+                off_road->accumulated += distance_traveled * to_coord(settings.wear_per_meter) * terrain_factor *
                     (road_marching ? 1.0f / movement::kRoadMarchSpeedMultiplier : 1.0f) * unit_factor;
                 if (auto* material = component_manager_.get_component<Material>(entity_id)) {
                     material->current = std::max(0.0f, material->current -
-                        distance_traveled * settings.material_per_meter * terrain_factor * unit_factor);
+                        distance_traveled * to_coord(settings.material_per_meter) * terrain_factor * unit_factor);
                 }
             }
         }
@@ -4303,8 +4303,8 @@ bool Simulation::get_unit_off_road_state(EntityId entity, float& wear, float& di
     wear = off_road->accumulated;
     distance = off_road->distance_traveled;
     speed_multiplier = 1.0f - std::min(
-        get_off_road_settings().maximum_speed_penalty,
-        wear * get_off_road_settings().speed_penalty_per_wear);
+        to_coord(get_off_road_settings().maximum_speed_penalty),
+        wear * to_coord(get_off_road_settings().speed_penalty_per_wear));
     return true;
 }
 
@@ -5111,7 +5111,7 @@ bool Simulation::add_public_road(float start_x, float start_y, float end_x, floa
         const float fraction = static_cast<float>(sample) / static_cast<float>(count);
         if (!is_land_position(start_x + (end_x - start_x) * fraction, start_y + (end_y - start_y) * fraction)) return false;
     }
-    const float width = get_road_settings().width;
+    const float width = to_coord(get_road_settings().width);
     if (!road_network_.add_completed(start_x, start_y, end_x, end_y, width)) return false;
     apply_completed_road(road_network_.segments().back());
     return true;
@@ -5126,10 +5126,10 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, float start_x, f
 
     const float length = std::hypot(end_x - start_x, end_y - start_y);
     const auto& road_settings = get_road_settings();
-    if (!production_manager_.deduct_faction_resources(owner, road_settings.material_cost, 0.0f)) return false;
+    if (!production_manager_.deduct_faction_resources(owner, to_coord(road_settings.material_cost), 0.0f)) return false;
     return road_network_.queue(
         engineer, owner, start_x, start_y, end_x, end_y,
-        road_settings.construction_time_base_seconds + length * road_settings.construction_time_per_meter);
+        to_coord(road_settings.construction_time_base_seconds) + length * to_coord(road_settings.construction_time_per_meter));
 }
 
 void Simulation::evict_ground_units(float x, float y, float half_x, float half_y) {
@@ -5172,21 +5172,23 @@ void Simulation::evict_ground_units(float x, float y, float half_x, float half_y
 }
 
 void Simulation::apply_completed_road(const RoadSegment& segment) {
-    const float dx = segment.end_x - segment.start_x;
-    const float dy = segment.end_y - segment.start_y;
+    const Coord start_x = to_coord(segment.start_x), start_y = to_coord(segment.start_y);
+    const Coord end_x = to_coord(segment.end_x), end_y = to_coord(segment.end_y);
+    const Coord dx = end_x - start_x;
+    const Coord dy = end_y - start_y;
     const float length = std::hypot(dx, dy);
     const int samples = std::max(2, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
-    const int cell_radius = std::max(0, static_cast<int>(std::ceil(segment.width / pathfinding_.cell_size())));
+    const int cell_radius = std::max(0, static_cast<int>(std::ceil(to_coord(segment.width) / pathfinding_.cell_size())));
     for (int index = 0; index <= samples; ++index) {
         const float fraction = static_cast<float>(index) / static_cast<float>(samples);
-        const float x = std::lerp(segment.start_x, segment.end_x, fraction);
-        const float y = std::lerp(segment.start_y, segment.end_y, fraction);
+        const Coord x = std::lerp(start_x, end_x, fraction);
+        const Coord y = std::lerp(start_y, end_y, fraction);
         const int center_x = pathfinding_.to_grid_x(x);
         const int center_y = pathfinding_.to_grid_y(y);
         for (int row = center_y - cell_radius; row <= center_y + cell_radius; ++row) {
             for (int column = center_x - cell_radius; column <= center_x + cell_radius; ++column) {
                 if (pathfinding_.is_walkable(column, row)) {
-                    pathfinding_.set_traversal_cost(column, row, get_road_settings().traversal_cost);
+                    pathfinding_.set_traversal_cost(column, row, to_coord(get_road_settings().traversal_cost));
                 }
             }
         }

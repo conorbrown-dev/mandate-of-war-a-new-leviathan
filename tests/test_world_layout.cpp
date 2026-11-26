@@ -35,7 +35,8 @@ float distance(float ax, float ay, float bx, float by) { return std::hypot(ax - 
 // Points every 60 m along each road, as the generator samples them.
 std::vector<std::pair<float, float>> road_samples(const Simulation& simulation) {
     std::vector<std::pair<float, float>> points;
-    for (const auto& segment : simulation.road_network().segments()) {
+    for (const auto& road : simulation.road_network().segments()) {
+        struct { float start_x, start_y, end_x, end_y; } segment{to_coord(road.start_x), to_coord(road.start_y), to_coord(road.end_x), to_coord(road.end_y)};
         const float length = distance(segment.start_x, segment.start_y, segment.end_x, segment.end_y);
         const int steps = std::max(1, static_cast<int>(std::ceil(length / 60.0f)));
         for (int step = 0; step <= steps; ++step) {
@@ -76,7 +77,7 @@ TEST(generated_roads_are_real_public_roads_between_nearby_places) {
     check(segments.size() == world.simulation.layout().roads_built && segments.size() >= 30, "the roads exist and are counted");
     for (const auto& segment : segments) {
         check(segment.completed && segment.owner == FactionId::ELITE_PRECISION && segment.engineer == INVALID_ENTITY, "finished scenery that belongs to nobody");
-        const float length = distance(segment.start_x, segment.start_y, segment.end_x, segment.end_y);
+        const float length = distance(to_coord(segment.start_x), to_coord(segment.start_y), to_coord(segment.end_x), to_coord(segment.end_y));
         check(length >= 100.0f && length <= 9000.0f, "each road is between 100 m and 9 km");
     }
     // Places that were linked share a road end, so they form groups; there should be few of them.
@@ -89,7 +90,7 @@ TEST(generated_roads_are_real_public_roads_between_nearby_places) {
         return ends.size() - 1;
     };
     for (const auto& segment : segments) {
-        const size_t a = id_of(segment.start_x, segment.start_y), b = id_of(segment.end_x, segment.end_y);
+        const size_t a = id_of(to_coord(segment.start_x), to_coord(segment.start_y)), b = id_of(to_coord(segment.end_x), to_coord(segment.end_y));
         links[a].push_back(b);
         links[b].push_back(a);
     }

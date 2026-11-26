@@ -569,8 +569,8 @@ TEST(roads_validate_construct_and_apply_traversal_benefit) {
     check(s.road_network().segments()[0].connected_segments.size() == 1 &&
           s.road_network().segments()[0].connected_segments.front() == s.road_network().segments()[1].id,
           "road segments record shared-endpoint connectivity");
-    check(get_road_settings().material_cost == 180.0f &&
-          get_road_settings().traversal_cost < 1.0f,
+    check(get_road_settings().material_cost == Fixed::from_int(180) &&
+          get_road_settings().traversal_cost < Fixed::one(),
           "road construction balance is loaded from content data");
     const int road_cell_x = s.pathfinding().to_grid_x(-16000.0f);
     const int road_cell_y = s.pathfinding().to_grid_y(-1500.0f);
@@ -591,7 +591,7 @@ TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
     for (int x = 0; x <= 100; ++x) {
         s.pathfinding().set_traversal_cost(s.pathfinding().to_grid_x(static_cast<float>(x)),
                                            s.pathfinding().to_grid_y(0.0f),
-                                           get_road_settings().traversal_cost);
+                                           to_coord(get_road_settings().traversal_cost));
     }
     check(s.issue_move_commands({road_tank}, FactionId::ELITE_PRECISION, 100.0f, 0.0f, 3) == 1 &&
           s.issue_move_commands({off_road_tank}, FactionId::ELITE_PRECISION, 100.0f, 10.0f, 3) == 1,

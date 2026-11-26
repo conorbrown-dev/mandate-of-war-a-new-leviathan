@@ -156,11 +156,11 @@ void RoadNetwork::write(ByteWriter& out) const {
         out.u32(segment.id);
         out.u32(segment.engineer);
         out.u8(static_cast<uint8_t>(segment.owner));
-        put_f32(out, segment.start_x); put_f32(out, segment.start_y);
-        put_f32(out, segment.end_x); put_f32(out, segment.end_y);
-        put_f32(out, segment.width);
-        put_f32(out, segment.build_progress);
-        put_f32(out, segment.build_time_seconds);
+        out.i64(segment.start_x.raw()); out.i64(segment.start_y.raw());
+        out.i64(segment.end_x.raw()); out.i64(segment.end_y.raw());
+        out.i64(segment.width.raw());
+        out.i64(segment.build_progress.raw());
+        out.i64(segment.build_time_seconds.raw());
         state_io::put_ids(out, segment.connected_segments);
         out.boolean(segment.completed);
     }
@@ -474,17 +474,17 @@ bool RoadNetwork::read(ByteReader& in) {
     segments_.clear();
     next_id_ = in.u32();
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 42)) return false;
+    if (!plausible(in, count, 70)) return false;
     for (uint32_t i = 0; i < count; ++i) {
         RoadSegment segment;
         segment.id = in.u32();
         segment.engineer = in.u32();
         if (!get_enum(in, segment.owner, kFactionValues)) return false;
-        segment.start_x = get_f32(in); segment.start_y = get_f32(in);
-        segment.end_x = get_f32(in); segment.end_y = get_f32(in);
-        segment.width = get_f32(in);
-        segment.build_progress = get_f32(in);
-        segment.build_time_seconds = get_f32(in);
+        segment.start_x = Fixed::from_raw(in.i64()); segment.start_y = Fixed::from_raw(in.i64());
+        segment.end_x = Fixed::from_raw(in.i64()); segment.end_y = Fixed::from_raw(in.i64());
+        segment.width = Fixed::from_raw(in.i64());
+        segment.build_progress = Fixed::from_raw(in.i64());
+        segment.build_time_seconds = Fixed::from_raw(in.i64());
         if (!get_ids(in, segment.connected_segments)) return false;
         segment.completed = in.boolean();
         segments_.push_back(std::move(segment));

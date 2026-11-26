@@ -1,22 +1,26 @@
 #pragma once
 
-#include <unordered_map>
+#include <map>
 
 #include "ecs/components/factions.hpp"
+#include "simulation/coord.hpp"
 
 namespace rts {
 
+// How driving off the road wears a unit and what it costs. All Fixed since S15; the unit factors
+// are an ordered map so that walking them can never depend on the standard library.
 struct OffRoadSettings {
-    float wear_per_meter = 0.02f;
-    float road_wear_multiplier = 0.08f;
-    float energy_per_meter = 0.015f;
-    float material_per_meter = 0.004f;
-    float speed_penalty_per_wear = 0.006f;
-    float maximum_speed_penalty = 0.45f;
-    std::unordered_map<UnitType, float> unit_factors;
+    Fixed wear_per_meter = Fixed::from_ratio(2, 100);
+    Fixed road_wear_multiplier = Fixed::from_ratio(8, 100);
+    Fixed energy_per_meter = Fixed::from_ratio(15, 1000);
+    Fixed material_per_meter = Fixed::from_ratio(4, 1000);
+    Fixed speed_penalty_per_wear = Fixed::from_ratio(6, 1000);
+    Fixed maximum_speed_penalty = Fixed::from_ratio(45, 100);
+    std::map<UnitType, Fixed> unit_factors;
 };
 
 const OffRoadSettings& get_off_road_settings();
-float off_road_unit_factor(UnitType unit_type);
+// A unit type's wear factor (1 when it has none).
+Coord off_road_unit_factor(UnitType unit_type);
 
 } // namespace rts

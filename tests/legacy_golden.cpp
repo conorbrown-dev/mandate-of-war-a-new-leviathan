@@ -10,6 +10,8 @@
 //
 //   rts_legacy_golden             compare against tests/golden/legacy-<platform>.txt
 //   rts_legacy_golden --record    (re)write that file; only for an approved change
+//   ... --file PATH               use PATH instead (a candidate recording while a Stage D slice
+//                                 awaits approval; tools/golden_diff.py compares two recordings)
 //
 // Exit codes: 0 match, 1 mismatch or error, 77 no recording for this platform
 // (CTest reports that as "Skipped", never as a pass).
@@ -220,7 +222,10 @@ std::string serialize(const Recording& recording) {
     return out.str();
 }
 
+std::filesystem::path golden_override;
+
 std::filesystem::path golden_path() {
+    if (!golden_override.empty()) return golden_override;
     return std::filesystem::path("tests") / "golden" / (std::string("legacy-") + platform_key() + ".txt");
 }
 
@@ -228,7 +233,12 @@ std::filesystem::path golden_path() {
 
 int main(int argc, char** argv) {
     rts::content::install_file_host_io();
-    const bool record = argc > 1 && std::string(argv[1]) == "--record";
+    bool record = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--record") record = true;
+        else if (argument == "--file" && i + 1 < argc) golden_override = argv[++i];
+    }
     try {
         const auto path = golden_path();
         if (!record && !std::filesystem::exists(path)) {
