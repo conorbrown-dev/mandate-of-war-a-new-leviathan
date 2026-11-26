@@ -1206,7 +1206,7 @@ public:
         const auto& heights = rts::runtime_simulation()->terrain().data();
         PackedFloat32Array result;
         result.resize(static_cast<int64_t>(heights.size()));
-        std::copy(heights.begin(), heights.end(), result.ptrw());
+        for (size_t index = 0; index < heights.size(); ++index) result.set(static_cast<int64_t>(index), rts::to_coord(heights[index]));
         return result;
     }
 

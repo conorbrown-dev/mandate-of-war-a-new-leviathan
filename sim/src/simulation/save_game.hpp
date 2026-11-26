@@ -18,6 +18,9 @@
 //
 // Versions: 1 the first container (S13c). 2 game speed, the frame accumulator and the last tick's
 // wall time left the state: they are pacing, owned by the bridge's frame clock (S14a).
+// 3 the fixed-point stage began (S15): terrain, roads, off-road settings, the spatial grid and
+// airfield approaches hold Fixed values as raw 64-bit integers. Later slices of Stage D change
+// more of the state and bump this again when they land.
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -31,7 +34,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 2;
+inline constexpr uint32_t kSaveFormatVersion = 3;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

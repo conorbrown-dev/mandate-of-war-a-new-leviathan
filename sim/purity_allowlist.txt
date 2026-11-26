@@ -115,7 +115,7 @@ src/simulation/control_point_battle.cpp | include:<cmath> | 1 | legacy, not yet 
 src/simulation/control_point_battle.hpp | float | 13 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/economy_api.h | float | 37 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/fuel_supply.hpp | float | 17 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/manager_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/manager_state.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/manager_state.cpp | std::sort | 4 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
 src/simulation/match_record.cpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/match_record.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
@@ -157,9 +157,8 @@ src/simulation/simulation.hpp | double | 1 | legacy, not yet converted (game rul
 src/simulation/simulation.hpp | float | 240 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/structure_sites.hpp | float | 28 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/terrain.cpp | float | 32 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
-src/simulation/terrain.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S15
-src/simulation/terrain.hpp | float | 17 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
+src/simulation/terrain.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
+src/simulation/terrain.hpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
 src/simulation/tick_manager.hpp | float | 6 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/vision_map.hpp | float | 62 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S19
 src/simulation/vision_map.hpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S19

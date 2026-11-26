@@ -2,6 +2,8 @@
 #include "simulation/terrain.hpp"
 #include "simulation/simulation.hpp"
 #include <fstream>
+#include <limits>
+#include "mow/sim/bytes.hpp"
 
 using namespace rts;
 namespace {
@@ -24,7 +26,7 @@ TEST(terrain_load_heightfield_file) {
     verify(terrain.data().size() == 320 * 320, "terrain data size matches grid");
     for (int y = 0; y < 320; ++y) {
         for (int x = 0; x < 320; ++x) {
-            verify(std::abs(terrain.data()[y * 320 + x] - static_cast<float>(y * 320 + x)) < 0.001f, 
+            verify(std::abs(to_coord(terrain.data()[y * 320 + x]) - static_cast<float>(y * 320 + x)) < 0.01f, 
                    "terrain height value matches test data");
         }
     }
@@ -264,4 +266,59 @@ TEST(terrain_height_scale_keeps_slopes_at_every_map_size) {
     bool rejected = false;
     try { Terrain bad; bad.load_from_file("godot/project/scenarios/terrain.json", 0.0f); } catch (const std::exception&) { rejected = true; }
     verify(rejected, "a zero height scale is refused");
+}
+
+TEST(coord_converts_to_fixed_the_same_way_on_every_machine) {
+    verify(to_fixed(0.0f).raw() == 0 && to_fixed(1.0f).raw() == 65536 && to_fixed(-1.0f).raw() == -65536, "whole numbers");
+    verify(to_fixed(0.5f).raw() == 32768 && to_fixed(-0.25f).raw() == -16384, "binary fractions are exact");
+    // 1/131072 is exactly half a raw step: halves round away from zero, both ways.
+    verify(to_fixed(1.0f / 131072.0f).raw() == 1 && to_fixed(-1.0f / 131072.0f).raw() == -1, "halves round away from zero");
+    verify(to_fixed(1.0f / 262144.0f).raw() == 0, "a quarter step rounds to nothing");
+    verify(to_fixed(std::numeric_limits<float>::quiet_NaN()).raw() == 0, "NaN is zero");
+    verify(to_fixed(std::numeric_limits<float>::infinity()) == Fixed::max(), "infinity saturates");
+    verify(to_fixed(-std::numeric_limits<float>::infinity()) == Fixed::min(), "negative infinity saturates");
+    verify(to_fixed(1.0e30f) == Fixed::max() && to_fixed(-1.0e30f) == Fixed::min(), "huge values saturate");
+    for (const float value : {0.0f, 1.0f, -3.5f, 12345.0f, 0.015625f, -20000.0f}) {
+        verify(to_coord(to_fixed(value)) == value, "values on the 1/65536 grid survive a round trip");
+    }
+    verify(is_finite(1.0f) && !is_finite(std::numeric_limits<float>::infinity()) &&
+               !is_finite(std::numeric_limits<float>::quiet_NaN()), "is_finite");
+}
+
+TEST(terrain_interpolates_steep_ground_to_five_millimetres_at_forty_kilometres) {
+    // 40 km across 319 gaps is 125.4 m a cell; a slope of 2 climbs 250 m a cell. The position in
+    // a cell is kept to 1/65536, so the height is good to 250/65536 = 3.8 mm at worst (the old
+    // floats were good to about a centimetre at these heights).
+    const std::string path = temp_file("steep_terrain.json");
+    std::vector<float> data(320 * 320, 0.0f);
+    for (int row = 0; row < 320; ++row)
+        for (int column = 0; column < 320; ++column) data[row * 320 + column] = static_cast<float>(column) * 250.0f;
+    write_heightfield(path, 320, 320, data);
+    Terrain terrain;
+    terrain.set_world_bounds(40000.0f, 40000.0f);
+    terrain.load_from_file(path);
+    const double cell = 40000.0 / 319.0;
+    for (const double world : {-19999.0, -12345.678, -1.0, 0.0, 777.7, 15000.123, 19999.0}) {
+        const double exact = (world + 20000.0) / cell * 250.0;
+        const double got = static_cast<double>(terrain.height_at(Fixed::from_ratio(static_cast<std::int64_t>(world * 1000.0), 1000), Fixed::zero()).raw()) / 65536.0;
+        verify(std::abs(got - exact) < 0.005, "within five millimetres of the exact ramp");
+    }
+}
+
+TEST(terrain_state_round_trips_as_integers) {
+    const std::string path = temp_file("roundtrip_terrain.json");
+    std::vector<float> data(320 * 320);
+    for (size_t i = 0; i < data.size(); ++i) data[i] = static_cast<float>(i % 977) * 0.37f;
+    write_heightfield(path, 320, 320, data);
+    Terrain a;
+    a.set_world_bounds(40000.0f, 30000.0f);
+    a.load_from_file(path, 1.5f);
+    a.flatten_rect(100.0f, 200.0f, 300.0f, 300.0f, 42.0f);
+    mow::sim::ByteWriter out;
+    a.write(out);
+    Terrain b;
+    mow::sim::ByteReader in(out.data());
+    verify(b.read(in) && in.remaining() == 0, "read what was written");
+    verify(b.data() == a.data() && b.revision() == a.revision(), "same heights and revision");
+    verify(b.height_at(Fixed::from_int(123), Fixed::from_int(-4567)) == a.height_at(Fixed::from_int(123), Fixed::from_int(-4567)), "same answers");
 }

@@ -167,11 +167,11 @@ void RoadNetwork::write(ByteWriter& out) const {
 }
 
 void Terrain::write(ByteWriter& out) const {
-    put_f32(out, world_width_);
-    put_f32(out, world_height_);
+    out.i64(world_width_.raw());
+    out.i64(world_height_.raw());
     out.u32(revision_);
     out.u32(static_cast<uint32_t>(heights_.size()));
-    for (const float height : heights_) put_f32(out, height);
+    for (const Fixed height : heights_) out.i64(height.raw());
 }
 
 void TerritorialControlManager::write(ByteWriter& out) const {
@@ -494,13 +494,13 @@ bool RoadNetwork::read(ByteReader& in) {
 
 bool Terrain::read(ByteReader& in) {
     heights_.clear();
-    world_width_ = get_f32(in);
-    world_height_ = get_f32(in);
+    world_width_ = Fixed::from_raw(in.i64());
+    world_height_ = Fixed::from_raw(in.i64());
     revision_ = in.u32();
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 4)) return false;
+    if (!plausible(in, count, 8)) return false;
     heights_.reserve(count);
-    for (uint32_t i = 0; i < count; ++i) heights_.push_back(get_f32(in));
+    for (uint32_t i = 0; i < count; ++i) heights_.push_back(Fixed::from_raw(in.i64()));
     return in.ok();
 }
 
