@@ -234,6 +234,48 @@ TEST(mod_manifest_load_mod) {
     }
 }
 
+TEST(mod_manifest_spawned_weapon_keeps_authored_stats) {
+    const fs::path root = fs::temp_directory_path() / "rts-mod-weapon-stats";
+    fs::remove_all(root);
+    fs::create_directories(root / "units");
+    {
+        std::ofstream manifest(root / "manifest.yaml");
+        manifest << "manifest_version: \"1.0\"\nid: \"weapon_stats\"\nversion: \"1.0.0\"\n";
+        manifest << "units:\n  - path: \"units/gun.json\"\n    replace: false\n";
+        std::ofstream unit(root / "units" / "gun.json");
+        unit << R"({"id":"gun","health":100,"speed":2,"view_range":300,"attack_range":250,)"
+             << R"("attack_damage":7,"attack_cooldown":3,"movement_type":"ground",)"
+             << R"("placeholder_mesh":"gun.mesh.json"})";
+        std::ofstream mesh(root / "units" / "gun.mesh.json");
+        mesh << R"({"unit_id":"gun"})";
+    }
+
+    rts::ModManager manager;
+    if (!manager.load_mod(root) || manager.generated_units().size() != 1) {
+        throw std::runtime_error("Failed to load the weapon stats mod");
+    }
+
+    rts::Simulation simulation;
+    const auto spawned = manager.spawn_generated_unit(simulation, manager.generated_units().front().content.id,
+                                                      0.0f, 0.0f, rts::FactionId::MASS_WARFARE);
+    const auto* weapon = simulation.component_manager().get_component<rts::Weapon>(spawned.id);
+    if (!weapon) {
+        throw std::runtime_error("Spawned mod unit has no weapon");
+    }
+    if (weapon->damage != 7.0f) {
+        throw std::runtime_error("Mod weapon damage is " + std::to_string(weapon->damage) + ", expected 7");
+    }
+    if (weapon->range != 250.0f) {
+        throw std::runtime_error("Mod weapon range is " + std::to_string(weapon->range) + ", expected 250");
+    }
+    if (weapon->fire_rate != 3.0f) {
+        throw std::runtime_error("Mod weapon cooldown was not taken from attack_cooldown");
+    }
+    if (!weapon->hits_ground || weapon->hits_air || weapon->max_target_altitude != rts::DEFAULT_WEAPON_CEILING_METERS) {
+        throw std::runtime_error("Mod weapon should keep the default ground-only targeting");
+    }
+}
+
 TEST(mod_manifest_batch_loads_dependencies_in_stable_order) {
     const fs::path root = fs::current_path() / "test_mods";
     rts::ModManager manager;
