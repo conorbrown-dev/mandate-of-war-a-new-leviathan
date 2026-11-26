@@ -127,11 +127,10 @@ src/simulation/reinforcement_delivery.hpp | float | 17 | legacy, not yet convert
 src/simulation/schedule.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/sighting_log.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S19
 src/simulation/simulation.cpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.cpp | float | 815 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/simulation.cpp | float | 677 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S17
 src/simulation/simulation.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
-src/simulation/simulation.cpp | std::sort | 9 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
-src/simulation/simulation.cpp | unordered_ | 2 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S17
+src/simulation/simulation.cpp | std::sort | 8 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
 src/simulation/simulation.hpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.hpp | float | 240 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17

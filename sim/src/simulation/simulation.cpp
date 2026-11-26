@@ -10,6 +10,7 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "simulation/motion_math.hpp"
 #include "simulation/movement_tuning.hpp"
 #include "network/types.hpp"
 #include "network/buffer.hpp"
@@ -394,7 +395,7 @@ bool Simulation::assign_move_target(EntityId entity, float x, float y, float rou
         const auto* owner = component_manager_.get_component<Faction>(entity);
         float ax = 0.0f, ay = 0.0f;
         if (owner && nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay) &&
-            std::hypot(ax - position->x, ay - position->y) <= 300.0f &&
+            motion::within(to_fixed(ax) - to_fixed(position->x), to_fixed(ay) - to_fixed(position->y), Fixed::from_int(300)) &&
             aircraft->fuel > 0.0f) {
             aircraft->status = Aircraft::Status::AIRBORNE;
             aircraft->mission = Aircraft::Mission::PATROL;
@@ -414,64 +415,48 @@ bool Simulation::assign_move_target(EntityId entity, float x, float y, float rou
 
 void Simulation::move_units_formation(
     const std::vector<EntityId>& entities,
-    float center_x,
-    float center_y,
-    float spacing,
+    Coord center_x,
+    Coord center_y,
+    Coord spacing,
     bool queued) {
-    if (entities.empty() || !std::isfinite(center_x) || !std::isfinite(center_y) ||
-        !std::isfinite(spacing) || spacing < movement::kMinimumFormationSpacingMeters) {
+    if (entities.empty() || !is_finite(center_x) || !is_finite(center_y) ||
+        !is_finite(spacing) || spacing < movement::kMinimumFormationSpacingMeters) {
         return;
     }
 
-    const int columns = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(entities.size()))));
-    const int rows = static_cast<int>((entities.size() + static_cast<std::size_t>(columns) - 1) /
-                                      static_cast<std::size_t>(columns));
-    float effective_spacing = spacing;
+    // The smallest square that holds everyone: the whole square root, rounded up.
+    const int count = static_cast<int>(entities.size());
+    int columns = static_cast<int>(mow::sim::isqrt_u64(static_cast<uint64_t>(count)));
+    if (columns * columns < count) ++columns;
+    const int rows = (count + columns - 1) / columns;
+    Fixed effective_spacing = to_fixed(spacing);
     // Slots closer than a hull length would only be fought over by unit
     // separation, so ground formation slots leave a gap between hulls.
     if (entities.size() > 1) {
         for (const auto entity : entities) {
             if (const auto* steering = component_manager_.get_component<GroundSteering>(entity)) {
-                effective_spacing = std::max(effective_spacing,
-                    2.0f * steering->footprint_radius * movement::kFormationHullSpacing);
+                effective_spacing = mow::sim::max(effective_spacing,
+                    Fixed::from_int(2) * to_fixed(steering->footprint_radius) * to_fixed(movement::kFormationHullSpacing));
             }
         }
     }
-    if (columns > 1) {
-        effective_spacing = std::min(
-            effective_spacing,
-            (pathfinding_.max_world_x_center() - pathfinding_.min_world_x_center()) /
-                static_cast<float>(columns - 1)
-        );
-    }
-    if (rows > 1) {
-        effective_spacing = std::min(
-            effective_spacing,
-            (pathfinding_.max_world_y_center() - pathfinding_.min_world_y_center()) /
-                static_cast<float>(rows - 1)
-        );
-    }
+    const Fixed min_x = to_fixed(pathfinding_.min_world_x_center()), max_x = to_fixed(pathfinding_.max_world_x_center());
+    const Fixed min_y = to_fixed(pathfinding_.min_world_y_center()), max_y = to_fixed(pathfinding_.max_world_y_center());
+    if (columns > 1) effective_spacing = mow::sim::min(effective_spacing, (max_x - min_x) / Fixed::from_int(columns - 1));
+    if (rows > 1) effective_spacing = mow::sim::min(effective_spacing, (max_y - min_y) / Fixed::from_int(rows - 1));
 
-    const float half_width = static_cast<float>(columns - 1) * effective_spacing * 0.5f;
-    const float half_height = static_cast<float>(rows - 1) * effective_spacing * 0.5f;
-    const float route_x = std::clamp(
-        center_x,
-        pathfinding_.min_world_x_center() + half_width,
-        pathfinding_.max_world_x_center() - half_width
-    );
-    const float route_y = std::clamp(
-        center_y,
-        pathfinding_.min_world_y_center() + half_height,
-        pathfinding_.max_world_y_center() - half_height
-    );
+    const Fixed half_width = Fixed::from_int(columns - 1) * effective_spacing / Fixed::from_int(2);
+    const Fixed half_height = Fixed::from_int(rows - 1) * effective_spacing / Fixed::from_int(2);
+    const Fixed route_x = mow::sim::clamp(to_fixed(center_x), min_x + half_width, max_x - half_width);
+    const Fixed route_y = mow::sim::clamp(to_fixed(center_y), min_y + half_height, max_y - half_height);
 
     for (std::size_t index = 0; index < entities.size(); ++index) {
         const int row = static_cast<int>(index) / columns;
         const int column = static_cast<int>(index) % columns;
-        const float arrival_x = route_x + static_cast<float>(column) * effective_spacing - half_width;
-        const float arrival_y = route_y + static_cast<float>(row) * effective_spacing - half_height;
-        if (queued) queue_unit_move_with_route(entities[index], arrival_x, arrival_y, route_x, route_y);
-        else move_unit_with_route(entities[index], arrival_x, arrival_y, route_x, route_y);
+        const Coord arrival_x = to_coord(route_x + Fixed::from_int(column) * effective_spacing - half_width);
+        const Coord arrival_y = to_coord(route_y + Fixed::from_int(row) * effective_spacing - half_height);
+        if (queued) queue_unit_move_with_route(entities[index], arrival_x, arrival_y, to_coord(route_x), to_coord(route_y));
+        else move_unit_with_route(entities[index], arrival_x, arrival_y, to_coord(route_x), to_coord(route_y));
     }
 }
 
@@ -515,9 +500,8 @@ void Simulation::return_unit(EntityId entity) {
         );
         const auto* facility = component_manager_.get_component<RecoveryFacility>(naval_base);
         if (!facility) return;
-        const float dx = vessel->x - facility->x;
-        const float dy = vessel->y - facility->y;
-        if (dx * dx + dy * dy > facility->max_recovery_distance * facility->max_recovery_distance) return;
+        if (!motion::within(to_fixed(vessel->x) - to_fixed(facility->x), to_fixed(vessel->y) - to_fixed(facility->y),
+                            to_fixed(facility->max_recovery_distance))) return;
         auto funds = production_manager_.storages().find(base);
         const float needed = std::max(0.0f, vessel->max_fuel - vessel->fuel);
         const float material_cost = needed * 0.1f;
@@ -546,12 +530,9 @@ void Simulation::return_unit(EntityId entity) {
         return;
     }
     
-    const float return_radius = 80.0f;
-    const float dx = get_unit_x(entity) - base_pos->x;
-    const float dy = get_unit_y(entity) - base_pos->y;
-    const float dist_sq = dx * dx + dy * dy;
-    
-    if (dist_sq <= return_radius * return_radius) {
+    constexpr Fixed return_radius = Fixed::from_int(80);
+    if (motion::within(to_fixed(get_unit_x(entity)) - to_fixed(base_pos->x),
+                       to_fixed(get_unit_y(entity)) - to_fixed(base_pos->y), return_radius)) {
         stop_unit(entity);
     } else {
         move_unit(entity, base_pos->x, base_pos->y);
@@ -2219,89 +2200,89 @@ void Simulation::prediction_phase(float delta_ms) {
         const float heading_y = vel->y;
         auto target = orders_.move_targets.find(entity_id);
         if (target != orders_.move_targets.end()) {
-            const float dx = target->second.arrival.x - pos->x;
-            const float dy = target->second.arrival.y - pos->y;
-            const float distance = std::sqrt(dx * dx + dy * dy);
+            const Fixed dx = to_fixed(target->second.arrival.x) - to_fixed(pos->x);
+            const Fixed dy = to_fixed(target->second.arrival.y) - to_fixed(pos->y);
+            const Fixed distance = motion::length(dx, dy);
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
-            const float base_move_speed = data ? data->speed : 12.0f;
-            const float road_multiplier = vessel || aircraft
-                ? 1.0f : navigation.movement_speed_multiplier(pos->x, pos->y);
+            const Fixed base_move_speed = data ? to_fixed(data->speed) : Fixed::from_int(12);
+            const Fixed road_multiplier = vessel || aircraft
+                ? Fixed::one() : to_fixed(navigation.movement_speed_multiplier(pos->x, pos->y));
             const auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id);
-            const float wear_speed_penalty = off_road
-                ? std::min(to_coord(get_off_road_settings().maximum_speed_penalty),
-                    off_road->accumulated * to_coord(get_off_road_settings().speed_penalty_per_wear))
-                : 0.0f;
+            const Fixed wear_speed_penalty = off_road
+                ? mow::sim::min(get_off_road_settings().maximum_speed_penalty,
+                    to_fixed(off_road->accumulated) * get_off_road_settings().speed_penalty_per_wear)
+                : Fixed::zero();
             const auto* unit_faction = component_manager_.get_component<Faction>(entity_id);
             road_marching = !vessel && !aircraft && unit_faction &&
-                distance > movement::kRoadMarchMinimumDistanceMeters &&
+                distance > to_fixed(movement::kRoadMarchMinimumDistanceMeters) &&
                 !near_enemy(pos->x, pos->y, unit_faction->faction_id);
-            const float move_speed = base_move_speed * road_multiplier * (1.0f - wear_speed_penalty) *
-                (road_marching ? movement::kRoadMarchSpeedMultiplier : 1.0f);
-            const float max_step = move_speed * dt;
+            const Fixed move_speed = base_move_speed * road_multiplier * (Fixed::one() - wear_speed_penalty) *
+                (road_marching ? to_fixed(movement::kRoadMarchSpeedMultiplier) : Fixed::one());
+            const Fixed max_step = motion::per_tick(move_speed);
 
-            const auto steer_toward = [&](float desired_x, float desired_y) {
+            const auto steer_toward = [&](Fixed desired_x, Fixed desired_y) {
                 if (auto* steering = component_manager_.get_component<GroundSteering>(entity_id)) {
-                    const float forward_heading = std::atan2(desired_x, desired_y);
-                    const float forward_error = std::remainder(forward_heading - steering->heading, 2.0f * std::numbers::pi_v<float>);
-                    const bool reverse = !steering->can_pivot_turn && steering->max_reverse_speed > 0.0f &&
-                        std::abs(forward_error) >= steering->reverse_preference_threshold;
-                    steering->desired_heading = reverse
-                        ? std::remainder(forward_heading + std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>)
-                        : forward_heading;
-                    const float heading_error = std::remainder(
-                        steering->desired_heading - steering->heading,
-                        2.0f * std::numbers::pi_v<float>
-                    );
-                    const float speed_fraction = std::clamp(std::abs(steering->current_speed) / std::max(move_speed, 0.001f), 0.0f, 1.0f);
-                    const float turn_rate = steering->turn_rate +
-                        (steering->turn_rate_at_speed - steering->turn_rate) * speed_fraction;
-                    const float remaining_error = std::abs(heading_error);
-                    const float alignment = std::max(0.0f, std::cos(remaining_error));
-                    const float direction = reverse ? -1.0f : 1.0f;
-                    const float maximum_speed = reverse ? steering->max_reverse_speed : move_speed;
+                    const auto zero = Fixed::zero();
+                    const auto one = Fixed::one();
+                    const Fixed sliver = Fixed::from_ratio(1, 1000);
+                    const motion::Angle heading = to_angle(steering->heading);
+                    // Headings run from +y toward +x, so the angle of (x, y) is atan2(x, y).
+                    const motion::Angle forward = mow::sim::atan2(desired_x, desired_y);
+                    const Fixed forward_error = mow::sim::abs(motion::radians_of(forward - heading));
+                    const Fixed max_reverse = to_fixed(steering->max_reverse_speed);
+                    const bool reverse = !steering->can_pivot_turn && max_reverse > zero &&
+                        forward_error >= to_fixed(steering->reverse_preference_threshold);
+                    const motion::Angle desired = reverse ? forward + motion::Angle::half() : forward;
+                    steering->desired_heading = to_radians(desired);
+                    const motion::Angle error = desired - heading;
+                    const Fixed heading_error = motion::radians_of(error);
+                    Fixed current_speed = to_fixed(steering->current_speed);
+                    const Fixed speed_fraction = mow::sim::clamp(
+                        mow::sim::abs(current_speed) / mow::sim::max(move_speed, sliver), zero, one);
+                    const Fixed base_turn = to_fixed(steering->turn_rate);
+                    const Fixed turn_rate = base_turn + (to_fixed(steering->turn_rate_at_speed) - base_turn) * speed_fraction;
+                    const Fixed alignment = mow::sim::max(zero, mow::sim::cos(error));
+                    const Fixed direction = reverse ? -one : one;
+                    const Fixed maximum_speed = reverse ? max_reverse : move_speed;
                     // Wheeled vehicles retain a crawl speed through a sharp turn,
                     // causing an arc rather than a stationary center-axis spin.
-                    const float maneuver_speed = steering->can_pivot_turn ? 0.0f : maximum_speed * 0.18f;
+                    const Fixed maneuver_speed = steering->can_pivot_turn ? zero : maximum_speed * Fixed::from_ratio(18, 100);
                     // Begin braking before the arrival radius. This keeps the
                     // kinematic vehicle from teleporting onto its final slot.
-                    const float stopping_speed = std::sqrt(std::max(
-                        0.0f,
-                        2.0f * steering->deceleration *
-                            std::max(distance - movement::kArrivalRadiusMeters, 0.0f)
-                    ));
-                    const float travel_speed = std::min(maximum_speed * alignment, stopping_speed);
+                    const Fixed stopping_speed = mow::sim::sqrt(mow::sim::max(
+                        zero,
+                        Fixed::from_int(2) * to_fixed(steering->deceleration) *
+                            mow::sim::max(distance - to_fixed(movement::kArrivalRadiusMeters), zero)));
+                    const Fixed travel_speed = mow::sim::min(maximum_speed * alignment, stopping_speed);
                     // The turn crawl is only needed while there is braking
                     // room. Cap it near the slot so it cannot create an
                     // endless low-speed orbit around the destination.
-                    const float turn_crawl_speed = std::min(maneuver_speed, stopping_speed);
-                    float chosen_speed = std::max(turn_crawl_speed, travel_speed);
+                    const Fixed turn_crawl_speed = mow::sim::min(maneuver_speed, stopping_speed);
+                    Fixed chosen_speed = mow::sim::max(turn_crawl_speed, travel_speed);
                     // A vehicle that cannot pivot reaches a point at distance d
                     // and bearing error e only on a turn no wider than
                     // d / (2 sin e). Drive slowly enough that the turn it can
                     // make fits, or a fast chassis circles a nearby slot forever.
-                    const float bearing = std::abs(std::sin(remaining_error));
-                    if (!steering->can_pivot_turn && bearing > 0.05f) {
-                        const float fitting_radius = distance / (2.0f * bearing);
-                        float fitting_speed;
-                        if (fitting_radius >= steering->minimum_turn_radius) {
-                            fitting_speed = steering->turn_rate_at_speed * fitting_radius;
+                    const Fixed bearing = mow::sim::abs(mow::sim::sin(error));
+                    const Fixed minimum_radius = to_fixed(steering->minimum_turn_radius);
+                    if (!steering->can_pivot_turn && bearing > Fixed::from_ratio(5, 100)) {
+                        const Fixed fitting_radius = distance / (Fixed::from_int(2) * bearing);
+                        Fixed fitting_speed;
+                        if (fitting_radius >= minimum_radius) {
+                            fitting_speed = to_fixed(steering->turn_rate_at_speed) * fitting_radius;
                         } else {
                             // Tighter than the chassis radius: only low-speed
                             // maneuver authority, which fades with speed, can do it.
-                            const float authority = steering->maneuver_turn_rate * fitting_radius;
-                            fitting_speed = authority / (1.0f + authority / std::max(maximum_speed, 0.001f));
+                            const Fixed authority = to_fixed(steering->maneuver_turn_rate) * fitting_radius;
+                            fitting_speed = authority / (one + authority / mow::sim::max(maximum_speed, sliver));
                         }
-                        chosen_speed = std::min(chosen_speed, std::max(fitting_speed, 0.1f));
+                        chosen_speed = mow::sim::min(chosen_speed, mow::sim::max(fitting_speed, Fixed::from_ratio(1, 10)));
                     }
-                    const float desired_speed = direction * chosen_speed;
-                    const float rate = desired_speed > steering->current_speed ? steering->acceleration : steering->deceleration;
-                    steering->current_speed += std::clamp(
-                        desired_speed - steering->current_speed,
-                        -rate * steering->steering_response * dt,
-                        rate * steering->steering_response * dt
-                    );
-                    const float radius_rate = std::abs(steering->current_speed) /
-                        std::max(steering->minimum_turn_radius, 0.001f);
+                    const Fixed desired_speed = direction * chosen_speed;
+                    const Fixed rate = to_fixed(desired_speed > current_speed ? steering->acceleration : steering->deceleration);
+                    const Fixed speed_change = motion::per_tick(rate * to_fixed(steering->steering_response));
+                    current_speed += mow::sim::clamp(desired_speed - current_speed, -speed_change, speed_change);
+                    const Fixed radius_rate = mow::sim::abs(current_speed) / mow::sim::max(minimum_radius, sliver);
                     // At normal travel speeds the chassis follows its authored
                     // driving radius. A radius-only limit becomes pathological
                     // during the non-pivot turn crawl: yaw authority approaches
@@ -2309,27 +2290,31 @@ void Simulation::prediction_phase(float delta_ms) {
                     // heading. Content can supply bounded low-speed maneuver
                     // authority; it fades out as the vehicle returns to driving
                     // speed and therefore cannot loosen normal-radius travel.
-                    const float low_speed_fraction = 1.0f - std::clamp(
-                        std::abs(steering->current_speed) / std::max(maximum_speed, 0.001f),
-                        0.0f, 1.0f
-                    );
-                    const float maneuver_rate = steering->maneuver_turn_rate * low_speed_fraction;
-                    const float permitted_turn_rate = steering->can_pivot_turn
-                        ? turn_rate : std::min(turn_rate, std::max(radius_rate, maneuver_rate));
-                    steering->heading += std::clamp(
-                        heading_error, -permitted_turn_rate * dt, permitted_turn_rate * dt
-                    );
-                    vel->x = std::sin(steering->heading) * steering->current_speed;
-                    vel->y = std::cos(steering->heading) * steering->current_speed;
+                    const Fixed low_speed_fraction = one - mow::sim::clamp(
+                        mow::sim::abs(current_speed) / mow::sim::max(maximum_speed, sliver), zero, one);
+                    const Fixed maneuver_rate = to_fixed(steering->maneuver_turn_rate) * low_speed_fraction;
+                    const Fixed permitted_turn_rate = steering->can_pivot_turn
+                        ? turn_rate : mow::sim::min(turn_rate, mow::sim::max(radius_rate, maneuver_rate));
+                    const Fixed turn_step = motion::per_tick(permitted_turn_rate);
+                    // Within one step of the wanted heading the turn finishes exactly on it.
+                    const motion::Angle turned = mow::sim::abs(heading_error) <= turn_step
+                        ? desired
+                        : heading + motion::angle_of(heading_error < zero ? -turn_step : turn_step);
+                    steering->heading = to_radians(turned);
+                    steering->current_speed = to_coord(current_speed);
+                    vel->x = to_coord(mow::sim::sin(turned) * current_speed);
+                    vel->y = to_coord(mow::sim::cos(turned) * current_speed);
                 } else {
-                    vel->x = desired_x * move_speed;
-                    vel->y = desired_y * move_speed;
+                    vel->x = to_coord(desired_x * move_speed);
+                    vel->y = to_coord(desired_y * move_speed);
                 }
             };
 
             // Aircraft cannot brake: count a pass within one step as arrival so
             // they never jitter around a point they overshoot each tick.
-            const float arrival_radius = aircraft ? std::max(movement::kArrivalRadiusMeters, max_step) : movement::kArrivalRadiusMeters;
+            const Fixed arrival_radius = aircraft
+                ? mow::sim::max(to_fixed(movement::kArrivalRadiusMeters), max_step)
+                : to_fixed(movement::kArrivalRadiusMeters);
             if (distance <= arrival_radius) {
                 complete_move(entity_id);
             } else {
@@ -2338,9 +2323,7 @@ void Simulation::prediction_phase(float delta_ms) {
                         pos->y,
                         target->second.arrival.x,
                         target->second.arrival.y)) {
-                    const float desired_x = dx / distance;
-                    const float desired_y = dy / distance;
-                    steer_toward(desired_x, desired_y);
+                    steer_toward(dx / distance, dy / distance);
                 } else {
                     const auto direction = navigation.flow_direction(
                         pos->x,
@@ -2348,10 +2331,10 @@ void Simulation::prediction_phase(float delta_ms) {
                         target->second.strategic_route.x,
                         target->second.strategic_route.y
                     );
-                    if (direction.first == 0.0f && direction.second == 0.0f) {
-                        vel->x = vel->y = 0.0f;
+                    if (direction.first == 0 && direction.second == 0) {
+                        vel->x = vel->y = 0;
                     } else {
-                        steer_toward(direction.first, direction.second);
+                        steer_toward(to_fixed(direction.first), to_fixed(direction.second));
                     }
                 }
             }
@@ -2359,37 +2342,44 @@ void Simulation::prediction_phase(float delta_ms) {
 
         if (aircraft && orders_.move_targets.find(entity_id) == orders_.move_targets.end() && orbit_eligible(entity_id)) {
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
-            const float speed = std::max(data ? data->speed : aircraft->cruise_speed, 1.0f);
+            const Fixed speed = mow::sim::max(to_fixed(data ? data->speed : aircraft->cruise_speed), Fixed::one());
             auto orbit = orders_.air_orbits.find(entity_id);
             if (orbit == orders_.air_orbits.end()) {
-                float hx = heading_x, hy = heading_y;
-                const float length = std::hypot(hx, hy);
-                if (length < 1e-3f) { hx = 1.0f; hy = 0.0f; } else { hx /= length; hy /= length; }
+                Fixed hx = to_fixed(heading_x), hy = to_fixed(heading_y);
+                const Fixed pace = motion::length(hx, hy);
+                if (pace < Fixed::from_ratio(1, 1000)) { hx = Fixed::one(); hy = Fixed::zero(); } else { hx /= pace; hy /= pace; }
                 AirOrbit created;
-                created.radius = std::clamp(speed * 6.0f, 400.0f, 2500.0f);
-                created.cx = pos->x - hy * created.radius;
-                created.cy = pos->y + hx * created.radius;
-                created.angle = std::atan2(pos->y - created.cy, pos->x - created.cx);
+                const Fixed radius = mow::sim::clamp(speed * Fixed::from_int(6), Fixed::from_int(400), Fixed::from_int(2500));
+                created.radius = to_coord(radius);
+                created.cx = to_coord(to_fixed(pos->x) - hy * radius);
+                created.cy = to_coord(to_fixed(pos->y) + hx * radius);
+                // The orbit's own angle is the mathematical one, from +x toward +y.
+                created.angle = to_radians(mow::sim::atan2(to_fixed(pos->y) - to_fixed(created.cy),
+                                                           to_fixed(pos->x) - to_fixed(created.cx)));
                 orbit = orders_.air_orbits.emplace(entity_id, created).first;
             }
             auto& circle = orbit->second;
-            circle.angle = std::remainder(circle.angle + speed / circle.radius * dt, 2.0f * std::numbers::pi_v<float>);
-            vel->x = (circle.cx + std::cos(circle.angle) * circle.radius - pos->x) / dt;
-            vel->y = (circle.cy + std::sin(circle.angle) * circle.radius - pos->y) / dt;
-            vel->z = 0.0f;
+            const Fixed radius = to_fixed(circle.radius);
+            const motion::Angle angle = to_angle(circle.angle) + motion::orbit_step(speed, radius);
+            circle.angle = to_radians(angle);
+            // The velocity that carries the plane to its next point on the circle in one tick.
+            const Fixed per_second = Fixed::from_int(static_cast<int64_t>(mow::sim::kTicksPerSecond));
+            vel->x = to_coord((to_fixed(circle.cx) + mow::sim::cos(angle) * radius - to_fixed(pos->x)) * per_second);
+            vel->y = to_coord((to_fixed(circle.cy) + mow::sim::sin(angle) * radius - to_fixed(pos->y)) * per_second);
+            vel->z = 0;
         }
 
-        const float previous_x = pos->x;
-        const float previous_y = pos->y;
-        pos->x += vel->x * dt;
-        pos->y += vel->y * dt;
+        const Coord previous_x = pos->x;
+        const Coord previous_y = pos->y;
+        pos->x = to_coord(to_fixed(pos->x) + motion::per_tick(to_fixed(vel->x)));
+        pos->y = to_coord(to_fixed(pos->y) + motion::per_tick(to_fixed(vel->y)));
         if (ground_fuel_burn_ && !aircraft && !vessel) {
-            const float driven = std::hypot(pos->x - previous_x, pos->y - previous_y);
+            const auto driven = to_coord(motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y)));
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
             const auto* owner = component_manager_.get_component<Faction>(entity_id);
             const size_t side = owner ? static_cast<size_t>(owner->faction_id) : FACTION_COUNT;
-            const float need = data ? driven * burn_per_meter[data->unit_type] : 0.0f;
-            if (need > 0.0f && side < FACTION_COUNT && fuel_stores[side]) {
+            const auto need = data ? driven * burn_per_meter[data->unit_type] : 0;
+            if (need > 0 && side < FACTION_COUNT && fuel_stores[side]) {
                 auto& fuel = fuel_stores[side]->tactical.fuel;
                 if (fuel.current >= need) {
                     fuel.current -= need;
@@ -2398,20 +2388,20 @@ void Simulation::prediction_phase(float delta_ms) {
                     // Out of fuel: the step is not taken.
                     pos->x = previous_x;
                     pos->y = previous_y;
-                    vel->x = vel->y = 0.0f;
-                    if (auto* steering = component_manager_.get_component<GroundSteering>(entity_id)) steering->current_speed = 0.0f;
+                    vel->x = vel->y = 0;
+                    if (auto* steering = component_manager_.get_component<GroundSteering>(entity_id)) steering->current_speed = 0;
                     ++fuel_starved_[side];
                 }
             }
         }
-        pos->z += vel->z * dt;
+        pos->z = to_coord(to_fixed(pos->z) + motion::per_tick(to_fixed(vel->z)));
         // Ground units follow the authoritative heightfield; aircraft and
         // vessels retain their own altitude/draft semantics.
         if (!aircraft && !vessel) {
             pos->z = terrain_.height_at(pos->x, pos->y);
         }
         if (auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id)) {
-            const float distance_traveled = std::hypot(pos->x - previous_x, pos->y - previous_y);
+            const auto distance_traveled = to_coord(motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y)));
             if (distance_traveled > 0.0f) {
                 const bool on_road = navigation.traversal_cost(
                     navigation.to_grid_x(pos->x), navigation.to_grid_y(pos->y)) < 0.99f;
@@ -2487,21 +2477,23 @@ void Simulation::separate_ground_units() {
     // clear, or for two moving units deeply overlapped. Pushes are computed
     // from the same positions and then applied in entity order, so the result
     // does not depend on the order pairs are visited and stays deterministic.
+    // All the geometry is Fixed (S17); positions go back to the components at the end.
     struct Body {
         EntityId id;
         Position* pos;
-        float radius;
+        Fixed x, y;        // where it is at the start of this pass
+        Fixed radius;
         const MoveTarget* target;
         GroundSteering* steering;
     };
     std::vector<Body> bodies;
-    float max_radius = 0.0f;
+    Fixed max_radius;
     for (const auto id : component_manager_.entities_with<Position, GroundSteering>(entity_manager_.get_entities())) {
         const auto* health = component_manager_.get_component<Health>(id);
-        if (health && (health->is_dead || health->current <= 0.0f)) continue;
+        if (health && (health->is_dead || health->current <= 0)) continue;
         auto* pos = component_manager_.get_component<Position>(id);
         auto* steering = component_manager_.get_component<GroundSteering>(id);
-        if (!pos || !steering || !std::isfinite(pos->x) || !std::isfinite(pos->y)) continue;
+        if (!pos || !steering || !is_finite(pos->x) || !is_finite(pos->y)) continue;
         const auto target = orders_.move_targets.find(id);
         // A yield ends when its move does: it arrived, was stopped, or timed out.
         if (steering->yield_cooldown > 0) --steering->yield_cooldown;
@@ -2516,49 +2508,63 @@ void Simulation::separate_ground_units() {
                 continue;
             }
         }
-        bodies.push_back({id, pos, steering->footprint_radius,
+        bodies.push_back({id, pos, to_fixed(pos->x), to_fixed(pos->y), to_fixed(steering->footprint_radius),
                           target == orders_.move_targets.end() ? nullptr : &target->second, steering});
-        max_radius = std::max(max_radius, steering->footprint_radius);
+        max_radius = mow::sim::max(max_radius, bodies.back().radius);
     }
-    if (bodies.size() < 2 || max_radius <= 0.0f) return;
+    if (bodies.size() < 2 || max_radius <= Fixed::zero()) return;
 
-    const float cell = 2.0f * max_radius * movement::kSeparationContactSlack;
-    const auto cell_of = [cell](float v) { return static_cast<int32_t>(std::floor(v / cell)); };
+    const Fixed contact_slack = to_fixed(movement::kSeparationContactSlack);
+    const Fixed cell = Fixed::from_int(2) * max_radius * contact_slack;
+    const auto cell_of = [cell](Fixed v) {
+        std::int64_t quotient = v.raw() / cell.raw();
+        if (v.raw() % cell.raw() != 0 && v.raw() < 0) --quotient;
+        return static_cast<int32_t>(quotient);
+    };
     const auto key_of = [](int32_t cx, int32_t cy) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32) | static_cast<uint32_t>(cy);
     };
-    std::unordered_map<uint64_t, std::vector<uint32_t>> buckets;
+    // (cell, body) pairs sorted by both, so each cell's bodies are one run in ascending order.
+    using Entry = std::pair<uint64_t, uint32_t>;
+    std::vector<Entry> buckets;
     buckets.reserve(bodies.size());
     for (uint32_t index = 0; index < bodies.size(); ++index) {
-        buckets[key_of(cell_of(bodies[index].pos->x), cell_of(bodies[index].pos->y))].push_back(index);
+        buckets.emplace_back(key_of(cell_of(bodies[index].x), cell_of(bodies[index].y)), index);
     }
+    std::sort(buckets.begin(), buckets.end());   // total-order: every (cell, body) pair is unique
+    const auto bucket_of = [&buckets](uint64_t key) {
+        const auto first = std::lower_bound(buckets.begin(), buckets.end(), Entry{key, 0});
+        auto last = first;
+        while (last != buckets.end() && last->first == key) ++last;
+        return std::pair{first, last};
+    };
 
     // Spots units are driving to, whether sent there or stepping aside, so a
     // unit making room does not park where another is about to stop. Kept in
     // the same kind of grid as the bodies and built only when a unit needs to
     // find a spot, which most ticks none does.
-    struct Spot { float x, y, radius; };
-    std::unordered_map<uint64_t, std::vector<Spot>> reserved;
+    struct Spot { Fixed x, y, radius; };
+    std::map<uint64_t, std::vector<Spot>> reserved;
     bool reserved_built = false;
-    const auto reserve = [&](float x, float y, float radius) {
+    const auto reserve = [&](Fixed x, Fixed y, Fixed radius) {
         reserved[key_of(cell_of(x), cell_of(y))].push_back({x, y, radius});
     };
     const auto ensure_reserved = [&]() {
         if (reserved_built) return;
         reserved_built = true;
-        reserved.reserve(bodies.size());
         for (const auto& body : bodies) {
-            if (body.target) reserve(body.target->arrival.x, body.target->arrival.y, body.radius);
+            if (body.target) reserve(to_fixed(body.target->arrival.x), to_fixed(body.target->arrival.y), body.radius);
         }
     };
-    const auto walkable = [this](float x, float y) {
+    const auto walkable = [this](Fixed fx, Fixed fy) {
+        const Coord x = to_coord(fx), y = to_coord(fy);
         return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) && is_land_position(x, y);
     };
     // Whether a hull of this radius fits at a point: no other hull, nor spot
     // someone is driving to, within `slack` times contact. Returning home asks
     // only for contact, so a spot where the unit stood touching a neighbour is
     // still its own.
-    const auto clear_of_others = [&](uint32_t self, float x, float y, float radius, float slack) {
+    const auto clear_of_others = [&](uint32_t self, Fixed x, Fixed y, Fixed radius, Fixed slack) {
         ensure_reserved();
         const int32_t px = cell_of(x), py = cell_of(y);
         size_t examined = 0;
@@ -2567,19 +2573,17 @@ void Simulation::separate_ground_units() {
                 const auto held = reserved.find(key_of(px + ox, py + oy));
                 if (held != reserved.end()) {
                     for (const auto& spot : held->second) {
-                        const float gap = (radius + spot.radius) * slack;
-                        if (std::hypot(x - spot.x, y - spot.y) < gap) return false;
+                        if (motion::closer_than(x - spot.x, y - spot.y, (radius + spot.radius) * slack)) return false;
                     }
                 }
-                const auto bucket = buckets.find(key_of(px + ox, py + oy));
-                if (bucket == buckets.end()) continue;
-                for (const uint32_t k : bucket->second) {
+                const auto [first, last] = bucket_of(key_of(px + ox, py + oy));
+                for (auto entry = first; entry != last; ++entry) {
+                    const uint32_t k = entry->second;
                     // So crowded that the spot cannot be vouched for: not clear.
                     if (++examined > movement::kSeparationMaxNeighbors) return false;
                     if (k == self) continue;
                     const Body& other = bodies[k];
-                    const float gap = (radius + other.radius) * slack;
-                    if (std::hypot(x - other.pos->x, y - other.pos->y) < gap) return false;
+                    if (motion::closer_than(x - other.x, y - other.y, (radius + other.radius) * slack)) return false;
                 }
             }
         }
@@ -2596,7 +2600,8 @@ void Simulation::separate_ground_units() {
             continue;
         }
         if (body.target || gs.yield_cooldown > 0) continue; // still driving, or just finished
-        if (std::hypot(body.pos->x - gs.yield_home_x, body.pos->y - gs.yield_home_y) <= movement::kYieldHomeArrivalMeters) {
+        const Fixed hx = to_fixed(gs.yield_home_x), hy = to_fixed(gs.yield_home_y);
+        if (motion::within(body.x - hx, body.y - hy, to_fixed(movement::kYieldHomeArrivalMeters))) {
             gs.yield_home_valid = false;
             continue;
         }
@@ -2604,10 +2609,10 @@ void Simulation::separate_ground_units() {
             gs.yield_home_valid = false;
             continue;
         }
-        const float hx = gs.yield_home_x, hy = gs.yield_home_y;
-        if (!walkable(hx, hy) || !walkable(0.5f * (hx + body.pos->x), 0.5f * (hy + body.pos->y)) ||
-            !clear_of_others(i, hx, hy, body.radius, 1.0f)) continue;
-        if (assign_move_target(body.id, hx, hy, hx, hy)) {
+        const Fixed two = Fixed::from_int(2);
+        if (!walkable(hx, hy) || !walkable((hx + body.x) / two, (hy + body.y) / two) ||
+            !clear_of_others(i, hx, hy, body.radius, Fixed::one())) continue;
+        if (assign_move_target(body.id, gs.yield_home_x, gs.yield_home_y, gs.yield_home_x, gs.yield_home_y)) {
             gs.yielding = true;
             gs.yield_ticks_left = movement::kYieldMaxTicks;
             body.target = &orders_.move_targets.find(body.id)->second;
@@ -2615,14 +2620,14 @@ void Simulation::separate_ground_units() {
         }
     }
 
-    std::vector<float> push_x(bodies.size(), 0.0f), push_y(bodies.size(), 0.0f);
+    std::vector<Fixed> push_x(bodies.size()), push_y(bodies.size());
     std::vector<uint8_t> arrived(bodies.size(), 0);
     // A neighbour that overlaps a stopped unit enough to ask it to make room.
     struct YieldRequest {
         uint32_t yielder;
         uint32_t other;
-        float away_x, away_y; // unit vector from the other unit towards the yielder
-        float overlap;        // contact - distance
+        Fixed away_x, away_y; // unit vector from the other unit towards the yielder
+        Fixed overlap;        // contact - distance
         bool other_moving;    // a passer-by, so the yielder's own spot is worth returning to
     };
     // The strongest overlap each stopped unit has been asked to make room for.
@@ -2641,59 +2646,60 @@ void Simulation::separate_ground_units() {
         auto& held = request_of[request.yielder];
         if (request.overlap > held.overlap || (request.overlap == held.overlap && request.other < held.other)) held = request;
     };
-    const auto occupies_destination = [](const Body& mover, const Body& other, float contact) {
+    const auto occupies_destination = [](const Body& mover, const Body& other, Fixed contact) {
         if (!mover.target || mover.steering->yielding) return false;
-        const float tx = mover.target->arrival.x, ty = mover.target->arrival.y;
+        const Fixed tx = to_fixed(mover.target->arrival.x), ty = to_fixed(mover.target->arrival.y);
         // A unit sitting on the destination that is stopped, or is bound for
         // the same spot. A unit only driving through it does not count.
-        const float other_to_goal = std::hypot(other.pos->x - tx, other.pos->y - ty);
-        const float on_spot = contact * movement::kSeparationOnSpotFraction;
-        if (other_to_goal < on_spot &&
+        const Fixed on_spot = contact * to_fixed(movement::kSeparationOnSpotFraction);
+        if (motion::closer_than(other.x - tx, other.y - ty, on_spot) &&
             (!other.target ||
-             std::hypot(other.target->arrival.x - tx, other.target->arrival.y - ty) < on_spot)) return true;
+             motion::closer_than(to_fixed(other.target->arrival.x) - tx, to_fixed(other.target->arrival.y) - ty, on_spot))) return true;
         // A stopped unit that was sent to the same spot: the crowd around
         // that spot has reached it, so join the crowd's edge.
         if (other.target || !other.steering->has_settled_goal) return false;
-        if (std::hypot(other.steering->settled_goal_x - tx, other.steering->settled_goal_y - ty) >= on_spot) return false;
-        return std::hypot(mover.pos->x - tx, mover.pos->y - ty) <= movement::kCrowdedArrivalMeters;
+        if (!motion::closer_than(to_fixed(other.steering->settled_goal_x) - tx,
+                                 to_fixed(other.steering->settled_goal_y) - ty, on_spot)) return false;
+        return motion::within(mover.x - tx, mover.y - ty, to_fixed(movement::kCrowdedArrivalMeters));
     };
     const auto can_yield = [](const Body& body) {
         return !body.target && !body.steering->yielding && body.steering->yield_cooldown == 0 &&
                body.steering->yield_retry == 0;
     };
+    const Fixed yield_overlap = to_fixed(movement::kYieldOverlapFraction);
+    const Fixed deep = to_fixed(movement::kSeparationDeepFraction);
+    const Fixed mover_share = to_fixed(movement::kSeparationMoverShare);
+    const Fixed resolve = to_fixed(movement::kSeparationResolveFraction);
+    const Fixed half = Fixed::from_ratio(1, 2);
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& a = bodies[i];
-        const int32_t cx = cell_of(a.pos->x), cy = cell_of(a.pos->y);
+        const int32_t cx = cell_of(a.x), cy = cell_of(a.y);
         size_t examined = 0;
         for (int32_t ox = -1; ox <= 1 && examined < movement::kSeparationMaxNeighbors; ++ox) {
             for (int32_t oy = -1; oy <= 1 && examined < movement::kSeparationMaxNeighbors; ++oy) {
-                const auto bucket = buckets.find(key_of(cx + ox, cy + oy));
-                if (bucket == buckets.end()) continue;
-                // Bucket indices are inserted in ascending body order. Skip
-                // earlier pairs without repeatedly scanning a crowded cell.
-                const auto first = std::upper_bound(bucket->second.begin(), bucket->second.end(), i);
-                for (auto entry = first; entry != bucket->second.end() &&
-                                    examined < movement::kSeparationMaxNeighbors; ++entry) {
+                const auto [begin, last] = bucket_of(key_of(cx + ox, cy + oy));
+                // Bodies in a cell are in ascending order. Skip earlier pairs
+                // without repeatedly scanning a crowded cell.
+                const auto first = std::upper_bound(begin, last, Entry{key_of(cx + ox, cy + oy), i});
+                for (auto entry = first; entry != last && examined < movement::kSeparationMaxNeighbors; ++entry) {
                     ++examined;
-                    const uint32_t j = *entry;
+                    const uint32_t j = entry->second;
                     const Body& b = bodies[j];
-                    const float dx = b.pos->x - a.pos->x;
-                    const float dy = b.pos->y - a.pos->y;
-                    const float contact = a.radius + b.radius;
-                    const float touching = contact * movement::kSeparationContactSlack;
-                    const float d2 = dx * dx + dy * dy;
-                    if (d2 >= touching * touching) continue;
+                    const Fixed dx = b.x - a.x;
+                    const Fixed dy = b.y - a.y;
+                    const Fixed contact = a.radius + b.radius;
+                    if (!motion::closer_than(dx, dy, contact * contact_slack)) continue;
                     if (occupies_destination(a, b, contact)) arrived[i] = 1;
                     if (occupies_destination(b, a, contact)) arrived[j] = 1;
-                    if (d2 >= contact * contact) continue;
-                    float nx, ny;
-                    const float d = std::sqrt(d2);
-                    if (d < 1e-3f) {
+                    if (!motion::closer_than(dx, dy, contact)) continue;
+                    Fixed nx, ny;
+                    const Fixed d = motion::length(dx, dy);
+                    if (d < Fixed::from_ratio(1, 1000)) {
                         // Exactly stacked: split along a direction fixed by the pair's ids.
                         const uint32_t h = (a.id * 2654435761u) ^ (b.id * 40503u + 0x9e3779b9u);
-                        const float angle = static_cast<float>(h % 3600u) * (2.0f * std::numbers::pi_v<float> / 3600.0f);
-                        nx = std::cos(angle);
-                        ny = std::sin(angle);
+                        const motion::Angle angle = motion::Angle::from_turn_fraction(h % 3600u, 3600u);
+                        nx = mow::sim::cos(angle);
+                        ny = mow::sim::sin(angle);
                     } else {
                         nx = dx / d;
                         ny = dy / d;
@@ -2701,7 +2707,7 @@ void Simulation::separate_ground_units() {
                     // nx, ny point from a towards b. A unit already driving clear
                     // of the overlap needs nothing more from its neighbour.
                     if (a.steering->yielding || b.steering->yielding) continue;
-                    if (d < contact * movement::kYieldOverlapFraction) {
+                    if (d < contact * yield_overlap) {
                         // The stopped one gives way to a mover; of two stopped
                         // units, the higher id.
                         int yielder = -1;
@@ -2721,18 +2727,18 @@ void Simulation::separate_ground_units() {
                         // only waiting out a cooldown is left alone.
                         if (a.steering->yield_retry == 0 && b.steering->yield_retry == 0) continue;
                     } else if (a.steering->yield_retry == 0 && b.steering->yield_retry == 0 &&
-                               d >= contact * movement::kSeparationDeepFraction) {
+                               d >= contact * deep) {
                         continue;
                     }
                     // Hulls are only forced apart for two units that cannot
                     // drive clear of each other and are deeply overlapped.
-                    const float share_a = (a.target && !b.target) ? movement::kSeparationMoverShare
-                        : (!a.target && b.target) ? 1.0f - movement::kSeparationMoverShare : 0.5f;
-                    const float push = (contact - d) * movement::kSeparationResolveFraction;
+                    const Fixed share_a = (a.target && !b.target) ? mover_share
+                        : (!a.target && b.target) ? Fixed::one() - mover_share : half;
+                    const Fixed push = (contact - d) * resolve;
                     push_x[i] -= nx * push * share_a;
                     push_y[i] -= ny * push * share_a;
-                    push_x[j] += nx * push * (1.0f - share_a);
-                    push_y[j] += ny * push * (1.0f - share_a);
+                    push_x[j] += nx * push * (Fixed::one() - share_a);
+                    push_y[j] += ny * push * (Fixed::one() - share_a);
                 }
             }
         }
@@ -2741,17 +2747,7 @@ void Simulation::separate_ground_units() {
     // Stopped units that were overlapped drive to a free spot, lowest unit
     // first, up to kYieldMaxPerTick of them a tick.
     if (!requested.empty()) {
-        std::sort(requested.begin(), requested.end());
-        // The directions candidate spots are tried in, as unit vectors rotated
-        // from the way the neighbour pushes the unit.
-        static const std::array<std::array<float, 2>, movement::kYieldDirections> kTurns = [] {
-            std::array<std::array<float, 2>, movement::kYieldDirections> table{};
-            for (int step = 0; step < movement::kYieldDirections; ++step) {
-                const float angle = static_cast<float>(step) * (2.0f * std::numbers::pi_v<float> / movement::kYieldDirections);
-                table[static_cast<size_t>(step)] = {std::cos(angle), std::sin(angle)};
-            }
-            return table;
-        }();
+        std::sort(requested.begin(), requested.end());   // total-order: one request per body
         size_t started = 0;
         for (const uint32_t yielder : requested) {
             if (started >= movement::kYieldMaxPerTick) break;
@@ -2759,28 +2755,34 @@ void Simulation::separate_ground_units() {
             Body& mover = bodies[yielder];
             const Body& other = bodies[request.other];
             if (!can_yield(mover)) continue;
-            const float forward_x = std::sin(mover.steering->heading), forward_y = std::cos(mover.steering->heading);
-            const bool can_reverse = !mover.steering->can_pivot_turn && mover.steering->max_reverse_speed > 0.0f;
-            const float reverse_cosine = std::cos(mover.steering->reverse_preference_threshold);
+            const motion::Angle facing = to_angle(mover.steering->heading);
+            const Fixed forward_x = mow::sim::sin(facing), forward_y = mow::sim::cos(facing);
+            const bool can_reverse = !mover.steering->can_pivot_turn && mover.steering->max_reverse_speed > 0;
+            const Fixed reverse_cosine = mow::sim::cos(to_angle(mover.steering->reverse_preference_threshold));
             bool found = false;
-            float best_cost = std::numeric_limits<float>::max(), best_x = 0.0f, best_y = 0.0f;
-            const float touch = (mover.radius + other.radius) * movement::kSeparationContactSlack + movement::kYieldMarginMeters;
+            Fixed best_cost = Fixed::max(), best_x, best_y;
+            const Fixed touch = (mover.radius + other.radius) * contact_slack + to_fixed(movement::kYieldMarginMeters);
             for (int ring = 0; ring < movement::kYieldRings && !found; ++ring) {
-                const float reach = touch + static_cast<float>(ring) * mover.radius;
-                for (const auto& turn : kTurns) {
-                    const float ux = request.away_x * turn[0] - request.away_y * turn[1];
-                    const float uy = request.away_x * turn[1] + request.away_y * turn[0];
-                    const float x = other.pos->x + ux * reach;
-                    const float y = other.pos->y + uy * reach;
-                    const float dx = x - mover.pos->x, dy = y - mover.pos->y;
-                    const float travel = std::sqrt(dx * dx + dy * dy);
-                    if (travel < 0.5f) continue;
-                    const float aligned = (dx * forward_x + dy * forward_y) / travel; // 1 ahead, -1 behind
-                    float cost = travel + (1.0f - aligned) * movement::kYieldTurnPenaltyMeters;
-                    if (can_reverse && aligned <= reverse_cosine) cost += movement::kYieldReversePenaltyMeters;
+                const Fixed reach = touch + Fixed::from_int(ring) * mover.radius;
+                // The directions candidate spots are tried in, rotated from the way
+                // the neighbour pushes the unit.
+                for (int step = 0; step < movement::kYieldDirections; ++step) {
+                    const motion::Angle turn = motion::Angle::from_turn_fraction(
+                        static_cast<uint32_t>(step), static_cast<uint32_t>(movement::kYieldDirections));
+                    const Fixed turn_cos = mow::sim::cos(turn), turn_sin = mow::sim::sin(turn);
+                    const Fixed ux = request.away_x * turn_cos - request.away_y * turn_sin;
+                    const Fixed uy = request.away_x * turn_sin + request.away_y * turn_cos;
+                    const Fixed x = other.x + ux * reach;
+                    const Fixed y = other.y + uy * reach;
+                    const Fixed dx = x - mover.x, dy = y - mover.y;
+                    const Fixed travel = motion::length(dx, dy);
+                    if (travel < half) continue;
+                    const Fixed aligned = (dx * forward_x + dy * forward_y) / travel; // 1 ahead, -1 behind
+                    Fixed cost = travel + (Fixed::one() - aligned) * to_fixed(movement::kYieldTurnPenaltyMeters);
+                    if (can_reverse && aligned <= reverse_cosine) cost += to_fixed(movement::kYieldReversePenaltyMeters);
                     if (cost >= best_cost) continue;
-                    if (!walkable(x, y) || !walkable(0.5f * (x + mover.pos->x), 0.5f * (y + mover.pos->y))) continue;
-                    if (!clear_of_others(yielder, x, y, mover.radius, movement::kSeparationContactSlack)) continue;
+                    if (!walkable(x, y) || !walkable((x + mover.x) / Fixed::from_int(2), (y + mover.y) / Fixed::from_int(2))) continue;
+                    if (!clear_of_others(yielder, x, y, mover.radius, contact_slack)) continue;
                     best_cost = cost;
                     best_x = x;
                     best_y = y;
@@ -2788,15 +2790,17 @@ void Simulation::separate_ground_units() {
                 }
             }
             if (found) {
-                if (assign_move_target(mover.id, best_x, best_y, best_x, best_y)) {
+                const Coord to_x = to_coord(best_x), to_y = to_coord(best_y);
+                if (assign_move_target(mover.id, to_x, to_y, to_x, to_y)) {
                     GroundSteering& gs = *mover.steering;
                     // Home is the spot the unit was sent to when it is standing
                     // on it, so a unit shouldered aside several times does not
                     // drift by its stopping tolerance each time.
                     const bool on_goal = gs.has_settled_goal &&
-                        std::hypot(gs.settled_goal_x - mover.pos->x, gs.settled_goal_y - mover.pos->y) <= movement::kYieldGoalSnapMeters;
-                    const float home_x = on_goal ? gs.settled_goal_x : mover.pos->x;
-                    const float home_y = on_goal ? gs.settled_goal_y : mover.pos->y;
+                        motion::within(to_fixed(gs.settled_goal_x) - mover.x, to_fixed(gs.settled_goal_y) - mover.y,
+                                       to_fixed(movement::kYieldGoalSnapMeters));
+                    const Coord home_x = on_goal ? gs.settled_goal_x : mover.pos->x;
+                    const Coord home_y = on_goal ? gs.settled_goal_y : mover.pos->y;
                     gs.yielding = true;
                     gs.yield_ticks_left = movement::kYieldMaxTicks;
                     // Only worth returning to if what overlapped it was passing
@@ -2816,7 +2820,7 @@ void Simulation::separate_ground_units() {
                 // Nowhere clear to drive (a packed crowd): force this pair of
                 // hulls apart now, and for the next few ticks, as a last resort.
                 mover.steering->yield_retry = movement::kYieldRetryTicks;
-                const float push = request.overlap * movement::kSeparationResolveFraction * 0.5f;
+                const Fixed push = request.overlap * resolve * half;
                 push_x[yielder] += request.away_x * push;
                 push_y[yielder] += request.away_y * push;
                 push_x[request.other] -= request.away_x * push;
@@ -2825,26 +2829,28 @@ void Simulation::separate_ground_units() {
         }
     }
 
+    const Fixed max_push = to_fixed(movement::kSeparationMaxPushMeters);
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& body = bodies[i];
         if (arrived[i] && body.target) complete_move(body.id);
-        float px = push_x[i], py = push_y[i];
-        const float length = std::hypot(px, py);
-        if (length < 1e-5f) continue;
-        if (length > movement::kSeparationMaxPushMeters) {
-            px *= movement::kSeparationMaxPushMeters / length;
-            py *= movement::kSeparationMaxPushMeters / length;
+        Fixed px = push_x[i], py = push_y[i];
+        const Fixed size = motion::length(px, py);
+        if (size == Fixed::zero()) continue;
+        if (size > max_push) {
+            px = px * max_push / size;
+            py = py * max_push / size;
         }
         // Never push a unit from open ground into a blocked or water cell;
         // slide along the obstacle when one axis is still open.
-        const auto open = [this](float x, float y) {
+        const auto open = [this](Coord x, Coord y) {
             return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
         };
-        const float x = body.pos->x, y = body.pos->y;
-        float nx = x + px, ny = y + py;
+        const Coord x = body.pos->x, y = body.pos->y;
+        const Coord pushed_x = to_coord(to_fixed(x) + px), pushed_y = to_coord(to_fixed(y) + py);
+        Coord nx = pushed_x, ny = pushed_y;
         if (open(x, y) && !open(nx, ny)) {
-            if (open(x + px, y)) ny = y;
-            else if (open(x, y + py)) nx = x;
+            if (open(pushed_x, y)) ny = y;
+            else if (open(x, pushed_y)) nx = x;
             else continue;
         }
         body.pos->x = nx;
