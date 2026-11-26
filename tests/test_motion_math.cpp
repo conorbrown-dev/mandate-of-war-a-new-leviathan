@@ -140,6 +140,22 @@ TEST(spiral_placement_angles_agree_with_the_c_library_even_after_many_turns) {
     }
 }
 
+TEST(points_spaced_round_a_circle_agree_with_the_c_library) {
+    // The AI tries airfield sites and paratroop drops at equal steps round a circle.
+    for (std::uint32_t parts = 1; parts <= 120; ++parts) {
+        for (std::uint32_t part = 0; part < parts; ++part) {
+            const double angle = 2.0 * std::numbers::pi * part / parts;
+            const motion::Angle bearing = motion::turn_fraction(part, parts);
+            check(std::abs(real(mow::sim::cos(bearing)) - std::cos(angle)) < 2e-5 &&
+                      std::abs(real(mow::sim::sin(bearing)) - std::sin(angle)) < 2e-5,
+                  "the same direction");
+        }
+    }
+    check(motion::turn_fraction(2, 8) == motion::Angle::from_raw(0x40000000u) &&
+              motion::turn_fraction(4, 8) == motion::Angle::half(),
+          "quarter and half turns are exact");
+}
+
 TEST(counting_the_steps_that_cover_a_length_matches_the_c_library) {
     for (const float exact : {0.0f, 1.0f, 5.0f, 600.0f}) check(motion::ceil_to_int(exact) == static_cast<std::int64_t>(exact), "whole numbers stay");
     mow::sim::Pcg32 rng(22, 1);

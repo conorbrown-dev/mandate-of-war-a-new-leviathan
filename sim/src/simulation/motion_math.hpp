@@ -79,6 +79,12 @@ inline Angle orbit_step(Fixed speed, Fixed radius) {
         per_second / static_cast<std::int64_t>(mow::sim::kTicksPerSecond))));
 }
 
+// `part` equal shares of the way round a circle cut into `parts` (parts > 0), rounded down to a
+// binary-angle unit. Integer arithmetic, so quarters and eighths are exact.
+inline Angle turn_fraction(std::uint32_t part, std::uint32_t parts) {
+    return Angle::from_raw(static_cast<std::uint32_t>((static_cast<std::uint64_t>(part) << 32) / parts));
+}
+
 // Which cell of a grid with cells `cell_metres` wide a coordinate is in: floor(value / cell),
 // exact (the conversion rounds down, so a point never crosses a cell edge).
 inline std::int64_t grid_cell(Coord value, int cell_metres) {

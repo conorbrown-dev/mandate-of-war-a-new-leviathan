@@ -1,6 +1,7 @@
 #include <map>
 #include "ai/ai_manager.hpp"
 #include "simulation/simulation.hpp"
+#include "simulation/motion_math.hpp"
 #include "ecs/components/faction.hpp"
 #include <algorithm>
 #include <cmath>
@@ -372,7 +373,7 @@ void AIManager::update_port_repair() {
         if (port.owner != static_cast<int>(state_.faction_id)) continue;
         // A port that is merely scratched is left alone; a ruin or a battered one is worth the trip.
         if (!port.destroyed && port.hp > kPortMaxHealth * 0.7f) continue;
-        const float distance = std::hypot(port.x - ex, port.y - ey);
+        const auto distance = motion::distance_between(ex, ey, port.x, port.y);
         if (distance < best) {
             best = distance;
             state_.port_repair_target = id;
@@ -410,7 +411,7 @@ void AIManager::update_port_squad() {
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner == static_cast<int>(state_.faction_id)) continue;
         // Neutral ports first: taking one costs nobody a fight.
-        const float score = std::hypot(port.x - base_x, port.y - base_y) + (port.owner >= 0 ? 4000.0f : 0.0f);
+        const auto score = motion::distance_between(base_x, base_y, port.x, port.y) + (port.owner >= 0 ? 4000.0f : 0.0f);
         if (score < best_score) {
             best_score = score;
             state_.port_target = id;
@@ -721,11 +722,11 @@ void AIManager::order_paradrop(EntityId base) {
     const float home_x = simulation_->get_unit_x(base), home_y = simulation_->get_unit_y(base);
     for (EntityId enemy : state_.enemy_units) {
         const float enemy_x = simulation_->get_unit_x(enemy), enemy_y = simulation_->get_unit_y(enemy);
-        if (std::hypot(enemy_x - home_x, enemy_y - home_y) < kMinimumAdvance) continue;
+        if (motion::distance_between(home_x, home_y, enemy_x, enemy_y) < kMinimumAdvance) continue;
         for (int side = 0; side < 8; ++side) {
-            const float angle = static_cast<float>(side) * 3.14159265f / 4.0f;
-            const float x = enemy_x + std::cos(angle) * kDropOffset;
-            const float y = enemy_y + std::sin(angle) * kDropOffset;
+            const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(side), 8);
+            const Coord x = to_coord(to_fixed(enemy_x) + mow::sim::cos(bearing) * to_fixed(kDropOffset));
+            const Coord y = to_coord(to_fixed(enemy_y) + mow::sim::sin(bearing) * to_fixed(kDropOffset));
             const float price = simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
             for (int stick = std::min(state_.doctrine.paradrop_stick, Simulation::kMaxParadropStick); stick >= 1; --stick) {
                 // A bigger stick must not eat the money a fuel shipment is waiting for.
@@ -834,15 +835,15 @@ bool AIManager::find_airfield_site(EntityId base, float& site_x, float& site_y) 
     const float half_x = rules.footprint_x * 0.5f;
     const float half_y = rules.footprint_y * 0.5f;
     // Clear of the command post and the units parked around it.
-    const float minimum = std::hypot(half_x, half_y) + 150.0f;
+    const auto minimum = to_coord(motion::length(to_fixed(half_x), to_fixed(half_y))) + 150.0f;
     bool found = false;
     float best_cost = std::numeric_limits<float>::max();
     for (float ring = minimum; ring <= 4000.0f && !found; ring += 250.0f) {
         const int steps = std::max(12, static_cast<int>(std::ceil(2.0f * 3.14159265f * ring / 250.0f)));
         for (int step = 0; step < steps; ++step) {
-            const float angle = 2.0f * 3.14159265f * static_cast<float>(step) / static_cast<float>(steps);
-            const float x = base_x + std::cos(angle) * ring;
-            const float y = base_y + std::sin(angle) * ring;
+            const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(step), static_cast<std::uint32_t>(steps));
+            const Coord x = to_coord(to_fixed(base_x) + mow::sim::cos(bearing) * to_fixed(ring));
+            const Coord y = to_coord(to_fixed(base_y) + mow::sim::sin(bearing) * to_fixed(ring));
             const StructureSite site = simulation_->assess_structure_site(kAirfield, x, y);
             if (!site.buildable ||
                 !production.can_queue_structure(base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
