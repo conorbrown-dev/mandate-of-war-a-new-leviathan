@@ -97,3 +97,97 @@ TEST(off_road_settings_are_fixed_and_unit_factors_come_out_in_a_fixed_order) {
         first = false;
     }
 }
+
+#include "spatial/spatial_grid.hpp"
+
+TEST(the_spatial_grid_answers_who_is_near_in_ascending_ids_with_exact_edges) {
+    SpatialGrid grid(100.0f);
+    grid.insert(9, 0, 0);
+    grid.insert(3, 60, 80);          // exactly 100 from the origin: on the edge, inside
+    grid.insert(5, 60.01f, 80.0f);   // a hair beyond
+    grid.insert(7, -99.5f, 0);
+    grid.insert(1, 250, 250);
+    check(grid.position_count() == 5, "five units");
+    check(grid.query_in_region(0, 0, 100.0f) == std::vector<EntityId>({3, 7, 9}), "inside, ascending, edge included");
+    check(grid.query_in_region(0, 0, 99.5f) == std::vector<EntityId>({7, 9}) && grid.query_in_region(0, 0, 99.0f) == std::vector<EntityId>({9}), "a smaller circle, edge still included");
+    check(grid.query_in_region(0, 0, 0.0f) == std::vector<EntityId>({9}), "a point");
+    check(grid.query_all() == std::vector<EntityId>({1, 3, 5, 7, 9}), "everyone, ascending");
+
+    // Cells are found by exact floor division, also below zero: -100 is the first point of cell -1.
+    grid.insert(11, -100.0f, -100.0f);
+    check(grid.query_in_region(-100.0f, -100.0f, 0.0f) == std::vector<EntityId>({11}), "on a negative cell edge");
+    grid.insert(12, -0.0001f, 0.0f);
+    check(grid.query_in_region(0, 0, 1.0f) == std::vector<EntityId>({9, 12}), "just across zero is still near zero");
+
+    grid.update(3, 1000, 1000);
+    check(grid.query_in_region(0, 0, 100.0f) == std::vector<EntityId>({7, 9, 12}) && grid.query_in_region(1000, 1000, 5.0f) == std::vector<EntityId>({3}),
+          "a unit that moved to another cell is only there");
+    grid.update(3, 1001, 1000);
+    check(grid.query_in_region(1000, 1000, 5.0f) == std::vector<EntityId>({3}), "and moving inside its cell keeps it");
+    grid.remove(3);
+    grid.remove(3);
+    grid.remove(424242);
+    check(grid.position_count() == 6 && grid.query_in_region(1000, 1000, 50.0f).empty(), "removing twice, or something never there, is harmless");
+    grid.insert(7, 5000, 5000);
+    check(grid.position_count() == 6 && grid.query_in_region(5000, 5000, 1.0f) == std::vector<EntityId>({7}), "inserting again moves it");
+    grid.clear();
+    check(grid.position_count() == 0 && grid.query_all().empty(), "cleared");
+}
+
+TEST(the_spatial_grid_state_does_not_depend_on_the_order_things_arrived_in) {
+    const auto build = [](bool backwards) {
+        SpatialGrid grid(100.0f);
+        for (int n = 0; n < 40; ++n) {
+            const int id = backwards ? 40 - n : n + 1;
+            grid.insert(static_cast<EntityId>(id), static_cast<Coord>((id * 37) % 400 - 200), static_cast<Coord>((id * 91) % 300 - 150));
+        }
+        mow::sim::ByteWriter out;
+        grid.write(out);
+        return out.data();
+    };
+    check(build(false) == build(true), "the same units in the same places save to the same bytes");
+}
+
+TEST(the_spatial_grid_round_trips_and_refuses_a_state_that_cannot_exist) {
+    SpatialGrid a(100.0f);
+    for (EntityId id = 1; id <= 25; ++id) a.insert(id, static_cast<Coord>(id) * 53.7f - 600.0f, static_cast<Coord>(id) * -29.3f + 200.0f);
+    a.remove(4);
+    mow::sim::ByteWriter out;
+    a.write(out);
+    SpatialGrid b;
+    mow::sim::ByteReader in(out.data());
+    check(b.read(in) && in.remaining() == 0, "read what was written");
+    mow::sim::ByteWriter again;
+    b.write(again);
+    check(again.data() == out.data(), "and it writes back byte for byte");
+    check(b.query_in_region(0, 0, 500.0f) == a.query_in_region(0, 0, 500.0f), "same answers");
+    b.update(25, 0, 0);
+    check(b.query_in_region(0, 0, 1.0f).back() == 25, "and it keeps working after a load");
+
+    // A different cell size makes every saved cell wrong for the positions it holds: refused, not guessed at.
+    auto resized = out.data();
+    resized[3] ^= 0x40;
+    SpatialGrid wrong_size;
+    mow::sim::ByteReader resized_in(resized);
+    check(!wrong_size.read(resized_in), "a cell size that does not match the saved cells is refused");
+    // A unit listed in a cell its position does not belong to is refused.
+    mow::sim::ByteWriter forged;
+    forged.i64(Fixed::from_int(100).raw());
+    forged.u32(1);
+    forged.i64(5); forged.i64(5);          // cell (5, 5)
+    forged.u32(1); forged.u32(2);          // one member, id 2
+    forged.u32(1);
+    forged.u32(2); forged.i64(Fixed::from_int(10).raw()); forged.i64(Fixed::from_int(10).raw());   // but it is at (10, 10): cell (0, 0)
+    SpatialGrid refused;
+    mow::sim::ByteReader forged_in(forged.data());
+    check(!refused.read(forged_in), "a unit in the wrong cell is refused");
+    // An absurd id would make the id-indexed table enormous.
+    mow::sim::ByteWriter huge;
+    huge.i64(Fixed::from_int(100).raw());
+    huge.u32(0);
+    huge.u32(1);
+    huge.u32(0xFFFFFF00u); huge.i64(0); huge.i64(0);
+    SpatialGrid refused_huge;
+    mow::sim::ByteReader huge_in(huge.data());
+    check(!refused_huge.read(huge_in), "an absurd id is refused");
+}

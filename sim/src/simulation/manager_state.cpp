@@ -302,31 +302,25 @@ void Pathfinding::write(ByteWriter& out) const {
 }
 
 void SpatialGrid::write(ByteWriter& out) const {
-    put_f32(out, cell_size_);
-    // The cells sit in an unordered map. Cells go out in ascending key order and
-    // the entities inside a cell in ascending id: queries return sorted ids, so
-    // arrival order inside a cell is history and not part of the state.
-    std::vector<CellKey> keys;
-    keys.reserve(grid_.size());
-    for (const auto& entry : grid_) keys.push_back(entry.first);
-    std::sort(keys.begin(), keys.end());
-    out.u32(static_cast<uint32_t>(keys.size()));
-    for (const CellKey& key : keys) {
-        out.i32(key.first);
-        out.i32(key.second);
-        std::vector<EntityId> members = grid_.at(key);
-        std::sort(members.begin(), members.end());
+    out.i64(cell_size_.raw());
+    // Cells go out in ascending key order (the map's own) and the entities inside a cell in
+    // ascending id: queries return sorted ids, so arrival order inside a cell is history and not
+    // part of the state.
+    out.u32(static_cast<uint32_t>(grid_.size()));
+    for (const auto& [key, entities] : grid_) {
+        out.i64(key.first);
+        out.i64(key.second);
+        std::vector<EntityId> members = entities;
+        std::sort(members.begin(), members.end());   // total-order: ids are unique
         state_io::put_ids(out, members);
     }
-    std::vector<EntityId> ids;
-    ids.reserve(positions_.size());
-    for (const auto& entry : positions_) ids.push_back(entry.first);
-    std::sort(ids.begin(), ids.end());
-    out.u32(static_cast<uint32_t>(ids.size()));
-    for (const EntityId id : ids) {
-        const Position& position = positions_.at(id);
-        out.u32(id);
-        put_f32(out, position.x); put_f32(out, position.y); put_f32(out, position.z);
+    out.u32(static_cast<uint32_t>(count_));
+    for (size_t id = 0; id < slots_.size(); ++id) {
+        const Slot& slot = slots_[id];
+        if (!slot.present) continue;
+        out.u32(static_cast<uint32_t>(id));
+        out.i64(slot.x.raw());
+        out.i64(slot.y.raw());
     }
 }
 
@@ -686,33 +680,47 @@ bool Pathfinding::read(ByteReader& in) {
 }
 
 bool SpatialGrid::read(ByteReader& in) {
-    grid_.clear();
-    positions_.clear();
-    entity_to_cell_.clear();
-    cell_size_ = get_f32(in);
-    if (!in.ok() || !(cell_size_ > 0.0f)) return false;
+    clear();
+    cell_size_ = Fixed::from_raw(in.i64());
+    if (!in.ok() || !(cell_size_ > Fixed::zero())) return false;
     const uint32_t cells = in.u32();
-    if (!plausible(in, cells, 12)) return false;
+    if (!plausible(in, cells, 20)) return false;
+    std::vector<std::pair<EntityId, CellKey>> members_seen;
     for (uint32_t i = 0; i < cells; ++i) {
-        const int32_t x = in.i32();
-        const int32_t y = in.i32();
+        const int64_t x = in.i64();
+        const int64_t y = in.i64();
         std::vector<EntityId> members;
         if (!get_ids(in, members)) return false;
         const CellKey key{x, y};
-        for (const EntityId id : members) {
-            if (!entity_to_cell_.emplace(id, key).second) return false;   // in two cells at once
-        }
+        for (const EntityId id : members) members_seen.emplace_back(id, key);
         if (!grid_.emplace(key, std::move(members)).second) return false;
     }
     const uint32_t positions = in.u32();
-    if (!plausible(in, positions, 16)) return false;
+    if (!plausible(in, positions, 20)) return false;
+    // A saved id is untrusted: refuse one that would make the id-indexed table absurdly large.
+    constexpr EntityId kMostEntities = 1u << 24;
     for (uint32_t i = 0; i < positions; ++i) {
         const EntityId id = in.u32();
-        Position position{};
-        position.x = get_f32(in); position.y = get_f32(in); position.z = get_f32(in);
-        if (!in.ok() || !positions_.emplace(id, position).second) return false;
+        const Fixed x = Fixed::from_raw(in.i64());
+        const Fixed y = Fixed::from_raw(in.i64());
+        if (!in.ok() || id >= kMostEntities) return false;
+        if (id >= slots_.size()) slots_.resize(static_cast<size_t>(id) + 1);
+        if (slots_[id].present) return false;
+        slots_[id].present = true;
+        slots_[id].x = x;
+        slots_[id].y = y;
+        ++count_;
     }
-    return in.ok() && positions_.size() == entity_to_cell_.size();
+    // Every unit sits in exactly one cell, the cell its position says, and every cell member has a position.
+    if (members_seen.size() != count_) return false;
+    std::vector<char> placed(slots_.size(), 0);
+    for (const auto& [id, key] : members_seen) {
+        if (id >= slots_.size() || !slots_[id].present || placed[id]) return false;
+        if (key != cell_key(slots_[id].x, slots_[id].y)) return false;
+        placed[id] = 1;
+        slots_[id].cell = key;
+    }
+    return in.ok();
 }
 
 bool VisionMap::read(ByteReader& in) {

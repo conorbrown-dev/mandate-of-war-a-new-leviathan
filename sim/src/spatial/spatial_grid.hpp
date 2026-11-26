@@ -1,12 +1,13 @@
 #pragma once
 
-#include <cstdint>
-#include <cmath>
-#include <unordered_map>
-#include <vector>
 #include <algorithm>
+#include <cstdint>
+#include <map>
+#include <utility>
+#include <vector>
 
 #include "ecs/entity.hpp"
+#include "simulation/coord.hpp"
 #include "ecs/components/weapon.hpp"
 
 namespace mow::sim { class ByteWriter; }
@@ -85,6 +86,11 @@ struct GroundSteering {
     uint16_t yield_home_wait = 0;
 };
 
+// Where every unit is, bucketed in square cells so "who is near here" never compares every unit with
+// every other. Since S15 a position is Fixed and a cell is found by exact integer floor division, so
+// the cell a unit is in never depends on a rounding; the callers still speak Coord at the edge.
+// Cells are an ordered map and units are looked up by id in a vector: nothing here iterates in an
+// order the standard library chooses. Every query returns ascending ids.
 class SpatialGrid {
 public:
     // Every field that can change what happens next, in a fixed order, for the
@@ -94,134 +100,122 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    SpatialGrid(float cell_size = 100.0f)
-        : cell_size_(cell_size) {}
-    
+    SpatialGrid(Coord cell_size = 100)
+        : cell_size_(to_fixed(cell_size)) {}
+
     void clear() {
         grid_.clear();
-        positions_.clear();
-        entity_to_cell_.clear();
+        slots_.clear();
+        count_ = 0;
     }
-    
-    void insert(EntityId entity, float x, float y) {
+
+    void insert(EntityId entity, Coord x, Coord y) {
         remove(entity);
-        auto key = cell_key(x, y);
-        grid_[key].push_back(entity);
-        entity_to_cell_[entity] = key;
-        positions_[entity] = {x, y, 0.0f};
+        place(entity, to_fixed(x), to_fixed(y));
     }
 
     void remove(EntityId entity) {
-        auto cell_key_it = entity_to_cell_.find(entity);
-        if (cell_key_it != entity_to_cell_.end()) {
-            auto cell = grid_.find(cell_key_it->second);
-            if (cell != grid_.end()) {
-                auto& entities = cell->second;
-                entities.erase(std::remove(entities.begin(), entities.end(), entity), entities.end());
-                if (entities.empty()) {
-                    grid_.erase(cell);
-                }
-            }
-            entity_to_cell_.erase(cell_key_it);
-        }
-        positions_.erase(entity);
+        Slot* slot = slot_of(entity);
+        if (!slot) return;
+        leave_cell(entity, slot->cell);
+        slot->present = false;
+        --count_;
     }
-    
-    void update(EntityId entity, float x, float y) {
-        auto key = cell_key(x, y);
-        
-        auto it = entity_to_cell_.find(entity);
-        if (it != entity_to_cell_.end() && it->second == key) {
-            positions_[entity] = {x, y, 0.0f};
+
+    void update(EntityId entity, Coord x, Coord y) {
+        const Fixed fx = to_fixed(x), fy = to_fixed(y);
+        Slot* slot = slot_of(entity);
+        if (slot && slot->cell == cell_key(fx, fy)) {
+            slot->x = fx;
+            slot->y = fy;
             return;
         }
-        
-        if (it != entity_to_cell_.end()) {
-            auto old_cell = grid_.find(it->second);
-            if (old_cell != grid_.end()) {
-                auto& entities = old_cell->second;
-                entities.erase(std::remove(entities.begin(), entities.end(), entity), entities.end());
-                if (entities.empty()) {
-                    grid_.erase(old_cell);
-                }
-            }
-        }
-        
-        auto& cell = grid_[key];
-        cell.push_back(entity);
-        entity_to_cell_[entity] = key;
-        positions_[entity] = {x, y, 0.0f};
+        if (slot) remove(entity);
+        place(entity, fx, fy);
     }
-    
-    std::vector<EntityId> query_in_region(float x, float y, float radius) const {
+
+    // Everyone within `radius` of (x, y), ascending by id. Distances are compared squared, in Fixed.
+    std::vector<EntityId> query_in_region(Coord x, Coord y, Coord radius) const {
         std::vector<EntityId> result;
-        float r2 = radius * radius;
-        
-        auto min_cell = cell_key(x - radius, y - radius);
-        auto max_cell = cell_key(x + radius, y + radius);
-        
-        for (int cx = min_cell.first; cx <= max_cell.first; ++cx) {
-            for (int cy = min_cell.second; cy <= max_cell.second; ++cy) {
-                auto it = grid_.find({cx, cy});
-                if (it != grid_.end()) {
-                    for (auto entity : it->second) {
-                        auto pos = positions_.find(entity);
-                        if (pos != positions_.end()) {
-                            float dx = pos->second.x - x;
-                            float dy = pos->second.y - y;
-                            if (dx * dx + dy * dy <= r2) {
-                                result.push_back(entity);
-                            }
-                        }
-                    }
+        const Fixed cx = to_fixed(x), cy = to_fixed(y), reach = to_fixed(radius);
+        const Fixed r2 = reach * reach;
+        const CellKey low = cell_key(cx - reach, cy - reach);
+        const CellKey high = cell_key(cx + reach, cy + reach);
+        for (int64_t column = low.first; column <= high.first; ++column) {
+            for (int64_t row = low.second; row <= high.second; ++row) {
+                const auto cell = grid_.find({column, row});
+                if (cell == grid_.end()) continue;
+                for (const EntityId entity : cell->second) {
+                    const Slot& slot = slots_[entity];
+                    if (mow::sim::length_squared(slot.x - cx, slot.y - cy) <= r2) result.push_back(entity);
                 }
             }
         }
         // Cells keep entities in the order they arrived, which is history. Results
         // are ascending ids so they depend only on where things are.
-        std::sort(result.begin(), result.end());
+        std::sort(result.begin(), result.end());   // total-order: ids are unique
         return result;
     }
-    
+
+    // Every unit in the grid, ascending by id.
     std::vector<EntityId> query_all() const {
         std::vector<EntityId> result;
-        result.reserve(positions_.size());
-        for (const auto& cell : grid_) {
-            for (auto entity : cell.second) {
-                if (positions_.find(entity) != positions_.end()) {
-                    result.push_back(entity);
-                }
-            }
+        result.reserve(count_);
+        for (size_t id = 0; id < slots_.size(); ++id) {
+            if (slots_[id].present) result.push_back(static_cast<EntityId>(id));
         }
-        // The cells live in an unordered map, so the walk above visits them in
-        // the standard library's order, which differs between machines. Callers
-        // (fire order among them) get ascending ids instead.
-        std::sort(result.begin(), result.end());
         return result;
     }
 
-    size_t position_count() const { return positions_.size(); }
+    size_t position_count() const { return count_; }
 
 private:
-    using CellKey = std::pair<int, int>;
-    
-    struct CellKeyHash {
-        size_t operator()(const CellKey& k) const {
-            return std::hash<int>()(k.first) * 31 + std::hash<int>()(k.second);
-        }
+    using CellKey = std::pair<int64_t, int64_t>;
+
+    struct Slot {
+        bool present = false;
+        Fixed x, y;
+        CellKey cell{0, 0};
     };
-    
-    CellKey cell_key(float x, float y) const {
-        return {
-            static_cast<int>(std::floor(x / cell_size_)),
-            static_cast<int>(std::floor(y / cell_size_))
-        };
+
+    // floor(a / b) for b > 0, exact in integers.
+    static int64_t floor_div(int64_t a, int64_t b) {
+        int64_t quotient = a / b;
+        if ((a % b != 0) && (a < 0)) --quotient;
+        return quotient;
     }
-    
-    float cell_size_;
-    std::unordered_map<CellKey, std::vector<EntityId>, CellKeyHash> grid_;
-    std::unordered_map<EntityId, Position> positions_;
-    std::unordered_map<EntityId, CellKey> entity_to_cell_;
+
+    CellKey cell_key(Fixed x, Fixed y) const {
+        return {floor_div(x.raw(), cell_size_.raw()), floor_div(y.raw(), cell_size_.raw())};
+    }
+
+    Slot* slot_of(EntityId entity) {
+        return entity < slots_.size() && slots_[entity].present ? &slots_[entity] : nullptr;
+    }
+
+    void place(EntityId entity, Fixed x, Fixed y) {
+        if (entity >= slots_.size()) slots_.resize(static_cast<size_t>(entity) + 1);
+        Slot& slot = slots_[entity];
+        slot.present = true;
+        slot.x = x;
+        slot.y = y;
+        slot.cell = cell_key(x, y);
+        grid_[slot.cell].push_back(entity);
+        ++count_;
+    }
+
+    void leave_cell(EntityId entity, const CellKey& key) {
+        const auto cell = grid_.find(key);
+        if (cell == grid_.end()) return;
+        auto& entities = cell->second;
+        entities.erase(std::remove(entities.begin(), entities.end(), entity), entities.end());
+        if (entities.empty()) grid_.erase(cell);
+    }
+
+    Fixed cell_size_;
+    std::map<CellKey, std::vector<EntityId>> grid_;
+    std::vector<Slot> slots_;     // indexed by entity id
+    size_t count_ = 0;
 };
 
 } // namespace rts
