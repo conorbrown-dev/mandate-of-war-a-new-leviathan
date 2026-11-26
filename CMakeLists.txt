@@ -116,6 +116,8 @@ target_link_libraries(rts_replay PUBLIC rts_simulation)
 # (S14). The GDExtension binds these to Godot types; tests and the runner use them directly.
 add_library(rts_bridge_core STATIC
     src/bridge/frame_clock.cpp
+    src/bridge/snapshot.cpp
+    src/bridge/session.cpp
 )
 set_target_properties(rts_bridge_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_bridge_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
@@ -246,6 +248,7 @@ add_executable(rts_integration_tests
     tests/test_unit_separation.cpp
     tests/test_step.cpp
     tests/test_frame_clock.cpp
+    tests/test_bridge_session.cpp
     tests/test_host_io.cpp
     tests/test_ecs_storage.cpp
     tests/test_production_state.cpp

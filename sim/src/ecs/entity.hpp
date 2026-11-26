@@ -41,6 +41,8 @@ public:
     bool read(mow::sim::ByteReader& in);
 
     size_t entity_count() const { return entities_.size(); }
+    // The next id that will be handed out; with recycling off it only ever grows.
+    EntityId next_id() const { return next_id_; }
     const std::vector<EntityId>& get_entities() const { return entities_; }
     
 private:

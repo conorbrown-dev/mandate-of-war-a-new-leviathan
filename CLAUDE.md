@@ -28,7 +28,7 @@ Everything that decides what happens in the game lives in mow_sim. Godot only (a
 ## Layers and dependency direction
 - mow_sim: pure C++ (ECS world, components, systems, commands, tick, fixed-point math, RNG, hashing, serialization). Depends on the standard library only.
 - mow_content: loads data files into definition structs for mow_sim.
-- mow_bridge: the GDExtension layer, the only code that includes godot-cpp. Owns a sim instance, accepts commands, advances ticks, exposes snapshots.
+- mow_bridge: the GDExtension layer, the only code that includes godot-cpp. Owns a sim instance, accepts commands, advances ticks, exposes snapshots. Everything that is not a Godot type lives in `src/bridge/` (`rts_bridge_core`: `Session`, `FrameClock`, `SnapshotHistory`), which tests and tools drive without the engine; `gdextension/gd_extension.cpp` only converts arguments.
 - Godot project: scenes, UI, camera, effects, input-to-command translation. No game rules in GDScript.
 - mow_net: transport for commands and state hashes only.
 - tools/tests: headless runner, replay runner, tests. None require Godot.
@@ -70,7 +70,7 @@ Why: in lockstep multiplayer, all machines run the same simulation and only exch
 - Peers compare a content hash on connect; changing content changes the hash.
 
 ## Godot integration rules
-- The bridge runs ticks from a time accumulator: add real elapsed time each frame, run as many fixed ticks as have accumulated (with a cap), render with interpolation between the previous and current snapshot.
+- The bridge runs ticks from a time accumulator: add real elapsed time each frame, run as many fixed ticks as have accumulated (with a cap), render with interpolation between the previous and current snapshot. This is `bridge::FrameClock` and `bridge::SnapshotHistory`; call `advance(real_seconds)` once a frame and `presentation_poses(ids)` for what to draw. The simulation has no frame-time entry point, only `Simulation::step()`.
 - Do not make one node per unit carry rules. Draw large unit counts with MultiMesh or the RenderingServer fed from a snapshot buffer.
 - Keep calls across the GDExtension boundary few and batched. Pass packed arrays of per-frame data, not many per-unit calls with Variant conversions.
 - UI is a view of snapshot data plus a source of commands. Use signals for UI events, but a signal never changes game state directly.

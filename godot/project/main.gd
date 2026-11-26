@@ -54,7 +54,6 @@ const CAMERA_TERRAIN_CLEARANCE := 6.0
 # tactical zoom, so this is compressed like the rest of the battlefield.
 # A drawn unit further than this from its new simulated position jumps
 # straight there instead of sliding across the gap.
-const UNIT_SNAP_DISTANCE := 60.0
 # Half the distance over which the ground slope under a vehicle is measured.
 const UNIT_TILT_SAMPLE_SPAN := 3.0
 const AIRCRAFT_CRUISE_ALTITUDE := 160.0
@@ -284,13 +283,9 @@ var formation_unit_ids: Array = []
 var prototype_visual_views: Dictionary = {}
 var unit_visual_headings: Dictionary = {}
 var aircraft_heights: Dictionary = {}
-var approach_poses: Dictionary = {}
-var approach_from: Dictionary = {}
 # Frame interpolation between simulation ticks: each unit's pose at the
 # previous and the latest tick seen, as Vector3(x, z, heading).
 var interpolation_tick := -1
-var interpolation_from: Dictionary = {}
-var simulated_poses: Dictionary = {}
 var commander_ids: Dictionary = {}
 var engineer_ids: Dictionary = {}
 var hidden_base_ids: Dictionary = {}
@@ -1494,7 +1489,8 @@ func _process(delta: float) -> void:
 
 	var simulation_start_us := Time.get_ticks_usec()
 	_enforce_game_speed_policy()
-	extension.call("update_simulation", delta * 1000.0)
+	# Real seconds in; the bridge runs the ticks they buy and snapshots the result.
+	extension.call("advance", delta)
 	_update_match_state()
 	_sync_vision()
 	_sync_build_orders()
@@ -1875,8 +1871,6 @@ func _create_unit_multimesh(instance_count: int) -> void:
 	unit_positions.clear()
 	prototype_visual_views.clear()
 	unit_visual_headings.clear()
-	approach_poses.clear()
-	approach_from.clear()
 
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
@@ -2238,14 +2232,10 @@ func _sync_vision() -> void:
 		seen_enemy_ids[int(id)] = true
 	last_known_contacts = state.get("last_known", PackedFloat32Array())
 	radar_contacts = state.get("radar_contacts", PackedFloat32Array())
-	removed_entity_ids.clear()
-	for id in extension.call("get_removed_entities", PackedInt32Array(entity_ids)):
+	# The bridge reports each departure once; an entity id is never reused in a match.
+	for id in extension.call("removed_entities"):
 		removed_entity_ids[int(id)] = true
 		aircraft_heights.erase(int(id))
-		approach_poses.erase(int(id))
-		approach_from.erase(int(id))
-		simulated_poses.erase(int(id))
-		interpolation_from.erase(int(id))
 	var enemy_post := int(commander_ids.get(1, -1))
 	if not enemy_post_discovered and seen_enemy_ids.has(enemy_post):
 		enemy_post_discovered = true
@@ -2737,18 +2727,23 @@ func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, w
 
 
 func _sync_new_entities() -> void:
-	var newly_presented: Array = extension.call("get_unpresented_entities", PackedInt32Array(entity_ids))
-	for entity in newly_presented:
-		var entity_id := int(entity.get("id", -1))
+	# Each arrival is reported once, as parallel arrays; the bridge keeps the list across ticks.
+	var arrivals: Dictionary = extension.call("new_entities")
+	var arrival_ids: PackedInt32Array = arrivals.get("ids", PackedInt32Array())
+	var arrival_factions: PackedInt32Array = arrivals.get("factions", PackedInt32Array())
+	var arrival_types: PackedInt32Array = arrivals.get("types", PackedInt32Array())
+	var arrival_positions: PackedFloat32Array = arrivals.get("positions", PackedFloat32Array())
+	for arrival in range(arrival_ids.size()):
+		var entity_id := arrival_ids[arrival]
 		if hidden_base_ids.has(entity_id):
 			continue
 		if entity_to_instance.has(entity_id):
 			continue
-		var faction_id := int(entity.get("faction_id", -1))
+		var faction_id := arrival_factions[arrival]
 		if faction_id < 0 or faction_id > 2:
 			continue
-		var position := Vector2(float(entity.get("x", 0.0)), float(entity.get("y", 0.0)))
-		var unit_type := maxi(int(entity.get("unit_type", 0)), 0)
+		var position := Vector2(arrival_positions[arrival * 2], arrival_positions[arrival * 2 + 1])
+		var unit_type := maxi(arrival_types[arrival], 0)
 		if faction_id == HUMAN_PLAYER_ID and not pending_player_build_types.is_empty():
 			unit_type = pending_player_build_types.pop_front()
 		_register_presented_unit(entity_id, unit_type, faction_id, position)
@@ -2876,61 +2871,46 @@ func _unit_overlay_anchor(entity_id: int) -> Vector3:
 
 func _sync_unit_transforms() -> Vector2:
 	var fetch_start_us := Time.get_ticks_usec()
-	var latest_transforms: PackedFloat32Array = extension.call("get_unit_transforms", entity_ids)
+	# One call: every listed unit's pose, already blended between the last two ticks by how far
+	# the clock is into the next one (the picture runs up to one tick behind, as in Forged Alliance).
+	var view: Dictionary = extension.call("presentation_poses", entity_ids)
 	var fetch_ms := float(Time.get_ticks_usec() - fetch_start_us) / 1000.0
-	if latest_transforms.size() != entity_ids.size() * 3:
-		push_error("Native transform snapshot size did not match entity IDs")
+	var shown_positions: PackedFloat32Array = view.get("positions", PackedFloat32Array())
+	var latest_positions: PackedFloat32Array = view.get("latest_positions", PackedFloat32Array())
+	var shown_headings: PackedFloat32Array = view.get("headings", PackedFloat32Array())
+	var flight_poses: PackedFloat32Array = view.get("approach", PackedFloat32Array())
+	var airborne: PackedByteArray = view.get("airborne", PackedByteArray())
+	var present: PackedByteArray = view.get("present", PackedByteArray())
+	if shown_positions.size() != entity_ids.size() * 2 or shown_headings.size() != entity_ids.size() \
+			or flight_poses.size() != entity_ids.size() * 3 or present.size() != entity_ids.size():
+		push_error("Native pose snapshot size did not match entity IDs")
 		return Vector2(fetch_ms, 0.0)
-	unit_positions = PackedFloat32Array()
-	unit_positions.resize(entity_ids.size() * 2)
+	unit_positions = latest_positions
 	# Model detail follows the closest camera drawing units, so the magnifier
 	# keeps models loaded while the main view shows map-scale icons.
 	var unit_lod_distance := camera_distance
 	if magnifier_view != null and magnifier_view.is_enabled():
 		unit_lod_distance = minf(camera_distance, magnifier_view.distance_for(camera_distance))
-	var flight_poses: PackedFloat32Array = extension.call("get_aircraft_approach_poses", entity_ids)
-	var airborne: PackedByteArray = extension.call("get_airborne_flags", entity_ids)
-	if airborne.size() != entity_ids.size():
-		airborne.resize(entity_ids.size())
 	var climb_step := AIRCRAFT_CLIMB_RATE * maxf(get_process_delta_time(), 1.0 / 60.0)
-	# The simulation advances in 50 ms ticks. Drawing only the latest tick makes
-	# units move and turn in visible steps, so the view blends each unit from
-	# its previous simulated pose to its latest one by the time elapsed since
-	# that tick. Like Forged Alliance, the picture runs up to one tick behind.
-	var clock: PackedFloat64Array = extension.call("get_tick_clock")
-	var tick := int(clock[0]) if clock.size() == 2 else -1
-	var blend := float(clock[1]) if clock.size() == 2 else 1.0
+	var tick := int(view.get("tick", -1))
 	var new_tick := tick != interpolation_tick
 	interpolation_tick = tick
 	var upload_start_us := Time.get_ticks_usec()
 	for index in range(entity_ids.size()):
+		if present[index] == 0:
+			# Gone from the world (a recon plane that left the map, a destroyed unit): keep it
+			# where it was, but make sure it is not drawn.
+			_hide_departed_unit(entity_ids[index], index)
+			continue
 		var entity_id: int = entity_ids[index]
-		var sim_x := latest_transforms[index * 3]
-		var sim_z := latest_transforms[index * 3 + 1]
-		var sim_heading := latest_transforms[index * 3 + 2] + PI
-		unit_positions[index * 2] = sim_x
-		unit_positions[index * 2 + 1] = sim_z
-		var target := Vector3(sim_x, sim_z, sim_heading)
-		if new_tick or not interpolation_from.has(entity_id):
-			var from: Vector3 = simulated_poses.get(entity_id, target)
-			# A unit that jumped (spawned, teleported, fast-forwarded) snaps.
-			if Vector2(from.x - sim_x, from.y - sim_z).length() > UNIT_SNAP_DISTANCE:
-				from = target
-			interpolation_from[entity_id] = from
-			simulated_poses[entity_id] = target
-		var start: Vector3 = interpolation_from[entity_id]
-		var x := lerpf(start.x, sim_x, blend)
-		var z := lerpf(start.y, sim_z, blend)
-		var heading := lerp_angle(start.z, sim_heading, blend)
+		var x := shown_positions[index * 2]
+		var z := shown_positions[index * 2 + 1]
+		var heading := shown_headings[index] + PI
 		unit_visual_headings[entity_id] = heading
 		var basis := Basis(Vector3.UP, heading)
 		var approach := Vector3(-1.0, 0.0, 0.0)
-		if flight_poses.size() == entity_ids.size() * 3 and flight_poses[index * 3] >= 0.0:
-			var latest := Vector3(flight_poses[index * 3], flight_poses[index * 3 + 1], flight_poses[index * 3 + 2])
-			if new_tick or not approach_from.has(entity_id):
-				approach_from[entity_id] = approach_poses.get(entity_id, latest)
-				approach_poses[entity_id] = latest
-			approach = (approach_from[entity_id] as Vector3).lerp(latest, blend)
+		if flight_poses[index * 3] >= 0.0:
+			approach = Vector3(flight_poses[index * 3], flight_poses[index * 3 + 1], flight_poses[index * 3 + 2])
 			basis = basis * Basis(Vector3.RIGHT, approach.y) * Basis(Vector3.FORWARD, approach.z)
 		if prototype_visuals_enabled and prototype_visual_views.has(entity_ids[index]):
 			var wrapper = prototype_visual_views[entity_ids[index]]
@@ -2967,6 +2947,18 @@ func _sync_unit_transforms() -> Vector2:
 		_update_formation_strengths()
 	var upload_ms := float(Time.get_ticks_usec() - upload_start_us) / 1000.0
 	return Vector2(fetch_ms, upload_ms)
+
+
+func _hide_departed_unit(entity_id: int, index: int) -> void:
+	var shown := _is_unit_shown(entity_id)
+	if prototype_visuals_enabled and prototype_visual_views.has(entity_id):
+		prototype_visual_views[entity_id].visible = shown
+		return
+	if not shown:
+		unit_multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+	var demo_root: Node3D = demo_unit_views.get(entity_id, null)
+	if demo_root != null:
+		demo_root.visible = shown
 
 
 # Ground normal from the heights either side of a point, about a hull's length.

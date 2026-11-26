@@ -231,6 +231,11 @@ public:
     );
 
     size_t entity_count() const { return entity_manager_.entity_count(); }
+    // Changes whenever an entity is created or destroyed (ids are never reused in a match), and
+    // otherwise stays put. A cheap token for presentation caches; it is not saved or hashed.
+    uint64_t entity_epoch() const {
+        return (static_cast<uint64_t>(entity_manager_.next_id()) << 32) | static_cast<uint64_t>(entity_manager_.entity_count());
+    }
     // Every unit and structure. A port's facility entity is not one: it exists
     // only so weapons can shoot at a held port.
     std::vector<EntityId> get_entity_list() const;

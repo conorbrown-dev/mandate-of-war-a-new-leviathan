@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstring>
+#include <span>
 #include <cstdint>
 #include <chrono>
 #include <cmath>
@@ -25,7 +26,7 @@
 #include "ecs/components/factions.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
-#include "bridge/frame_clock.hpp"
+#include "bridge/session.hpp"
 #include "content/skirmish.hpp"
 #include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
@@ -34,11 +35,32 @@
 using namespace godot;
 
 namespace {
-// The one clock of the one simulation. It is a pacing object, not match state: a new match resets
-// it (start_simulation, reset_simulation, skirmish_load, scenario_start).
-rts::bridge::FrameClock& frame_clock() {
-    static rts::bridge::FrameClock clock(*rts::runtime_simulation());
-    return clock;
+// The one bridge session of the one simulation: its frame clock and snapshots are session
+// pacing and presentation data, not match state. A new match resets it (start_simulation,
+// reset_simulation, skirmish_load, scenario_start).
+rts::bridge::Session& session() {
+    static rts::bridge::Session instance(*rts::runtime_simulation());
+    return instance;
+}
+rts::bridge::FrameClock& frame_clock() { return session().clock(); }
+
+PackedFloat32Array to_packed(const std::vector<float>& values) {
+    PackedFloat32Array packed;
+    packed.resize(static_cast<int64_t>(values.size()));
+    if (!values.empty()) std::memcpy(packed.ptrw(), values.data(), values.size() * sizeof(float));
+    return packed;
+}
+PackedByteArray to_packed(const std::vector<uint8_t>& values) {
+    PackedByteArray packed;
+    packed.resize(static_cast<int64_t>(values.size()));
+    if (!values.empty()) std::memcpy(packed.ptrw(), values.data(), values.size());
+    return packed;
+}
+PackedInt32Array to_packed(const std::vector<int32_t>& values) {
+    PackedInt32Array packed;
+    packed.resize(static_cast<int64_t>(values.size()));
+    if (!values.empty()) std::memcpy(packed.ptrw(), values.data(), values.size() * sizeof(int32_t));
+    return packed;
 }
 }  // namespace
 
@@ -303,6 +325,11 @@ protected:
         ClassDB::bind_method(D_METHOD("enemy_airfields_in_sight", "player_id"), &RtsExtension::enemy_airfields_in_sight);
         ClassDB::bind_method(D_METHOD("paradrop_refusal", "faction_id", "unit_type", "x", "y", "count"), &RtsExtension::paradrop_refusal, DEFVAL(1));
         ClassDB::bind_method(D_METHOD("order_paradrop", "faction_id", "unit_type", "x", "y", "count"), &RtsExtension::order_paradrop, DEFVAL(1));
+        ClassDB::bind_method(D_METHOD("submit_command", "player_id", "type", "ids", "x", "y", "extra"), &RtsExtension::submit_command);
+        ClassDB::bind_method(D_METHOD("advance", "real_seconds"), &RtsExtension::advance);
+        ClassDB::bind_method(D_METHOD("presentation_poses", "entity_ids"), &RtsExtension::presentation_poses);
+        ClassDB::bind_method(D_METHOD("new_entities"), &RtsExtension::new_entities);
+        ClassDB::bind_method(D_METHOD("removed_entities"), &RtsExtension::removed_entities);
         ClassDB::bind_method(D_METHOD("get_tick_clock"), &RtsExtension::get_tick_clock);
         ClassDB::bind_method(D_METHOD("set_game_speed", "scale"), &RtsExtension::set_game_speed);
         ClassDB::bind_method(D_METHOD("get_game_speed"), &RtsExtension::get_game_speed);
@@ -789,7 +816,7 @@ public:
         if (!skirmish_) skirmish_ = std::make_unique<rts::Skirmish>(*rts::runtime_simulation());
         if (!skirmish_->load(resolved_path.utf8().get_data())) return String(skirmish_->error().c_str());
         recorded_result_ = -1;
-        frame_clock().reset();
+        session().new_match();
         started_ = true;
         return "";
     }
@@ -811,10 +838,94 @@ public:
     }
     int64_t skirmish_command(int64_t type, const PackedInt32Array& ids, double x, double y, int64_t extra) {
         if (!skirmish_ || skirmish_->result() != -1 || type < 0 || type > 8 || extra < 0 || extra > UINT32_MAX) return 0;
-        std::vector<rts::EntityId> entities;
-        for (int index=0; index<ids.size(); ++index) { if (ids[index]<=0) return 0; entities.push_back(ids[index]); }
-        return rts::runtime_simulation()->issue_commands(entities,rts::FactionId::ELITE_PRECISION,
-            static_cast<rts::CommandType>(type),x,y,extra);
+        return submit_command(0, type, ids, x, y, extra);
+    }
+
+    // The one way an order gets in: player, command type, the units, a position and the command's
+    // extra word. It is queued; the next tick applies it. Returns how many units it was accepted for.
+    int64_t submit_command(int64_t player_id, int64_t type, const PackedInt32Array& ids, double x, double y, int64_t extra) const {
+        if (player_id < 0 || player_id > 255 || type < 0 || type > 255 || extra < 0 || extra > UINT32_MAX) return 0;
+        return static_cast<int64_t>(session().submit_command(
+            static_cast<uint8_t>(player_id), static_cast<uint8_t>(type),
+            std::span<const int32_t>(ids.ptr(), static_cast<size_t>(ids.size())), x, y, static_cast<uint32_t>(extra)));
+    }
+
+    // Real seconds in: runs the ticks they buy, snapshots the result, and says where the clock is.
+    // {ticks: ticks run now, tick: the simulation's tick, fraction: how far into the next one}.
+    Dictionary advance(double real_seconds) const {
+        Dictionary frame;
+        if (!started_) {
+            frame["ticks"] = 0;
+            frame["tick"] = static_cast<int64_t>(rts::runtime_simulation()->simulation_tick());
+            frame["fraction"] = 0.0;
+            return frame;
+        }
+        const auto result = session().advance(real_seconds);
+        frame["ticks"] = result.ticks;
+        frame["tick"] = static_cast<int64_t>(result.tick);
+        frame["fraction"] = result.fraction;
+        return frame;
+    }
+
+    // What to draw for the units the presentation lists, in that order, blended between the last
+    // two ticks by the clock's fraction: positions (x, z interleaved; latest_positions are the
+    // newest tick's, unblended), headings, approach poses
+    // (altitude, pitch, bank; altitude -1 means none), airborne and present flags.
+    Dictionary presentation_poses(const PackedInt32Array& entity_ids) const {
+        rts::bridge::PresentedPoses poses;
+        session().poses(std::span<const int32_t>(entity_ids.ptr(), static_cast<size_t>(entity_ids.size())), poses);
+        std::vector<float> positions(poses.x.size() * 2), latest(poses.x.size() * 2);
+        for (size_t index = 0; index < poses.x.size(); ++index) {
+            positions[index * 2] = poses.x[index];
+            positions[index * 2 + 1] = poses.y[index];
+            latest[index * 2] = poses.latest_x[index];
+            latest[index * 2 + 1] = poses.latest_y[index];
+        }
+        Dictionary view;
+        view["tick"] = static_cast<int64_t>(poses.tick);
+        view["fraction"] = poses.fraction;
+        view["positions"] = to_packed(positions);
+        view["latest_positions"] = to_packed(latest);
+        view["headings"] = to_packed(poses.heading);
+        view["approach"] = to_packed(poses.approach);
+        view["airborne"] = to_packed(poses.airborne);
+        view["present"] = to_packed(poses.present);
+        return view;
+    }
+
+    // Units that appeared since the last call, as parallel packed arrays (ids, factions, unit
+    // types, x/z positions). Accumulated across ticks, so a skipped frame loses nothing. Taking
+    // clears the bridge's own list; the world is untouched.
+    Dictionary new_entities() const {
+        auto& history = session().snapshots();
+        history.refresh();
+        const auto added = history.take_added();
+        std::vector<int32_t> ids, factions, types;
+        std::vector<float> positions;
+        for (const int32_t id : added) {
+            const int row = history.current().index_of(id);
+            if (row < 0) continue;
+            const auto r = static_cast<size_t>(row);
+            ids.push_back(id);
+            factions.push_back(history.current().faction[r]);
+            types.push_back(history.current().type[r]);
+            positions.push_back(history.current().x[r]);
+            positions.push_back(history.current().y[r]);
+        }
+        Dictionary entities;
+        entities["ids"] = to_packed(ids);
+        entities["factions"] = to_packed(factions);
+        entities["types"] = to_packed(types);
+        entities["positions"] = to_packed(positions);
+        return entities;
+    }
+
+    // Ids that left the world since the last call (a recon plane that flew off the map, a unit
+    // that was destroyed). A separate list from new_entities, so each consumer has its own.
+    PackedInt32Array removed_entities() const {
+        auto& history = session().snapshots();
+        history.refresh();
+        return to_packed(history.take_removed());
     }
     bool skirmish_position_visible(double x, double y) {
         return skirmish_ && rts::runtime_simulation()->is_position_visible_to(rts::FactionId::ELITE_PRECISION, x, y);
@@ -949,7 +1060,7 @@ public:
     void start_simulation() {
         if (!started_) {
             simulation_start();
-            frame_clock().reset();
+            session().new_match();
             started_ = true;
         }
     }
@@ -964,7 +1075,7 @@ public:
     void reset_simulation() {
         started_ = false;
         simulation_reset();
-        frame_clock().reset();
+        session().new_match();
     }
 
     void configure_world_size(double width, double height) const {
@@ -989,7 +1100,7 @@ public:
     // accumulator, the game speed and the catch-up cap. delta_ms is the frame's real time.
     void update_simulation(double delta_ms) const {
         if (started_) {
-            frame_clock().advance(delta_ms / 1000.0);
+            session().advance(delta_ms / 1000.0);
         }
     }
 
@@ -1175,7 +1286,7 @@ public:
             result["error"] = String(problem.c_str());
             return result;
         }
-        frame_clock().reset();
+        session().new_match();
         started_ = true;
         result["ok"] = true;
         return result;

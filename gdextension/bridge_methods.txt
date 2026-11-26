@@ -40,7 +40,12 @@ validate_engineer_placement | QUERY |
 validate_road_placement | QUERY | 
 queue_road | COMMAND | QUEUE_ROAD; answers from the read-only refusal, the next tick applies it
 get_road_segments | QUERY | 
-update_simulation | DRIVER | advances the simulation
+update_simulation | DRIVER | advances the simulation (legacy adapter over advance, takes milliseconds)
+advance | DRIVER | real seconds in, whole ticks out through the frame clock, one snapshot of the result (S14)
+submit_command | COMMAND | the one way an order gets in: player, type, units, position, extra; queued for the next tick (S14)
+presentation_poses | QUERY | blended poses for the units the presentation lists; reads the snapshots, changes nothing (S14)
+new_entities | QUERY | units that appeared since the last call; clears only the bridge's own list, not the world (S14)
+removed_entities | QUERY | ids that left the world since the last call; clears only the bridge's own list (S14)
 create_unit | DEBUG | dev+main: the scale-profile benchmark in main.gd spawns its units with it
 create_faction_base | DEBUG | dev: test scripts build a bespoke base; the scenario builds them in the game
 destroy_resource_site | COMMAND | DESTROY_SITE; the next tick applies it
