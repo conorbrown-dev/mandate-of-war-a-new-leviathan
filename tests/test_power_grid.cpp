@@ -1,5 +1,6 @@
 #include <cmath>
 #include "test_framework.hpp"
+#include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 
 using namespace rts;
@@ -278,6 +279,63 @@ TEST(a_power_lines_length_samples_and_distances_agree_with_plain_geometry) {
         verify(distance < 30.01f, "never further than the stretch it is beside");
         verify(std::abs(distance - std::hypot(static_cast<double>(side_x) - nx, static_cast<double>(side_y) - ny)) < 0.005,
                "and the nearest point given is that far away");
+    }
+}
+
+// How long a repair takes, in ticks, is what the old float arithmetic made it: a rounded 1/300 of
+// the line's length, on a length that was a float sum of its stretches. For many lengths that is
+// one tick more than the exact figure (360 m of steel: 325, not 324; 50 m of wire: 163, not 162).
+TEST(power_line_repairs_finish_on_the_old_ticks) {
+    struct Case { PowerLineKind kind; float length; uint32_t ticks; };
+    const Case cases[] = {
+        {PowerLineKind::STEEL, 360.0f, 325},   {PowerLineKind::STEEL, 1000.0f, 367},  {PowerLineKind::STEEL, 1500.0f, 400},
+        {PowerLineKind::STEEL, 2445.0f, 464},  {PowerLineKind::STEEL, 2520.0f, 469},  {PowerLineKind::STEEL, 3500.0f, 534},
+        {PowerLineKind::STEEL, 22500.0f, 1800}, {PowerLineKind::WOOD, 50.0f, 163},    {PowerLineKind::WOOD, 1500.0f, 220},
+        {PowerLineKind::WOOD, 1850.0f, 235},   {PowerLineKind::WOOD, 3500.0f, 300},   {PowerLineKind::WOOD, 12345.25f, 654},
+        {PowerLineKind::WOOD, 22500.0f, 1061},
+    };
+    const auto repair_ticks = [](PowerGrid& grid, uint32_t id) {
+        verify(grid.sever_line(id, 0.0f, 0.0f) && grid.begin_repair(id, 0), "cut and under repair");
+        uint32_t ticks = 0;
+        while (!grid.line(id)->intact && ticks < 100000) {
+            grid.update();
+            ++ticks;
+        }
+        return ticks;
+    };
+    for (const Case& c : cases) {
+        PowerGrid grid;
+        verify(grid.add_node({1, PowerNodeKind::JUNCTION, 0.0f, 0.0f, -1, 0.0f, 0.0f}), "one end");
+        verify(grid.add_node({2, PowerNodeKind::JUNCTION, c.length, 0.0f, -1, 0.0f, 0.0f}), "other end");
+        verify(grid.add_line(9, 1, 2, c.kind, -1), "line");
+        const uint32_t ticks = repair_ticks(grid, 9);
+        if (ticks != c.ticks) throw std::runtime_error(std::to_string(c.length) + " m takes " + std::to_string(ticks));
+    }
+    // Bent lines anywhere on the map, against the old formula written out in float.
+    uint32_t draw = 7;
+    const auto place = [&draw] {
+        draw = draw * 1664525u + 1013904223u;
+        return static_cast<float>(static_cast<int>((draw >> 8) % 160001u) - 80000) * 0.25f;
+    };
+    for (int round = 0; round < 3000; ++round) {
+        const auto kind = round % 2 == 0 ? PowerLineKind::WOOD : PowerLineKind::STEEL;
+        // Every other pair of lines is short, where the tick boundaries are densest.
+        const float scale = round % 4 < 2 ? 1.0f : 0.03125f;
+        const float xs[4] = {place() * scale, place() * scale, place() * scale, place() * scale};
+        const float ys[4] = {place() * scale, place() * scale, place() * scale, place() * scale};
+        PowerGrid grid;
+        verify(grid.add_node({1, PowerNodeKind::JUNCTION, xs[0], ys[0], -1, 0.0f, 0.0f}), "one end");
+        verify(grid.add_node({2, PowerNodeKind::JUNCTION, xs[3], ys[3], -1, 0.0f, 0.0f}), "other end");
+        verify(grid.add_line(9, 1, 2, kind, -1, {{xs[1], ys[1]}, {xs[2], ys[2]}}), "line");
+        float length = 0.0f;
+        for (int i = 1; i < 4; ++i) length += motion::distance_between(xs[i - 1], ys[i - 1], xs[i], ys[i]);
+        const float base = kind == PowerLineKind::STEEL ? 15.0f : 8.0f;
+        const float per_metre = kind == PowerLineKind::STEEL ? 1.0f / 300.0f : 1.0f / 500.0f;
+        const uint32_t expected = ticks_covering((base + per_metre * length) * 1000.0f);
+        const uint32_t ticks = repair_ticks(grid, 9);
+        if (ticks != expected) {
+            throw std::runtime_error("round " + std::to_string(round) + ": " + std::to_string(ticks) + " for " + std::to_string(expected));
+        }
     }
 }
 
