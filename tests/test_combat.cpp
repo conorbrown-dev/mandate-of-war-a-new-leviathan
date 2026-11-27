@@ -344,8 +344,8 @@ TEST(projectile_manager_source_filtering) {
     auto* target_health = cm.get_component<Health>(target.id);
     
     printf("After update: shooter_health=%p, target_health=%p\n", shooter_health, target_health);
-    if (shooter_health) printf("shooter health = %f\n", shooter_health->current);
-    if (target_health) printf("target health = %f\n", target_health->current);
+    if (shooter_health) printf("shooter health = %f\n", to_coord(shooter_health->current));
+    if (target_health) printf("target health = %f\n", to_coord(target_health->current));
     
     if (!shooter_health || !target_health) {
         throw std::runtime_error("Health components should exist");
@@ -404,9 +404,9 @@ TEST(projectile_manager_faction_filtering) {
         throw std::runtime_error("Health components should exist");
     }
     
-    fprintf(stderr, "e1 health = %.2f\n", h1->current);
-    fprintf(stderr, "e2 health = %.2f\n", h2->current);
-    fprintf(stderr, "e3 health = %.2f\n", h3->current);
+    fprintf(stderr, "e1 health = %.2f\n", to_coord(h1->current));
+    fprintf(stderr, "e2 health = %.2f\n", to_coord(h2->current));
+    fprintf(stderr, "e3 health = %.2f\n", to_coord(h3->current));
     
     if (to_coord(h1->current) != 100.0f) {
         throw std::runtime_error("e1 (same faction at center) should NOT take damage (faction filter)");

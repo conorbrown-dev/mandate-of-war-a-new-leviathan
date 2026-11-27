@@ -339,6 +339,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py)
     add_test(NAME bridge_methods_checker_self_test
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py --self-test)
+    add_test(NAME layout_dump_prints_a_layout
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_layout_dump.py $<TARGET_FILE:rts_layout_dump> ${CMAKE_SOURCE_DIR})
     # mow_runner end to end: deterministic, save and load, record and replay, bad input refused.
     add_test(NAME runner_end_to_end
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_runner.py $<TARGET_FILE:mow_runner> ${CMAKE_SOURCE_DIR})
