@@ -835,12 +835,12 @@ TEST(combat_projectile_pool_recycles_and_hits_between_ticks) {
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
     grid.insert(1,5,0);
     ProjectileManager projectiles(1);
-    projectiles.spawn(0,0,1,0,200,25,0,3,FactionId::ELITE_PRECISION);
+    projectiles.spawn(0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
     projectiles.update(grid,components);
-    check(components.get_component<Health>(1)->current==75,"fast projectile hits target between tick endpoints");
-    projectiles.spawn(0,0,1,0,200,25,0,3,FactionId::ELITE_PRECISION);
+    check(to_coord(components.get_component<Health>(1)->current)==75,"fast projectile hits target between tick endpoints");
+    projectiles.spawn(0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
     projectiles.update(grid,components);
-    check(components.get_component<Health>(1)->current==50,"expired slot can fire again beyond lifetime shot cap");
+    check(to_coord(components.get_component<Health>(1)->current)==50,"expired slot can fire again beyond lifetime shot cap");
 }
 
 TEST(commands_commanders_are_mobile_and_vision_is_positional) {

@@ -140,7 +140,7 @@ FireSolution CombatManager::find_target(
                 solution.aim_x = target_pos->x;
                 solution.aim_y = target_pos->y;
                 solution.projectile_speed = 0;
-                solution.damage = 0;
+                solution.damage = Amount::zero();
                 solution.aoe_radius = 0;
                 solution.lead_bias = to_coord(motion::length(dx, dy));
                 solution.valid = true;
@@ -182,7 +182,7 @@ FireSolution CombatManager::find_target(
                 solution.aim_x = candidate.at_x;
                 solution.aim_y = candidate.at_y;
                 solution.projectile_speed = 0;
-                solution.damage = 0;
+                solution.damage = Amount::zero();
                 solution.aoe_radius = 0;
                 solution.valid = true;
                 best_squared = squared;
@@ -328,7 +328,7 @@ void CombatManager::resolve_fire(
         
         auto* weapon = component_manager.get_component<Weapon>(entity_id);
         // An unarmed unit, such as a cargo aircraft, has nothing to fire.
-        if (!weapon || weapon->damage <= 0 || (!weapon->hits_ground && !weapon->hits_air)) {
+        if (!weapon || weapon->damage <= Amount::zero() || (!weapon->hits_ground && !weapon->hits_air)) {
             continue;
         }
         
@@ -373,14 +373,14 @@ void CombatManager::resolve_fire(
                     const Coord vel_y = mag > Fixed::zero() ? to_coord(dy * muzzle / mag) : 0;
                     
                     // An infantry formation fires with the soldiers it has left.
-                    decltype(health->current) strength = 1;
+                    Amount strength = Amount::one();
                     if (const auto* unit_data = component_manager.get_component<UnitData>(entity_id)) {
                         const auto& prototypes = get_unit_prototypes();
                         const auto found = prototypes.find(static_cast<UnitType>(unit_data->unit_type));
                         if (found != prototypes.end())
                             strength = formation_strength_fraction(found->second.soldiers, health->current, health->max);
                     }
-                    fire.damage *= strength;
+                    fire.damage = mow::sim::product(fire.damage, strength);
 
                     const auto spawned_before = projectile_manager_.total_spawned();
                     projectile_manager_.spawn(

@@ -33,7 +33,7 @@ struct Field {
         grid.insert(id, x, y);
     }
     void arm(EntityId id, float range, float reload_seconds, float damage = 1.0f, float speed = 200.0f) {
-        Weapon weapon{damage, range, reload_seconds, 0.0f, speed, 0.5f, 1.0f, 0};
+        Weapon weapon{to_amount(damage), range, reload_seconds, 0.0f, speed, 0.5f, 1.0f, 0};
         components.add_component(id, weapon);
     }
 };
@@ -88,7 +88,7 @@ TEST(a_shell_flies_sixty_ticks_of_ten_metres_and_expires_on_the_next) {
     ComponentManager components;
     SpatialGrid grid{100.0f};
     ProjectileManager shells;
-    shells.spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, 1.0f, 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
+    shells.spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
     for (int tick = 1; tick <= 60; ++tick) {
         shells.update(grid, components);
         check(shells.active_count() == 1, "still flying");
@@ -104,10 +104,10 @@ TEST(a_shell_hits_what_its_path_passes_within_reach_of_and_nothing_else) {
     for (const float offset : {0.0f, 0.5f, 0.999f, 1.0f, -0.999f, 1.002f, -1.002f, 3.0f}) {
         Field field;
         field.unit(7, 5.0f, offset, FactionId::MASS_WARFARE, 50.0f);
-        field.combat.projectile_manager().spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, 10.0f, 1.0f, 3.0f,
+        field.combat.projectile_manager().spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(10.0f), 1.0f, 3.0f,
                                                 FactionId::ELITE_PRECISION, true, false, 15000.0f);
         field.combat.projectile_manager().update(field.grid, field.components);
-        const float left = field.components.get_component<Health>(7)->current;
+        const float left = to_coord(field.components.get_component<Health>(7)->current);
         check(left == (std::abs(offset) <= 1.0f ? 40.0f : 50.0f), ("offset " + std::to_string(offset)).c_str());
     }
 }
@@ -143,7 +143,7 @@ TEST(fire_control_picks_the_nearest_enemy_it_may_shoot_with_ties_to_the_lower_id
             const double aim = std::atan2(target->y, target->x), flying = std::atan2(shots[0].vel_y, shots[0].vel_x);
             check(std::abs(std::remainder(aim - flying, 6.283185307179586)) < 2e-4, "fired at the nearest");
         } else {
-            check(field.components.get_component<Health>(expected)->current < 100.0f ||
+            check(to_coord(field.components.get_component<Health>(expected)->current) < 100.0f ||
                       std::hypot(target->x, target->y) < 12.0f,
                   "or it has already struck at close range");
         }

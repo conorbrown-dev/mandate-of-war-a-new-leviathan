@@ -1221,7 +1221,7 @@ struct EffectsFight {
         shooter = simulation.create_unit_with_type(0, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::MASS_WARFARE);
         victim = simulation.create_unit_with_type(50, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::INDUSTRIAL_EXPERIMENTAL);
         simulation.component_manager().remove_component<Weapon>(victim);
-        simulation.component_manager().get_component<Health>(victim)->current = 1;
+        simulation.component_manager().get_component<Health>(victim)->current = to_amount(1);
         simulation.begin_match(player, enemy);
     }
     void run() { for (int i = 0; i < 40; ++i) simulation.step(); }
@@ -1283,7 +1283,7 @@ TEST(combat_presentation_history_is_bounded) {
     auto victim = sim.create_unit_with_type(0, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::MASS_WARFARE);
     auto& projectiles = sim.combat_manager().projectile_manager();
     for (size_t i = 0; i < Simulation::MAX_COMBAT_EVENTS + 20; ++i) {
-        projectiles.spawn(-4, 0, 100, 0, 100, 0.001f, 0, 3, FactionId::ELITE_PRECISION);
+        projectiles.spawn(-4, 0, 100, 0, 100, to_amount(0.001f), 0, 3, FactionId::ELITE_PRECISION);
         projectiles.update(sim.spatial_grid(), sim.component_manager());
     }
     const auto events = sim.combat_events_after(0, FactionId::MASS_WARFARE);

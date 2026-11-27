@@ -24,12 +24,12 @@ inline constexpr float kPortBerthRadius = 80.0f;
 // A port held by a side is a target: it has hit points, can be shot to rubble
 // and then serves nobody until it is repaired. Neutral ports have no owner to
 // attack and cannot be damaged.
-inline constexpr float kPortMaxHealth = 3000.0f;
-// A damaged port works again once repair has brought it past this share.
-inline constexpr float kPortServiceFraction = 0.2f;
+inline constexpr Amount kPortMaxHealth = Amount::from_int(3000);
+// A damaged port works again once repair has brought it back to this: a fifth of full.
+inline constexpr Amount kPortServiceHealth = Amount::from_int(600);
 // Repair: hit points per second for each of the owner's engineers at the quay,
 // and the Materials each hit point costs.
-inline constexpr float kPortRepairRate = 60.0f;
+inline constexpr Amount kPortRepairRate = Amount::from_int(60);   // a second
 inline constexpr Amount kPortRepairCostPerHealth = Amount::from_raw(100000);   // 0.1
 
 struct Port {
@@ -48,7 +48,7 @@ struct Port {
     // The side currently taking it and how long it has held on.
     int claimant = -1;
     uint32_t hold_ticks = 0;
-    float hp = kPortMaxHealth;
+    Amount hp = kPortMaxHealth;
     // Rubble: out of service until repaired past kPortServiceFraction.
     bool destroyed = false;
     // The facility entity that weapons shoot at while the port is held.

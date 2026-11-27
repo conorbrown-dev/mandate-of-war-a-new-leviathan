@@ -55,14 +55,14 @@ TEST(components_read_back_and_removal_does_not_leak_into_a_later_add) {
     ComponentManager manager;
     check(manager.get_component<Health>(7) == nullptr, "an absent component reads as null");
     manager.add_component<Health>(7, Health{55.0f, 100.0f, false});
-    check(manager.get_component<Health>(7) && manager.get_component<Health>(7)->current == 55.0f, "a stored component reads back");
+    check(manager.get_component<Health>(7) && to_coord(manager.get_component<Health>(7)->current) == 55.0f, "a stored component reads back");
     manager.remove_component<Health>(7);
     check(manager.get_component<Health>(7) == nullptr, "a removed component reads as null");
     check(manager.get_mask(7) == 0, "its mask bit is cleared");
     manager.add_component<Health>(7, Health{1.0f, 2.0f, true});
-    check(manager.get_component<Health>(7)->current == 1.0f && manager.get_component<Health>(7)->is_dead, "a re-add stores the new value");
+    check(to_coord(manager.get_component<Health>(7)->current) == 1.0f && manager.get_component<Health>(7)->is_dead, "a re-add stores the new value");
     manager.add_component<Health>(7, Health{9.0f, 9.0f, false});
-    check(manager.get_component<Health>(7)->current == 9.0f, "adding twice overwrites");
+    check(to_coord(manager.get_component<Health>(7)->current) == 9.0f, "adding twice overwrites");
 }
 
 TEST(component_addresses_stay_valid_while_other_entities_come_and_go) {

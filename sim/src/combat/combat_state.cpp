@@ -24,6 +24,9 @@ float get_f32(ByteReader& in) {
     return v;
 }
 
+void put_amount(ByteWriter& out, Amount value) { out.i64(value.raw()); }
+Amount get_amount(ByteReader& in) { return Amount::from_raw(in.i64()); }
+
 // A count read from a file may not claim more elements than bytes remain.
 bool plausible_count(const ByteReader& in, uint64_t count, size_t min_bytes_each) {
     return in.ok() && count * min_bytes_each <= in.remaining();
@@ -39,7 +42,7 @@ void write_combat_state(ByteWriter& out, const CombatState& s) {
         put_f32(out, shot.aim_x);
         put_f32(out, shot.aim_y);
         put_f32(out, shot.projectile_speed);
-        put_f32(out, shot.damage);
+        put_amount(out, shot.damage);
         put_f32(out, shot.aoe_radius);
         put_f32(out, shot.lead_bias);
         out.boolean(shot.valid);
@@ -61,7 +64,7 @@ bool read_combat_state(ByteReader& in, CombatState& s) {
         shot.aim_x = get_f32(in);
         shot.aim_y = get_f32(in);
         shot.projectile_speed = get_f32(in);
-        shot.damage = get_f32(in);
+        shot.damage = get_amount(in);
         shot.aoe_radius = get_f32(in);
         shot.lead_bias = get_f32(in);
         shot.valid = in.boolean();
@@ -84,7 +87,7 @@ void write_projectile_state(ByteWriter& out, const ProjectileState& s) {
         out.u32(p.id);
         put_f32(out, p.x); put_f32(out, p.y);
         put_f32(out, p.vel_x); put_f32(out, p.vel_y);
-        put_f32(out, p.speed); put_f32(out, p.damage);
+        put_f32(out, p.speed); put_amount(out, p.damage);
         put_f32(out, p.aoe_radius);
         out.u32(p.age_ticks);
         out.u32(p.lifetime_ticks);
@@ -107,7 +110,7 @@ bool read_projectile_state(ByteReader& in, ProjectileState& s) {
         p.id = in.u32();
         p.x = get_f32(in); p.y = get_f32(in);
         p.vel_x = get_f32(in); p.vel_y = get_f32(in);
-        p.speed = get_f32(in); p.damage = get_f32(in);
+        p.speed = get_f32(in); p.damage = get_amount(in);
         p.aoe_radius = get_f32(in);
         p.age_ticks = in.u32();
         p.lifetime_ticks = in.u32();

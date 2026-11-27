@@ -47,7 +47,7 @@ Duel duel(UnitType target_type, UnitType shooter_type) {
         shots += combat.projectile_manager().total_spawned() - before;
     }
     const auto* health = s.component_manager().get_component<Health>(target);
-    return {shots, health->current, health->max};
+    return {shots, to_coord(health->current), to_coord(health->max)};
 }
 } // namespace
 
@@ -128,11 +128,11 @@ TEST(stray_ground_fire_passes_under_strategic_recon) {
     const EntityId recon = spawn(s, STRATEGIC_RECON, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     auto& cm = s.component_manager();
     auto& projectiles = s.combat_manager().projectile_manager();
-    projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 50.0f, 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
+    projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, to_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
     projectiles.update(s.spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current == cm.get_component<Health>(recon)->max,
             "an anti-air burst with the default ceiling does not hit strategic recon overhead");
-    projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 50.0f, 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true, 30000.0f);
+    projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, to_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true, 30000.0f);
     projectiles.update(s.spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current < cm.get_component<Health>(recon)->max,
             "a burst from advanced anti-air does hit it");

@@ -22,10 +22,10 @@ TEST(unit_health_manager_initializes_health) {
     if (!health) {
         throw std::runtime_error("Health component should exist");
     }
-    if (health->current != 50.0f) {
+    if (to_coord(health->current) != 50.0f) {
         throw std::runtime_error("Initial health should be 50");
     }
-    if (health->max != 100.0f) {
+    if (to_coord(health->max) != 100.0f) {
         throw std::runtime_error("Max health should be 100");
     }
 }
@@ -44,8 +44,8 @@ TEST(unit_health_applies_damage) {
         throw std::runtime_error("Health component should exist");
     }
     
-    health->current = 75.0f;
-    if (health->current != 75.0f) {
+    health->current = to_amount(75.0f);
+    if (to_coord(health->current) != 75.0f) {
         throw std::runtime_error("Health should be 75 after damage");
     }
 }
@@ -82,8 +82,8 @@ TEST(unit_health_restores_health) {
         throw std::runtime_error("Health component should exist");
     }
     
-    health->current = 75.0f;
-    if (health->current != 75.0f) {
+    health->current = to_amount(75.0f);
+    if (to_coord(health->current) != 75.0f) {
         throw std::runtime_error("Health should restore to 75");
     }
 }

@@ -182,7 +182,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
 bool LogisticsManager::compatible_facility(EntityId observer, EntityId facility) const {
     if (!component_manager_) return false;
     const auto* health = component_manager_->get_component<Health>(facility);
-    if (health && (health->is_dead || health->current <= 0)) return false;
+    if (health && (health->is_dead || health->current <= Amount::zero())) return false;
     const auto* owner = component_manager_->get_component<Faction>(observer);
     const auto* facility_owner = component_manager_->get_component<Faction>(facility);
     // Unowned prototype facilities are neutral; owned facilities are faction restricted.

@@ -75,10 +75,22 @@ inline Coord to_coord(Fixed value) {
     return static_cast<Coord>(value.raw()) / static_cast<Coord>(65536);
 }
 
-// A float quantity at the edge of the converted economy (a map value, an earthworks estimate, unit
-// data still read as float), as the nearest millionth. Exact for whole numbers and for today's
-// short decimals. Scaling in the wider type and rounding by integer addition is the same everywhere.
+// A float quantity at the edge of the converted rules (a map value, an earthworks estimate, unit
+// data still read as float), as the nearest millionth. Exact for whole numbers up to 16 million and
+// for decimals below about 8; a larger decimal has already lost digits as a float (77.6 is
+// 77.599998), so read those with amount_from_data. Scaling in the wider type and rounding by integer
+// addition is the same everywhere.
 inline Amount to_amount(Coord value) {
+    if (!(value == value)) return Amount::zero();
+    const auto scaled = value * 1.0e6;
+    if (scaled >= 9.0e18) return Amount::max();
+    if (scaled <= -9.0e18) return Amount::min();
+    return Amount::from_raw(scaled >= 0 ? static_cast<std::int64_t>(scaled + 0.5)
+                                        : -static_cast<std::int64_t>(-scaled + 0.5));
+}
+// A number as the data file's parser gives it, before it is ever a float: exact for up to six
+// decimals.
+inline Amount amount_from_data(decltype(1.0e6) value) {
     if (!(value == value)) return Amount::zero();
     const auto scaled = value * 1.0e6;
     if (scaled >= 9.0e18) return Amount::max();

@@ -88,7 +88,7 @@ double assess(Simulation& simulation, std::vector<Fielded>& force) {
     for (const auto& unit : force) {
         const auto* health = simulation.component_manager().get_component<Health>(unit.id);
         if (!health || health->is_dead) continue;
-        value += static_cast<double>(unit.price) * health->current / health->max;
+        value += static_cast<double>(unit.price) * to_coord(health->current) / to_coord(health->max);
         alive.push_back(unit);
     }
     force = std::move(alive);

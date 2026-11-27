@@ -19,7 +19,7 @@ public:
     explicit ProjectileManager(size_t max_projectiles = 1000);
 
     void spawn(Coord x, Coord y, Coord vel_x, Coord vel_y, Coord speed,
-               Coord damage, Coord aoe_radius, Coord max_lifetime, FactionId faction_id,
+               Amount damage, Coord aoe_radius, Coord max_lifetime, FactionId faction_id,
                bool hits_ground = true, bool hits_air = false,
                Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS);
     
@@ -42,7 +42,7 @@ private:
     ProjectileState state_;
     
     void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager);
-    void apply_damage(EntityId entity_id, Coord damage, ComponentManager& component_manager);
+    void apply_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager);
 };
 
 } // namespace rts

@@ -55,7 +55,7 @@ template<> bool same(const Position& a, const Position& b) { return SAME(x) && S
 template<> void fill(Velocity& c, int k) { c = {n(k), n(k + 1), n(k + 2)}; }
 template<> bool same(const Velocity& a, const Velocity& b) { return SAME(x) && SAME(y) && SAME(z); }
 
-template<> void fill(Health& c, int k) { c.current = n(k); c.max = n(k + 1); c.is_dead = true; }
+template<> void fill(Health& c, int k) { c.current = to_amount(n(k)); c.max = to_amount(n(k + 1)); c.is_dead = true; }
 template<> bool same(const Health& a, const Health& b) { return SAME(current) && SAME(max) && SAME(is_dead); }
 
 template<> void fill(Material& c, int k) { c = {to_amount(n(k)), to_amount(n(k + 1)), to_amount(n(k + 2))}; }
@@ -65,7 +65,7 @@ template<> void fill(Faction& c, int k) { c.faction_id = k == 3 ? FactionId::IND
 template<> bool same(const Faction& a, const Faction& b) { return SAME(faction_id); }
 
 template<> void fill(Weapon& c, int k) {
-    c.damage = n(k); c.range = n(k + 1); c.fire_rate = n(k + 2); c.last_fired = n(k + 3);
+    c.damage = to_amount(n(k)); c.range = n(k + 1); c.fire_rate = n(k + 2); c.last_fired = n(k + 3);
     c.projectile_speed = n(k + 4); c.lead_bias = n(k + 5); c.aoe_radius = n(k + 6); c.cooldown_ticks = static_cast<uint32_t>(k + 700);
     c.hits_ground = false; c.hits_air = true; c.max_target_altitude = n(k + 8);
 }
@@ -296,6 +296,6 @@ TEST(every_component_in_a_real_match_is_covered_by_the_writer) {
     const uint64_t before = s.full_state_hash();
     const auto ids = s.component_manager().entities_with<Health>();
     check(!ids.empty(), "units have health");
-    s.component_manager().get_component<Health>(ids.front())->current += 1.0f;
+    s.component_manager().get_component<Health>(ids.front())->current += to_amount(1.0f);
     check(s.full_state_hash() != before, "a change to a component changes the full-state hash");
 }

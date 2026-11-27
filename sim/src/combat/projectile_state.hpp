@@ -19,7 +19,7 @@ struct Projectile {
     Coord vel_x;
     Coord vel_y;
     Coord speed;
-    Coord damage;
+    Amount damage;
     Coord aoe_radius;
     // Whole ticks flown, and the tick of its flight on which it expires (S18).
     uint32_t age_ticks;

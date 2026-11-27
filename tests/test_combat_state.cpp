@@ -26,8 +26,8 @@ std::vector<uint8_t> projectile_bytes(const ProjectileState& state) {
 
 CombatState sample_combat() {
     CombatState state;
-    state.pending_fire[40] = FireSolution{7, 1.5f, -2.5f, 300.0f, 55.0f, 4.0f, 0.25f, true};
-    state.pending_fire[3] = FireSolution{9, 0.0f, 8.0f, 120.0f, 10.0f, 0.0f, 0.0f, false};
+    state.pending_fire[40] = FireSolution{7, 1.5f, -2.5f, 300.0f, to_amount(55.0f), 4.0f, 0.25f, true};
+    state.pending_fire[3] = FireSolution{9, 0.0f, 8.0f, 120.0f, to_amount(10.0f), 0.0f, 0.0f, false};
     state.explicit_attack_targets = {40, 12};
     state.damaged_entities = {7, 9};
     return state;
@@ -38,7 +38,7 @@ ProjectileState sample_projectiles() {
     state.max_projectiles = 64;
     state.total_spawned = 5;
     Projectile a{};
-    a.id = 0; a.x = 1.0f; a.y = 2.0f; a.vel_x = 3.0f; a.vel_y = 4.0f; a.speed = 5.0f; a.damage = 6.0f;
+    a.id = 0; a.x = 1.0f; a.y = 2.0f; a.vel_x = 3.0f; a.vel_y = 4.0f; a.speed = 5.0f; a.damage = to_amount(6.0f);
     a.aoe_radius = 7.0f; a.age_ticks = 10; a.lifetime_ticks = 61; a.active = true;
     a.faction_id = FactionId::MASS_WARFARE; a.hits_air = true;
     Projectile b = a;
@@ -95,11 +95,11 @@ TEST(combat_and_projectile_state_refuse_short_and_hostile_buffers) {
 TEST(combat_state_does_not_depend_on_insertion_order_and_iterates_ascending) {
     CombatState forward, backward;
     for (const EntityId id : {1u, 2u, 3u, 4u}) {
-        forward.pending_fire[id * 100] = FireSolution{id, 0, 0, 0, 0, 0, 0, true};
+        forward.pending_fire[id * 100] = FireSolution{id, 0, 0, 0, to_amount(0), 0, 0, true};
         forward.explicit_attack_targets.insert(id);
     }
     for (const EntityId id : {4u, 3u, 2u, 1u}) {
-        backward.pending_fire[id * 100] = FireSolution{id, 0, 0, 0, 0, 0, 0, true};
+        backward.pending_fire[id * 100] = FireSolution{id, 0, 0, 0, to_amount(0), 0, 0, true};
         backward.explicit_attack_targets.insert(id);
     }
     check(combat_bytes(forward) == combat_bytes(backward), "insertion order is not part of the state");
@@ -116,7 +116,7 @@ TEST(every_combat_field_is_covered_by_the_bytes) {
         return combat_bytes(state) != reference;
     };
     check(!changed([](CombatState&) {}), "an untouched copy matches");
-    check(changed([](CombatState& s) { s.pending_fire.at(40).damage += 1.0f; }), "shot damage");
+    check(changed([](CombatState& s) { s.pending_fire.at(40).damage += to_amount(1.0f); }), "shot damage");
     check(changed([](CombatState& s) { s.pending_fire.at(40).target_id = 8; }), "shot target");
     check(changed([](CombatState& s) { s.pending_fire.at(3).valid = true; }), "shot validity");
     check(changed([](CombatState& s) { s.pending_fire.erase(3); }), "a shot being gone");
@@ -145,7 +145,7 @@ TEST(a_shell_in_flight_changes_the_full_simulation_hash) {
         simulation->enable_ai(false);
     }
     check(quiet.full_state_hash() == firing.full_state_hash(), "two fresh matches agree");
-    firing.combat_manager().projectile_manager().spawn(0.0f, 0.0f, 1.0f, 0.0f, 50.0f, 10.0f, 0.0f, 5.0f, FactionId::MASS_WARFARE);
+    firing.combat_manager().projectile_manager().spawn(0.0f, 0.0f, 1.0f, 0.0f, 50.0f, to_amount(10.0f), 0.0f, 5.0f, FactionId::MASS_WARFARE);
     check(quiet.full_state_hash() != firing.full_state_hash(), "a shell in flight is part of the state");
     firing.combat_manager().state().explicit_attack_targets.insert(1);
     const auto with_order = firing.full_state_hash();

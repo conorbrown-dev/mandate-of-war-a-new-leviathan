@@ -24,12 +24,15 @@ struct Velocity {
 };
 
 struct Health {
-    Health() : current(0.0f), max(1.0f), is_dead(false) {}
-    Health(float c, float m) : current(c), max(m), is_dead(c <= 0.0f) {}
-    Health(float c, float m, bool d) : current(c), max(m), is_dead(d) {}
-    
-    float current;
-    float max;
+    Health() : max(Amount::one()), is_dead(false) {}
+    Health(Amount c, Amount m) : current(c), max(m), is_dead(c <= Amount::zero()) {}
+    Health(Amount c, Amount m, bool d) : current(c), max(m), is_dead(d) {}
+    // Unit data and test fixtures still give these as numbers.
+    Health(Coord c, Coord m) : Health(to_amount(c), to_amount(m)) {}
+    Health(Coord c, Coord m, bool d) : Health(to_amount(c), to_amount(m), d) {}
+
+    Amount current;
+    Amount max;
     bool is_dead;
 };
 

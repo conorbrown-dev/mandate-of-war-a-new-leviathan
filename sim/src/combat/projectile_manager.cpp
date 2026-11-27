@@ -18,7 +18,7 @@ ProjectileManager::ProjectileManager(size_t max_projectiles) {
 }
 
 void ProjectileManager::spawn(Coord x, Coord y, Coord vel_x, Coord vel_y,
-                              Coord speed, Coord damage, Coord aoe_radius,
+                              Coord speed, Amount damage, Coord aoe_radius,
                               Coord max_lifetime, FactionId faction_id,
                               bool hits_ground, bool hits_air,
                               Coord max_target_altitude) {
@@ -135,14 +135,14 @@ void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, C
     }
 }
 
-void ProjectileManager::apply_damage(EntityId entity_id, Coord damage, ComponentManager& component_manager) {
+void ProjectileManager::apply_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager) {
     auto* health = component_manager.get_component<Health>(entity_id);
     if (health) {
-        if (event_sink_ && !health->is_dead && damage > 0.0f)
+        if (event_sink_ && !health->is_dead && damage > Amount::zero())
             event_sink_(CombatEventKind::HIT, entity_id, 0.0f, 0.0f);
         health->current -= damage;
-        if (health->current <= 0.0f) {
-            health->current = 0.0f;
+        if (health->current <= Amount::zero()) {
+            health->current = Amount::zero();
             health->is_dead = true;
         }
     }

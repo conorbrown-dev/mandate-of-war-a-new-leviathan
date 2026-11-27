@@ -78,7 +78,7 @@ TEST(port_network_state_is_fully_written) {
     };
     check(!change_is_visible<Net>(setup, [](Net&) {}), "an untouched copy matches");
     check(change_is_visible<Net>(setup, [](Net& n) { n.set_owner(4, 1); }), "port owner");
-    check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->hp -= 1.0f; }), "port hit points");
+    check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->hp -= to_amount(1.0f); }), "port hit points");
     check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->destroyed = true; }), "ruins");
     check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->claimant = 2; }), "claimant");
     check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->hold_ticks = 99; }), "capture progress");

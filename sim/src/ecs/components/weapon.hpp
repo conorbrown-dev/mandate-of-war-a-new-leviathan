@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "simulation/coord.hpp"
+
 namespace rts {
 
 // A weapon reaches this altitude unless its unit data says otherwise. Ordinary
@@ -9,7 +11,7 @@ namespace rts {
 constexpr float DEFAULT_WEAPON_CEILING_METERS = 15000.0f;
 
 struct Weapon {
-    float damage;
+    Amount damage;
     float range;
     float fire_rate;
     float last_fired;

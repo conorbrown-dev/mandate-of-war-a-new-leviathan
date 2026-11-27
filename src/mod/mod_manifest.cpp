@@ -492,7 +492,8 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     auto* faction = components.get_component<Faction>(entity.id);
     if (!health || !weapon || !faction) return {};
     *health = {found->health, found->health};
-    *weapon = {found->attack_range, found->attack_damage, found->attack_cooldown, 0.0f,
+    // Known fault, kept as it is by this change: damage and range are the wrong way round here.
+    *weapon = {to_amount(found->attack_range), found->attack_damage, found->attack_cooldown, 0.0f,
                found->attack_range, 0.5f, 0.0f, 0};
     *faction = {faction_id};
     components.add_component(entity.id, UnitData{found->speed, found->view_range});

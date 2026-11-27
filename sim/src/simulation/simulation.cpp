@@ -243,8 +243,8 @@ SimulationState Simulation::get_state() const {
             }
             
             if (hp) {
-                temp_health_curr.push_back(hp->current);
-                temp_health_max.push_back(hp->max);
+                temp_health_curr.push_back(to_coord(hp->current));
+                temp_health_max.push_back(to_coord(hp->max));
                 temp_is_dead.push_back(hp->is_dead ? 1 : 0);
             } else {
                 temp_health_curr.push_back(0.0f);
@@ -298,13 +298,13 @@ Entity Simulation::create_unit(float x, float y) {
     
     Position pos = {x, y, 0.0f};
     Velocity vel = {0.0f, 0.0f, 0.0f};
-    Health hp = {100.0f, 100.0f};
+    Health hp = {Amount::from_int(100), Amount::from_int(100)};
     
     Material mat = {Amount::from_int(100), Amount::from_int(1000), Amount::zero()};
     
     Faction faction = {FactionId::ELITE_PRECISION};
     
-    Weapon wep = {10.0f, 100.0f, 1.0f, 0.0f, 200.0f, 0.5f, 0.0f, 0};
+    Weapon wep = {Amount::from_int(10), 100.0f, 1.0f, 0.0f, 200.0f, 0.5f, 0.0f, 0};
     
     component_manager_.add_component(entity.id, pos);
     component_manager_.add_component(entity.id, vel);
@@ -768,7 +768,7 @@ bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
         const auto* position = component_manager_.get_component<Position>(enemy);
         const auto* data = component_manager_.get_component<UnitData>(enemy);
         const auto* weapon = component_manager_.get_component<Weapon>(enemy);
-        if (!position || !data || !weapon || weapon->damage <= 0.0f) continue;
+        if (!position || !data || !weapon || weapon->damage <= Amount::zero()) continue;
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(data->unit_type));
         if (prototype == get_unit_prototypes().end() || !prototype->second.is_naval) continue;
         const float along = std::clamp(((position->x - port->entry_x) * lane_x + (position->y - port->entry_y) * lane_y) / lane_length_squared, 0.0f, 1.0f);
@@ -997,15 +997,15 @@ void Simulation::repair_ports() {
         }
         if (engineers == 0) continue;
         Port* port = port_network_.mutable_port(id);
-        const float repaired = std::min(kPortMaxHealth - port->hp, kPortRepairRate * static_cast<float>(engineers) * kTickSeconds);
-        if (repaired <= 0.0f || !production_manager_.deduct_faction_resources(static_cast<FactionId>(port->owner), mow::sim::product(to_amount(repaired), kPortRepairCostPerHealth), Amount::zero())) continue;
-        port->hp = std::min(kPortMaxHealth, port->hp + repaired);
+        const Amount repaired = mow::sim::min(kPortMaxHealth - port->hp, mow::sim::per_tick(kPortRepairRate) * engineers);
+        if (repaired <= Amount::zero() || !production_manager_.deduct_faction_resources(static_cast<FactionId>(port->owner), mow::sim::product(repaired, kPortRepairCostPerHealth), Amount::zero())) continue;
+        port->hp = mow::sim::min(kPortMaxHealth, port->hp + repaired);
         // A standing port's hit points live on its facility; repair mends that.
         if (port->entity != INVALID_ENTITY) {
             if (auto* facility = component_manager_.get_component<Health>(port->entity))
-                facility->current = std::min(kPortMaxHealth, facility->current + repaired);
+                facility->current = mow::sim::min(kPortMaxHealth, facility->current + repaired);
         }
-        if (port->destroyed && port->hp >= kPortMaxHealth * kPortServiceFraction) port->destroyed = false;
+        if (port->destroyed && port->hp >= kPortServiceHealth) port->destroyed = false;
     }
 }
 
@@ -1024,9 +1024,9 @@ void Simulation::sync_port_facilities() {
         }
         if (alive) {
             const auto* health = component_manager_.get_component<Health>(port->entity);
-            if (health) port->hp = std::clamp(health->current, 0.0f, kPortMaxHealth);
-            if (!health || health->is_dead || health->current <= 0.0f) {
-                port->hp = 0.0f;
+            if (health) port->hp = mow::sim::clamp(health->current, Amount::zero(), kPortMaxHealth);
+            if (!health || health->is_dead || health->current <= Amount::zero()) {
+                port->hp = Amount::zero();
                 port->destroyed = true;
                 destroy_unit(port->entity);
                 port->entity = INVALID_ENTITY;
@@ -1034,7 +1034,7 @@ void Simulation::sync_port_facilities() {
             }
         } else if (port->entity != INVALID_ENTITY) {
             // The facility was removed elsewhere: it was destroyed.
-            port->hp = 0.0f;
+            port->hp = Amount::zero();
             port->destroyed = true;
             port->entity = INVALID_ENTITY;
         }
@@ -1503,7 +1503,7 @@ void Simulation::defend_area(EntityId entity, float x, float y) {
 bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
     const auto* position = component_manager_.get_component<Position>(target);
     const auto* hp = component_manager_.get_component<Health>(target);
-    if (!position || !hp || hp->is_dead || hp->current <= 0) return false;
+    if (!position || !hp || hp->is_dead || hp->current <= Amount::zero()) return false;
     if (vision_active_) return is_watched(faction, target, position->x, position->y);
     return is_position_visible_to(faction, position->x, position->y);
 }
@@ -1518,7 +1518,7 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, float x, floa
     for (auto enemy : spatial_grid().query_in_region(x, y, max_range)) {
         const auto* enemy_faction = component_manager_.get_component<Faction>(enemy);
         const auto* health = component_manager_.get_component<Health>(enemy);
-        if (!enemy_faction || !health || health->is_dead || health->current <= 0) continue;
+        if (!enemy_faction || !health || health->is_dead || health->current <= Amount::zero()) continue;
         if (enemy_faction->faction_id == faction) continue;
         
         const auto* position = component_manager_.get_component<Position>(enemy);
@@ -1553,7 +1553,7 @@ bool Simulation::is_position_visible_to(FactionId faction, float x, float y) con
             const auto* sensor = component_manager_.get_component<UnitData>(observer);
             const auto* weapon = component_manager_.get_component<Weapon>(observer);
             const auto* origin = component_manager_.get_component<Position>(observer);
-            if (!health || health->is_dead || health->current <= 0 || !origin) continue;
+            if (!health || health->is_dead || health->current <= Amount::zero() || !origin) continue;
             const auto range = sensor ? sensor->view_range : (weapon ? weapon->range : 0);
             if (is_finite(range) && range > 0 && reaches(origin->x, origin->y, range)) return true;
         }
@@ -1565,7 +1565,7 @@ bool Simulation::is_position_visible_to(FactionId faction, float x, float y) con
         const auto* sensor = component_manager_.get_component<UnitData>(observer);
         const auto* weapon = component_manager_.get_component<Weapon>(observer);
         const auto* origin = component_manager_.get_component<Position>(observer);
-        if (!owner || owner->faction_id != faction || !health || health->is_dead || health->current <= 0 || !origin) continue;
+        if (!owner || owner->faction_id != faction || !health || health->is_dead || health->current <= Amount::zero() || !origin) continue;
         // Legacy untyped benchmark units use weapon range as their sensor.
         const float range = sensor ? sensor->view_range : (weapon ? weapon->range : 0);
         const float dx = origin->x - x, dy = origin->y - y;
@@ -1597,8 +1597,8 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         log_message("VALIDATE_FAIL: faction mismatch (entity=%u faction=%u player=%u)\n", cmd.entity_id, static_cast<uint8_t>(owner->faction_id), cmd.player_id);
         return false;
     }
-    if (!health || health->is_dead || health->current <= 0) {
-        log_message("VALIDATE_FAIL: no Health or dead (entity=%u current=%.1f is_dead=%d)\n", cmd.entity_id, health ? health->current : -1.0f, health ? health->is_dead : -1);
+    if (!health || health->is_dead || health->current <= Amount::zero()) {
+        log_message("VALIDATE_FAIL: no Health or dead (entity=%u current=%.1f is_dead=%d)\n", cmd.entity_id, health ? to_coord(health->current) : -1.0f, health ? health->is_dead : -1);
         return false;
     }
     if (cmd.cmd_type == static_cast<uint8_t>(CommandType::HARVEST)) {
@@ -1648,7 +1648,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const auto* hp = component_manager_.get_component<Health>(cmd.extra);
         // A weapon is only ordered onto what it can engage: no tank guns at jets.
         const auto* weapon = component_manager_.get_component<Weapon>(cmd.entity_id);
-        return target && hp && !hp->is_dead && hp->current > 0 && target->faction_id != owner->faction_id &&
+        return target && hp && !hp->is_dead && hp->current > Amount::zero() && target->faction_id != owner->faction_id &&
                weapon && weapon_reaches(weapon->hits_ground, weapon->hits_air, is_air_target(component_manager_, cmd.extra)) &&
                is_visible_to(owner->faction_id, cmd.extra);
     }
@@ -2505,7 +2505,7 @@ void Simulation::separate_ground_units() {
     Fixed max_radius;
     for (const auto id : component_manager_.entities_with<Position, GroundSteering>(entity_manager_.get_entities())) {
         const auto* health = component_manager_.get_component<Health>(id);
-        if (health && (health->is_dead || health->current <= 0)) continue;
+        if (health && (health->is_dead || health->current <= Amount::zero())) continue;
         auto* pos = component_manager_.get_component<Position>(id);
         auto* steering = component_manager_.get_component<GroundSteering>(id);
         if (!pos || !steering || !is_finite(pos->x) || !is_finite(pos->y)) continue;
@@ -2985,7 +2985,7 @@ void Simulation::combat_phase() {
             const auto* sensor = component_manager_.get_component<UnitData>(id);
             const auto* weapon = component_manager_.get_component<Weapon>(id);
             const auto* position = component_manager_.get_component<Position>(id);
-            if (!owner || !health || health->is_dead || health->current <= 0 || !position ||
+            if (!owner || !health || health->is_dead || health->current <= Amount::zero() || !position ||
                 (!sensor && !weapon)) continue;
             const size_t index = static_cast<size_t>(owner->faction_id);
             if (index < combat_observers_.size()) combat_observers_[index].push_back(id);
@@ -2997,7 +2997,7 @@ void Simulation::combat_phase() {
     const auto entities = entity_manager_.get_entities();
     for (auto id : entities) {
         const auto* health = component_manager_.get_component<Health>(id);
-        if (health && (health->is_dead || health->current <= 0)) destroy_unit(id);
+        if (health && (health->is_dead || health->current <= Amount::zero())) destroy_unit(id);
     }
 }
 
@@ -3569,7 +3569,7 @@ void Simulation::refresh_vision() {
     for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
         const auto* sensor = component_manager_.get_component<UnitData>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
-        if (!sensor || (sensor->view_range <= 0.0f && sensor->intel_range <= 0.0f) || (health && (health->is_dead || health->current <= 0.0f))) continue;
+        if (!sensor || (sensor->view_range <= 0.0f && sensor->intel_range <= 0.0f) || (health && (health->is_dead || health->current <= Amount::zero()))) continue;
         const auto* position = component_manager_.get_component<Position>(entity);
         intel_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id,
                           position->x, position->y, sensor->intel_range,
@@ -3657,7 +3657,8 @@ uint64_t Simulation::state_hash() const {
             mix(&position->y, sizeof(position->y));
         }
         if (const auto* health = component_manager_.get_component<Health>(entity)) {
-            mix(&health->current, sizeof(health->current));
+            const Coord health_left = to_coord(health->current);
+            mix(&health_left, sizeof(health_left));
             mix(&health->is_dead, sizeof(health->is_dead));
         }
     }
@@ -4342,8 +4343,8 @@ bool Simulation::get_unit_steering_state(EntityId entity, float& heading, float&
 bool Simulation::get_unit_health(EntityId entity, float& current, float& max) {
     auto* health = component_manager_.get_component<Health>(entity);
     if (!health) return false;
-    current = health->current;
-    max = health->max;
+    current = to_coord(health->current);
+    max = to_coord(health->max);
     return true;
 }
 
@@ -4355,8 +4356,8 @@ bool Simulation::get_unit_is_dead(EntityId entity) {
 bool Simulation::apply_damage(EntityId entity, float damage) {
     auto* health = component_manager_.get_component<Health>(entity);
     if (!health) return false;
-    health->current -= damage;
-    health->is_dead = health->current <= 0.0f;
+    health->current -= to_amount(damage);
+    health->is_dead = health->current <= Amount::zero();
     return true;
 }
 
@@ -4374,7 +4375,7 @@ void Simulation::destroy_unit(EntityId entity) {
         return;
     }
     const auto* dead_health = component_manager_.get_component<Health>(entity);
-    if (dead_health && (dead_health->is_dead || dead_health->current <= 0))
+    if (dead_health && (dead_health->is_dead || dead_health->current <= Amount::zero()))
         record_combat_event(CombatEventKind::DESTROYED, entity);
     auto& production = production_manager_;
     production.production_lines().erase(entity);
@@ -4609,7 +4610,7 @@ extern "C" {
         float dx = target_x - pos->x;
         float dy = target_y - pos->y;
         float speed = weapon->projectile_speed;
-        float damage = weapon->damage;
+        const Amount damage = weapon->damage;
         float aoe_radius = weapon->aoe_radius;
         
         auto* faction = get_simulation()->component_manager().get_component<Faction>(static_cast<EntityId>(entity_id));

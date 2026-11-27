@@ -16,7 +16,7 @@ struct FireSolution {
     Coord aim_x;
     Coord aim_y;
     Coord projectile_speed;
-    Coord damage;
+    Amount damage;
     Coord aoe_radius;
     Coord lead_bias;
     bool valid;

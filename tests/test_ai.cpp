@@ -65,7 +65,7 @@ TEST(ai_visibility_rejects_dead_and_invalid_sensors) {
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Dead enemy must not be perceived as active");
     sim.component_manager().get_component<Health>(enemy)->is_dead = false;
-    sim.component_manager().get_component<Health>(observer)->current = 0;
+    sim.component_manager().get_component<Health>(observer)->current = to_amount(0);
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_visible_units().empty(), "Dead observer must not remain controllable");
     require(sim.ai_manager().get_enemy_units().empty(), "Dead observer must not reveal enemies");
@@ -142,7 +142,7 @@ TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
     const auto damaged = sim.create_unit_with_type(6, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     const auto enemy = sim.create_unit_with_type(15, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     auto* health = sim.component_manager().get_component<Health>(damaged);
-    health->current = health->max * 0.25f;
+    health->current = mow::sim::times(health->max, Fixed::from_ratio(1, 4));
 
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
     for_ms(1000, [&] { sim.ai_manager().update(); });

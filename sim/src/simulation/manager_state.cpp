@@ -96,7 +96,7 @@ void PortNetwork::write(ByteWriter& out) const {
         out.i32(port.owner);
         out.i32(port.claimant);
         out.u32(port.hold_ticks);
-        put_f32(out, port.hp);
+        put_amount(out, port.hp);
         out.boolean(port.destroyed);
         out.u32(port.entity);
     }
@@ -394,7 +394,7 @@ bool PortNetwork::read(ByteReader& in) {
         port.owner = in.i32();
         port.claimant = in.i32();
         port.hold_ticks = in.u32();
-        port.hp = get_f32(in);
+        port.hp = get_amount(in);
         port.destroyed = in.boolean();
         port.entity = in.u32();
         if (!in.ok() || key != port.id || !ports_.emplace(key, port).second) return false;

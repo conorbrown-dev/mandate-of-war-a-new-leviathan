@@ -1,5 +1,6 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -62,7 +63,7 @@ constexpr int MAX_UNITS_PER_PLAYER = 2000;
 constexpr float DEFAULT_FLIGHT_ALTITUDE_METERS = 1500.0f;
 
 struct WeaponProfile {
-    float damage = 0.0f;
+    Amount damage;
     float range = 0.0f;
     float fire_rate = 1.0f;
     float projectile_speed = 1.0f;
@@ -150,13 +151,12 @@ struct UnitPrototype {
     int figures = 0;
 };
 
-// Share of its soldiers a unit still has. An infantry formation fights with the
+// Share of its soldiers a unit still has, from 0 to 1. An infantry formation fights with the
 // strength it has left: its damage per shot is scaled by this. Every other unit
 // (soldiers == 0) always returns 1.
-inline float formation_strength_fraction(int soldiers, float hp, float max_hp) {
-    if (soldiers <= 0 || max_hp <= 0.0f) return 1.0f;
-    const float fraction = hp / max_hp;
-    return fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
+inline Amount formation_strength_fraction(int soldiers, Amount hp, Amount max_hp) {
+    if (soldiers <= 0 || max_hp <= Amount::zero()) return Amount::one();
+    return mow::sim::clamp(Amount::from_ratio(hp.raw(), max_hp.raw()), Amount::zero(), Amount::one());
 }
 
 // Unit production data keyed by UnitType

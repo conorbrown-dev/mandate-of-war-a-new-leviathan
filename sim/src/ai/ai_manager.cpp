@@ -372,7 +372,7 @@ void AIManager::update_port_repair() {
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner != static_cast<int>(state_.faction_id)) continue;
         // A port that is merely scratched is left alone; a ruin or a battered one is worth the trip.
-        if (!port.destroyed && port.hp > kPortMaxHealth * 0.7f) continue;
+        if (!port.destroyed && port.hp > mow::sim::product(kPortMaxHealth, Amount::from_ratio(7, 10))) continue;
         const auto distance = motion::distance_between(ex, ey, port.x, port.y);
         if (distance < best) {
             best = distance;
@@ -492,7 +492,7 @@ void AIManager::update_visibility() {
     auto& components = simulation_->component_manager();
     const auto alive = [&components](EntityId id) {
         const auto* health = components.get_component<Health>(id);
-        return health && !health->is_dead && health->current > 0.0f;
+        return health && !health->is_dead && health->current > Amount::zero();
     };
     // The legacy visible_units API denotes owned, controllable units.
     for (EntityId id : simulation_->get_entity_list()) {
@@ -771,7 +771,7 @@ bool AIManager::holding_for_repair(Amount price) const {
     if (state_.port_repair_target == 0) return false;
     const Port* port = simulation_->port_network().port(state_.port_repair_target);
     if (!port) return false;
-    const Amount needed = mow::sim::product(to_amount(kPortMaxHealth - port->hp), kPortRepairCostPerHealth);
+    const Amount needed = mow::sim::product(kPortMaxHealth - port->hp, kPortRepairCostPerHealth);
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
     return store == storages.end() || store->second.tactical.materials.current - price < needed;
@@ -959,7 +959,8 @@ void AIManager::attack_enemy() {
         if (!position || !weapon || !sensor || sensor->speed <= 0) continue;
         ++ordered;
         const auto* health = simulation_->component_manager().get_component<Health>(unit);
-        if (state_.difficulty.retreat_health > 0.0f && health && health->max > 0.0f && health->current / health->max <= state_.difficulty.retreat_health) {
+        if (state_.difficulty.retreat_health > 0.0f && health && health->max > Amount::zero() &&
+            health->current <= mow::sim::product(health->max, to_amount(state_.difficulty.retreat_health))) {
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                                         simulation_->get_unit_x(base), simulation_->get_unit_y(base));
             continue;

@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "combat/projectile_manager.hpp"
 #include "ecs/component_manager.hpp"
+#include "ecs/components/faction.hpp"
 #include "logistics/logistics.hpp"
 #include "simulation/coord.hpp"
 #include "simulation/simulation.hpp"
@@ -97,6 +99,37 @@ TEST(an_aircraft_runs_dry_on_the_exact_tick) {
     check(components.get_component<Aircraft>(3)->status == Aircraft::Status::AIRBORNE, "still flying after 1999 ticks");
     logistics.update_aircraft_endurance(3);
     check(components.get_component<Aircraft>(3)->status == Aircraft::Status::CRASHED, "dry on tick 2000, not a tick late");
+}
+
+TEST(weapon_damage_is_read_from_the_data_as_the_exact_decimal) {
+    // 77.6 held as a float is already 77.599998, so damage never passes through one.
+    int decimals = 0, heaviest = 0;
+    for (const auto& [type, prototype] : get_unit_prototypes()) {
+        const std::int64_t raw = prototype.weapon.damage.raw();
+        check(raw % 10000 == 0, "the data has at most two decimals, and they all survive");
+        decimals += raw % 1000000 != 0 ? 1 : 0;
+        heaviest += prototype.weapon.damage == Amount::from_ratio(776, 10) ? 1 : 0;
+    }
+    check(decimals > 0 && heaviest > 0, "the data really has decimals, 77.6 among them");
+}
+
+TEST(the_shot_that_should_destroy_a_target_does) {
+    // A brigade's 8,100 hit points are exactly 750 shots of 10.8. Floating point left it 0.059
+    // alive after the 750th.
+    ComponentManager components;
+    SpatialGrid grid(10);
+    components.add_component(EntityId{1}, Position{5, 0, 0});
+    components.add_component(EntityId{1}, Health{8100, 8100});
+    components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
+    grid.insert(1, 5, 0);
+    ProjectileManager shells(1);
+    for (int shot = 1; shot <= 750; ++shot) {
+        check(!components.get_component<Health>(1)->is_dead, "still standing before its last shot");
+        shells.spawn(0.0f, 0.0f, 1.0f, 0.0f, 200.0f, amount_from_data(10.8), 0.0f, 3.0f, FactionId::ELITE_PRECISION);
+        shells.update(grid, components);
+    }
+    check(components.get_component<Health>(1)->is_dead && components.get_component<Health>(1)->current == Amount::zero(),
+          "the 750th shot destroys it");
 }
 
 TEST(todays_unit_data_and_map_values_become_exact_amounts) {

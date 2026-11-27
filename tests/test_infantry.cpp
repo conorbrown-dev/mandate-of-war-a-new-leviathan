@@ -77,14 +77,14 @@ TEST(only_companies_can_be_dropped_by_parachute) {
 
 TEST(vehicles_have_no_soldiers) {
     require(get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).soldiers == 0, "a tank is not a formation");
-    require(formation_strength_fraction(0, 10.0f, 500.0f) == 1.0f, "a vehicle always fires at full strength");
+    require(formation_strength_fraction(0, Amount::from_int(10), Amount::from_int(500)) == Amount::one(), "a vehicle always fires at full strength");
 }
 
 TEST(strength_fraction_follows_hit_points_and_stays_in_range) {
-    require(std::fabs(formation_strength_fraction(120, 300.0f, 300.0f) - 1.0f) < 1e-6f, "unhurt is full strength");
-    require(std::fabs(formation_strength_fraction(120, 75.0f, 300.0f) - 0.25f) < 1e-6f, "a quarter of the hit points is a quarter strength");
-    require(formation_strength_fraction(120, -5.0f, 300.0f) == 0.0f, "never below zero");
-    require(formation_strength_fraction(120, 400.0f, 300.0f) == 1.0f, "never above one");
+    require(formation_strength_fraction(120, Amount::from_int(300), Amount::from_int(300)) == Amount::one(), "unhurt is full strength");
+    require(formation_strength_fraction(120, Amount::from_int(75), Amount::from_int(300)) == Amount::from_ratio(1, 4), "a quarter of the hit points is a quarter strength");
+    require(formation_strength_fraction(120, Amount::from_int(-5), Amount::from_int(300)) == Amount::zero(), "never below zero");
+    require(formation_strength_fraction(120, Amount::from_int(400), Amount::from_int(300)) == Amount::one(), "never above one");
 }
 
 TEST(a_formation_that_has_lost_soldiers_fires_less_damage) {

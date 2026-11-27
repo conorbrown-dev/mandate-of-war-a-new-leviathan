@@ -14,7 +14,7 @@ TEST(projectile_manager_spawns_projectiles) {
     
     ProjectileManager pm(100);
     
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, 25.0f, 10.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     if (pm.active_count() != 1) {
         throw std::runtime_error("Should have 1 active projectile");
@@ -28,7 +28,7 @@ TEST(projectile_manager_updates_trajectory) {
     SpatialGrid grid(100.0f);
     ComponentManager cm;
     
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, 25.0f, 10.0f, 0.5f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.5f, FactionId::ELITE_PRECISION);
     
     for_ms(1000, [&] { pm.update(grid, cm); });
     
@@ -52,7 +52,7 @@ TEST(projectile_manager_apply_damage) {
     auto entities_before = grid.query_in_region(100.0f, 100.0f, 15.0f);
     (void)entities_before;
     
-    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, 25.0f, 15.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
@@ -63,8 +63,8 @@ TEST(projectile_manager_apply_damage) {
     if (!health) {
         throw std::runtime_error("Health component should exist");
     }
-    if (health->current != 75.0f) {
-        std::string msg = "Health should be reduced by 25, got " + std::to_string(health->current) + 
+    if (to_coord(health->current) != 75.0f) {
+        std::string msg = "Health should be reduced by 25, got " + std::to_string(to_coord(health->current)) + 
                          " (entities_before=" + std::to_string(entities_before.size()) +
                          ", entities_after=" + std::to_string(entities_after.size()) +
                          ", projectiles=" + std::to_string(projectile_count) + ")";
@@ -95,7 +95,7 @@ TEST(projectile_manager_aoe_damage) {
     cm.add_component<Health>(e3.id, Health{100.0f, 100.0f, false});
     grid.insert(e3.id, 200.0f, 200.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, 25.0f, 15.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
@@ -117,16 +117,16 @@ TEST(projectile_manager_aoe_damage) {
         throw std::runtime_error(msg);
     }
     
-    if (h1->current != 75.0f) {
-        msg = "e1 (in center) should take damage, got " + std::to_string(h1->current);
+    if (to_coord(h1->current) != 75.0f) {
+        msg = "e1 (in center) should take damage, got " + std::to_string(to_coord(h1->current));
         throw std::runtime_error(msg);
     }
-    if (h2->current != 75.0f) {
-        msg = "e2 (in AoE) should take damage, got " + std::to_string(h2->current);
+    if (to_coord(h2->current) != 75.0f) {
+        msg = "e2 (in AoE) should take damage, got " + std::to_string(to_coord(h2->current));
         throw std::runtime_error(msg);
     }
-    if (h3->current != 100.0f) {
-        msg = "e3 (outside AoE) should not take damage, got " + std::to_string(h3->current);
+    if (to_coord(h3->current) != 100.0f) {
+        msg = "e3 (outside AoE) should not take damage, got " + std::to_string(to_coord(h3->current));
         throw std::runtime_error(msg);
     }
 }
@@ -138,7 +138,7 @@ TEST(projectile_manager_expires_lifetime) {
     SpatialGrid grid(100.0f);
     ComponentManager cm;
     
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, 25.0f, 10.0f, 0.1f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.1f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
@@ -230,13 +230,13 @@ TEST(airborne_fighter_fires_at_ground_and_air_targets) {
             target_aircraft->status = Aircraft::Status::AIRBORNE;
         }
         auto* health = sim.component_manager().get_component<Health>(target);
-        const float before = health->current;
+        const float before = to_coord(health->current);
         sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
         if (sim.combat_manager().projectile_manager().total_spawned() == 0)
             throw std::runtime_error(airborne_target ? "Fighter did not fire at an aircraft" : "Fighter did not fire at a ground unit");
-        for (int tick = 0; tick < 20 && health->current == before; ++tick)
+        for (int tick = 0; tick < 20 && to_coord(health->current) == before; ++tick)
             sim.combat_manager().projectile_manager().update(sim.spatial_grid(), sim.component_manager());
-        if (health->current >= before)
+        if (to_coord(health->current) >= before)
             throw std::runtime_error(airborne_target ? "Fighter did not damage an aircraft" : "Fighter did not damage a ground unit");
         sim.stop();
     }
@@ -271,7 +271,7 @@ TEST(projectile_manager_health_death) {
     cm.add_component<Health>(entity.id, Health{20.0f, 100.0f, false});
     grid.insert(entity.id, 100.0f, 100.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, 25.0f, 15.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     pm.update(grid, cm);
     
     auto* health = cm.get_component<Health>(entity.id);
@@ -334,7 +334,7 @@ TEST(projectile_manager_source_filtering) {
     grid.insert(target.id, 150.0f, 100.0f);
     
     printf("Before update: shooter at (100,100), target at (150,100)\n");
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, 50.0f, 20.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(50.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     printf("After spawn: projectile count = %zu\n", pm.active_count());
     
@@ -351,12 +351,12 @@ TEST(projectile_manager_source_filtering) {
         throw std::runtime_error("Health components should exist");
     }
     
-    if (shooter_health->current != 100.0f) {
-        std::string error = "Shooter (same faction) should not take damage, got " + std::to_string(shooter_health->current);
+    if (to_coord(shooter_health->current) != 100.0f) {
+        std::string error = "Shooter (same faction) should not take damage, got " + std::to_string(to_coord(shooter_health->current));
         throw std::runtime_error(error);
     }
-    if (target_health->current != 50.0f) {
-        std::string error = "Target (no faction) should take damage equal to projectile damage (50), got " + std::to_string(target_health->current);
+    if (to_coord(target_health->current) != 50.0f) {
+        std::string error = "Target (no faction) should take damage equal to projectile damage (50), got " + std::to_string(to_coord(target_health->current));
         throw std::runtime_error(error);
     }
 }
@@ -393,7 +393,7 @@ TEST(projectile_manager_faction_filtering) {
     cm.add_component<Faction>(e3.id, Faction{FactionId::MASS_WARFARE});
     grid.insert(e3.id, 135.0f, 135.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, 25.0f, 20.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* h1 = cm.get_component<Health>(e1.id);
@@ -408,13 +408,13 @@ TEST(projectile_manager_faction_filtering) {
     fprintf(stderr, "e2 health = %.2f\n", h2->current);
     fprintf(stderr, "e3 health = %.2f\n", h3->current);
     
-    if (h1->current != 100.0f) {
+    if (to_coord(h1->current) != 100.0f) {
         throw std::runtime_error("e1 (same faction at center) should NOT take damage (faction filter)");
     }
-    if (h2->current != 100.0f) {
+    if (to_coord(h2->current) != 100.0f) {
         throw std::runtime_error("e2 (same faction in AoE) should NOT take damage (faction filter)");
     }
-    if (h3->current != 75.0f) {
+    if (to_coord(h3->current) != 75.0f) {
         throw std::runtime_error("e3 (opposing faction in AoE) should take damage");
     }
 }
@@ -505,7 +505,7 @@ TEST(projectile_manager_friendly_fire_disabled) {
     cm.add_component<Faction>(ally.id, Faction{FactionId::ELITE_PRECISION});
     grid.insert(ally.id, 110.0f, 110.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, 25.0f, 20.0f, 2.0f, FactionId::ELITE_PRECISION);
+    pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* shooter_health = cm.get_component<Health>(shooter.id);
@@ -515,10 +515,10 @@ TEST(projectile_manager_friendly_fire_disabled) {
         throw std::runtime_error("Health components should exist");
     }
     
-    if (shooter_health->current != 100.0f) {
+    if (to_coord(shooter_health->current) != 100.0f) {
         throw std::runtime_error("Shooter should not damage self");
     }
-    if (ally_health->current != 100.0f) {
+    if (to_coord(ally_health->current) != 100.0f) {
         throw std::runtime_error("Ally should not take friendly fire damage");
     }
 }

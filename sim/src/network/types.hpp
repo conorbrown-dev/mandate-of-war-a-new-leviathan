@@ -192,11 +192,18 @@ static_assert(sizeof(ConnectionHandshake) == 220, "ConnectionHandshake should be
 static_assert(sizeof(FrameCommandBatch) == 5128, "FrameCommandBatch should be 5128 bytes");
 static_assert(sizeof(SnapshotChecksum) == 24, "SnapshotChecksum should be 24 bytes");
 
+// Health as the snapshot has always carried it, apart from the simulation's own type.
+struct SnapshotHealth {
+    Coord current;
+    Coord max;
+    bool is_dead;
+};
+
 struct EntitySnapshot {
     EntityId entity_id;
     Position position;
     Velocity velocity;
-    Health health;
+    SnapshotHealth health;
     uint8_t alive;
 };
 

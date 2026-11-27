@@ -155,8 +155,10 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         }
         return static_cast<float>(value->as_number());
     };
-    prototype.weapon = {weapon_number("damage"), weapon_number("range"), weapon_number("fire_rate"),
+    weapon_number("damage");   // checked here; kept as the exact decimal below
+    prototype.weapon = {Amount::zero(), weapon_number("range"), weapon_number("fire_rate"),
                         weapon_number("projectile_speed"), weapon_number("aoe_radius"), weapon_number("lead_bias")};
+    prototype.weapon.damage = amount_from_data(weapon->get("damage")->as_number());
     // "targets": which domains the weapon can engage, as real systems do. A
     // tank gun cannot engage a jet; a surface-to-air missile cannot engage a tank.
     if (const auto targets = weapon->get("targets"); targets) {
