@@ -1269,9 +1269,12 @@ public:
     }
 
     bool validate_road_placement(double start_x, double start_y, double end_x, double end_y) const {
-        return rts::runtime_simulation()->validate_road_placement(
-            static_cast<float>(start_x), static_cast<float>(start_y),
-            static_cast<float>(end_x), static_cast<float>(end_y));
+        const auto from_x = rts::edge::fixed_from(static_cast<float>(start_x));
+        const auto from_y = rts::edge::fixed_from(static_cast<float>(start_y));
+        const auto to_x = rts::edge::fixed_from(static_cast<float>(end_x));
+        const auto to_y = rts::edge::fixed_from(static_cast<float>(end_y));
+        return from_x && from_y && to_x && to_y &&
+            rts::runtime_simulation()->validate_road_placement(*from_x, *from_y, *to_x, *to_y);
     }
 
     bool queue_road(int64_t engineer_id, int64_t faction_id, double start_x, double start_y,

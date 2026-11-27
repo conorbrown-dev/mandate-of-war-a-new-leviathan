@@ -550,15 +550,15 @@ TEST(roads_validate_construct_and_apply_traversal_benefit) {
         -17500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING,
         FactionId::INDUSTRIAL_EXPERIMENTAL));
     check(base != INVALID_ENTITY && engineer != INVALID_ENTITY, "road test creates a faction base and engineer");
-    check(s.validate_road_placement(-17500.0f, -1500.0f, -15000.0f, -1500.0f),
+    check(s.validate_road_placement(to_fixed(-17500.0f), to_fixed(-1500.0f), to_fixed(-15000.0f), to_fixed(-1500.0f)),
           "road accepts a clear land route");
-    check(!s.validate_road_placement(-500.0f, 0.0f, 500.0f, 0.0f),
+    check(!s.validate_road_placement(to_fixed(-500.0f), to_fixed(0.0f), to_fixed(500.0f), to_fixed(0.0f)),
           "road rejects a route through the theater water channel");
     check(s.queue_road(engineer, FactionId::INDUSTRIAL_EXPERIMENTAL,
-                       -17500.0f, -1500.0f, -15000.0f, -1500.0f),
+                       to_fixed(-17500.0f), to_fixed(-1500.0f), to_fixed(-15000.0f), to_fixed(-1500.0f)),
           "engineer queues a paid road construction");
     check(s.queue_road(engineer, FactionId::INDUSTRIAL_EXPERIMENTAL,
-                       -15000.0f, -1500.0f, -12500.0f, -1500.0f),
+                       to_fixed(-15000.0f), to_fixed(-1500.0f), to_fixed(-12500.0f), to_fixed(-1500.0f)),
           "engineer queues a connected road segment");
 
     for (int tick = 0; tick < 700; ++tick) s.step();
@@ -568,7 +568,7 @@ TEST(roads_validate_construct_and_apply_traversal_benefit) {
     check(s.road_network().segments()[0].connected_segments.size() == 1 &&
           s.road_network().segments()[0].connected_segments.front() == s.road_network().segments()[1].id,
           "road segments record shared-endpoint connectivity");
-    check(get_road_settings().material_cost == Fixed::from_int(180) &&
+    check(get_road_settings().material_cost == Amount::from_int(180) &&
           get_road_settings().traversal_cost < Fixed::one(),
           "road construction balance is loaded from content data");
     const int road_cell_x = s.pathfinding().to_grid_x(-16000.0f);

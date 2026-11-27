@@ -39,7 +39,7 @@ TEST(a_road_order_is_a_command_that_runs_on_the_next_tick) {
     check(s.command_log().empty(), "(it is waiting in the queue, not in the log)");
     s.step();
     check(s.road_network().segments().size() == 1, "the next tick queues the road");
-    check(s.production_manager().storages().at(line).metal_storage == before - mow::sim::amount_of(get_road_settings().material_cost), "and pays for it once");
+    check(s.production_manager().storages().at(line).metal_storage == before - get_road_settings().material_cost, "and pays for it once");
     check(s.command_log().size() == 1 && s.command_log()[0].cmd_type == static_cast<uint8_t>(CommandType::QUEUE_ROAD),
           "the order is in the command log, so a replay contains it");
 }

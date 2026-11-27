@@ -323,11 +323,11 @@ public:
     // Queues the structure, with an earthworks job first when the ground needs it.
     bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x, Fixed y);
     bool validate_engineer_placement(Fixed x, Fixed y) const;
-    bool validate_road_placement(Coord start_x, Coord start_y, Coord end_x, Coord end_y) const;
-    bool queue_road(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y);
+    bool validate_road_placement(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) const;
+    bool queue_road(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y);
     // A finished public road, drawn and driven on from the start. It must lie
     // wholly on walkable land and be 50 m to 20 km long.
-    bool add_public_road(Coord start_x, Coord start_y, Coord end_x, Coord end_y);
+    bool add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y);
     const RoadNetwork& road_network() const { return road_network_; }
     void enable_theater_water_rules(bool enabled = true) { theater_water_rules_enabled_ = enabled; }
 

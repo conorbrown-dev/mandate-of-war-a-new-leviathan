@@ -21,6 +21,10 @@ struct OffRoadSettings {
 
 const OffRoadSettings& get_off_road_settings();
 // A unit type's wear factor (1 when it has none).
-Coord off_road_unit_factor(UnitType unit_type);
+Fixed off_road_unit_factor(UnitType unit_type);
+// What driving `distance` metres adds: metres x the amount per metre x the factors for the ground,
+// a road march and the kind of unit, multiplied exactly and rounded once to a millionth. Nothing for
+// a negative figure.
+Amount off_road_cost(Fixed distance, Fixed per_meter, Fixed ground_factor, Fixed march_factor, Fixed unit_factor);
 
 } // namespace rts

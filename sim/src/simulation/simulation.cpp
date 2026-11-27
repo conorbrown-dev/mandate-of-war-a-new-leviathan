@@ -1919,9 +1919,12 @@ std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, C
     }
     const auto* faction = component_manager_.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
-    if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
+    // The order itself is still carried in Coord; a place that is not a number takes no road.
+    if (!is_finite(start_x) || !is_finite(start_y) || !is_finite(end_x) || !is_finite(end_y) ||
+        !validate_road_placement(to_fixed(start_x), to_fixed(start_y), to_fixed(end_x), to_fixed(end_y)))
+        return "ROAD CANNOT RUN THERE";
     const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
-    if (!funds || funds->materials.current < mow::sim::amount_of(get_road_settings().material_cost)) return "INSUFFICIENT MATERIALS";
+    if (!funds || funds->materials.current < get_road_settings().material_cost) return "INSUFFICIENT MATERIALS";
     return {};
 }
 
@@ -2248,7 +2251,7 @@ void Simulation::prediction_phase() {
             const auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id);
             const Fixed wear_speed_penalty = off_road
                 ? mow::sim::min(get_off_road_settings().maximum_speed_penalty,
-                    to_fixed(off_road->accumulated) * get_off_road_settings().speed_penalty_per_wear)
+                    mow::sim::fixed_of(off_road->accumulated) * get_off_road_settings().speed_penalty_per_wear)
                 : Fixed::zero();
             const auto* unit_faction = component_manager_.get_component<Faction>(entity_id);
             road_marching = !vessel && !aircraft && unit_faction &&
@@ -2441,19 +2444,21 @@ void Simulation::prediction_phase() {
             pos->z = terrain_.height_at(pos->x, pos->y);
         }
         if (auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id)) {
-            const auto distance_traveled = to_coord(motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y)));
-            if (distance_traveled > 0.0f) {
-                const bool on_road = navigation.traversal_cost(
-                    navigation.to_grid_x(pos->x), navigation.to_grid_y(pos->y)) < 0.99f;
+            const Fixed driven = motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y));
+            if (driven > Fixed::zero()) {
+                const bool on_road = to_fixed(navigation.traversal_cost(
+                    navigation.to_grid_x(pos->x), navigation.to_grid_y(pos->y))) < mow::sim::fixed_ratio(99, 100);
                 const auto& settings = get_off_road_settings();
-                const Coord terrain_factor = on_road ? to_coord(settings.road_wear_multiplier) : 1.0f;
-                const Coord unit_factor = off_road_unit_factor(off_road->unit_type);
-                off_road->distance_traveled += distance_traveled;
-                off_road->accumulated += distance_traveled * to_coord(settings.wear_per_meter) * terrain_factor *
-                    (road_marching ? 1.0f / movement::kRoadMarchSpeedMultiplier : 1.0f) * unit_factor;
+                const Fixed ground = on_road ? settings.road_wear_multiplier : Fixed::one();
+                // A road march wears less by as much as it is faster. (The movement tuning is still
+                // Coord; the share is taken there, so that it is exactly the one it was.)
+                const Fixed march = road_marching ? to_fixed(1.0f / movement::kRoadMarchSpeedMultiplier) : Fixed::one();
+                const Fixed unit_factor = off_road_unit_factor(off_road->unit_type);
+                off_road->distance_traveled += driven;
+                off_road->accumulated += off_road_cost(driven, settings.wear_per_meter, ground, march, unit_factor);
                 if (auto* material = component_manager_.get_component<Material>(entity_id)) {
                     material->current = mow::sim::max(Amount::zero(), material->current -
-                        to_amount(distance_traveled * to_coord(settings.material_per_meter) * terrain_factor * unit_factor));
+                        off_road_cost(driven, settings.material_per_meter, ground, Fixed::one(), unit_factor));
                 }
             }
         }
@@ -4366,11 +4371,12 @@ bool Simulation::get_unit_off_road_state(EntityId entity, Coord& wear, Coord& di
                                           Coord& speed_multiplier) const {
     const auto* off_road = component_manager_.get_component<OffRoadWear>(entity);
     if (!off_road) return false;
-    wear = off_road->accumulated;
-    distance = off_road->distance_traveled;
-    speed_multiplier = 1.0f - std::min(
-        to_coord(get_off_road_settings().maximum_speed_penalty),
-        wear * to_coord(get_off_road_settings().speed_penalty_per_wear));
+    // For the view. The penalty is the one movement applies.
+    const auto& settings = get_off_road_settings();
+    wear = to_coord(off_road->accumulated);
+    distance = to_coord(off_road->distance_traveled);
+    speed_multiplier = to_coord(Fixed::one() - mow::sim::min(settings.maximum_speed_penalty,
+        mow::sim::fixed_of(off_road->accumulated) * settings.speed_penalty_per_wear));
     return true;
 }
 
@@ -4646,56 +4652,54 @@ bool Simulation::validate_engineer_placement(Fixed x, Fixed y) const {
     return site.buildable && !site.earthworks;
 }
 
-bool Simulation::validate_road_placement(Coord start_x, Coord start_y, Coord end_x, Coord end_y) const {
-    if (!std::isfinite(start_x) || !std::isfinite(start_y) ||
-        !std::isfinite(end_x) || !std::isfinite(end_y)) return false;
-    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
-    if (length < pathfinding_.cell_size() || length > 12000.0f) return false;
+namespace {
+// How many equal steps cover `length` so that none is longer than half a cell.
+std::int64_t half_cell_steps(Fixed length, Fixed cell) {
+    return (2 * length.raw() + cell.raw() - 1) / cell.raw();
+}
+}  // namespace
 
-    const int samples = std::max(2, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
-    Coord previous_height = terrain_.height_at(start_x, start_y);
-    for (int index = 0; index <= samples; ++index) {
-        const Coord fraction = static_cast<Coord>(index) / static_cast<Coord>(samples);
-        const Coord x = motion::along(start_x, end_x, fraction);
-        const Coord y = motion::along(start_y, end_y, fraction);
+bool Simulation::validate_road_placement(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) const {
+    const Fixed length = motion::length(end_x - start_x, end_y - start_y);
+    if (length < pathfinding_.cell_extent() || length > Fixed::from_int(12000)) return false;
+
+    const std::int64_t samples = std::max<std::int64_t>(2, half_cell_steps(length, pathfinding_.cell_extent()));
+    Fixed previous_height = terrain_.height_at(start_x, start_y);
+    for (std::int64_t index = 0; index <= samples; ++index) {
+        const Fixed x = motion::along(start_x, end_x, index, samples);
+        const Fixed y = motion::along(start_y, end_y, index, samples);
         if (!is_land_position(x, y) ||
             !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return false;
-        const Coord height = terrain_.height_at(x, y);
-        if (index > 0 && std::abs(height - previous_height) /
-            (length / static_cast<Coord>(samples)) > 1.0f) return false;
+        const Fixed height = terrain_.height_at(x, y);
+        // No step may rise or fall more than it runs: rise > length / samples, without dividing.
+        if (index > 0 && mow::sim::mul_div(mow::sim::abs(height - previous_height), samples, 1) > length) return false;
         previous_height = height;
     }
     return true;
 }
 
-bool Simulation::add_public_road(Coord start_x, Coord start_y, Coord end_x, Coord end_y) {
-    if (!std::isfinite(start_x) || !std::isfinite(start_y) || !std::isfinite(end_x) || !std::isfinite(end_y)) return false;
-    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
-    if (length < 50.0f || length > 20000.0f) return false;
-    const int count = std::max(1, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
-    for (int sample = 0; sample <= count; ++sample) {
-        const Coord fraction = static_cast<Coord>(sample) / static_cast<Coord>(count);
-        if (!is_land_position(start_x + (end_x - start_x) * fraction, start_y + (end_y - start_y) * fraction)) return false;
+bool Simulation::add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) {
+    const Fixed length = motion::length(end_x - start_x, end_y - start_y);
+    if (length < Fixed::from_int(50) || length > Fixed::from_int(20000)) return false;
+    const std::int64_t count = std::max<std::int64_t>(1, half_cell_steps(length, pathfinding_.cell_extent()));
+    for (std::int64_t sample = 0; sample <= count; ++sample) {
+        if (!is_land_position(motion::along(start_x, end_x, sample, count), motion::along(start_y, end_y, sample, count))) return false;
     }
-    const Coord width = to_coord(get_road_settings().width);
-    if (!road_network_.add_completed(start_x, start_y, end_x, end_y, width)) return false;
+    if (!road_network_.add_completed(start_x, start_y, end_x, end_y, get_road_settings().width)) return false;
     apply_completed_road(road_network_.segments().back());
     return true;
 }
 
-bool Simulation::queue_road(EntityId engineer, FactionId owner, Coord start_x, Coord start_y,
-                            Coord end_x, Coord end_y) {
+bool Simulation::queue_road(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y,
+                            Fixed end_x, Fixed end_y) {
     if (!entity_manager_.is_alive(engineer) ||
         component_manager_.get_component<GroundSteering>(engineer) == nullptr) return false;
     const auto* faction = component_manager_.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner || !validate_road_placement(start_x, start_y, end_x, end_y)) return false;
 
-    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
-    const auto& road_settings = get_road_settings();
-    if (!production_manager_.deduct_faction_resources(owner, mow::sim::amount_of(road_settings.material_cost), Amount::zero())) return false;
-    return road_network_.queue(
-        engineer, owner, start_x, start_y, end_x, end_y,
-        to_coord(road_settings.construction_time_base_seconds) + length * to_coord(road_settings.construction_time_per_meter));
+    if (!production_manager_.deduct_faction_resources(owner, get_road_settings().material_cost, Amount::zero())) return false;
+    return road_network_.queue(engineer, owner, start_x, start_y, end_x, end_y,
+                               road_build_seconds(motion::length(end_x - start_x, end_y - start_y)));
 }
 
 void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
@@ -4745,19 +4749,14 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
 }
 
 void Simulation::apply_completed_road(const RoadSegment& segment) {
-    const Coord start_x = to_coord(segment.start_x), start_y = to_coord(segment.start_y);
-    const Coord end_x = to_coord(segment.end_x), end_y = to_coord(segment.end_y);
-    const Coord dx = end_x - start_x;
-    const Coord dy = end_y - start_y;
-    const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
-    const int samples = std::max(2, static_cast<int>(std::ceil(length / (pathfinding_.cell_size() * 0.5f))));
-    const int cell_radius = std::max(0, static_cast<int>(std::ceil(to_coord(segment.width) / pathfinding_.cell_size())));
-    for (int index = 0; index <= samples; ++index) {
-        const Coord fraction = static_cast<Coord>(index) / static_cast<Coord>(samples);
-        const Coord x = motion::along(start_x, end_x, fraction);
-        const Coord y = motion::along(start_y, end_y, fraction);
-        const int center_x = pathfinding_.to_grid_x(x);
-        const int center_y = pathfinding_.to_grid_y(y);
+    const Fixed cell = pathfinding_.cell_extent();
+    const Fixed length = motion::length(segment.end_x - segment.start_x, segment.end_y - segment.start_y);
+    const std::int64_t samples = std::max<std::int64_t>(2, half_cell_steps(length, cell));
+    // The cells a road's width reaches either side, rounded up.
+    const int cell_radius = static_cast<int>(std::max<std::int64_t>(0, (segment.width.raw() + cell.raw() - 1) / cell.raw()));
+    for (std::int64_t index = 0; index <= samples; ++index) {
+        const int center_x = pathfinding_.to_grid_x(motion::along(segment.start_x, segment.end_x, index, samples));
+        const int center_y = pathfinding_.to_grid_y(motion::along(segment.start_y, segment.end_y, index, samples));
         for (int row = center_y - cell_radius; row <= center_y + cell_radius; ++row) {
             for (int column = center_x - cell_radius; column <= center_x + cell_radius; ++column) {
                 if (pathfinding_.is_walkable(column, row)) {
@@ -4901,7 +4900,7 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
             proto.steering_can_pivot_turn,
             proto.footprint_radius
         });
-        component_manager_.add_component(entity.id, OffRoadWear{0.0f, 0.0f, unit_type});
+        component_manager_.add_component(entity.id, OffRoadWear{Amount::zero(), Fixed::zero(), unit_type});
     }
 
     // Territorial capabilities are authored with the unit prototype. Keep a
@@ -5149,11 +5148,11 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
         }
         case static_cast<uint8_t>(CommandType::QUEUE_ROAD): {
             if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
+                // The command carries Coord positions, whole numbers of its own steps: always numbers.
+                const auto metres = [this](int16_t steps) { return to_fixed(static_cast<Coord>(steps) / command_position_scale_); };
                 queue_road(static_cast<EntityId>(cmd.entity_id), owner->faction_id,
-                           static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                           static_cast<Coord>(cmd.target_y) / command_position_scale_,
-                           static_cast<Coord>(static_cast<int16_t>(cmd.extra >> 16)) / command_position_scale_,
-                           static_cast<Coord>(static_cast<int16_t>(cmd.extra & 0xFFFFu)) / command_position_scale_);
+                           metres(cmd.target_x), metres(cmd.target_y),
+                           metres(static_cast<int16_t>(cmd.extra >> 16)), metres(static_cast<int16_t>(cmd.extra & 0xFFFFu)));
             }
             break;
         }

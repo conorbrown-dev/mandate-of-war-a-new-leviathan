@@ -164,8 +164,8 @@ void RoadNetwork::write(ByteWriter& out) const {
         out.i64(segment.start_x.raw()); out.i64(segment.start_y.raw());
         out.i64(segment.end_x.raw()); out.i64(segment.end_y.raw());
         out.i64(segment.width.raw());
-        out.i64(segment.build_progress.raw());
-        out.i64(segment.build_time_seconds.raw());
+        out.u32(segment.done_ticks);
+        out.u32(segment.total_ticks);
         state_io::put_ids(out, segment.connected_segments);
         out.boolean(segment.completed);
     }
@@ -468,7 +468,7 @@ bool RoadNetwork::read(ByteReader& in) {
     segments_.clear();
     next_id_ = in.u32();
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 70)) return false;
+    if (!plausible(in, count, 62)) return false;
     for (uint32_t i = 0; i < count; ++i) {
         RoadSegment segment;
         segment.id = in.u32();
@@ -477,8 +477,9 @@ bool RoadNetwork::read(ByteReader& in) {
         segment.start_x = Fixed::from_raw(in.i64()); segment.start_y = Fixed::from_raw(in.i64());
         segment.end_x = Fixed::from_raw(in.i64()); segment.end_y = Fixed::from_raw(in.i64());
         segment.width = Fixed::from_raw(in.i64());
-        segment.build_progress = Fixed::from_raw(in.i64());
-        segment.build_time_seconds = Fixed::from_raw(in.i64());
+        segment.done_ticks = in.u32();
+        segment.total_ticks = in.u32();
+        if (segment.done_ticks > segment.total_ticks) return false;
         if (!get_ids(in, segment.connected_segments)) return false;
         segment.completed = in.boolean();
         segments_.push_back(std::move(segment));

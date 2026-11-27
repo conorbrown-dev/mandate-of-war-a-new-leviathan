@@ -254,10 +254,10 @@ template<> struct Codec<Harvester> {
 
 template<> struct Codec<OffRoadWear> {
     static void write(ByteWriter& out, const OffRoadWear& c) {
-        put_f32(out, c.accumulated); put_f32(out, c.distance_traveled); out.u8(static_cast<uint8_t>(c.unit_type));
+        out.i64(c.accumulated.raw()); out.i64(c.distance_traveled.raw()); out.u8(static_cast<uint8_t>(c.unit_type));
     }
     static bool read(ByteReader& in, OffRoadWear& c) {
-        c.accumulated = get_f32(in); c.distance_traveled = get_f32(in);
+        c.accumulated = Amount::from_raw(in.i64()); c.distance_traveled = Fixed::from_raw(in.i64());
         c.unit_type = static_cast<UnitType>(in.u8());   // unit types are data-driven; any byte names a slot
         return in.ok();
     }

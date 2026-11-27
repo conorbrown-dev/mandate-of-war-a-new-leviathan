@@ -261,6 +261,7 @@ add_executable(rts_integration_tests
     tests/test_build_timing.cpp
     tests/test_structure_sites.cpp
     tests/test_production_ticks.cpp
+    tests/test_roads.cpp
     tests/test_skirmish.cpp
     tests/test_pathfinding.cpp
     tests/test_content_id.cpp

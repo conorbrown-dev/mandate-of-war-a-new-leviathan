@@ -1420,9 +1420,9 @@ TEST(a_public_road_is_real_it_is_kept_on_land_and_speeds_units_up) {
         simulation.start();
         if (with_road) {
             // Over open sea the road is refused; on the landmass it is accepted.
-            verify(!simulation.add_public_road(-2000.0f, 0.0f, 2000.0f, 0.0f), "a road over open sea is refused");
-            verify(simulation.add_public_road(-12500.0f, -3000.0f, -12500.0f, 3000.0f), "a road on land is accepted");
-            verify(!simulation.add_public_road(-12500.0f, 0.0f, -12500.0f, 10.0f), "a stub of a road is refused");
+            verify(!simulation.add_public_road(to_fixed(-2000.0f), to_fixed(0.0f), to_fixed(2000.0f), to_fixed(0.0f)), "a road over open sea is refused");
+            verify(simulation.add_public_road(to_fixed(-12500.0f), to_fixed(-3000.0f), to_fixed(-12500.0f), to_fixed(3000.0f)), "a road on land is accepted");
+            verify(!simulation.add_public_road(to_fixed(-12500.0f), to_fixed(0.0f), to_fixed(-12500.0f), to_fixed(10.0f)), "a stub of a road is refused");
             verify(simulation.road_network().segments().size() == 1 && simulation.road_network().segments().front().completed, "the road is finished and recorded");
         }
         const EntityId tank = simulation.create_unit_with_type(-12500.0f, -3000.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);

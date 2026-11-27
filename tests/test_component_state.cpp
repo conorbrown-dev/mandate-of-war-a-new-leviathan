@@ -166,7 +166,7 @@ template<> bool same(const Intelligence& a, const Intelligence& b) {
 template<> void fill(Harvester& c, int k) { c.node_id = 88; c.last_extraction_tick = 40u + static_cast<uint32_t>(k); c.current_amount = Amount::from_ratio(7 + k, 4); }
 template<> bool same(const Harvester& a, const Harvester& b) { return SAME(node_id) && SAME(last_extraction_tick) && SAME(current_amount); }
 
-template<> void fill(OffRoadWear& c, int k) { c.accumulated = n(k); c.distance_traveled = n(k + 1); c.unit_type = UnitType::MASS_SWARM_TANK; }
+template<> void fill(OffRoadWear& c, int k) { c.accumulated = Amount::from_ratio(9 + k, 8); c.distance_traveled = Fixed::from_int(30 + k); c.unit_type = UnitType::MASS_SWARM_TANK; }
 template<> bool same(const OffRoadWear& a, const OffRoadWear& b) { return SAME(accumulated) && SAME(distance_traveled) && SAME(unit_type); }
 
 template<> void fill(PortFacility& c, int k) { c.port_id = 19 + static_cast<uint32_t>(k); }

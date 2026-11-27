@@ -4,6 +4,8 @@
 #include <algorithm>
 
 #include "data/json_parser.hpp"
+#include "mow/sim/ticks.hpp"
+#include "simulation/legacy_single.hpp"
 
 namespace rts {
 
@@ -21,7 +23,11 @@ const RoadSettings& get_road_settings() {
                 ? to_fixed(static_cast<Coord>(value->as_number())) : fallback;
         };
         result.width = mow::sim::max(Fixed::one(), number("width", result.width));
-        result.material_cost = mow::sim::max(Fixed::zero(), number("material_cost", result.material_cost));
+        // The price goes from the parsed number straight to Amount.
+        if (const auto cost = parsed->get("material_cost"); cost && cost->type() == data::JsonValue::Type::Number &&
+            is_finite(static_cast<Coord>(cost->as_number()))) {
+            result.material_cost = mow::sim::max(Amount::zero(), amount_from_data(cost->as_number()));
+        }
         result.construction_time_base_seconds = mow::sim::max(Fixed::from_ratio(1, 10), number("construction_time_base_seconds", result.construction_time_base_seconds));
         result.construction_time_per_meter = mow::sim::max(Fixed::zero(), number("construction_time_per_meter", result.construction_time_per_meter));
         result.traversal_cost = mow::sim::clamp(number("traversal_cost", result.traversal_cost), Fixed::from_ratio(1, 4), Fixed::from_int(4));
@@ -30,16 +36,23 @@ const RoadSettings& get_road_settings() {
     return settings;
 }
 
-bool RoadNetwork::queue(EntityId engineer, FactionId owner, Coord start_x, Coord start_y,
-                        Coord end_x, Coord end_y, Coord build_time_seconds) {
-    if (!is_finite(start_x) || !is_finite(start_y) || !is_finite(end_x) || !is_finite(end_y) ||
-        !is_finite(build_time_seconds)) return false;
-    return queue_fixed(engineer, owner, to_fixed(start_x), to_fixed(start_y), to_fixed(end_x), to_fixed(end_y),
-                       to_fixed(build_time_seconds));
+Fixed road_build_seconds(Fixed length) {
+    using legacy::Single;
+    const RoadSettings& settings = get_road_settings();
+    return (Single::from_fixed(settings.construction_time_base_seconds) +
+            Single::from_fixed(length) * Single::from_fixed(settings.construction_time_per_meter)).to_fixed();
 }
 
-bool RoadNetwork::queue_fixed(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y,
-                              Fixed end_x, Fixed end_y, Fixed build_time_seconds) {
+uint32_t road_build_ticks(Fixed seconds) {
+    if (seconds <= Fixed::zero()) return 0;
+    const Fixed tick_ms = Fixed::from_int(mow::sim::kTickMilliseconds);
+    const Fixed step = tick_ms / (seconds * Fixed::from_int(1000));
+    if (step <= Fixed::zero()) return 0;
+    return static_cast<uint32_t>((Fixed::kOneRaw + step.raw() - 1) / step.raw());
+}
+
+bool RoadNetwork::queue(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y,
+                        Fixed end_x, Fixed end_y, Fixed build_time_seconds) {
     if (engineer == INVALID_ENTITY || build_time_seconds <= Fixed::zero()) return false;
     RoadSegment segment;
     segment.id = next_id_++;
@@ -50,7 +63,7 @@ bool RoadNetwork::queue_fixed(EntityId engineer, FactionId owner, Fixed start_x,
     segment.end_x = end_x;
     segment.end_y = end_y;
     segment.width = get_road_settings().width;
-    segment.build_time_seconds = build_time_seconds;
+    segment.total_ticks = road_build_ticks(build_time_seconds);
     // Two ends are joined when they lie within 1.5 road widths of each other. Squared distances
     // compare exactly and need no square root.
     const auto within = [](Fixed ax, Fixed ay, Fixed bx, Fixed by, Fixed reach) {
@@ -72,27 +85,23 @@ bool RoadNetwork::queue_fixed(EntityId engineer, FactionId owner, Fixed start_x,
     return true;
 }
 
-bool RoadNetwork::add_completed(Coord start_x, Coord start_y, Coord end_x, Coord end_y, Coord width) {
-    if (!is_finite(start_x) || !is_finite(start_y) || !is_finite(end_x) || !is_finite(end_y) ||
-        !is_finite(width) || width <= 0) return false;
+bool RoadNetwork::add_completed(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y, Fixed width) {
+    if (width <= Fixed::zero()) return false;
     // queue() wants a builder, so it is given a placeholder that is cleared at once; it also joins the road to its neighbours.
-    if (!queue(EntityId{0}, FactionId::ELITE_PRECISION, start_x, start_y, end_x, end_y, 1)) return false;
+    if (!queue(EntityId{0}, FactionId::ELITE_PRECISION, start_x, start_y, end_x, end_y, Fixed::one())) return false;
     auto& segment = segments_.back();
     segment.engineer = INVALID_ENTITY;
-    segment.width = to_fixed(width);
-    segment.build_progress = Fixed::one();
+    segment.width = width;
+    segment.done_ticks = segment.total_ticks;
     segment.completed = true;
     return true;
 }
 
 std::vector<RoadSegment> RoadNetwork::update() {
     std::vector<RoadSegment> completed;
-    const Fixed delta = to_fixed(kTickMs);
-    const Fixed thousand = Fixed::from_int(1000);
     for (auto& segment : segments_) {
-        if (segment.completed) continue;
-        segment.build_progress = mow::sim::min(Fixed::one(), segment.build_progress + delta / (segment.build_time_seconds * thousand));
-        if (segment.build_progress >= Fixed::one()) {
+        if (segment.completed || segment.total_ticks == 0) continue;
+        if (++segment.done_ticks >= segment.total_ticks) {
             segment.completed = true;
             completed.push_back(segment);
         }

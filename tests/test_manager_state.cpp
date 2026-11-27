@@ -113,8 +113,8 @@ TEST(control_point_reinforcement_and_requisition_state_are_fully_written) {
 TEST(road_terrain_and_territory_state_are_fully_written) {
     using Roads = RoadNetwork;
     const auto none_roads = [](Roads&) {};
-    check(change_is_visible<Roads>(none_roads, [](Roads& r) { r.add_completed(0.0f, 0.0f, 100.0f, 0.0f, 18.0f); }), "a road");
-    check(change_is_visible<Roads>([](Roads& r) { r.queue(7, FactionId::MASS_WARFARE, 0.0f, 0.0f, 100.0f, 0.0f, 10.0f); },
+    check(change_is_visible<Roads>(none_roads, [](Roads& r) { r.add_completed(rts::to_fixed(0.0f), rts::to_fixed(0.0f), rts::to_fixed(100.0f), rts::to_fixed(0.0f), rts::to_fixed(18.0f)); }), "a road");
+    check(change_is_visible<Roads>([](Roads& r) { r.queue(7, FactionId::MASS_WARFARE, rts::to_fixed(0.0f), rts::to_fixed(0.0f), rts::to_fixed(100.0f), rts::to_fixed(0.0f), rts::to_fixed(10.0f)); },
                                    [](Roads& r) { for_ms(1000, [&r] { r.update(); }); }), "road build progress");
 
     using Ground = Terrain;

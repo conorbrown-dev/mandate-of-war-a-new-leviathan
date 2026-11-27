@@ -163,7 +163,8 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
     std::vector<Point> road_points;
     const auto build_road = [&](const Edge& edge) {
         const Point from = nodes[edge.a], to = nodes[edge.b];
-        if (!add_public_road(from.x, from.y, to.x, to.y)) return false;
+        if (!is_finite(from.x) || !is_finite(from.y) || !is_finite(to.x) || !is_finite(to.y) ||
+            !add_public_road(to_fixed(from.x), to_fixed(from.y), to_fixed(to.x), to_fixed(to.y))) return false;
         ++layout_.roads_built;
         const int steps = pieces_for(edge.squared, 60);
         for (int step = 0; step <= steps; ++step) {
