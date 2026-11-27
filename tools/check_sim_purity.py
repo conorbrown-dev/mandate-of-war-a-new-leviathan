@@ -52,7 +52,9 @@ GODOT_INCLUDE = re.compile(r"godot", re.IGNORECASE)
 # (name, regex, reason). Applied to code with comments AND string literals removed.
 BANNED_TOKENS = [
     ("godot", re.compile(r"godot", re.IGNORECASE), "the simulation must not know Godot exists"),
-    ("float", re.compile(r"\bfloat\b"), "game rules use mow::sim::Fixed, not floating point"),
+    # rts::Coord (sim/src/simulation/coord.hpp) is another name for float, so it counts as one. Drop it
+    # from this pattern only when the alias is no longer floating point.
+    ("float", re.compile(r"\b(?:float|Coord)\b"), "game rules use mow::sim::Fixed, not floating point (Coord is float)"),
     ("double", re.compile(r"\bdouble\b"), "game rules use mow::sim::Fixed, not floating point"),
     ("rand(", re.compile(r"(?<![\w.>])(?:std::)?s?rand\s*\("), "use mow::sim::Pcg32"),
     ("time(", re.compile(r"(?<![\w.>])(?:std::)?time\s*\("), "time is measured in ticks"),
@@ -243,6 +245,12 @@ def self_test():
 
     cases = [
         ("float x;", ["float"]),
+        # Coord is another name for float until it becomes Fixed: renaming one to the other
+        # must not take it out of the check's sight
+        ("Coord x;", ["float"]),
+        ("rts::Coord at(const rts::Coord* p);", ["float"]),
+        ("auto v = to_coord(x); CoordList list; int kCoordCount;", []),
+        ("// Coord in a comment\nint x;", []),
         ("// float in a comment\nint x;", []),
         ('const char* s = "double float rand(";', []),
         ("/* double */ int a;", []),
