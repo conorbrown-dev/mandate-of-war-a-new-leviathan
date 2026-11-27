@@ -404,7 +404,7 @@ public:
     bool configure_reinforcement_delivery(Fixed x, Fixed y, Fixed radius, FactionId owner);
     bool select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y);
     bool request_reinforcement_delivery(FactionId player);
-    void set_reinforcement_resources(FactionId faction, Coord material, Coord energy);
+    void set_reinforcement_resources(FactionId faction, Amount material, Amount energy);
     const ReinforcementDelivery& reinforcement_delivery() const { return reinforcement_delivery_; }
     const DeliveryRule& delivery_rule() const { return delivery_rule_; }
     // Declares which side's delivery opens when its first airfield completes (build_world does

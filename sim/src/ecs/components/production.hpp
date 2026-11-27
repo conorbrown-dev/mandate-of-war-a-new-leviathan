@@ -13,7 +13,7 @@
 namespace rts {
 
 struct ResourceNode {
-    Coord x, y;
+    Fixed x, y;
     Amount amount;
     Amount max_amount;
     enum class Type : uint8_t {
@@ -24,16 +24,16 @@ struct ResourceNode {
 };
 
 struct Extractor {
-    Coord x, y;
+    Fixed x, y;
     EntityId resource_node_id;
     Amount extraction_rate;   // per tick
-    Coord last_extraction_tick;
+    uint32_t last_extraction_tick;
     bool active;
     EntityId storage_id = INVALID_ENTITY;
 };
 
 struct Storage {
-    Coord x, y;
+    Fixed x, y;
     Amount metal_storage;
     Amount energy_storage;
     Amount metal_capacity;
@@ -52,10 +52,11 @@ struct ConstructionQueueEntry {
     } type;
     UnitType unit_type;  // Valid when type == UNIT
     FactionId faction_id; // Faction producing the unit
-    Coord build_progress;
+    // Progress is whole ticks of work, done_ticks of total_ticks. A job of no ticks never advances.
+    uint32_t done_ticks = 0;
     Amount total_cost_metal;
     Amount total_cost_energy;
-    Coord build_time_seconds;
+    uint32_t total_ticks = 0;
     bool completed;
     uint8_t structure_type = 0;
     std::string display_name;
@@ -73,19 +74,19 @@ struct ConstructionQueueEntry {
 struct ProductionLine {
     EntityId storage_id;
     std::queue<ConstructionQueueEntry> queue;
-    Coord build_speed_metal;
-    Coord build_speed_energy;
+    Amount build_speed_metal;
+    Amount build_speed_energy;
     int active_jobs;
     int max_jobs;
 };
 
 struct Transport {
-    Coord x, y;
-    Coord target_x, target_y;
-    Coord metal_cargo;
-    Coord energy_cargo;
-    Coord cargo_capacity;
-    Coord speed;
+    Fixed x, y;
+    Fixed target_x, target_y;
+    Amount metal_cargo;
+    Amount energy_cargo;
+    Amount cargo_capacity;
+    Fixed speed;
     enum class State : uint8_t {
         IDLE,
         TO_STORAGE,

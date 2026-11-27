@@ -63,7 +63,7 @@ TEST(unit_data_factions_load_from_data) {
     const auto& factions = get_faction_start_data();
     require(factions.size() == 3, "all factions are defined in data");
     for (const auto& [id, start] : factions) {
-        require(!start.name.empty() && start.start_material > 0.0f && !start.start_units.empty(), "each faction has starting data");
+        require(!start.name.empty() && start.start_material > rts::Amount::zero() && !start.start_units.empty(), "each faction has starting data");
         require(faction_name(id) == start.name, "faction names come from data");
     }
 }

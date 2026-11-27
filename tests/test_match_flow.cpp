@@ -593,7 +593,7 @@ struct TransportFront {
         simulation.start();
         simulation.enable_ai(false);
         post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5000.0f, 3000.0f);
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5000.0f), rts::to_amount(3000.0f));
     }
     ~TransportFront() { simulation.stop(); }
     float materials() {
@@ -685,7 +685,7 @@ struct TransportMatch {
     explicit TransportMatch(bool with_engineer = true) {
         auto& simulation = front.simulation;
         simulation.set_forces_by_transport(true);
-        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, 5000.0f, 5000.0f);
+        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
         front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 6, 4, 24);
         if (!with_engineer) {
             for (const EntityId unit : simulation.get_entity_list()) {
@@ -728,7 +728,7 @@ TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
     const auto post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     verify(post != INVALID_ENTITY, "transport test has a command post");
     simulation.set_forces_by_transport(true);
-    simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5000.0f, 0.0f);
+    simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5000.0f), rts::to_amount(0.0f));
     simulation.step(); // refresh the live-unit count after creating the post
     const int starting_units = simulation.unit_count(FactionId::ELITE_PRECISION);
     const auto type = UnitType::ELITE_MAIN_BATTLE_TANK;
@@ -835,7 +835,7 @@ struct DropFront {
     DropFront() {
         simulation.enable_ai(false);
         simulation.set_forces_by_transport(true);
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5000.0f, 3000.0f);
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5000.0f), rts::to_amount(3000.0f));
         spotter = simulation.create_unit_with_type(2000.0f, 0.0f, kScoutCar, FactionId::ELITE_PRECISION);
         simulation.stop_unit(spotter);
         // Sight is refreshed every quarter second; unit counts every tick.
@@ -966,14 +966,14 @@ TEST(a_paradrop_stick_is_validated_priced_per_unit_and_holds_a_cap_slot_each) {
     const float price = to_coord(simulation.production_manager().get_unit_metal_cost(elite, kScoutCar));
 
     // The price is per unit, and a stick the side cannot pay for is refused whole.
-    simulation.set_reinforcement_resources(elite, price * 2.5f, 3000.0f);
+    simulation.set_reinforcement_resources(elite, rts::to_amount(price * 2.5f), rts::to_amount(3000.0f));
     verify(simulation.paradrop_refusal(elite, kScoutCar, x, y, 3) == "INSUFFICIENT MATERIALS", "three units cost more than two and a half prices");
     const float before = drop.materials();
     verify(simulation.order_paradrop(elite, kScoutCar, x, y, 2), "two units can be paid for");
     verify(std::abs(before - drop.materials() - 2.0f * price) < 0.5f, "and cost two prices");
 
     // One slot under the unit cap for every unit in the air, not one per aircraft.
-    simulation.set_reinforcement_resources(elite, 5000.0f, 3000.0f);
+    simulation.set_reinforcement_resources(elite, rts::to_amount(5000.0f), rts::to_amount(3000.0f));
     simulation.set_unit_cap_per_player(simulation.unit_count(elite) + 5);
     verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == 2, "one sortie carries two units");
     verify(simulation.paradrop_refusal(elite, kScoutCar, x, y, 4) == "UNIT CAP REACHED", "four more would pass the cap");
@@ -1064,7 +1064,7 @@ struct FuelFront {
     FuelFront(bool burn, float fuel) {
         simulation.enable_ai(false);
         simulation.set_ground_fuel_burn(burn);
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5000.0f, fuel);
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5000.0f), rts::to_amount(fuel));
         tank = simulation.create_unit_with_type(-2000.0f, -2000.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         simulation.stop_unit(tank);
         simulation.step();
@@ -1114,7 +1114,7 @@ TEST(a_vehicle_out_of_fuel_cannot_move_but_still_fights_and_moves_once_fuel_come
     const float enemy_health = unit_hit_points(simulation, enemy);
     for (int tick = 0; tick < 20 * 10; ++tick) simulation.step();
     verify(unit_hit_points(simulation, enemy) < enemy_health, "but it still fires on an enemy in range");
-    simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5000.0f, 500.0f);
+    simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5000.0f), rts::to_amount(500.0f));
     verify(empty.drive(20 * 10) > 50.0f, "once fuel arrives it drives again");
 }
 
@@ -1126,7 +1126,7 @@ struct AIFuelFront {
     Simulation& simulation = front.simulation;
     explicit AIFuelFront(float fuel) {
         simulation.set_ground_fuel_burn(true);
-        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, 5000.0f, fuel);
+        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(fuel));
         simulation.territorial_control_manager().add_installation(to_fixed(-2000.0f), to_fixed(kFrontDistance), InstallationType::AIRFIELD, FactionId::MASS_WARFARE);
         front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
     }
@@ -1159,8 +1159,8 @@ TEST(the_ai_takes_a_fuel_depot_before_a_materials_site_when_short_of_fuel) {
         AIFuelFront front(fuel);
         auto& production = front.simulation.production_manager();
         // Both an equal drive from the AI's engineer; the Materials site holds far more.
-        production.add_resource_node(920, ResourceNode{600.0f, kFrontDistance + 60.0f, Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
-        production.add_resource_node(921, ResourceNode{-520.0f, kFrontDistance + 60.0f, Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false});
+        production.add_resource_node(920, ResourceNode{rts::to_fixed(600.0f), rts::to_fixed(kFrontDistance + 60.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
+        production.add_resource_node(921, ResourceNode{rts::to_fixed(-520.0f), rts::to_fixed(kFrontDistance + 60.0f), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false});
         front.front.run(20 * 5);
         const EntityId target = front.front.ai().expansion_target();
         if (fuel < to_coord(AIManager::kLowFuel)) verify(target == 920, "short of fuel, the AI goes for the depot");
@@ -1174,7 +1174,7 @@ TEST(the_ai_keeps_the_price_of_a_fuel_shipment_when_short_of_fuel) {
         auto& simulation = front.simulation;
         simulation.set_ground_fuel_burn(true);
         // No airfield, so no shipment can be ordered: only the reserve holds the money.
-        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, 350.0f, fuel);
+        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(350.0f), rts::to_amount(fuel));
         front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
         front.run(20 * 60);
         const auto& production = simulation.production_manager();

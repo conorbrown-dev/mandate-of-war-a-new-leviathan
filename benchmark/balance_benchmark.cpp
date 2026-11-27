@@ -51,7 +51,7 @@ struct Outcome {
 };
 
 float unit_price(FactionId faction, UnitType type) {
-    const float discount = get_faction_start_data().at(faction).unit_cost_discount;
+    const float discount = to_coord(get_faction_start_data().at(faction).unit_cost_discount);
     return get_unit_prototypes().at(type).material_cost * (1.0f + discount);
 }
 

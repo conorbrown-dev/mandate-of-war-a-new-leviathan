@@ -8,8 +8,8 @@ TEST(economy_resource_node_count) {
     sim.start();
 
     ResourceNode node{};
-    node.x = 100.0f;
-    node.y = 100.0f;
+    node.x = Fixed::from_int(100);
+    node.y = Fixed::from_int(100);
     node.amount = Amount::from_int(1000);
     node.max_amount = Amount::from_int(1000);
     node.depleted = false;
@@ -26,8 +26,8 @@ TEST(economy_resource_node_count) {
 namespace {
 rts::Storage legacy_storage() {
     rts::Storage storage{};
-    storage.x = 100.0f;
-    storage.y = 100.0f;
+    storage.x = rts::Fixed::from_int(100);
+    storage.y = rts::Fixed::from_int(100);
     storage.metal_capacity = rts::Amount::from_int(5000);
     storage.energy_capacity = rts::Amount::from_int(5000);
     return storage;
@@ -63,8 +63,8 @@ TEST(economy_tactical_storage_info) {
     Simulation sim;
     sim.start();
     Storage storage{};
-    storage.x = 10.0f;
-    storage.y = 20.0f;
+    storage.x = Fixed::from_int(10);
+    storage.y = Fixed::from_int(20);
     storage.tactical.materials = {Amount::zero(), Amount::from_int(500), Amount::zero()};
     storage.tactical.fuel = {Amount::zero(), Amount::from_int(300)};
     storage.tactical.power = {Amount::from_int(100), Amount::from_int(70)};
@@ -96,8 +96,8 @@ TEST(economy_queue_size) {
     sim.production_manager().add_storage(1, legacy_storage());
     ProductionLine line{};
     line.storage_id = 1;
-    line.build_speed_metal = 10.0f;
-    line.build_speed_energy = 10.0f;
+    line.build_speed_metal = Amount::from_int(10);
+    line.build_speed_energy = Amount::from_int(10);
     line.active_jobs = 0;
     line.max_jobs = 2;
     sim.production_manager().add_production_line(1, line);

@@ -41,7 +41,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 15;
+inline constexpr uint32_t kSaveFormatVersion = 16;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

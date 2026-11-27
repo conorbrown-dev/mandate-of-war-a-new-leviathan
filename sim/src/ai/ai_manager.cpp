@@ -923,7 +923,7 @@ void AIManager::plan_expansion() {
             // its depots are from the player. After that it knows only what it
             // has seen, so it can still walk up to a site the enemy took.
             if (!state_.sites_surveyed && foreign) state_.unknown_sites.insert(id);
-            if (simulation_->can_see(state_.faction_id, node.x, node.y)) {
+            if (simulation_->can_see(state_.faction_id, to_coord(node.x), to_coord(node.y))) {
                 state_.unknown_sites.erase(id);
                 if (foreign) state_.enemy_sites.insert(id);
                 else state_.enemy_sites.erase(id);
@@ -941,7 +941,7 @@ void AIManager::plan_expansion() {
     state_.expansion_target = selected;
     if (selected != INVALID_ENTITY) {
         const auto& node = simulation_->production_manager().resource_nodes().at(selected);
-        simulation_->issue_harvest_commands({mobile.front()}, state_.faction_id, node.x, node.y);
+        simulation_->issue_harvest_commands({mobile.front()}, state_.faction_id, to_coord(node.x), to_coord(node.y));
     }
 }
 

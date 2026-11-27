@@ -143,7 +143,7 @@ void RequisitionManager::write(ByteWriter& out) const {
         out.u32(order.order_id);
         out.u8(static_cast<uint8_t>(order.unit_type));
         out.u8(static_cast<uint8_t>(order.faction_id));
-        put_f32(out, order.destination_x); put_f32(out, order.destination_y);
+        put_fixed(out, order.destination_x); put_fixed(out, order.destination_y);
         out.u32(order.destination_entity_id);
         out.u32(order.produced_unit_id);
         out.u32(order.tick_ordered);
@@ -445,13 +445,13 @@ bool RequisitionManager::read(ByteReader& in) {
     orders_.clear();
     next_order_id_ = in.u32();
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 33)) return false;
+    if (!plausible(in, count, 41)) return false;
     for (uint32_t i = 0; i < count; ++i) {
         RequisitionOrder order{};
         order.order_id = in.u32();
         order.unit_type = static_cast<UnitType>(in.u8());
         if (!get_enum(in, order.faction_id, kFactionValues)) return false;
-        order.destination_x = get_f32(in); order.destination_y = get_f32(in);
+        order.destination_x = get_fixed(in); order.destination_y = get_fixed(in);
         order.destination_entity_id = in.u32();
         order.produced_unit_id = in.u32();
         order.tick_ordered = in.u32();

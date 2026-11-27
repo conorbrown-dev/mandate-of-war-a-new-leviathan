@@ -148,7 +148,7 @@ bool Skirmish::load(const std::string& path) {
                 const float amount = number(field(resource, "amount"));
                 if (amount <= 0) throw std::runtime_error("Resource amount must be positive");
                 simulation_.production_manager().add_resource_node(id, ResourceNode{
-                    number(position[0]), number(position[1]), to_amount(amount), to_amount(amount), type, false});
+                    to_fixed(number(position[0])), to_fixed(number(position[1])), to_amount(amount), to_amount(amount), type, false});
             }
         }
         for (int f=0;f<2;++f) {
@@ -213,7 +213,7 @@ uint64_t Skirmish::checksum() {
         auto line=production.production_lines().find(bases_[f]);
         if(line!=production.production_lines().end()) {
             auto queue=line->second.queue; add(queue.size());
-            while(!queue.empty()) { add(static_cast<int>(queue.front().unit_type)); real(queue.front().build_progress); queue.pop(); }
+            while(!queue.empty()) { add(static_cast<int>(queue.front().unit_type)); add(queue.front().done_ticks); add(queue.front().total_ticks); queue.pop(); }
         }
     }
     for(const auto& shot:simulation_.combat_manager().projectile_manager().projectiles()) {

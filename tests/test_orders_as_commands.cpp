@@ -91,7 +91,7 @@ TEST(a_site_order_destroys_only_a_site_in_reach) {
     s.enable_ai(false);
     s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
     const auto unit = static_cast<EntityId>(s.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    s.production_manager().add_resource_node(900001, ResourceNode{100.0f, 100.0f, Amount::from_int(500), Amount::from_int(500), ResourceNode::Type::METAL, false});
+    s.production_manager().add_resource_node(900001, ResourceNode{rts::to_fixed(100.0f), rts::to_fixed(100.0f), Amount::from_int(500), Amount::from_int(500), ResourceNode::Type::METAL, false});
     check(!s.destroy_site_refusal(unit, 500.0f, 500.0f).empty(), "no site there");
     check(s.issue_destroy_site_command(unit, FactionId::ELITE_PRECISION, 500.0f, 500.0f) == 0, "nothing to order");
     check(s.destroy_site_refusal(unit, 100.0f, 100.0f).empty(), "a site is accepted");

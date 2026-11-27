@@ -50,7 +50,7 @@ void the_old_way(Simulation& s) {
     early.tactical.fuel = {Amount::zero(), Amount::from_int(5000)};
     s.production_manager().add_storage(1, early);
     ProductionLine early_line{};
-    early_line.storage_id = 1; early_line.build_speed_metal = 100.0f; early_line.build_speed_energy = 100.0f; early_line.max_jobs = 5;
+    early_line.storage_id = 1; early_line.build_speed_metal = Amount::from_int(100); early_line.build_speed_energy = Amount::from_int(100); early_line.max_jobs = 5;
     s.production_manager().add_production_line(1, early_line);
 
     EntityId bases[2] = {};
@@ -77,12 +77,12 @@ void the_old_way(Simulation& s) {
     }
     for (const char* name : {"player", "ai"}) {
         const auto faction = static_cast<FactionId>(static_cast<int>(src.get(name)->get("faction_id")->as_number()));
-        s.set_reinforcement_resources(faction, 5000.0f, 5000.0f);
+        s.set_reinforcement_resources(faction, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
     }
     // _spawn_material_sites
     struct Site { uint32_t id; float x, y; int owner; };
     for (const Site& site : {Site{900, -10500, -3500, -1}, Site{901, -15500, 4000, -1}, Site{902, -17500, -8500, 1}, Site{903, -12500, -9500, 1}}) {
-        ResourceNode node{site.x, site.y, Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false};
+        ResourceNode node{to_fixed(site.x), to_fixed(site.y), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false};
         s.production_manager().add_resource_node(site.id, node);
         if (site.owner >= 0) s.assign_material_site(site.id, static_cast<FactionId>(site.owner));
     }
@@ -91,7 +91,7 @@ void the_old_way(Simulation& s) {
         const auto position = *d.get("position");
         const float stock = f(*d.get("stock"));
         const auto id = static_cast<uint32_t>(d.get("id")->as_number());
-        s.production_manager().add_resource_node(id, ResourceNode{pt(position, 0), pt(position, 1), to_amount(stock), to_amount(stock), ResourceNode::Type::ENERGY, false});
+        s.production_manager().add_resource_node(id, ResourceNode{to_fixed(pt(position, 0)), to_fixed(pt(position, 1)), to_amount(stock), to_amount(stock), ResourceNode::Type::ENERGY, false});
         const int owner = d.get("owner") ? static_cast<int>(d.get("owner")->as_number()) : -1;
         if (owner >= 0) s.assign_fuel_depot(id, static_cast<FactionId>(owner));
     }
@@ -168,7 +168,7 @@ TEST(the_scenario_files_load_into_definition_structs) {
     check(!definition.sides[0].is_ai && definition.sides[1].is_ai && definition.sides[1].has_assault, "the player first, then the AI with its assault");
     check(definition.sites.size() == 10 && definition.power_nodes.size() == 12 && definition.power_lines.size() == 10, "sites and grid");
     check(definition.ports.size() == 5 && definition.routes.size() == 4 && definition.victory.key_sites.size() == 3, "ports, routes, victory");
-    check(definition.start_materials == 5000.0f && definition.forces_by_transport && definition.ground_vehicles_burn_fuel, "economy and rules");
+    check(definition.start_materials == Amount::from_int(5000) && definition.forces_by_transport && definition.ground_vehicles_burn_fuel, "economy and rules");
 }
 
 TEST(a_map_scale_multiplies_every_position_and_size) {
@@ -255,7 +255,7 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
               s.reinforcement_delivery().zone_radius() == to_fixed(1200.0f) && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),
           "one tick after the airfield stands, the delivery is open and anchored to it");
     // Left alone once open: a delivery under way is not cancelled by the next tick.
-    s.set_reinforcement_resources(static_cast<FactionId>(0), 600.0f, 400.0f);
+    s.set_reinforcement_resources(static_cast<FactionId>(0), rts::to_amount(600.0f), rts::to_amount(400.0f));
     check(s.request_reinforcement_delivery(static_cast<FactionId>(0)), "a funded request is accepted");
     for (int tick = 0; tick < 3; ++tick) s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INCOMING, "and stays under way");

@@ -412,17 +412,18 @@ static std::unordered_map<FactionId, FactionStartData> load_faction_start_data()
         FactionStartData start{};
         start.faction_id = *id;
         start.name = require("name").as_string();
-        start.start_material = static_cast<Coord>(require("start_material").as_number());
-        start.start_energy = static_cast<Coord>(require("start_energy").as_number());
+        // Stocks and rates go from the parsed number straight to Amount.
+        start.start_material = amount_from_data(require("start_material").as_number());
+        start.start_energy = amount_from_data(require("start_energy").as_number());
         const auto start_units = require("start_units");
         for (const auto& unit : start_units.as_array()) {
             const auto type = unit_type_from_key(unit.as_string());
             if (!type) throw std::runtime_error("Unknown start unit: " + unit.as_string());
             start.start_units.push_back(*type);
         }
-        start.production_bonus_metal = static_cast<Coord>(require("production_bonus_metal").as_number());
-        start.production_bonus_energy = static_cast<Coord>(require("production_bonus_energy").as_number());
-        start.unit_cost_discount = static_cast<Coord>(require("unit_cost_discount").as_number());
+        start.production_bonus_metal = amount_from_data(require("production_bonus_metal").as_number());
+        start.production_bonus_energy = amount_from_data(require("production_bonus_energy").as_number());
+        start.unit_cost_discount = amount_from_data(require("unit_cost_discount").as_number());
         result[*id] = start;
     }
     return result;

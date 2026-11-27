@@ -76,6 +76,10 @@ PackedVector2Array to_vector2s(const rts::bridge::Points& points) {
     }
     return packed;
 }
+// How much of a build job is done, from 0 to 1, for the progress bar.
+float build_fraction(const rts::ConstructionQueueEntry& job) {
+    return job.total_ticks == 0 ? 0.0f : static_cast<float>(job.done_ticks) / static_cast<float>(job.total_ticks);
+}
 }  // namespace
 
 // The network library's C entry points (src/network/network_exports.cpp; step S26 replaces it).
@@ -341,8 +345,11 @@ protected:
     void reinforcement_delivery_set_resources(int64_t faction_id, double material, double energy) const {
         if (faction_id < 0 || faction_id > 2) return;
         record_action("reinforcement_delivery_set_resources", {static_cast<double>(faction_id), material, energy});
-        rts::runtime_simulation()->set_reinforcement_resources(static_cast<rts::FactionId>(faction_id),
-            static_cast<float>(material), static_cast<float>(energy));
+        // A number that is not one changes nothing (it must not empty the stores).
+        const auto materials = rts::edge::amount_from(static_cast<float>(material));
+        const auto fuel = rts::edge::amount_from(static_cast<float>(energy));
+        if (!materials || !fuel) return;
+        rts::runtime_simulation()->set_reinforcement_resources(static_cast<rts::FactionId>(faction_id), *materials, *fuel);
     }
 
     bool match_configure_key_sites(const Array& site_ids, int64_t required, int64_t hold_seconds) const {
@@ -908,7 +915,7 @@ public:
             auto pending=line->second.queue;
             while(!pending.empty()) {
                 Dictionary entry; entry["name"]=String(rts::get_unit_prototypes().at(pending.front().unit_type).name.c_str());
-                entry["progress"]=pending.front().build_progress; queue.append(entry); pending.pop();
+                entry["progress"]=build_fraction(pending.front()); queue.append(entry); pending.pop();
             }
         }
         state["queue"]=queue;
@@ -916,8 +923,8 @@ public:
         for (const auto& [id, node] : production.resource_nodes()) {
             Dictionary resource;
             resource["id"] = id;
-            resource["x"] = node.x;
-            resource["y"] = node.y;
+            resource["x"] = rts::edge::to_float(node.x);
+            resource["y"] = rts::edge::to_float(node.y);
             resource["amount"] = rts::to_coord(node.amount);
             resource["type"] = static_cast<int>(node.type);
             resource["depleted"] = node.depleted;
@@ -1310,8 +1317,8 @@ public:
             entry["type"] = item.type == rts::ConstructionQueueEntry::Type::BUILDING ? 100 + static_cast<int>(item.structure_type) : static_cast<int>(item.unit_type);
             entry["is_structure"] = item.type == rts::ConstructionQueueEntry::Type::BUILDING;
             entry["name"] = item.display_name.empty() ? String(rts::get_unit_prototypes().at(item.unit_type).name.c_str()) : String(item.display_name.c_str());
-            entry["progress"] = item.build_progress;
-            entry["remaining_seconds"] = std::max(0.0f, item.build_time_seconds * (1.0f - item.build_progress));
+            entry["progress"] = build_fraction(item);
+            entry["remaining_seconds"] = static_cast<float>(item.total_ticks - item.done_ticks) * 0.05f;
             entry["reserved_material"] = rts::to_coord(item.total_cost_metal);
             entry["reserved_fuel"] = rts::to_coord(item.total_cost_fuel);
             entry["target_x"] = rts::edge::to_float(item.target_x);

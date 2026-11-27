@@ -128,8 +128,8 @@ TEST(tactical_extraction_routes_legacy_energy_to_fuel) {
     storage.metal_capacity = Amount::from_int(100);
     storage.energy_capacity = Amount::from_int(100);
     production.add_storage(1, storage);
-    production.add_resource_node(2, ResourceNode{0, 0, Amount::from_int(50), Amount::from_int(50), ResourceNode::Type::ENERGY, false});
-    production.extractors()[3] = Extractor{0, 0, 2, Amount::from_int(10), 0.0f, true, 1};
+    production.add_resource_node(2, ResourceNode{rts::to_fixed(0), rts::to_fixed(0), Amount::from_int(50), Amount::from_int(50), ResourceNode::Type::ENERGY, false});
+    production.extractors()[3] = Extractor{Fixed::zero(), Fixed::zero(), 2, Amount::from_int(10), 0u, true, 1};
     production.extract_resource(3);
     if (production.tactical_resources(1)->fuel.current != Amount::from_int(10))
         throw std::runtime_error("Tactical energy-node migration did not fill Fuel");

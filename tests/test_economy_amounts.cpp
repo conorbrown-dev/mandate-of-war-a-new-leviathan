@@ -34,7 +34,7 @@ Drive drive_with(int fuel_in_store) {
     s.set_ground_fuel_burn(true);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
     const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
-    s.set_reinforcement_resources(side, 5000.0f, static_cast<float>(fuel_in_store));
+    s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(static_cast<float>(fuel_in_store)));
     const auto unit = static_cast<EntityId>(s.create_unit_with_type(-17000.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, side));
     check(s.issue_move_commands({unit}, side, -9000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 600; ++tick) s.step();
@@ -61,7 +61,7 @@ TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
     s.set_ground_fuel_burn(true);
     const auto side = FactionId::ELITE_PRECISION;
     const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
-    s.set_reinforcement_resources(side, 5000.0f, 5000.0f);
+    s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
     const EntityId unit = s.create_unit(-17000.0f, -1500.0f).id;   // an Elite unit
     s.component_manager().add_component(unit, UnitData{10.0f, 40.0f});
     check(s.issue_move_commands({unit}, side, -16000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");

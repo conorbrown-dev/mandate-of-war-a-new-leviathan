@@ -217,8 +217,8 @@ TEST(ai_strategic_expansion_claims_best_unclaimed_resource_with_authoritative_co
     sim.start();
     sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
     const auto scout = sim.create_unit_with_type(5, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-    sim.production_manager().add_resource_node(42, ResourceNode{30, 0, Amount::from_int(100), Amount::from_int(100), ResourceNode::Type::METAL, false});
-    sim.production_manager().add_resource_node(43, ResourceNode{40, 0, Amount::from_int(200), Amount::from_int(200), ResourceNode::Type::METAL, false});
+    sim.production_manager().add_resource_node(42, ResourceNode{rts::to_fixed(30), rts::to_fixed(0), Amount::from_int(100), Amount::from_int(100), ResourceNode::Type::METAL, false});
+    sim.production_manager().add_resource_node(43, ResourceNode{rts::to_fixed(40), rts::to_fixed(0), Amount::from_int(200), Amount::from_int(200), ResourceNode::Type::METAL, false});
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().expansion_target() == 43, "Strategic expansion chooses the richest unclaimed resource with stable tie-breaking");

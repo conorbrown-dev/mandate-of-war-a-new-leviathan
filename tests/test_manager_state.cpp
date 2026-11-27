@@ -106,7 +106,7 @@ TEST(control_point_reinforcement_and_requisition_state_are_fully_written) {
     const auto none = [](Requisitions&) {};
     check(!change_is_visible<Requisitions>(none, [](Requisitions&) {}), "requisition: untouched matches");
     check(change_is_visible<Requisitions>(none, [](Requisitions& r) {
-        r.add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 5.0f, 6.0f, INVALID_ENTITY);
+        r.add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, rts::to_fixed(5.0f), rts::to_fixed(6.0f), INVALID_ENTITY);
     }), "a requisition order");
 }
 
@@ -195,7 +195,7 @@ TEST(sub_manager_state_is_in_the_full_simulation_hash) {
     check(hash_after([](Simulation& s) { s.naval_pathfinding().set_cell(5, 5, false); }) != reference, "naval pathfinding grid");
     check(hash_after([](Simulation& s) { s.territorial_control().assign_zone(to_fixed(0.0f), to_fixed(0.0f), to_fixed(40.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
     check(hash_after([](Simulation& s) { s.logistics_manager().update_intelligence(8, 1.0f, 1.0f, 1); s.logistics_manager().archive_intelligence(8); }) != reference, "logistics");
-    check(hash_after([](Simulation& s) { s.requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 1.0f, 1.0f, INVALID_ENTITY); }) != reference, "requisition");
+    check(hash_after([](Simulation& s) { s.requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, rts::to_fixed(1.0f), rts::to_fixed(1.0f), INVALID_ENTITY); }) != reference, "requisition");
     check(hash_after([](Simulation& s) { s.spatial_grid().insert(777, 1.0f, 1.0f); }) != reference, "spatial index");
 }
 

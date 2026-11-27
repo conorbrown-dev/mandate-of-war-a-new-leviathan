@@ -83,8 +83,8 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         for (const ScenarioSite& site : scenario.sites) {
             if (site.kind != kind) continue;
             ResourceNode node{};
-            node.x = site.x;
-            node.y = site.y;
+            node.x = to_fixed(site.x);
+            node.y = to_fixed(site.y);
             node.amount = to_amount(site.amount);
             node.max_amount = to_amount(site.amount);
             node.type = kind == ScenarioSite::Kind::MATERIALS ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY;

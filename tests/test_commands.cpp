@@ -404,7 +404,7 @@ TEST(control_point_battle_contests_captures_holds_and_resets_natively) {
 TEST(reinforcement_delivery_deducts_once_rejects_invalid_and_spawns_on_completion) {
     Simulation s; s.start();
     s.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
-    s.set_reinforcement_resources(FactionId::ELITE_PRECISION, 600.0f, 400.0f);
+    s.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(600.0f), rts::to_amount(400.0f));
     check(!s.configure_reinforcement_delivery(to_fixed(20.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery rejects configuration before an airfield is active");
     s.territorial_control_manager().add_installation(
         to_fixed(20.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
@@ -668,7 +668,7 @@ TEST(commands_owned_factory_build_and_destruction) {
     s.step();
     check(p.storages().at(base).metal_storage == initial.metal_storage &&
           p.storages().at(base).energy_storage == initial.energy_storage, "commander has no automatic local resource income");
-    p.add_resource_node(900, ResourceNode{-80, 0, Amount::from_int(100000), Amount::from_int(100000), ResourceNode::Type::METAL, false});
+    p.add_resource_node(900, ResourceNode{rts::to_fixed(-80), rts::to_fixed(0), Amount::from_int(100000), Amount::from_int(100000), ResourceNode::Type::METAL, false});
     check(s.issue_harvest_commands({base}, FactionId::ELITE_PRECISION, -80, 0) == 1, "commander accepts a territory extraction claim");
     s.step();
     check(p.storages().at(base).metal_storage > initial.metal_storage, "claimed territory site credits shared materials to commander storage");
@@ -867,7 +867,7 @@ TEST(ai_prioritizes_observed_base_threat_over_nearer_enemy) {
 
 TEST(harvest_command_creates_extractor_and_harvester_component) {
     Simulation s; s.start();
-    rts::ResourceNode node{50.0f, 50.0f, Amount::from_int(1000)};
+    rts::ResourceNode node{rts::to_fixed(50.0f), rts::to_fixed(50.0f), Amount::from_int(1000)};
     s.production_manager().add_resource_node(1, node);
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, -100, 0);
     check(base != INVALID_ENTITY, "faction has a storage facility before harvesting");
@@ -883,7 +883,7 @@ TEST(harvest_command_creates_extractor_and_harvester_component) {
     
     auto* harvester = s.component_manager().get_component<Harvester>(unit_id);
     check(harvester != nullptr, "unit has Harvester component once it reaches the site");
-    check(std::hypot(s.get_unit_x(unit_id) - 50.0f, s.get_unit_y(unit_id) - 50.0f) <= kSiteCaptureRadius, "and it is at the site");
+    check(std::hypot(s.get_unit_x(unit_id) - 50.0f, s.get_unit_y(unit_id) - 50.0f) <= rts::to_coord(kSiteCaptureRadius), "and it is at the site");
     
     auto* position = s.component_manager().get_component<Position>(unit_id);
     check(position != nullptr, "unit has Position component");
@@ -898,7 +898,7 @@ TEST(resource_sites_transfer_shared_materials_and_can_be_destroyed) {
     s.enable_ai(false);
     const auto elite = s.create_faction_base(FactionId::ELITE_PRECISION, -100, 0);
     const auto mass = s.create_faction_base(FactionId::MASS_WARFARE, 100, 0);
-    s.production_manager().add_resource_node(900, ResourceNode{0, 0, Amount::from_int(1000)});
+    s.production_manager().add_resource_node(900, ResourceNode{rts::to_fixed(0), rts::to_fixed(0), Amount::from_int(1000)});
     const Amount elite_before = s.production_manager().storages().at(elite).metal_storage;
     const Amount mass_before = s.production_manager().storages().at(mass).metal_storage;
     // A site changes hands when a unit reaches it, so each side sends one.

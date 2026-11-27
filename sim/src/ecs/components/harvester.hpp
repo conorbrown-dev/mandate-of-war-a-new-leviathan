@@ -9,8 +9,8 @@ namespace rts {
 
 struct Harvester {
     EntityId node_id;
-    Coord last_extraction_tick;
-    Coord current_amount;
+    uint32_t last_extraction_tick;
+    Amount current_amount;
 };
 
 } // namespace rts

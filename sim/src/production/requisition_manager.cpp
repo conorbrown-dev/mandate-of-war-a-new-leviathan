@@ -5,7 +5,7 @@
 
 namespace rts {
 
-void RequisitionManager::add_requisition_order(FactionId faction_id, UnitType unit_type, Coord destination_x, Coord destination_y, EntityId destination_entity_id) {
+void RequisitionManager::add_requisition_order(FactionId faction_id, UnitType unit_type, Fixed destination_x, Fixed destination_y, EntityId destination_entity_id) {
     RequisitionOrder order;
     order.order_id = next_order_id_;
     order.unit_type = unit_type;
@@ -46,7 +46,7 @@ void RequisitionManager::cancel_requisition(EntityId order_id) {
     }
 }
 
-bool RequisitionManager::validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type, Coord destination_x, Coord destination_y) const {
+bool RequisitionManager::validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type) const {
     const auto& prototypes = get_unit_prototypes();
     auto proto_it = prototypes.find(unit_type);
     if (proto_it == prototypes.end()) {
@@ -66,14 +66,14 @@ bool RequisitionManager::validate_destination(Simulation& simulation, FactionId 
 void RequisitionManager::update(ProductionManager& production_manager, Simulation& simulation) {
     for (auto& order : orders_) {
         if (!order.in_progress && !order.completed && !order.cancelled) {
-            if (!validate_destination(simulation, order.faction_id, order.unit_type, order.destination_x, order.destination_y)) {
+            if (!validate_destination(simulation, order.faction_id, order.unit_type)) {
                 order.cancelled = true;
                 continue;
             }
             
             order.tick_ordered = order.tick_ordered ? order.tick_ordered : simulation.get_state().tick_number;
             order.in_progress = true;
-            order.tick_estimated_completion = order.tick_ordered + static_cast<uint32_t>(production_manager.get_build_time_seconds(order.unit_type) * 20.0f);
+            order.tick_estimated_completion = order.tick_ordered + production_manager.get_build_ticks(order.unit_type);
         }
     }
 }

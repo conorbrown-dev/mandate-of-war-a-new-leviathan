@@ -166,12 +166,12 @@ const std::unordered_map<UnitType, UnitPrototype>& get_unit_prototypes();
 struct FactionStartData {
     FactionId faction_id;
     std::string name;
-    Coord start_material;
-    Coord start_energy;
+    Amount start_material;
+    Amount start_energy;
     std::vector<UnitType> start_units;
-    Coord production_bonus_metal;  // % bonus to metal production
-    Coord production_bonus_energy; // % bonus to energy production
-    Coord unit_cost_discount;      // % discount on unit production
+    Amount production_bonus_metal;  // % bonus to metal production
+    Amount production_bonus_energy; // % bonus to energy production
+    Amount unit_cost_discount;      // % discount on unit production
 };
 
 // Faction data keyed by FactionId

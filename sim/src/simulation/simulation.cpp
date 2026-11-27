@@ -811,8 +811,8 @@ uint32_t Simulation::nearest_port_to_post(FactionId faction, const std::vector<u
         const Port& port = *port_network_.port(id);
         Fixed dx, dy;
         if (storage != production_manager_.storages().end()) {
-            dx = port.x - to_fixed(storage->second.x);
-            dy = port.y - to_fixed(storage->second.y);
+            dx = port.x - storage->second.x;
+            dy = port.y - storage->second.y;
         }
         if (best != 0 && !motion::squared_less(dx, dy, best_dx, best_dy)) continue;
         best_dx = dx;
@@ -1397,19 +1397,22 @@ void Simulation::requisition_unit(EntityId entity, Coord x, Coord y, UnitType un
 }
 
 void Simulation::harvest_resource(EntityId entity, Coord x, Coord y) {
-    if (const EntityId depot = production_manager_.fuel_depot_at(x, y); depot != INVALID_ENTITY) {
+    // The order still comes in Coord; a place that is not a number is no site.
+    if (!is_finite(x) || !is_finite(y)) return;
+    const Fixed at_x = to_fixed(x), at_y = to_fixed(y);
+    if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         // A depot changes hands when a unit reaches it, not when one is ordered to.
         std::erase_if(fuel_captures_, [entity](const FuelCapture& capture) { return capture.unit == entity; });
         std::erase_if(site_captures_, [entity](const SiteCapture& capture) { return capture.unit == entity; });
         if (component_manager_.get_component<Faction>(entity)) {
             const auto& node = production_manager_.resource_nodes().at(depot);
             fuel_captures_.push_back({entity, depot});
-            move_unit(entity, node.x, node.y);
+            move_unit(entity, to_coord(node.x), to_coord(node.y));
         }
         return;
     }
     EntityId extractor_id, node_id;
-    if (!production_manager_.find_or_create_extractor(x, y, extractor_id, node_id)) {
+    if (!production_manager_.find_or_create_extractor(at_x, at_y, extractor_id, node_id)) {
         return;
     }
     const auto* faction = component_manager_.get_component<Faction>(entity);
@@ -1434,14 +1437,15 @@ void Simulation::update_site_captures() {
         const auto* health = component_manager_.get_component<Health>(capture.unit);
         if (node == production_manager_.resource_nodes().end() || extractor == production_manager_.extractors().end() ||
             !position || !faction || (health && health->is_dead)) return true;
-        if (motion::in_reach(position->x, position->y, node->second.x, node->second.y, kSiteCaptureRadius)) {
+        if (motion::within(node->second.x - to_fixed(position->x), node->second.y - to_fixed(position->y), kSiteCaptureRadius)) {
             extractor->second.storage_id = production_manager_.faction_line(faction->faction_id);
-            component_manager_.add_component(capture.unit, Harvester{capture.node, 0.0f, 0.0f});
+            component_manager_.add_component(capture.unit, Harvester{capture.node, 0u, Amount::zero()});
             return true;
         }
         const auto target = orders_.move_targets.find(capture.unit);
         return target == orders_.move_targets.end() ||
-            !motion::in_reach(target->second.arrival.x, target->second.arrival.y, node->second.x, node->second.y, kSiteCaptureRadius);
+            !motion::within(node->second.x - to_fixed(target->second.arrival.x),
+                            node->second.y - to_fixed(target->second.arrival.y), kSiteCaptureRadius);
     });
 }
 
@@ -1449,7 +1453,7 @@ std::vector<MaterialSiteStatus> Simulation::material_sites() const {
     std::vector<MaterialSiteStatus> sites;
     for (const auto& [id, node] : production_manager_.resource_nodes()) {
         if (node.type == ResourceNode::Type::ENERGY) continue;
-        MaterialSiteStatus status{id, node.x, node.y};
+        MaterialSiteStatus status{id, to_coord(node.x), to_coord(node.y)};
         for (const auto& [extractor_id, extractor] : production_manager_.extractors()) {
             (void)extractor_id;
             if (extractor.resource_node_id != id || extractor.storage_id == INVALID_ENTITY) continue;
@@ -1470,15 +1474,17 @@ std::vector<MaterialSiteStatus> Simulation::material_sites() const {
 }
 
 bool Simulation::destroy_resource_site(EntityId entity, Coord x, Coord y) {
-    if (!component_manager_.get_component<Faction>(entity)) return false;
-    if (const EntityId depot = production_manager_.fuel_depot_at(x, y); depot != INVALID_ENTITY) {
+    if (!component_manager_.get_component<Faction>(entity) || !is_finite(x) || !is_finite(y)) return false;
+    const Fixed at_x = to_fixed(x), at_y = to_fixed(y);
+    if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
-        if (!position || !motion::in_reach(position->x, position->y, node.x, node.y, kFuelDepotCaptureRadius)) {
+        if (!position || !motion::within(node.x - to_fixed(position->x), node.y - to_fixed(position->y),
+                                         to_fixed(kFuelDepotCaptureRadius))) {
             return false;
         }
     }
-    return production_manager_.destroy_resource_site(x, y);
+    return production_manager_.destroy_resource_site(at_x, at_y);
 }
 
 void Simulation::defend_area(EntityId entity, Coord x, Coord y) {
@@ -1939,12 +1945,15 @@ size_t Simulation::issue_queue_road_command(EntityId engineer, FactionId owner, 
 
 std::string Simulation::destroy_site_refusal(EntityId entity, Coord x, Coord y) const {
     if (!component_manager_.get_component<Faction>(entity)) return "NO SUCH UNIT";
-    if (const EntityId depot = production_manager_.fuel_depot_at(x, y); depot != INVALID_ENTITY) {
+    if (!is_finite(x) || !is_finite(y)) return "NO SITE THERE";
+    const Fixed at_x = to_fixed(x), at_y = to_fixed(y);
+    if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
-        if (!position || !motion::in_reach(position->x, position->y, node.x, node.y, kFuelDepotCaptureRadius)) return "TOO FAR FROM THE DEPOT";
+        if (!position || !motion::within(node.x - to_fixed(position->x), node.y - to_fixed(position->y),
+                                         to_fixed(kFuelDepotCaptureRadius))) return "TOO FAR FROM THE DEPOT";
     }
-    if (production_manager_.resource_site_at(x, y) == INVALID_ENTITY) return "NO SITE THERE";
+    if (production_manager_.resource_site_at(at_x, at_y) == INVALID_ENTITY) return "NO SITE THERE";
     return {};
 }
 
@@ -3113,8 +3122,8 @@ void Simulation::economy_phase() {
             if (line_it != production_manager_.production_lines().end()) {
                 const auto storage_it = production_manager_.storages().find(line_it->second.storage_id);
                 if (storage_it != production_manager_.storages().end()) {
-                    spawn_x = storage_it->second.x;
-                    spawn_y = storage_it->second.y;
+                    spawn_x = to_coord(storage_it->second.x);
+                    spawn_y = to_coord(storage_it->second.y);
                 }
             }
         }
@@ -3802,8 +3811,9 @@ void Simulation::update_fuel_supply() {
         const auto* health = component_manager_.get_component<Health>(capture.unit);
         if (depot == production_manager_.resource_nodes().end() || !position || !faction ||
             (health && health->is_dead)) return true;
-        const Coord depot_x = depot->second.x;
-        const Coord depot_y = depot->second.y;
+        // Fuel supply is still in Coord.
+        const Coord depot_x = to_coord(depot->second.x);
+        const Coord depot_y = to_coord(depot->second.y);
         if (motion::in_reach(position->x, position->y, depot_x, depot_y, kFuelDepotCaptureRadius)) {
             // Both sides know this without sight: one is standing on the depot
             // and the other has just stopped receiving its fuel.
@@ -4179,7 +4189,7 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
     std::vector<FuelDepotStatus> depots;
     for (const auto& [id, node] : production_manager_.resource_nodes()) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
-        FuelDepotStatus status{id, node.x, node.y, to_coord(node.amount), to_coord(node.max_amount)};
+        FuelDepotStatus status{id, to_coord(node.x), to_coord(node.y), to_coord(node.amount), to_coord(node.max_amount)};
         const EntityId holder = production_manager_.fuel_depot_holder(id);
         for (size_t faction = 0; faction < FACTION_COUNT && holder != INVALID_ENTITY; ++faction) {
             if (production_manager_.faction_storage(static_cast<FactionId>(faction)) == holder) {
@@ -4239,12 +4249,12 @@ bool Simulation::request_reinforcement_delivery(FactionId player) {
     return production_manager_.deduct_faction_resources(player, package.material_cost, Amount::zero());
 }
 
-void Simulation::set_reinforcement_resources(FactionId faction, Coord material, Coord energy) {
+void Simulation::set_reinforcement_resources(FactionId faction, Amount material, Amount energy) {
     const EntityId line = production_manager_.faction_line(faction);
     auto storage = production_manager_.storages().find(line);
     if (storage == production_manager_.storages().end()) return;
-    storage->second.metal_storage = mow::sim::max(Amount::zero(), to_amount(material));
-    storage->second.energy_storage = mow::sim::max(Amount::zero(), to_amount(energy));
+    storage->second.metal_storage = mow::sim::max(Amount::zero(), material);
+    storage->second.energy_storage = mow::sim::max(Amount::zero(), energy);
     storage->second.tactical.materials.current = storage->second.metal_storage;
     storage->second.tactical.fuel.current = mow::sim::min(storage->second.energy_storage,
                                                           storage->second.tactical.fuel.capacity);
@@ -4769,7 +4779,7 @@ EntityId Simulation::create_faction_base(FactionId faction, Coord x, Coord y) {
     component_manager_.add_component(id, UnitData{10, 40});
     component_manager_.add_component(id, Health{1500, 1500});
     const auto& start = data->second;
-    production_manager_.add_storage(id, Storage{x, y, to_amount(start.start_material), to_amount(start.start_energy),
+    production_manager_.add_storage(id, Storage{to_fixed(x), to_fixed(y), start.start_material, start.start_energy,
         Amount::from_int(10000), Amount::from_int(10000)});
     ProductionLine line{}; line.storage_id = id; line.max_jobs = 5;
     production_manager_.add_production_line(id, line);
@@ -4793,10 +4803,10 @@ void Simulation::initialize_faction(FactionId faction_id, Coord x, Coord y) {
     // Create storage for the faction
     int storage_id = static_cast<int>(faction_id) * 10000;
     rts::Storage storage{};
-    storage.x = x;
-    storage.y = y;
-    storage.metal_storage = to_amount(start_data.start_material);
-    storage.energy_storage = to_amount(start_data.start_energy);
+    storage.x = to_fixed(x);
+    storage.y = to_fixed(y);
+    storage.metal_storage = start_data.start_material;
+    storage.energy_storage = start_data.start_energy;
     storage.metal_capacity = Amount::from_int(10000);
     storage.energy_capacity = Amount::from_int(10000);
     
@@ -4806,8 +4816,8 @@ void Simulation::initialize_faction(FactionId faction_id, Coord x, Coord y) {
     int line_id = static_cast<int>(faction_id) * 10000 + 1;
     rts::ProductionLine line{};
     line.storage_id = static_cast<EntityId>(storage_id);
-    line.build_speed_metal = 1.0f;
-    line.build_speed_energy = 1.0f;
+    line.build_speed_metal = Amount::one();
+    line.build_speed_energy = Amount::one();
     line.active_jobs = 0;
     line.max_jobs = 5;
     

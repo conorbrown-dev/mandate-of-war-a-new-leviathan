@@ -15,6 +15,13 @@ namespace rts {
 
 class Simulation;
 
+// How many ticks of work a job of this many seconds takes, as the old single-precision progress bar
+// counted them: 0.05 / seconds added each tick until within 0.0001 of whole. For every time in the
+// data that is exactly twenty ticks a second; for a computed or odd time it need not be (451.2
+// ticks' worth is done in 452). 0 for a time that is not above nothing: such a job never advances.
+// Above an hour the old sum is not reproduced, and the job takes the whole ticks in the time.
+std::uint32_t build_ticks(legacy::Single seconds);
+
 class ProductionManager {
 public:
     ProductionManager() = default;
@@ -64,8 +71,6 @@ public:
     const ProductionState& state() const { return state_; }
     ProductionState& state() { return state_; }
 
-    bool verify_extraction_rate(EntityId extractor_id, Coord expected_rate, Coord tolerance = 0.01f);
-    bool verify_storage_capacity(EntityId storage_id, Coord expected_metal, Coord expected_energy);
     bool verify_queue_length(EntityId production_line_id, int expected_length);
     
     // Faction-specific methods
@@ -87,7 +92,7 @@ public:
     // Economy: deduct resources from faction's production line storage
     bool deduct_faction_resources(FactionId faction, Amount metal, Amount energy);
     Amount get_unit_metal_cost(FactionId faction_id, UnitType unit_type) const;
-     Coord get_build_time_seconds(UnitType unit_type) const;
+    std::uint32_t get_build_ticks(UnitType unit_type) const;   // 0 for an unknown or never-built type
     
     
     // Completed constructions since last update
@@ -99,13 +104,13 @@ public:
     int get_transport_count() const { return state_.transport_count; }
     
     // Extractor lookup/creation for HARVEST command
-    bool find_or_create_extractor(Coord x, Coord y, EntityId& extractor_id, EntityId& node_id);
-    bool destroy_resource_site(Coord x, Coord y);
+    bool find_or_create_extractor(Fixed x, Fixed y, EntityId& extractor_id, EntityId& node_id);
+    bool destroy_resource_site(Fixed x, Fixed y);
     // The resource site a click at (x, y) means, or INVALID_ENTITY: the nearest within the claim radius.
-    EntityId resource_site_at(Coord x, Coord y) const;
+    EntityId resource_site_at(Fixed x, Fixed y) const;
 
     // Fuel depots are ENERGY nodes: finite stores, not ground to extract from.
-    EntityId fuel_depot_at(Coord x, Coord y) const;
+    EntityId fuel_depot_at(Fixed x, Fixed y) const;
     EntityId fuel_depot_holder(EntityId depot_id) const;
     // A depot that is not drawing keeps its stock until someone captures it.
     void assign_fuel_depot(EntityId depot_id, EntityId storage_id, bool drawing);

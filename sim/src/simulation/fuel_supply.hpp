@@ -28,7 +28,7 @@ struct FuelCapture {
 
 // A Materials site changes hands the same way: when a unit ordered to it
 // arrives, not when the order is given.
-inline constexpr Coord kSiteCaptureRadius = 40.0f;
+inline constexpr Fixed kSiteCaptureRadius = Fixed::from_int(40);
 
 struct SiteCapture {
     EntityId unit = INVALID_ENTITY;

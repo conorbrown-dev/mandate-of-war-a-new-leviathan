@@ -115,8 +115,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
 
     if (const auto economy = root.get("economy")) {
         if (const auto start = economy->get("start")) {
-            out.start_materials = static_cast<Coord>(r.number(*start, "materials", 0.0));
-            out.start_fuel = static_cast<Coord>(r.number(*start, "fuel", 0.0));
+            out.start_materials = amount_from_data(r.number(*start, "materials", 0.0));
+            out.start_fuel = amount_from_data(r.number(*start, "fuel", 0.0));
         }
         if (const auto reinforcements = economy->get("reinforcements")) {
             out.reinforcement_zone_radius = static_cast<Coord>(r.number(*reinforcements, "zone_radius", 0.0));

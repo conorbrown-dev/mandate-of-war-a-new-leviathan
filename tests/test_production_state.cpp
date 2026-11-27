@@ -17,7 +17,7 @@ std::vector<uint8_t> bytes_of(const ProductionState& state) {
 }
 
 ResourceNode node(float x, float y, ResourceNode::Type type = ResourceNode::Type::METAL) {
-    return ResourceNode{x, y, Amount::from_int(1000), Amount::from_int(1000), type, false};
+    return ResourceNode{to_fixed(x), to_fixed(y), Amount::from_int(1000), Amount::from_int(1000), type, false};
 }
 
 // A manager with something in every table, so a round trip has work to do.
@@ -29,13 +29,14 @@ void populate(ProductionManager& manager) {
     storage.tactical.materials = {Amount::from_int(120), Amount::from_int(500), Amount::from_ratio(3, 2)};
     storage.tactical.fuel = {Amount::from_int(30), Amount::from_int(90)};
     manager.add_storage(900, storage);
-    manager.add_production_line(901, ProductionLine{900, {}, 1.0f, 1.0f, 0, 2});
+    manager.add_production_line(901, ProductionLine{900, {}, Amount::one(), Amount::one(), 0, 2});
     manager.add_faction_production_line(FactionId::MASS_WARFARE, 901);
     manager.add_unit_to_queue(901, FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK);
     manager.set_unit_slots(FactionId::MASS_WARFARE, 3);
-    manager.add_transport(33, Transport{1, 2, 3, 4, 5, 6, 7, 8, Transport::State::TO_STORAGE, 900, 901});
+    manager.add_transport(33, Transport{Fixed::from_int(1), Fixed::from_int(2), Fixed::from_int(3), Fixed::from_int(4),
+        Amount::from_int(5), Amount::from_int(6), Amount::from_int(7), Fixed::from_int(8), Transport::State::TO_STORAGE, 900, 901});
     EntityId extractor = 0, found_node = 0;
-    manager.find_or_create_extractor(10.0f, 20.0f, extractor, found_node);
+    manager.find_or_create_extractor(Fixed::from_int(10), Fixed::from_int(20), extractor, found_node);
 }
 }  // namespace
 
@@ -98,7 +99,8 @@ TEST(every_production_field_is_covered_by_the_hash) {
     check(changed([](ProductionState& s) { s.next_extractor_id += 1; }), "the extractor id counter");
     check(changed([](ProductionState& s) { s.storages.at(900).tactical.fuel.current += Amount::one(); }), "stored fuel");
     check(changed([](ProductionState& s) { s.storages.at(900).tactical.power.demand_mw = Amount::from_int(4); }), "power demand");
-    check(changed([](ProductionState& s) { s.production_lines.at(901).queue.front().build_progress = 0.5f; }), "build progress");
+    check(changed([](ProductionState& s) { s.production_lines.at(901).queue.front().done_ticks += 1; }), "build progress");
+    check(changed([](ProductionState& s) { s.production_lines.at(901).queue.front().total_ticks += 1; }), "build length");
     check(changed([](ProductionState& s) { s.production_lines.at(901).queue.pop(); }), "a queue entry");
     check(changed([](ProductionState& s) { s.transports.at(33).state = Transport::State::WAITING; }), "transport state");
     check(changed([](ProductionState& s) { s.faction_production_lines[FactionId::ELITE_PRECISION] = 1; }), "faction lines");

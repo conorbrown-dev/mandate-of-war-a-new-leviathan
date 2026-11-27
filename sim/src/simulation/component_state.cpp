@@ -248,8 +248,8 @@ template<> struct Codec<Intelligence> {
 };
 
 template<> struct Codec<Harvester> {
-    static void write(ByteWriter& out, const Harvester& c) { out.u32(c.node_id); put_f32(out, c.last_extraction_tick); put_f32(out, c.current_amount); }
-    static bool read(ByteReader& in, Harvester& c) { c.node_id = in.u32(); c.last_extraction_tick = get_f32(in); c.current_amount = get_f32(in); return in.ok(); }
+    static void write(ByteWriter& out, const Harvester& c) { out.u32(c.node_id); out.u32(c.last_extraction_tick); out.i64(c.current_amount.raw()); }
+    static bool read(ByteReader& in, Harvester& c) { c.node_id = in.u32(); c.last_extraction_tick = in.u32(); c.current_amount = Amount::from_raw(in.i64()); return in.ok(); }
 };
 
 template<> struct Codec<OffRoadWear> {

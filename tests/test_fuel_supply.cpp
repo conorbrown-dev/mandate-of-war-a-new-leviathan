@@ -29,8 +29,8 @@ struct FuelTheater {
         engineer = simulation.create_unit(0.0f, 0.0f).id;
         simulation.set_unit_faction(engineer, FactionId::ELITE_PRECISION);
         simulation.production_manager().add_resource_node(kDepot,
-            ResourceNode{kDepotX, 0.0f, to_amount(kDepotStock), to_amount(kDepotStock), ResourceNode::Type::ENERGY, false});
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, kStartMaterials, 0.0f);
+            ResourceNode{rts::to_fixed(kDepotX), rts::to_fixed(0.0f), to_amount(kDepotStock), to_amount(kDepotStock), ResourceNode::Type::ENERGY, false});
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
     }
 
     ~FuelTheater() { simulation.stop(); }
@@ -195,9 +195,9 @@ TEST(unit_inside_a_large_footprint_walks_out) {
 TEST(demolishing_a_site_leaves_other_claimed_sites_with_their_owners) {
     FuelTheater theater;
     auto& production = theater.simulation.production_manager();
-    production.add_resource_node(900, ResourceNode{-50.0f, 0.0f, Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
-    production.add_resource_node(901, ResourceNode{-60.0f, 200.0f, Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
-    production.add_resource_node(911, ResourceNode{-70.0f, 400.0f, Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::ENERGY, false});
+    production.add_resource_node(900, ResourceNode{rts::to_fixed(-50.0f), rts::to_fixed(0.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
+    production.add_resource_node(901, ResourceNode{rts::to_fixed(-60.0f), rts::to_fixed(200.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
+    production.add_resource_node(911, ResourceNode{rts::to_fixed(-70.0f), rts::to_fixed(400.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::ENERGY, false});
     verify(theater.simulation.assign_fuel_depot(kDepot, FactionId::MASS_WARFARE), "enemy holds the first depot");
     verify(theater.simulation.assign_fuel_depot(911, FactionId::MASS_WARFARE), "enemy holds the second depot");
     verify(theater.simulation.issue_harvest_commands({theater.engineer}, FactionId::ELITE_PRECISION, -50.0f, 0.0f) == 1, "first site claimed");
@@ -214,7 +214,7 @@ TEST(key_site_victory_requires_a_continuous_hold_and_keeps_posts_intact) {
     auto& sim = theater.simulation;
     auto& production = sim.production_manager();
     for (EntityId id : {EntityId{911}, EntityId{912}})
-        production.add_resource_node(id, ResourceNode{600.0f + float(id - 911) * 100.0f, 0.0f,
+        production.add_resource_node(id, ResourceNode{rts::to_fixed(600.0f + float(id - 911) * 100.0f), rts::Fixed::zero(),
             Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
     sim.begin_match(theater.player_base, theater.enemy_base);
     verify(!sim.configure_key_site_victory({910, 910, 911}, 2, 3), "duplicate key sites are rejected");
@@ -242,7 +242,7 @@ TEST(key_site_victory_can_lose_and_command_post_loss_takes_precedence) {
     FuelTheater enemy;
     auto& sim = enemy.simulation;
     sim.production_manager().add_resource_node(911,
-        ResourceNode{600.0f, 0.0f, Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
+        ResourceNode{rts::to_fixed(600.0f), rts::to_fixed(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
     sim.begin_match(enemy.player_base, enemy.enemy_base);
     verify(sim.configure_key_site_victory({910, 911}, 2, 3), "enemy victory rule configures");
     verify(sim.assign_fuel_depot(910, FactionId::MASS_WARFARE) &&
@@ -253,7 +253,7 @@ TEST(key_site_victory_can_lose_and_command_post_loss_takes_precedence) {
     FuelTheater posts;
     auto& other = posts.simulation;
     other.production_manager().add_resource_node(911,
-        ResourceNode{600.0f, 0.0f, Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
+        ResourceNode{rts::to_fixed(600.0f), rts::to_fixed(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
     other.begin_match(posts.player_base, posts.enemy_base);
     verify(other.configure_key_site_victory({910, 911}, 2, 1), "post-priority rule configures");
     verify(other.assign_fuel_depot(910, FactionId::ELITE_PRECISION) &&
@@ -268,7 +268,7 @@ TEST(a_fuel_shipment_shot_down_on_the_way_never_arrives) {
     for (const bool defended : {false, true}) {
         FuelTheater theater;
         theater.add_airfield();
-        theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, kStartMaterials, 0.0f);
+        theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
         if (defended) {
             // A line of enemy anti-air under the flight path, which runs along y = 0.
             for (int index = 0; index < 8; ++index) {
@@ -317,7 +317,7 @@ float health_of(Simulation& simulation, EntityId unit) {
 TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     FuelTheater theater;
     theater.add_airfield();
-    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, kStartMaterials, 0.0f);
+    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
     // The same line as the anti-air test, but main battle tanks.
     std::vector<EntityId> tanks;
     for (int index = 0; index < 8; ++index) {

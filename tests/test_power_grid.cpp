@@ -49,8 +49,8 @@ struct PowerTheater {
             900.0f, -300.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
         raider = static_cast<EntityId>(simulation.create_unit_with_type(
             1100.0f, -300.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, kStartMaterials, 0.0f);
-        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, kStartMaterials, 0.0f);
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
+        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
 
         PowerGrid& grid = simulation.power_grid();
         verify(grid.add_node({kStation, PowerNodeKind::STATION, at(0.0f), at(0.0f), -1, kStationOutput, mw(0)}), "station");
@@ -168,7 +168,7 @@ TEST(wooden_power_lines_cost_less_than_steel_ones) {
 TEST(power_line_repair_is_refused_without_the_materials) {
     PowerTheater theater;
     verify(theater.simulation.power_grid().sever_line(kPlayerFeed, at(1000.0f), at(-250.0f)), "the line is cut");
-    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5.0f, 0.0f);
+    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5.0f), rts::to_amount(0.0f));
     verify(!theater.order(theater.engineer, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "a side that cannot pay is refused");
     verify(theater.simulation.power_order_refusal(theater.engineer, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed) ==

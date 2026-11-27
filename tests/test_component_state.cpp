@@ -163,7 +163,7 @@ template<> bool same(const Intelligence& a, const Intelligence& b) {
            SAME(confidence) && SAME(currently_observed);
 }
 
-template<> void fill(Harvester& c, int k) { c.node_id = 88; c.last_extraction_tick = n(k); c.current_amount = n(k + 1); }
+template<> void fill(Harvester& c, int k) { c.node_id = 88; c.last_extraction_tick = 40u + static_cast<uint32_t>(k); c.current_amount = Amount::from_ratio(7 + k, 4); }
 template<> bool same(const Harvester& a, const Harvester& b) { return SAME(node_id) && SAME(last_extraction_tick) && SAME(current_amount); }
 
 template<> void fill(OffRoadWear& c, int k) { c.accumulated = n(k); c.distance_traveled = n(k + 1); c.unit_type = UnitType::MASS_SWARM_TANK; }

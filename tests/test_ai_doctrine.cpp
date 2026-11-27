@@ -384,7 +384,7 @@ struct RecordedBattle {
         }
         if (forces_by_transport) {
             simulation.set_forces_by_transport(true);
-            simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, 5000.0f, 5000.0f);
+            simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
             const EntityId engineer = simulation.create_unit_with_type(-14900.0f, -6300.0f, UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
             simulation.stop_unit(engineer);
         }
