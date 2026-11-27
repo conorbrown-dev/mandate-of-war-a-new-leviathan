@@ -12,6 +12,7 @@
 #include "logistics/logistics.hpp"
 #include "simulation/coord.hpp"
 #include "simulation/simulation.hpp"
+#include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
 
 using namespace rts;
@@ -48,6 +49,25 @@ TEST(driving_costs_the_same_fuel_however_full_the_store_is) {
     // 4 units of fuel a kilometre.
     const Amount due = to_amount((low.x + 17000.0f) / 250.0f);
     check(mow::sim::abs(low.taken - due) < Amount::from_ratio(1, 100), "and it is the fuel_per_km rate");
+}
+
+// Command posts and mod units have UnitData with no type (-1). The fuel burn used that as an index
+// into its table of burn rates and read the memory before the table.
+TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
+    Simulation s;
+    s.configure_world_size(40000.0f, 40000.0f);
+    s.start();
+    s.enable_ai(false);
+    s.set_ground_fuel_burn(true);
+    const auto side = FactionId::ELITE_PRECISION;
+    const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
+    s.set_reinforcement_resources(side, 5000.0f, 5000.0f);
+    const EntityId unit = s.create_unit(-17000.0f, -1500.0f).id;   // an Elite unit
+    s.component_manager().add_component(unit, UnitData{10.0f, 40.0f});
+    check(s.issue_move_commands({unit}, side, -16000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");
+    for (int tick = 0; tick < 20 * 120; ++tick) s.step();
+    check(s.get_unit_x(unit) > -16900.0f, "it drives");
+    check(s.production_manager().storages().at(post).tactical.fuel.current == Amount::from_int(5000), "and takes no fuel");
 }
 
 TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {

@@ -2386,7 +2386,9 @@ void Simulation::prediction_phase() {
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
             const auto* owner = component_manager_.get_component<Faction>(entity_id);
             const size_t side = owner ? static_cast<size_t>(owner->faction_id) : FACTION_COUNT;
-            const Amount need = data ? mow::sim::times(burn_per_meter[data->unit_type], driven) : Amount::zero();
+            // Command posts and mod units have no unit type (-1) and burn nothing.
+            const bool typed = data && data->unit_type >= 0 && static_cast<size_t>(data->unit_type) < burn_per_meter.size();
+            const Amount need = typed ? mow::sim::times(burn_per_meter[static_cast<size_t>(data->unit_type)], driven) : Amount::zero();
             if (need > Amount::zero() && side < FACTION_COUNT && fuel_stores[side]) {
                 auto& fuel = fuel_stores[side]->tactical.fuel;
                 if (fuel.current >= need) {
