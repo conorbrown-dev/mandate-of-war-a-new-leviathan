@@ -69,7 +69,6 @@ void simulation_start();
 void simulation_stop();
 void simulation_reset();
 int simulation_create_unit(float x, float y);
-void simulation_move_unit(int entity_id, float x, float y);
 void simulation_move_units_formation(
     const int32_t* entity_ids,
     int entity_count,
@@ -97,18 +96,6 @@ int simulation_issue_attack_commands(
     int player_id,
     int64_t target_entity_id
 );
-int simulation_issue_patrol_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float x,
-    float y
-);
-int simulation_issue_return_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id
-);
 int simulation_issue_build_commands(
     const int32_t* entity_ids,
     int entity_count,
@@ -124,13 +111,6 @@ int simulation_issue_harvest_commands(
     float x,
     float y
 );
-int simulation_issue_defend_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float x,
-    float y
-);
 int simulation_issue_install_commands(
     const int32_t* entity_ids,
     int entity_count,
@@ -138,14 +118,6 @@ int simulation_issue_install_commands(
     float x,
     float y,
     int installation_type
-);
-int simulation_issue_requisition_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float x,
-    float y,
-    int unit_type
 );
 void simulation_destroy_unit(int entity_id);
 int simulation_entity_count();
@@ -163,51 +135,20 @@ int simulation_get_unit_positions(
 int simulation_get_unit_headings(const int32_t* entity_ids, int entity_count, float* headings, int heading_capacity);
 int simulation_get_unit_steering_state(int entity_id, float* heading, float* desired_heading, float* speed);
 int simulation_get_unit_off_road_state(int entity_id, float* wear, float* distance, float* speed_multiplier);
-void simulation_initialize_faction(int faction_id, float x, float y);
 int simulation_create_unit_with_type(float x, float y, int unit_type, int faction_id);
-int logistics_carrier_deck_occupancy(int facility_id);
-int logistics_takeoff_queue_size(int facility_id);
-int logistics_landing_queue_size(int facility_id);
-int logistics_active_runway_operations(int facility_id);
-bool logistics_is_safe_return(int entity_id);
 int logistics_get_intelligence_age(int entity_id);
 bool logistics_is_intelligence_stale(int entity_id);
-void economy_add_resource_node(int node_id, float x, float y, float amount, int type);
-void economy_add_extractor(int extractor_id, float x, float y, int node_id, float extraction_rate);
-void economy_add_tactical_storage(int storage_id, float x, float y, float materials_capacity, float fuel_capacity,
-                                  float power_generation_mw, float power_demand_mw);
-void economy_add_production_line(int line_id, int storage_id, float build_speed_metal, float build_speed_energy, int max_jobs);
-void economy_enqueue_construction(int line_id, int entity_id, int type, float metal_cost, float energy_cost, float metal_per_tick, float energy_per_tick);
-void economy_update_all();
 int economy_get_resource_node_count();
-bool economy_get_resource_node_info(int node_id, float* out_x, float* out_y, float* out_amount, int* out_type);
 bool economy_get_tactical_resources(int storage_id, float* out_materials, float* out_materials_capacity,
                                     float* out_fuel, float* out_fuel_capacity,
                                     float* out_power_generation_mw, float* out_power_demand_mw,
                                     float* out_power_reserve_mw);
-int economy_get_queue_size(int line_id);
-int economy_get_completed_build_count();
 int territory_get_zone_count();
 bool territory_get_zone_info(int zone_id, float* out_x, float* out_y, int* out_state, int* out_type, int* out_security);
 bool territory_get_installation_info(float x, float y, int* out_type, int* out_faction, int* out_active, int* out_constructing, float* out_progress, float* out_cost);
-Array territory_get_all_zones();
-
-int simulation_get_unit_health(int entity_id, float* current, float* max);
-int simulation_get_unit_is_dead(int entity_id);
-    bool combat_get_unit_health(int entity_id, float* out_current, float* out_max);
-    int combat_get_unit_is_dead(int entity_id);
-    bool combat_apply_damage(int entity_id, float damage);
-    int combat_get_unit_faction_id(int entity_id);
-
-void ai_init();
-void ai_update();
-void ai_reset();
-void ai_set_faction_id(int faction_id);
-int ai_get_visible_unit_count();
-int ai_get_enemy_unit_count();
+bool combat_get_unit_health(int entity_id, float* out_current, float* out_max);
 void network_send_visual_pack_handshake(const char* pack_id, uint32_t pack_version, const char* pack_hash);
 void network_set_expected_visual_pack(const char* pack_id, uint32_t pack_version, const char* pack_hash);
-bool territory_get_zone_info(int zone_id, float* out_x, float* out_y, int* out_state, int* out_type, int* out_security);
 }
 
 class RtsExtension final : public RefCounted {
@@ -927,9 +868,6 @@ public:
         auto& history = session().snapshots();
         history.refresh();
         return to_packed(history.take_removed());
-    }
-    bool skirmish_position_visible(double x, double y) {
-        return skirmish_ && rts::runtime_simulation()->is_position_visible_to(rts::FactionId::ELITE_PRECISION, x, y);
     }
     Dictionary skirmish_state() {
         Dictionary state;
@@ -1743,10 +1681,6 @@ public:
         return entities;
     }
 
-    void move_unit(int64_t entity_id, double x, double y) const {
-        simulation_move_unit(static_cast<int>(entity_id), static_cast<float>(x), static_cast<float>(y));
-    }
-
     void move_units_formation(
         const PackedInt32Array& entity_ids,
         double center_x,
@@ -1806,34 +1740,6 @@ public:
         );
     }
 
-    int64_t issue_patrol_commands(
-        const PackedInt32Array& entity_ids,
-        int64_t player_id,
-        double x,
-        double y
-    ) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_patrol_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id),
-            static_cast<float>(x),
-            static_cast<float>(y)
-        );
-    }
-
-    int64_t issue_return_commands(
-        const PackedInt32Array& entity_ids,
-        int64_t player_id
-    ) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_return_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id)
-        );
-    }
-
     int64_t issue_build_commands(
         const PackedInt32Array& entity_ids,
         int64_t player_id,
@@ -1868,38 +1774,11 @@ public:
         );
     }
 
-    int64_t issue_defend_commands(
-        const PackedInt32Array& entity_ids,
-        int64_t player_id,
-        double x,
-        double y
-    ) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_defend_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id),
-            static_cast<float>(x),
-            static_cast<float>(y)
-        );
-    }
-
     int64_t issue_install_commands(const PackedInt32Array& entity_ids, int64_t player_id,
                                    double x, double y, int64_t installation_type) const {
         if (player_id < 0 || player_id > 2 || installation_type < 0 || installation_type > 255) return 0;
         return simulation_issue_install_commands(entity_ids.ptr(), entity_ids.size(), static_cast<int>(player_id),
                                                   static_cast<float>(x), static_cast<float>(y), static_cast<int>(installation_type));
-    }
-
-    int64_t issue_requisition_commands(const PackedInt32Array& entity_ids, int64_t player_id,
-                                       double x, double y, int64_t unit_type) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_requisition_commands(entity_ids.ptr(), entity_ids.size(), static_cast<int>(player_id),
-                                                      static_cast<float>(x), static_cast<float>(y), static_cast<int>(unit_type));
-    }
-
-    void initialize_faction(int64_t faction_id, double x, double y) {
-        simulation_initialize_faction(static_cast<int>(faction_id), static_cast<float>(x), static_cast<float>(y));
     }
 
     int64_t create_unit_with_type(double x, double y, int64_t unit_type, int64_t faction_id) {
@@ -1910,60 +1789,6 @@ public:
             static_cast<int>(unit_type),
             static_cast<int>(faction_id)
         );
-    }
-
-    int64_t logistics_carrier_deck_occupancy(int64_t facility_id) const {
-        return ::logistics_carrier_deck_occupancy(static_cast<int>(facility_id));
-    }
-
-    int64_t logistics_takeoff_queue_size(int64_t facility_id) const {
-        return ::logistics_takeoff_queue_size(static_cast<int>(facility_id));
-    }
-
-    int64_t logistics_landing_queue_size(int64_t facility_id) const {
-        return ::logistics_landing_queue_size(static_cast<int>(facility_id));
-    }
-
-    int64_t logistics_active_runway_operations(int64_t facility_id) const {
-        return ::logistics_active_runway_operations(static_cast<int>(facility_id));
-    }
-
-    bool logistics_is_safe_return(int64_t entity_id) const {
-        return ::logistics_is_safe_return(static_cast<int>(entity_id)) != 0;
-    }
-
-    int64_t logistics_get_intelligence_age(int64_t entity_id) const {
-        return ::logistics_get_intelligence_age(static_cast<int>(entity_id));
-    }
-    
-    bool logistics_is_intelligence_stale(int64_t entity_id) const {
-        return ::logistics_is_intelligence_stale(static_cast<int>(entity_id)) != 0;
-    }
-
-    void economy_add_extractor(int64_t extractor_id, double x, double y, int64_t node_id, double extraction_rate) {
-        ::economy_add_extractor(
-            static_cast<int>(extractor_id),
-            static_cast<float>(x),
-            static_cast<float>(y),
-            static_cast<int>(node_id),
-            static_cast<float>(extraction_rate)
-        );
-    }
-
-    void economy_enqueue_construction(int64_t line_id, int64_t entity_id, int64_t type, double metal_cost, double energy_cost, double metal_per_tick, double energy_per_tick) {
-        ::economy_enqueue_construction(
-            static_cast<int>(line_id),
-            static_cast<int>(entity_id),
-            static_cast<int>(type),
-            static_cast<float>(metal_cost),
-            static_cast<float>(energy_cost),
-            static_cast<float>(metal_per_tick),
-            static_cast<float>(energy_per_tick)
-        );
-    }
-
-    void economy_update_all() {
-        ::economy_update_all();
     }
 
     void destroy_unit(int64_t entity_id) const {
@@ -2208,47 +2033,8 @@ public:
         return dict;
     }
 
-    void ai_init() {
-        ::ai_init();
-    }
-
-    void ai_update() {
-        ::ai_update();
-    }
-
-    void ai_reset() {
-        ::ai_reset();
-    }
-
-    void ai_set_faction_id(int64_t faction_id) {
-        if (faction_id < 0 || faction_id > 2) return;
-        ::ai_set_faction_id(static_cast<int>(faction_id));
-    }
-
-    int64_t ai_get_visible_unit_count() const {
-        return ::ai_get_visible_unit_count();
-    }
-
-    int64_t ai_get_enemy_unit_count() const {
-        return ::ai_get_enemy_unit_count();
-    }
-
     int economy_get_resource_node_count() const {
         return ::economy_get_resource_node_count();
-    }
-    
-    Array economy_get_resource_node_info(int64_t node_id) const {
-        float x, y, amount;
-        int type;
-        if (!::economy_get_resource_node_info(static_cast<int>(node_id), &x, &y, &amount, &type)) {
-            return Array();
-        }
-        Array info;
-        info.append(x);
-        info.append(y);
-        info.append(amount);
-        info.append(type);
-        return info;
     }
     
     Array economy_get_tactical_resources(int64_t storage_id) const {
@@ -2260,14 +2046,6 @@ public:
         info.append(fuel); info.append(fuel_capacity);
         info.append(generation); info.append(demand); info.append(reserve);
         return info;
-    }
-    
-    int economy_get_queue_size(int64_t line_id) const {
-        return ::economy_get_queue_size(static_cast<int>(line_id));
-    }
-    
-    int economy_get_completed_build_count() const {
-        return ::economy_get_completed_build_count();
     }
     
     
@@ -2282,18 +2060,6 @@ public:
         return info;
     }
     
-    bool get_unit_is_dead(int64_t entity_id) const {
-        return ::combat_get_unit_is_dead(static_cast<int>(entity_id)) != 0;
-    }
-    
-    bool apply_damage(int64_t entity_id, float damage) const {
-        return ::combat_apply_damage(static_cast<int>(entity_id), damage) != 0;
-    }
-    
-    int64_t get_unit_faction_id(int64_t entity_id) const {
-         return ::combat_get_unit_faction_id(static_cast<int>(entity_id));
-    }
-
     String get_unit_display_name(int64_t entity_id) const {
         if (entity_id <= 0 || entity_id > INT32_MAX) return String();
         const auto* data = rts::runtime_simulation()->component_manager()

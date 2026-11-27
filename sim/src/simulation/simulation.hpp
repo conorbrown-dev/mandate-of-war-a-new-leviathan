@@ -186,12 +186,6 @@ public:
         FactionId player_id,
         EntityId target_id
     );
-    size_t issue_patrol_commands(
-        const std::vector<EntityId>& entities,
-        FactionId player_id,
-        float patrol_x,
-        float patrol_y
-    );
     size_t issue_return_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id
@@ -221,13 +215,6 @@ public:
         float install_x,
         float install_y,
         InstallationType installation_type
-    );
-    size_t issue_requisition_commands(
-        const std::vector<EntityId>& entities,
-        FactionId player_id,
-        float requisition_x,
-        float requisition_y,
-        UnitType unit_type
     );
 
     size_t entity_count() const { return entity_manager_.entity_count(); }
@@ -291,7 +278,6 @@ public:
      const TerritorialControlManager& territorial_control() const { return territorial_control_; }
 
     void update_logistics() { logistics_manager_.update_all(); }
-    void update_economy() { production_manager_.update_all(); }
 
     void process_commands();
     void process_network_commands();

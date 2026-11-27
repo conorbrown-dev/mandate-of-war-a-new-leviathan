@@ -26,7 +26,6 @@ src/ecs/component_manager.cpp | include:<unordered_map> | 1 | legacy, not yet co
 src/ecs/components/airbase.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/ecs/components/aircraft.hpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/ecs/components/carrier.hpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/ecs/components/damage.hpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/ecs/components/factions.cpp | float | 19 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
 src/ecs/components/factions.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S25
 src/ecs/components/factions.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
@@ -45,7 +44,6 @@ src/ecs/components/recovery_facility.hpp | float | 2 | legacy, not yet converted
 src/ecs/components/resources.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/ecs/components/territorial_control.cpp | float | 80 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/ecs/components/territorial_control.hpp | float | 57 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
-src/ecs/components/vtol.hpp | float | 5 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/ecs/components/weapon.hpp | float | 8 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/network/portable_snapshot.cpp | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
@@ -76,12 +74,11 @@ src/ai/ai_manager.cpp | std::sort | 7 | legacy, not yet converted (equal element
 src/ai/ai_manager.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
 src/ai/ai_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
 src/ai/ai_state.hpp | float | 6 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/simulation/combat_api.h | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/command_manager.cpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/command_manager.hpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/control_point_battle.cpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/control_point_battle.hpp | float | 8 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
-src/simulation/economy_api.h | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/economy_api.h | float | 26 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/fuel_supply.hpp | float | 14 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/manager_state.cpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/match_record.cpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
@@ -103,12 +100,12 @@ src/simulation/reinforcement_delivery.hpp | float | 12 | legacy, not yet convert
 src/simulation/schedule.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/sighting_log.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S19
 src/simulation/simulation.cpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.cpp | float | 594 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/simulation.cpp | float | 529 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S17
 src/simulation/simulation.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/simulation.cpp | std::sort | 8 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
 src/simulation/simulation.hpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.hpp | float | 224 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/simulation.hpp | float | 220 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/structure_sites.hpp | float | 28 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/terrain.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15

@@ -13,12 +13,8 @@ extern "C" {
     int logistics_takeoff_queue_size(int facility_id);
     int logistics_landing_queue_size(int facility_id);
     int logistics_active_runway_operations(int facility_id);
-    bool logistics_is_safe_return(int entity_id);
     int logistics_get_intelligence_age(int entity_id);
     bool logistics_is_intelligence_stale(int entity_id);
-    void logistics_add_carrier(int carrier_id, float x, float y, int deck_capacity);
-    void logistics_add_aircraft(int aircraft_id, float x, float y, float fuel);
-    void logistics_update_all();
 }
 
 TEST(logistics_visibility_carrier_occupancy) {

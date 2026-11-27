@@ -1854,9 +1854,6 @@ size_t Simulation::issue_stop_commands(const std::vector<EntityId>& ids, Faction
 size_t Simulation::issue_attack_commands(const std::vector<EntityId>& ids, FactionId player, EntityId target) {
     return issue_commands(ids, player, CommandType::ATTACK, 0, 0, target);
 }
-size_t Simulation::issue_patrol_commands(const std::vector<EntityId>& ids, FactionId player, float x, float y) {
-    return issue_commands(ids, player, CommandType::PATROL, x, y);
-}
 size_t Simulation::issue_return_commands(const std::vector<EntityId>& ids, FactionId player) {
     return issue_commands(ids, player, CommandType::RETURN);
 }
@@ -2115,11 +2112,6 @@ size_t Simulation::issue_install_commands(const std::vector<EntityId>& ids, Fact
     if (installation_type != InstallationType::FORWARD_OPERATING_BASE) return 0;
     return issue_commands(ids, player, CommandType::INSTALL, x, y,
                           static_cast<uint32_t>(installation_type));
-}
-
-size_t Simulation::issue_requisition_commands(const std::vector<EntityId>& ids, FactionId player,
-                                             float x, float y, UnitType unit_type) {
-    return issue_commands(ids, player, CommandType::REQUISITION, x, y, static_cast<uint32_t>(unit_type));
 }
 
 namespace {
@@ -4418,10 +4410,6 @@ extern "C" {
         return static_cast<int>(entity.id);
     }
 
-    void simulation_move_unit(int entity_id, float x, float y) {
-        get_simulation()->move_unit(static_cast<EntityId>(entity_id), x, y);
-    }
-
     void simulation_move_units_formation(
         const int32_t* entity_ids,
         int entity_count,
@@ -4525,10 +4513,6 @@ extern "C" {
         return 1;
     }
 
-    int simulation_get_unit_is_dead(int entity_id) {
-        return get_simulation()->get_unit_is_dead(static_cast<EntityId>(entity_id)) ? 1 : 0;
-    }
-
     int simulation_get_unit_positions(
         const int32_t* entity_ids,
         int entity_count,
@@ -4545,123 +4529,9 @@ extern "C" {
         }
         return entity_count;
     }
-
-    void simulation_logistics_add_airbase(int airbase_id, float x, float y, int capacity) {
-        Airbase airbase{};
-        airbase.x = x;
-        airbase.y = y;
-        airbase.runway_capacity = capacity;
-        airbase.current_fuel = Amount::from_int(1000);
-        airbase.max_fuel = Amount::from_int(5000);
-        get_simulation()->logistics_manager().add_airbase(airbase_id, airbase);
-    }
-
-    void simulation_logistics_add_carrier(int carrier_id, float x, float y, int deck_capacity) {
-        Carrier carrier{};
-        carrier.tier = Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
-        carrier.runway_capacity = 1;
-        carrier.refuel_rate = 100;
-        carrier.rearm_rate = 20;
-        carrier.max_fuel = Amount::from_int(5000);
-        carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = Amount::from_int(1000);
-        carrier.current_munitions = carrier.max_munitions;
-        carrier.runway_usable = true;
-        carrier.deck_capacity = deck_capacity;
-        carrier.speed = 0.0f;
-        carrier.max_speed = 30.0f;
-        get_simulation()->logistics_manager().add_carrier(carrier_id, carrier);
-    }
-
-    void simulation_logistics_update_intelligence(int entity_id, float x, float y, int tick) {
-        get_simulation()->logistics_manager().update_intelligence(entity_id, x, y, tick);
-    }
-
-    void simulation_logistics_update_all() {
-        get_simulation()->logistics_manager().update_all();
-    }
-
-    void simulation_logistics_add_aircraft(int aircraft_id, float x, float y, float fuel) {
-        get_simulation()->logistics_manager().add_aircraft(aircraft_id, x, y, fuel);
-    }
-
-    void simulation_logistics_add_naval_vessel(int vessel_id, float x, float y, float fuel) {
-        get_simulation()->logistics_manager().add_naval_vessel(vessel_id, x, y, fuel);
-    }
-
-    void simulation_logistics_add_naval_base(int base_id, float x, float y, float max_recovery_distance) {
-        get_simulation()->logistics_manager().add_naval_base(base_id, x, y, max_recovery_distance);
-    }
-
-    void simulation_logistics_resupply_naval_vessel(int vessel_id, float amount) {
-        get_simulation()->logistics_manager().resupply_naval_vessel(vessel_id, to_amount(amount));
-    }
-
-    void simulation_combat_spawn_projectile(int entity_id, float target_x, float target_y) {
-        auto& manager = get_simulation()->combat_manager();
-        auto* weapon = get_simulation()->component_manager().get_component<Weapon>(static_cast<EntityId>(entity_id));
-        if (!weapon) return;
-        
-        auto* pos = get_simulation()->component_manager().get_component<Position>(static_cast<EntityId>(entity_id));
-        if (!pos) return;
-        
-        float dx = target_x - pos->x;
-        float dy = target_y - pos->y;
-        float speed = weapon->projectile_speed;
-        const Amount damage = weapon->damage;
-        float aoe_radius = weapon->aoe_radius;
-        
-        auto* faction = get_simulation()->component_manager().get_component<Faction>(static_cast<EntityId>(entity_id));
-        FactionId faction_id = faction ? faction->faction_id : FactionId::ELITE_PRECISION;
-        
-        manager.projectile_manager().spawn(pos->x, pos->y, dx, dy, speed, damage, aoe_radius, 5.0f, faction_id,
-                                           weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude);
-    }
-    
-    void simulation_set_unit_faction(int entity_id, int faction_id) {
-        get_simulation()->set_unit_faction(static_cast<EntityId>(entity_id), static_cast<FactionId>(faction_id));
-    }
 }
 
 extern "C" {
-    void logistics_add_airbase(int airbase_id, float x, float y, int capacity) {
-        simulation_logistics_add_airbase(airbase_id, x, y, capacity);
-    }
-
-    void logistics_add_carrier(int carrier_id, float x, float y, int deck_capacity) {
-        simulation_logistics_add_carrier(carrier_id, x, y, deck_capacity);
-    }
-
-    void logistics_update_intelligence(int entity_id, float x, float y, int tick) {
-        simulation_logistics_update_intelligence(entity_id, x, y, tick);
-    }
-
-    void logistics_update_all() {
-        simulation_logistics_update_all();
-    }
-
-    void logistics_add_aircraft(int aircraft_id, float x, float y, float fuel) {
-        simulation_logistics_add_aircraft(aircraft_id, x, y, fuel);
-    }
-
-    void logistics_add_naval_vessel(int vessel_id, float x, float y, float fuel) {
-        simulation_logistics_add_naval_vessel(vessel_id, x, y, fuel);
-    }
-
-    void logistics_add_naval_base(int base_id, float x, float y, float max_recovery_distance) {
-        simulation_logistics_add_naval_base(base_id, x, y, max_recovery_distance);
-    }
-
-    void logistics_resupply_naval_vessel(int vessel_id, float amount) {
-        simulation_logistics_resupply_naval_vessel(vessel_id, amount);
-    }
-
-    void combat_spawn_projectile(int entity_id, float target_x, float target_y) {
-        simulation_combat_spawn_projectile(entity_id, target_x, target_y);
-    }
-
     void economy_add_resource_node(int node_id, float x, float y, float amount, int type) {
         rts::ResourceNode node{};
         node.x = x;
@@ -4677,18 +4547,6 @@ extern "C" {
         }
         
         get_simulation()->production_manager().add_resource_node(static_cast<EntityId>(node_id), node);
-    }
-
-    void economy_add_extractor(int extractor_id, float x, float y, int node_id, float extraction_rate) {
-        rts::Extractor extractor{};
-        extractor.x = x;
-        extractor.y = y;
-        extractor.resource_node_id = static_cast<EntityId>(node_id);
-        extractor.extraction_rate = to_amount(extraction_rate);
-        extractor.last_extraction_tick = 0.0f;
-        extractor.active = true;
-        
-        get_simulation()->production_manager().extractors()[static_cast<EntityId>(extractor_id)] = extractor;
     }
 
     void economy_add_storage(int storage_id, float x, float y, float metal_capacity, float energy_capacity) {
@@ -4725,36 +4583,10 @@ extern "C" {
         
         get_simulation()->production_manager().add_production_line(static_cast<EntityId>(line_id), line);
     }
-
-    void economy_enqueue_construction(int line_id, int entity_id, int type, float metal_cost, float energy_cost, float metal_per_tick, float energy_per_tick) {
-        rts::ConstructionQueueEntry entry{};
-        entry.entity_id = static_cast<EntityId>(entity_id);
-        entry.build_progress = 0.0f;
-        entry.total_cost_metal = to_amount(metal_cost);
-        entry.total_cost_energy = to_amount(energy_cost);
-        entry.pays_as_built = metal_per_tick > 0.0f || energy_per_tick > 0.0f;
-        entry.completed = false;
-        
-        switch (type) {
-            case 0: entry.type = rts::ConstructionQueueEntry::Type::BUILDING; break;
-            case 1: entry.type = rts::ConstructionQueueEntry::Type::UNIT; break;
-            default: return;
-        }
-        
-        get_simulation()->production_manager().add_to_queue(static_cast<EntityId>(line_id), entry);
-    }
-
-    void economy_update_all() {
-        get_simulation()->update_economy();
-    }
 }
 
 extern "C" {
     // Faction extern "C" wrappers
-    void simulation_initialize_faction(int faction_id, float x, float y) {
-        rts::Simulation* sim = get_simulation();
-        sim->initialize_faction(static_cast<rts::FactionId>(faction_id), x, y);
-    }
     
     int simulation_create_unit_with_type(float x, float y, int unit_type, int faction_id) {
         rts::Simulation* sim = get_simulation();
@@ -4807,36 +4639,6 @@ extern "C" {
         return static_cast<int>(result);
     }
     
-    int simulation_issue_patrol_commands(const int32_t* entity_ids, int entity_count, int player_id, float x, float y) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_patrol_commands(entities, static_cast<rts::FactionId>(player_id), x, y);
-        return static_cast<int>(result);
-    }
-    
-    int simulation_issue_return_commands(const int32_t* entity_ids, int entity_count, int player_id) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_return_commands(entities, static_cast<rts::FactionId>(player_id));
-        return static_cast<int>(result);
-    }
-    
     int simulation_issue_build_commands(const int32_t* entity_ids, int entity_count, int player_id, float x, float y, int64_t unit_type) {
         rts::Simulation* sim = get_simulation();
         if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
@@ -4867,21 +4669,6 @@ extern "C" {
         return static_cast<int>(result);
     }
     
-    int simulation_issue_defend_commands(const int32_t* entity_ids, int entity_count, int player_id, float x, float y) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_defend_commands(entities, static_cast<rts::FactionId>(player_id), x, y);
-        return static_cast<int>(result);
-    }
-
     int simulation_issue_install_commands(const int32_t* entity_ids, int entity_count, int player_id, float x, float y, int installation_type) {
         rts::Simulation* sim = get_simulation();
         if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) return 0;
@@ -4894,19 +4681,6 @@ extern "C" {
         if (installation_type != static_cast<int>(rts::InstallationType::FORWARD_OPERATING_BASE)) return 0;
         return static_cast<int>(sim->issue_install_commands(entities, static_cast<rts::FactionId>(player_id), x, y,
             static_cast<rts::InstallationType>(installation_type)));
-    }
-    
-    int simulation_issue_requisition_commands(const int32_t* entity_ids, int entity_count, int player_id, float x, float y, int unit_type) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) return 0;
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        return static_cast<int>(sim->issue_requisition_commands(entities, static_cast<rts::FactionId>(player_id), x, y,
-            static_cast<rts::UnitType>(unit_type)));
     }
 }
 
@@ -5676,18 +5450,6 @@ extern "C" {
         return static_cast<int>(get_simulation()->production_manager().resource_nodes().size());
     }
     
-    bool economy_get_resource_node_info(int node_id, float* out_x, float* out_y, float* out_amount, int* out_type) {
-        auto it = get_simulation()->production_manager().resource_nodes().find(static_cast<EntityId>(node_id));
-        if (it == get_simulation()->production_manager().resource_nodes().end()) {
-            return false;
-        }
-        *out_x = it->second.x;
-        *out_y = it->second.y;
-        *out_amount = to_coord(it->second.amount);
-        *out_type = static_cast<int>(it->second.type);
-        return true;
-    }
-    
     bool economy_get_storage_info(int storage_id, float* out_metal_storage, float* out_energy_storage,
                                   float* out_metal_capacity, float* out_energy_capacity) {
         auto it = get_simulation()->production_manager().storages().find(static_cast<EntityId>(storage_id));
@@ -5744,22 +5506,6 @@ extern "C" {
         *out_max = max;
         return true;
     }
-    
-    int combat_get_unit_is_dead(int entity_id) {
-        return ::simulation_get_unit_is_dead(entity_id);
-    }
-    
-    bool combat_apply_damage(int entity_id, float damage) {
-        return get_simulation()->apply_damage(static_cast<EntityId>(entity_id), damage);
-    }
-    
-    int combat_get_unit_faction_id(int entity_id) {
-        FactionId faction_id;
-        if (!get_simulation()->get_unit_faction_id(static_cast<EntityId>(entity_id), faction_id)) {
-            return static_cast<int>(FactionId::ELITE_PRECISION);
-        }
-        return static_cast<int>(faction_id);
-    }
 }
 
 extern "C" {
@@ -5778,10 +5524,6 @@ extern "C" {
     
     int logistics_active_runway_operations(int facility_id) {
         return static_cast<int>(get_simulation()->logistics_manager().active_runway_operations(static_cast<EntityId>(facility_id)));
-    }
-    
-    bool logistics_is_safe_return(int entity_id) {
-        return get_simulation()->logistics_manager().is_safe_return(static_cast<EntityId>(entity_id), get_simulation()->pathfinding());
     }
     
     int logistics_get_intelligence_age(int entity_id) {
