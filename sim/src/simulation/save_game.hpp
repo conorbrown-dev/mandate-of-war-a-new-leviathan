@@ -29,7 +29,7 @@
 // 12 the power grid, its work orders and each side's Power are Fixed and Amount. 13 ports.
 // 14 control points (capture still as a single's bit pattern) and reinforcement delivery.
 // 15 to 17 structure sites and builds, production and the economy, and roads. 18 transport: landing
-// zones, routes and drop points are Fixed.
+// zones, routes and drop points are Fixed. 19 fuel shipments: Fixed, and their estimates ticks.
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -43,7 +43,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 18;
+inline constexpr uint32_t kSaveFormatVersion = 19;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

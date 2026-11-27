@@ -641,23 +641,24 @@ protected:
         state["reason"] = String(simulation->fuel_supply_reason(faction).c_str());
         state["shipment_load"] = rts::to_coord(rts::kFuelShipmentLoad);
         state["shipment_material_cost"] = rts::to_coord(rts::kFuelShipmentMaterialCost);
-        state["shipment_duration_ms"] = simulation->fuel_shipment(faction) ? simulation->fuel_shipment(faction)->total_ms : rts::kFuelShipmentDurationMs;
+        state["shipment_duration_ms"] = static_cast<double>(simulation->fuel_shipment(faction)
+            ? simulation->fuel_shipment(faction)->total_ticks : rts::kFuelShipmentDurationTicks) * mow::sim::kTickMilliseconds;
         state["ground_fuel_burn"] = simulation->ground_fuel_burn();
         state["starved_units"] = simulation->fuel_starved_units(faction);
         if (const auto* shipment = simulation->fuel_shipment(faction)) {
-            state["shipment_remaining_ms"] = shipment->remaining_ms;
-            state["shipment_x"] = shipment->x;
-            state["shipment_y"] = shipment->y;
+            state["shipment_remaining_ms"] = static_cast<double>(shipment->remaining_ticks) * mow::sim::kTickMilliseconds;
+            state["shipment_x"] = rts::edge::to_float(shipment->x);
+            state["shipment_y"] = rts::edge::to_float(shipment->y);
             state["shipment_transport"] = static_cast<int64_t>(shipment->transport);
         }
         Array depots;
         for (const auto& status : simulation->fuel_depots()) {
             Dictionary depot;
             depot["id"] = static_cast<int64_t>(status.id);
-            depot["x"] = status.x;
-            depot["y"] = status.y;
-            depot["stock"] = status.stock;
-            depot["capacity"] = status.capacity;
+            depot["x"] = rts::edge::to_float(status.x);
+            depot["y"] = rts::edge::to_float(status.y);
+            depot["stock"] = rts::edge::to_float(status.stock);
+            depot["capacity"] = rts::edge::to_float(status.capacity);
             depot["owner"] = status.owner;
             // Only this side's own capture: the enemy's moves are not shown.
             depot["capturing"] = status.capturing && status.capturing_faction == static_cast<int>(faction_id);

@@ -72,7 +72,7 @@ TEST(fuel_depot_is_captured_on_arrival_not_on_order) {
     theater.run_until_captured();
     verify(theater.owner() == 0, "the unit captures the depot when it arrives");
     const float engineer_gap = std::abs(theater.simulation.get_unit_x(theater.engineer) - kDepotX);
-    verify(engineer_gap <= kFuelDepotCaptureRadius + 5.0f, "capture happens at the depot");
+    verify(engineer_gap <= to_coord(kFuelDepotCaptureRadius) + 5.0f, "capture happens at the depot");
 }
 
 TEST(captured_fuel_depot_moves_its_finite_stock_and_runs_dry) {
@@ -155,9 +155,9 @@ TEST(fuel_shipment_needs_an_airfield_and_arrives_after_its_flight) {
     const auto* shipment = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION);
     verify(shipment && shipment->transport != INVALID_ENTITY, "a cargo aircraft carries it");
     verify(theater.simulation.get_unit_x(shipment->transport) < theater.simulation.pathfinding().min_world_x_center(), "starting off the west map edge");
-    const float flight_ms = shipment->total_ms;
-    verify(flight_ms > 100000.0f, "so the flight takes as long as the trip from the edge");
-    theater.run(static_cast<int>(flight_ms / 50.0f) - 40);
+    const int flight_ticks = static_cast<int>(shipment->total_ticks);
+    verify(flight_ticks > 20 * 100, "so the flight takes as long as the trip from the edge");
+    theater.run(flight_ticks - 40);
     verify(theater.fuel(theater.player_base) == 0.0f, "fuel does not arrive early");
     for (int tick = 0; tick < 20 * 10 && theater.fuel(theater.player_base) == 0.0f; ++tick) theater.run(1);
     verify(theater.fuel(theater.player_base) == to_coord(kFuelShipmentLoad), "the whole load arrives");

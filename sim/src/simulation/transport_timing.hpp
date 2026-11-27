@@ -92,4 +92,11 @@ inline std::uint32_t sailing_ticks(legacy::Single distance, legacy::Single reach
     return ticks_for(left / ship_speed);
 }
 
+// How much longer a trip of `distance` should take, in whole ticks: the single-precision
+// milliseconds the HUD's estimate was, as the fewest whole ticks that last that long.
+inline std::uint32_t estimate_ticks(legacy::Single distance, legacy::Single speed) {
+    if (distance < legacy::Single()) distance = legacy::Single();
+    return (distance / speed * single_whole(1000)).ticks_covering_ms();
+}
+
 }  // namespace rts::transport

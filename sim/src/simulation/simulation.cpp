@@ -1092,15 +1092,16 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Coord
     return {};
 }
 
+legacy::Single Simulation::transport_entry_x() const {
+    return legacy::Single::from_fixed(pathfinding_.west_centre()) - legacy::Single::from_fixed(pathfinding_.cell_extent());
+}
+
 transport::Schedule Simulation::paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const {
     const auto cargo = cargo_aircraft_type(prototype.faction);
     const legacy::Single speed = cargo ? transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo).speed))
                                        : transport::single_whole(90);
-    // The aircraft comes in from one cell west of the westmost cell's centre.
-    const legacy::Single entry_x = legacy::Single::from_fixed(pathfinding_.west_centre()) -
-                                   legacy::Single::from_fixed(pathfinding_.cell_extent());
-    return transport::paradrop(transport::single_from_bits(std::bit_cast<std::uint32_t>(prototype.build_time_seconds)), drop_x, entry_x,
-                               kParadropReleaseRadius, speed);
+    return transport::paradrop(transport::single_from_bits(std::bit_cast<std::uint32_t>(prototype.build_time_seconds)), drop_x,
+                               transport_entry_x(), kParadropReleaseRadius, speed);
 }
 
 uint32_t Simulation::paradrop_ticks(UnitType type, Fixed x) const {
@@ -1469,7 +1470,7 @@ std::vector<MaterialSiteStatus> Simulation::material_sites() const {
     std::vector<MaterialSiteStatus> sites;
     for (const auto& [id, node] : production_manager_.resource_nodes()) {
         if (node.type == ResourceNode::Type::ENERGY) continue;
-        MaterialSiteStatus status{id, to_coord(node.x), to_coord(node.y)};
+        MaterialSiteStatus status{id, node.x, node.y};
         for (const auto& [extractor_id, extractor] : production_manager_.extractors()) {
             (void)extractor_id;
             if (extractor.resource_node_id != id || extractor.storage_id == INVALID_ENTITY) continue;
@@ -1496,7 +1497,7 @@ bool Simulation::destroy_resource_site(EntityId entity, Coord x, Coord y) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
         if (!position || !motion::within(node.x - to_fixed(position->x), node.y - to_fixed(position->y),
-                                         to_fixed(kFuelDepotCaptureRadius))) {
+                                         kFuelDepotCaptureRadius)) {
             return false;
         }
     }
@@ -1970,7 +1971,7 @@ std::string Simulation::destroy_site_refusal(EntityId entity, Coord x, Coord y) 
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
         if (!position || !motion::within(node.x - to_fixed(position->x), node.y - to_fixed(position->y),
-                                         to_fixed(kFuelDepotCaptureRadius))) return "TOO FAR FROM THE DEPOT";
+                                         kFuelDepotCaptureRadius)) return "TOO FAR FROM THE DEPOT";
     }
     if (production_manager_.resource_site_at(at_x, at_y) == INVALID_ENTITY) return "NO SITE THERE";
     return {};
@@ -3832,18 +3833,19 @@ void Simulation::update_fuel_supply() {
         const auto* health = component_manager_.get_component<Health>(capture.unit);
         if (depot == production_manager_.resource_nodes().end() || !position || !faction ||
             (health && health->is_dead)) return true;
-        // Fuel supply is still in Coord.
-        const Coord depot_x = to_coord(depot->second.x);
-        const Coord depot_y = to_coord(depot->second.y);
-        if (motion::in_reach(position->x, position->y, depot_x, depot_y, kFuelDepotCaptureRadius)) {
+        const Fixed depot_x = depot->second.x, depot_y = depot->second.y;
+        if (motion::within(depot_x - to_fixed(position->x), depot_y - to_fixed(position->y), kFuelDepotCaptureRadius)) {
             // Both sides know this without sight: one is standing on the depot
             // and the other has just stopped receiving its fuel.
             const EntityId previous = production_manager_.fuel_depot_holder(capture.depot);
             if (previous != production_manager_.faction_storage(faction->faction_id)) {
-                record_radio_event(RadioEventKind::FUEL_DEPOT_SECURED, faction->faction_id, depot_x, depot_y, 1, capture.depot);
+                // Radio reports are still placed in Coord.
+                record_radio_event(RadioEventKind::FUEL_DEPOT_SECURED, faction->faction_id, to_coord(depot_x), to_coord(depot_y),
+                                   1, capture.depot);
                 for (size_t side = 0; side < FACTION_COUNT && previous != INVALID_ENTITY; ++side) {
                     if (production_manager_.faction_storage(static_cast<FactionId>(side)) == previous) {
-                        record_radio_event(RadioEventKind::FUEL_DEPOT_LOST, static_cast<FactionId>(side), depot_x, depot_y, 1, capture.depot);
+                        record_radio_event(RadioEventKind::FUEL_DEPOT_LOST, static_cast<FactionId>(side), to_coord(depot_x),
+                                           to_coord(depot_y), 1, capture.depot);
                     }
                 }
             }
@@ -3852,7 +3854,8 @@ void Simulation::update_fuel_supply() {
         }
         const auto target = orders_.move_targets.find(capture.unit);
         return target == orders_.move_targets.end() ||
-            !motion::in_reach(target->second.arrival.x, target->second.arrival.y, depot_x, depot_y, kFuelDepotCaptureRadius);
+            !motion::within(depot_x - to_fixed(target->second.arrival.x), depot_y - to_fixed(target->second.arrival.y),
+                            kFuelDepotCaptureRadius);
     });
 
     std::erase_if(fuel_shipments_, [this](FuelShipment& shipment) {
@@ -3866,11 +3869,13 @@ void Simulation::update_fuel_supply() {
         if (shipment.port_id != 0) {
             const Port* port = port_network_.port(shipment.port_id);
             if (!port) return true;
-            const auto distance = motion::distance_between(position->x, position->y,
-                                                           to_coord(port->berth_x), to_coord(port->berth_y));
+            const auto distance = legacy::Single::from_fixed(motion::length(
+                transport::single_rounded(port->berth_x) - to_fixed(position->x),
+                transport::single_rounded(port->berth_y) - to_fixed(position->y)));
             const auto* ship = component_manager_.get_component<UnitData>(shipment.transport);
-            const Coord berth_reach = to_coord(kPortBerthRadius);
-            shipment.remaining_ms = std::max(0.0f, distance - berth_reach) / std::max(ship ? ship->speed : 20.0f, 1.0f) * 1000.0f;
+            const auto berth_reach = legacy::Single::from_fixed(kPortBerthRadius);
+            shipment.remaining_ticks = transport::estimate_ticks(distance - berth_reach, transport::speed_at_least_one(
+                ship ? transport::single_from_bits(std::bit_cast<std::uint32_t>(ship->speed)) : transport::single_whole(20)));
             // The ship waits at the berth until its side holds the port.
             if (distance > berth_reach || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
             destroy_unit(shipment.transport);
@@ -3878,11 +3883,13 @@ void Simulation::update_fuel_supply() {
             reason = "FUEL SHIPMENT DELIVERED";
             return true;
         }
-        const auto distance = motion::distance_between(position->x, position->y, shipment.x, shipment.y);
+        const auto distance = legacy::Single::from_fixed(motion::length(
+            shipment.x - to_fixed(position->x), shipment.y - to_fixed(position->y)));
         const auto* data = component_manager_.get_component<UnitData>(shipment.transport);
-        shipment.remaining_ms = std::max(0.0f, distance - kFuelShipmentLandingRadius) /
-            std::max(data ? data->speed : 90.0f, 1.0f) * 1000.0f;
-        if (distance > kFuelShipmentLandingRadius) return false;
+        const auto landing = legacy::Single::from_fixed(kFuelShipmentLandingRadius);
+        shipment.remaining_ticks = transport::estimate_ticks(distance - landing, transport::speed_at_least_one(
+            data ? transport::single_from_bits(std::bit_cast<std::uint32_t>(data->speed)) : transport::single_whole(90)));
+        if (distance > landing) return false;
         // Landed: the aircraft is unloaded and leaves the theatre.
         destroy_unit(shipment.transport);
         if (territorial_control_.active_installation_count(shipment.faction, InstallationType::AIRFIELD) == 0) {
@@ -3958,9 +3965,11 @@ bool Simulation::request_fuel_shipment(FactionId player) {
         reason = "UNIT CAP REACHED";
         return false;
     }
-    const Coord entry_x = pathfinding_.min_world_x_center() - pathfinding_.cell_size();
-    const Coord total_ms = std::max(0.0f, x - entry_x - kFuelShipmentLandingRadius) / get_unit_prototypes().at(*cargo).speed * 1000.0f;
-    fuel_shipments_.push_back({player, x, y, total_ms, transport, total_ms});
+    const Fixed bound_x = transport::single_rounded(field_x), bound_y = transport::single_rounded(field_y);
+    const uint32_t total = transport::estimate_ticks(
+        legacy::Single::from_fixed(field_x) - transport_entry_x() - legacy::Single::from_fixed(kFuelShipmentLandingRadius),
+        transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo).speed)));
+    fuel_shipments_.push_back({player, bound_x, bound_y, total, transport, total});
     reason = "FUEL SHIPMENT INBOUND";
     return true;
 }
@@ -4011,10 +4020,13 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
         reason = "UNIT CAP REACHED";
         return false;
     }
-    const Coord speed = std::max(get_unit_prototypes().at(*cargo_ship_type(player)).speed, 1.0f);
-    const Coord berth_x = to_coord(port.berth_x), berth_y = to_coord(port.berth_y);
-    const auto total_ms = motion::distance_between(to_coord(port.entry_x), to_coord(port.entry_y), berth_x, berth_y) / speed * 1000.0f;
-    FuelShipment shipment{player, berth_x, berth_y, total_ms, ship, total_ms};
+    const legacy::Single speed = transport::speed_at_least_one(transport::single_from_bits(
+        std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo_ship_type(player)).speed)));
+    const Fixed berth_x = transport::single_rounded(port.berth_x), berth_y = transport::single_rounded(port.berth_y);
+    const Fixed lane = motion::length(berth_x - transport::single_rounded(port.entry_x),
+                                      berth_y - transport::single_rounded(port.entry_y));
+    const uint32_t total = transport::estimate_ticks(legacy::Single::from_fixed(lane), speed);
+    FuelShipment shipment{player, berth_x, berth_y, total, ship, total};
     shipment.port_id = port_id;
     fuel_shipments_.push_back(shipment);
     reason = "FUEL SHIPMENT INBOUND BY SEA";
@@ -4210,7 +4222,7 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
     std::vector<FuelDepotStatus> depots;
     for (const auto& [id, node] : production_manager_.resource_nodes()) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
-        FuelDepotStatus status{id, to_coord(node.x), to_coord(node.y), to_coord(node.amount), to_coord(node.max_amount)};
+        FuelDepotStatus status{id, node.x, node.y, node.amount, node.max_amount};
         const EntityId holder = production_manager_.fuel_depot_holder(id);
         for (size_t faction = 0; faction < FACTION_COUNT && holder != INVALID_ENTITY; ++faction) {
             if (production_manager_.faction_storage(static_cast<FactionId>(faction)) == holder) {

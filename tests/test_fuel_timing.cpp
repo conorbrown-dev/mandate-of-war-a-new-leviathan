@@ -26,8 +26,8 @@ constexpr FactionId kElite = FactionId::ELITE_PRECISION;
 
 // ---- The only places that speak the shipment's own number types ----------------------------
 
-std::uint32_t eta_total(const FuelShipment& shipment) { return ticks_covering(shipment.total_ms); }
-std::uint32_t eta_left(const FuelShipment& shipment) { return ticks_covering(shipment.remaining_ms); }
+std::uint32_t eta_total(const FuelShipment& shipment) { return shipment.total_ticks; }
+std::uint32_t eta_left(const FuelShipment& shipment) { return shipment.remaining_ticks; }
 
 // ---- The rules as the floating-point code had them -----------------------------------------
 

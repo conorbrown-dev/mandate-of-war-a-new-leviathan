@@ -96,10 +96,10 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.u32(static_cast<uint32_t>(fuel_shipments_.size()));
     for (const FuelShipment& shipment : fuel_shipments_) {
         out.u8(static_cast<uint8_t>(shipment.faction));
-        put_f32(out, shipment.x); put_f32(out, shipment.y);
-        put_f32(out, shipment.remaining_ms);
+        put_fixed(out, shipment.x); put_fixed(out, shipment.y);
+        out.u32(shipment.remaining_ticks);
         out.u32(shipment.transport);
-        put_f32(out, shipment.total_ms);
+        out.u32(shipment.total_ticks);
         out.u32(shipment.port_id);
     }
     out.boolean(ground_fuel_burn_);
@@ -403,14 +403,14 @@ bool Simulation::read_state_fields(ByteReader& in) {
         site_captures_.push_back(capture);
     }
     const uint32_t shipments = in.u32();
-    if (!plausible(in, shipments, 25)) return fail();
+    if (!plausible(in, shipments, 33)) return fail();
     for (uint32_t i = 0; i < shipments; ++i) {
         FuelShipment shipment;
         if (!get_faction(in, shipment.faction)) return fail();
-        shipment.x = get_f32(in); shipment.y = get_f32(in);
-        shipment.remaining_ms = get_f32(in);
+        shipment.x = get_fixed(in); shipment.y = get_fixed(in);
+        shipment.remaining_ticks = in.u32();
         shipment.transport = in.u32();
-        shipment.total_ms = get_f32(in);
+        shipment.total_ticks = in.u32();
         shipment.port_id = in.u32();
         fuel_shipments_.push_back(shipment);
     }

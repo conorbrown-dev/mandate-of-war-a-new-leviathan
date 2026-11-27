@@ -771,6 +771,9 @@ private:
     std::array<int, FACTION_COUNT> ships_lost_{};
     EntityId launch_cargo_ship(FactionId faction, const Port& port);
     bool unload_at_port(const InboundForce& force, const Port& port);
+    // Where transports come in from: one cell west of the westmost cell's centre, in single
+    // precision.
+    legacy::Single transport_entry_x() const;
     // The paradrop's schedule from the order, in ticks (transport_timing.hpp).
     transport::Schedule paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const;
     // The port of these nearest the side's command post's store, the first listed of any as near;
