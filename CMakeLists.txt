@@ -258,6 +258,7 @@ add_executable(rts_integration_tests
     tests/test_ai.cpp
     tests/test_commands.cpp
     tests/test_control_point_timing.cpp
+    tests/test_build_timing.cpp
     tests/test_skirmish.cpp
     tests/test_pathfinding.cpp
     tests/test_content_id.cpp

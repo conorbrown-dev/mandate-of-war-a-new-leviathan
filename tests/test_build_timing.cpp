@@ -1,0 +1,286 @@
+// The ticks on which build jobs finish: every unit and structure build time in the data, and
+// earthworks, whose length is worked out from the ground. The numbers are what the floating-point
+// rules gave; the user chose to keep every finishing tick.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "simulation/simulation.hpp"
+#include "simulation/terrain.hpp"
+#include "test_framework.hpp"
+
+using namespace rts;
+
+namespace {
+
+void verify(bool condition, const std::string& what) {
+    if (!condition) throw std::runtime_error(what);
+}
+
+// ---- The rules as the floating-point code had them ------------------------------------------
+
+// Active ticks a job of this many seconds took: progress grew by 0.05 / seconds a tick, as a
+// single, and the job was done once it came within 0.0001 of whole.
+int old_ticks(float seconds) {
+    constexpr float kTickSeconds = 50.0f / 1000.0f;
+    float progress = 0.0f;
+    for (int tick = 1; tick <= 100000; ++tick) {
+        const float fraction = std::min(kTickSeconds / seconds, 1.0f - progress);
+        const float after = progress + fraction;
+        if (after >= 1.0f - 0.0001f) return tick;
+        progress = after;
+    }
+    return -1;
+}
+
+// How long levelling this footprint took: 6 s and 2 s for each metre of mean depth, at most 90 s,
+// over 25 heights, all summed and divided as singles.
+float old_earthworks_seconds(const Terrain& terrain, float x, float y, float footprint_x, float footprint_y) {
+    const float half_x = footprint_x * 0.5f, half_y = footprint_y * 0.5f;
+    const float sample_x = footprint_x / 4.0f, sample_y = footprint_y / 4.0f;
+    float heights[5][5]{};
+    float total_height = 0.0f;
+    for (int row = 0; row < 5; ++row) {
+        for (int column = 0; column < 5; ++column) {
+            heights[row][column] = terrain.height_at(x - half_x + sample_x * static_cast<float>(column),
+                                                     y - half_y + sample_y * static_cast<float>(row));
+            total_height += heights[row][column];
+        }
+    }
+    const float pad = total_height / 25.0f;
+    float total_depth = 0.0f;
+    for (int row = 0; row < 5; ++row) {
+        for (int column = 0; column < 5; ++column) total_depth += std::abs(heights[row][column] - pad);
+    }
+    return std::min(90.0f, 6.0f + (total_depth / 25.0f) * 2.0f);
+}
+
+// ---- Measuring ------------------------------------------------------------------------------
+
+// A bare production line with a deep store, so that nothing but the clock holds a job back.
+struct Line {
+    ProductionManager production;
+    static constexpr EntityId kLine = 5, kStore = 6;
+    explicit Line(FactionId faction) {
+        Storage store{};
+        store.tactical.materials = {Amount::from_int(10000000), Amount::from_int(10000000), Amount::zero()};
+        store.tactical.fuel = {Amount::from_int(10000000), Amount::from_int(10000000)};
+        production.add_tactical_storage(kStore, store);
+        ProductionLine line{};
+        line.storage_id = kStore;
+        line.max_jobs = 5;
+        production.add_production_line(kLine, line);
+        production.add_faction_production_line(faction, kLine);
+    }
+    // Updates until the job at the head is done; -1 if it is not done in `limit` ticks.
+    int ticks_to_finish(int limit) {
+        for (int tick = 1; tick <= limit; ++tick) {
+            production.update_all();
+            if (!production.get_completed_constructions().empty()) {
+                production.clear_completed_constructions();
+                return tick;
+            }
+        }
+        return -1;
+    }
+};
+
+// Finishing ticks by build time in milliseconds, for every unit in the data.
+std::map<int, int> unit_ticks() {
+    std::map<int, int> result;
+    std::vector<int> ids;
+    for (const auto& [type, prototype] : get_unit_prototypes()) ids.push_back(static_cast<int>(type));
+    std::sort(ids.begin(), ids.end());
+    for (const int id : ids) {
+        const auto type = static_cast<UnitType>(id);
+        const auto& prototype = get_unit_prototypes().at(type);
+        if (prototype.cargo_transport) continue;   // never built
+        Line line(prototype.faction);
+        verify(line.production.queue_unit(Line::kLine, prototype.faction, type), "queued " + prototype.name);
+        const float seconds = static_cast<float>(prototype.build_time_seconds);
+        const int ticks = line.ticks_to_finish(5000);
+        verify(ticks == (seconds > 0 ? old_ticks(seconds) : -1), prototype.name + " does not finish when it used to");
+        const int milliseconds = static_cast<int>(std::lround(seconds * 1000.0f));
+        const auto [found, added] = result.emplace(milliseconds, ticks);
+        verify(added || found->second == ticks, prototype.name + " differs from another unit of the same build time");
+    }
+    return result;
+}
+
+// ---- Earthworks on shaped ground ------------------------------------------------------------
+
+constexpr float kWorld = 40000.0f;
+constexpr float kSpacing = kWorld / 319.0f;
+
+// A repeatable ripple of a few decimetres, so that no height is a round number.
+float ripple(int row, int column) {
+    const auto mixed = static_cast<std::uint32_t>(row * 7919 + column * 104729) * 2654435761u;
+    return static_cast<float>((mixed >> 12) % 100000u) / 137000.0f;
+}
+
+// Ground whose slope grows steadily from `low` to `high`, eastward or southward.
+std::string write_ramp(const char* name, bool eastward, float low, float high, float base) {
+    std::vector<float> data(320 * 320, 0.0f);
+    std::vector<float> profile(320, base);
+    for (int index = 1; index < 320; ++index) {
+        const float slope = low + (high - low) * static_cast<float>(index) / 319.0f;
+        profile[index] = profile[index - 1] + kSpacing * slope;
+    }
+    for (int row = 0; row < 320; ++row) {
+        for (int column = 0; column < 320; ++column) {
+            data[row * 320 + column] = profile[eastward ? column : row] + ripple(row, column);
+        }
+    }
+    const std::string path = temp_file(name);
+    write_heightfield(path, 320, 320, data);
+    return path;
+}
+
+struct Job {
+    int ticks;          // active ticks the earthworks took
+    float old_seconds;  // what the old rules made of the same ground
+};
+
+// Orders a structure at each site, through the command, and times the earthworks of those that need
+// them. `step_through` runs the whole simulation and also checks the ground is levelled on that tick.
+std::vector<Job> earthworks_jobs(const std::string& terrain_path, std::uint8_t type, float footprint_x, float footprint_y,
+                                 const std::vector<std::pair<int, int>>& sites, bool step_through) {
+    Simulation simulation;
+    simulation.start();
+    simulation.configure_world_size(kWorld, kWorld);
+    simulation.enable_ai(false);
+    const auto side = FactionId::ELITE_PRECISION;
+    const EntityId post = simulation.create_faction_base(side, -19000.0f, -19000.0f);
+    verify(post != INVALID_ENTITY, "the command post is placed");
+    simulation.terrain().load_from_file(terrain_path);
+    std::vector<Job> jobs;
+    for (const auto& [x, y] : sites) {
+        auto& store = simulation.production_manager().storages().at(post).tactical;
+        store.materials = {Amount::from_int(1000000), Amount::from_int(1000000), Amount::zero()};
+        store.fuel = {Amount::from_int(1000000), Amount::from_int(1000000)};
+        const float seconds = old_earthworks_seconds(simulation.terrain(), static_cast<float>(x), static_cast<float>(y),
+                                                     footprint_x, footprint_y);
+        const std::uint32_t revision = simulation.terrain().revision();
+        if (simulation.issue_faction_structure_command(side, type, static_cast<float>(x), static_cast<float>(y)) != 1) continue;
+        simulation.step();   // the command is carried out and the job takes its first tick
+        auto& queue = simulation.production_manager().production_lines().at(post).queue;
+        if (queue.empty() || queue.front().structure_type != EARTHWORKS_JOB) {
+            queue = {};
+            continue;
+        }
+        int ticks = 1;
+        if (step_through) {
+            while (simulation.terrain().revision() == revision && ticks < 5000) {
+                simulation.step();
+                ++ticks;
+            }
+            verify(simulation.terrain().revision() == revision + 1, "the ground is levelled when the earthworks finish");
+            verify(queue.size() == 1, "and the structure is next");
+        } else {
+            while (queue.size() == 2 && ticks < 5000) {
+                simulation.production_manager().update_all();
+                ++ticks;
+            }
+            simulation.production_manager().clear_completed_constructions();
+        }
+        queue = {};
+        jobs.push_back({ticks, seconds});
+    }
+    return jobs;
+}
+
+// Sites on a grid 1.5 km apart, so that no levelling reaches another's samples.
+std::vector<std::pair<int, int>> site_grid(int columns, int rows, int step_x, int step_y) {
+    std::vector<std::pair<int, int>> sites;
+    for (int row = 0; row < rows; ++row) {
+        for (int column = 0; column < columns; ++column) {
+            sites.emplace_back(-(columns - 1) * step_x / 2 + column * step_x + 7 * row + column % 3,
+                               -(rows - 1) * step_y / 2 + row * step_y + 11 * column);
+        }
+    }
+    return sites;
+}
+
+struct Spread {
+    int lowest = 100000, highest = 0, sum = 0, capped = 0;
+};
+Spread spread(const std::vector<Job>& jobs) {
+    Spread result;
+    for (const Job& job : jobs) {
+        result.lowest = std::min(result.lowest, job.ticks);
+        result.highest = std::max(result.highest, job.ticks);
+        result.sum += job.ticks;
+        result.capped += job.old_seconds == 90.0f ? 1 : 0;
+    }
+    return result;
+}
+void print(const char* what, const std::vector<Job>& jobs) {
+    const Spread s = spread(jobs);
+    std::cout << "  PIN " << what << " earthworks: " << jobs.size() << " sites, " << s.lowest << " to " << s.highest
+              << " ticks, " << s.sum << " in all, " << s.capped << " at the longest\n";
+}
+
+void check_jobs(const std::vector<Job>& jobs, const std::string& what) {
+    for (const Job& job : jobs) {
+        verify(job.ticks == old_ticks(job.old_seconds), what + ": " + std::to_string(job.old_seconds) + " s took " +
+               std::to_string(job.ticks) + " ticks, not " + std::to_string(old_ticks(job.old_seconds)));
+    }
+}
+// The counts the floating-point code gave over the whole grid.
+void check_spread(const std::vector<Job>& jobs, std::size_t sites, int lowest, int highest, int sum, int capped,
+                  const std::string& what) {
+    const Spread s = spread(jobs);
+    verify(jobs.size() == sites && s.lowest == lowest && s.highest == highest && s.sum == sum && s.capped == capped,
+           what + ": the grid's earthworks have changed length");
+}
+
+}  // namespace
+
+TEST(every_unit_in_the_data_finishes_building_on_the_same_tick_as_before) {
+    const auto ticks = unit_ticks();
+    for (const auto& [milliseconds, count] : ticks) std::cout << "  PIN unit " << milliseconds << " ms: " << count << '\n';
+    const std::map<int, int> expected{{5000, 100}, {6000, 120}, {7500, 150}, {8000, 160}, {10000, 200},
+                                      {12000, 240}, {15000, 300}, {20000, 400}, {30000, 600}, {60000, 1200}};
+    verify(ticks == expected, "the build times in the data and their ticks");
+}
+
+TEST(each_structure_finishes_building_on_the_same_tick_as_before) {
+    const float seconds[4] = {20.0f, 28.0f, 36.0f, 24.0f};
+    const int expected[4] = {400, 560, 720, 480};
+    for (std::uint8_t type = 0; type < 4; ++type) {
+        Line line(FactionId::ELITE_PRECISION);
+        verify(line.production.queue_structure(Line::kLine, FactionId::ELITE_PRECISION, type), "a structure is queued");
+        const int ticks = line.ticks_to_finish(5000);
+        std::cout << "  PIN structure " << int(type) << ": " << ticks << '\n';
+        verify(ticks == old_ticks(seconds[type]) && ticks == expected[type], "a structure does not finish when it used to");
+    }
+}
+
+TEST(earthworks_for_an_outpost_finish_on_the_same_tick_as_before) {
+    const std::string ramp = write_ramp("timing_ramp_east.json", true, 0.44f, 0.71f, 100.0f);
+    const auto jobs = earthworks_jobs(ramp, 0, 60.0f, 60.0f, site_grid(24, 6, 1500, 1500), false);
+    print("outpost", jobs);
+    check_jobs(jobs, "outpost");
+    check_spread(jobs, 144, 450, 621, 77050, 0, "outpost");
+}
+
+TEST(earthworks_for_an_airfield_finish_on_the_same_tick_as_before_up_to_the_longest) {
+    const std::string ramp = write_ramp("timing_ramp_airfield.json", true, 0.40f, 0.70f, 100.0f);
+    const auto jobs = earthworks_jobs(ramp, 2, 250.0f, 750.0f, site_grid(24, 4, 1500, 2000), false);
+    print("airfield", jobs);
+    check_jobs(jobs, "airfield");
+    check_spread(jobs, 96, 1385, 1800, 161745, 44, "airfield");
+}
+
+TEST(finished_earthworks_level_the_ground_on_the_same_tick_as_before) {
+    const std::string ramp = write_ramp("timing_ramp_step.json", true, 0.46f, 0.68f, 100.0f);
+    const auto jobs = earthworks_jobs(ramp, 0, 60.0f, 60.0f, site_grid(8, 1, 3000, 1500), true);
+    verify(jobs.size() >= 4, "several sites are levelled");
+    check_jobs(jobs, "stepped");
+}
