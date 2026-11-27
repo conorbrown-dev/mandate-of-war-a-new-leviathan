@@ -255,6 +255,7 @@ add_executable(rts_integration_tests
     tests/test_logistics_ecs.cpp
     tests/test_logistics_scenario.cpp
     tests/test_logistics_visibility.cpp
+    tests/test_logistics_timing.cpp
     tests/test_ai.cpp
     tests/test_commands.cpp
     tests/test_control_point_timing.cpp

@@ -1,0 +1,408 @@
+// What logistics decides, and on which tick: whether an aircraft can still get home (with no
+// facility and with one, at the exact boundary of each of its fuel, materials and airborne time),
+// what the trip is estimated to cost, how much a long flight burns, when a plane turns for home on
+// its own, the ticks of a landing and servicing cycle, how long an unseen contact stays fresh, and
+// which of two facilities is taken. The numbers are what the floating-point rules gave.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ecs/component_manager.hpp"
+#include "logistics/logistics.hpp"
+#include "simulation/motion_math.hpp"
+#include "simulation/simulation.hpp"
+#include "test_framework.hpp"
+
+using namespace rts;
+
+namespace {
+
+void verify(bool condition, const std::string& what) {
+    if (!condition) throw std::runtime_error(what);
+}
+
+// ---- The only places that speak the logistics types ----------------------------------------
+
+void set_cruise(Aircraft& aircraft, float metres_per_second) { aircraft.cruise_speed = metres_per_second; }
+// The return time as a view shows it: milliseconds, infinite when there is no way home.
+float return_ms(const Aircraft& aircraft) { return aircraft.predicted_return_time_ms; }
+float freshness_of(const Intelligence& record) { return record.freshness; }
+void see(LogisticsManager& logistics, EntityId id, std::uint32_t tick) { logistics.update_intelligence(id, 12.0f, -7.0f, tick); }
+void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
+    Airbase base{};
+    base.x = x;
+    base.y = y;
+    base.runway_capacity = 1;
+    base.refuel_rate = 20;
+    base.rearm_rate = 7;
+    base.max_fuel = base.current_fuel = Amount::from_int(100000);
+    base.max_munitions = base.current_munitions = Amount::from_int(100000);
+    base.runway_usable = true;
+    logistics.add_airbase(id, base);
+}
+void add_deck(LogisticsManager& logistics, EntityId id, float x, float y) {
+    Carrier deck{};
+    deck.x = x;
+    deck.y = y;
+    deck.runway_capacity = 1;
+    deck.deck_capacity = 4;
+    deck.runway_usable = true;
+    logistics.add_carrier(id, deck);
+}
+
+// ---- The rules as the floating-point code had them -----------------------------------------
+
+float old_length(float ax, float ay, float bx, float by) {
+    return to_coord(motion::length(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay)));
+}
+struct OldReturn {
+    float flight_ms;
+    Amount energy, material;
+};
+OldReturn old_return(float ax, float ay, float bx, float by, float cruise, Amount energy_rate, Amount material_rate) {
+    const float distance = old_length(ax, ay, bx, by) + 25.0f;
+    const float seconds = distance / cruise;
+    return {seconds * 1000.0f, mow::sim::times(energy_rate, to_fixed(seconds)), mow::sim::times(material_rate, to_fixed(seconds))};
+}
+bool old_has_time(std::uint32_t airborne, std::uint32_t most, float flight_ms) {
+    return most == 0 || ms_of_ticks(airborne) + flight_ms <= ms_of_ticks(most);
+}
+
+// One aircraft, and one airfield at the origin if asked.
+struct Yard {
+    ComponentManager components;
+    LogisticsManager logistics;
+    Pathfinding pathfinding{320, 320, 1.0f, -160.0f, -160.0f};
+    static constexpr EntityId kPlane = 7, kBase = 3;
+    Yard(float x, float y, float cruise, bool with_base) {
+        logistics.set_component_manager(&components);
+        if (with_base) add_base(logistics, kBase, 0.0f, 0.0f);
+        Aircraft aircraft{};
+        aircraft.x = x;
+        aircraft.y = y;
+        set_cruise(aircraft, cruise);
+        aircraft.status = Aircraft::Status::AIRBORNE;
+        aircraft.type = Aircraft::Type::CONVENTIONAL;
+        aircraft.fuel = aircraft.max_fuel = Amount::from_int(1000000);
+        aircraft.material = aircraft.max_material = Amount::from_int(1000000);
+        aircraft.fuel_consumption_rate = to_amount(0.5f);
+        aircraft.material_consumption_rate = to_amount(0.02f);
+        aircraft.target_base = INVALID_ENTITY;
+        components.add_component(kPlane, aircraft);
+    }
+    Aircraft& plane() { return *components.get_component<Aircraft>(kPlane); }
+    SafeReturnEstimate estimate() { return logistics.estimate_safe_return(kPlane, pathfinding); }
+};
+
+struct Trail {
+    std::uint64_t hash = 1469598103934665603ull;
+    void add(std::uint64_t value) {
+        for (int byte = 0; byte < 8; ++byte) {
+            hash ^= (value >> (8 * byte)) & 0xFFu;
+            hash *= 1099511628211ull;
+        }
+    }
+};
+
+}  // namespace
+
+TEST(with_no_facility_a_conventional_aircraft_has_no_way_home) {
+    Yard yard(100.0f, 20.0f, 140.0f, false);
+    const SafeReturnEstimate estimate = yard.estimate();
+    verify(estimate.facility_id == INVALID_ENTITY && !estimate.safe, "no facility, not safe");
+    verify(estimate.energy_cost == Amount::max() && estimate.material_cost == Amount::max(), "and no price on getting home");
+    verify(!yard.plane().safe_return && yard.plane().closest_recovery_facility == INVALID_ENTITY, "the plane is told");
+    verify(yard.plane().predicted_return_energy == Amount::max() && std::isinf(return_ms(yard.plane())), "with no time shown");
+    // A second look, from the cache, says the same; so does a plane with nothing to burn.
+    verify(!yard.estimate().safe, "still not safe");
+    yard.plane().fuel_consumption_rate = Amount::zero();
+    yard.plane().material_consumption_rate = Amount::zero();
+    verify(!yard.estimate().safe && std::isinf(return_ms(yard.plane())), "a free flight home needs somewhere to go");
+    // A VTOL needs no facility: it is safe while it has fuel, materials and airborne time.
+    Yard vtol(100.0f, 20.0f, 105.0f, false);
+    vtol.plane().type = Aircraft::Type::VTOL;
+    vtol.plane().max_airborne_ticks = 100;
+    vtol.plane().airborne_ticks = 99;
+    verify(vtol.estimate().safe && vtol.estimate().energy_cost == Amount::zero() && return_ms(vtol.plane()) == 0.0f, "a VTOL");
+    vtol.plane().airborne_ticks = 100;
+    verify(!vtol.estimate().safe, "out of time");
+    vtol.plane().airborne_ticks = 0;
+    vtol.plane().material = Amount::zero();
+    verify(!vtol.estimate().safe, "out of materials");
+    vtol.plane().material_consumption_rate = Amount::zero();
+    verify(vtol.estimate().safe, "which it does not then need");
+    vtol.plane().fuel = Amount::zero();
+    verify(!vtol.estimate().safe, "out of fuel");
+}
+
+TEST(with_one_facility_the_return_is_safe_up_to_the_same_millionth_of_fuel_and_materials) {
+    const float cruises[] = {90.0f, 105.0f, 140.0f, 160.0f, 100.0f};
+    int checked = 0;
+    for (int step = 0; step < 400; ++step) {
+        const float cruise = cruises[step % 5];
+        const float x = 3.7f + 0.37f * static_cast<float>(step), y = -2.1f + 0.23f * static_cast<float>(step % 37);
+        Yard yard(x, y, cruise, true);
+        const OldReturn old = old_return(x, y, 0.0f, 0.0f, cruise, to_amount(0.5f), to_amount(0.02f));
+        yard.plane().fuel = old.energy;
+        yard.plane().material = old.material;
+        SafeReturnEstimate estimate = yard.estimate();
+        verify(estimate.facility_id == Yard::kBase && estimate.safe, "exactly enough is enough, step " + std::to_string(step));
+        verify(estimate.energy_cost == old.energy && estimate.material_cost == old.material,
+               "the price is the old one, step " + std::to_string(step));
+        verify(return_ms(yard.plane()) == old.flight_ms, "and so is the time shown, step " + std::to_string(step) + ": " +
+               std::to_string(return_ms(yard.plane())) + " for " + std::to_string(old.flight_ms));
+        yard.plane().fuel = old.energy - Amount::from_raw(1);
+        verify(!yard.estimate().safe, "a millionth less fuel is not");
+        yard.plane().fuel = old.energy;
+        yard.plane().material = old.material - Amount::from_raw(1);
+        verify(!yard.estimate().safe, "nor a millionth less materials");
+        ++checked;
+    }
+    verify(checked == 400, "the sweep ran");
+}
+
+TEST(with_one_facility_the_return_is_safe_up_to_the_same_tick_of_airborne_time) {
+    int checked = 0, apart = 0;
+    for (const float cruise : {90.0f, 100.0f, 140.0f, 160.0f}) {
+        // Distances whose flight is a whole number of ticks (with the 25 m reserve), a hair past, and between.
+        for (int k = 8; k <= 2600; k += 13) {
+            const float whole = cruise * 0.05f * static_cast<float>(k) - 25.0f;
+            if (whole <= 1.0f) continue;
+            for (const float distance : {whole, std::nextafter(whole, 1.0e9f), whole + 1.1f}) {
+                const OldReturn old = old_return(distance, 0.0f, 0.0f, 0.0f, cruise, to_amount(0.5f), to_amount(0.02f));
+                const auto about = static_cast<std::uint32_t>(old.flight_ms / 50.0f);
+                Yard yard(distance, 0.0f, cruise, true);
+                // Long-serving airframes too, where the milliseconds in use no longer hold the fraction.
+                for (const std::uint32_t airborne : {0u, 1234u, 299999u, 2000001u}) {
+                    for (std::uint32_t spare = about > 1 ? about - 1 : 0; spare <= about + 2; ++spare) {
+                        if (airborne + spare == 0) continue;
+                        yard.plane().airborne_ticks = airborne;
+                        yard.plane().max_airborne_ticks = airborne + spare;
+                        const bool safe = yard.estimate().safe;
+                        const bool expected = old_has_time(airborne, airborne + spare, old.flight_ms);
+                        verify(safe == expected, "cruise " + std::to_string(cruise) + ", " + std::to_string(distance) + " m, " +
+                               std::to_string(airborne) + " airborne, " + std::to_string(spare) + " to spare: " +
+                               (safe ? "safe" : "not safe") + " but the float rule says otherwise");
+                        const bool exact = static_cast<double>(spare) * 50.0 >= static_cast<double>(old.flight_ms);
+                        apart += expected != exact ? 1 : 0;
+                        ++checked;
+                    }
+                }
+                // No limit: always time enough.
+                yard.plane().airborne_ticks = 4000000;
+                yard.plane().max_airborne_ticks = 0;
+                verify(yard.estimate().safe, "no airborne limit");
+            }
+        }
+    }
+    std::cout << "    (" << checked << " time boundaries, " << apart << " of them off exact arithmetic)\n";
+    verify(checked > 20000 && apart > 0, "the sweep includes cases where float rounding decides");
+}
+
+TEST(a_long_flight_burns_the_same_totals_and_ends_on_the_same_tick) {
+    std::string got;
+    const struct {
+        const char* fuel_rate;
+        float fuel, fuel_per_second, material, material_per_second;
+        std::uint32_t most;
+    } flights[] = {{"fighter", 400.0f, 0.35f, 20.0f, 0.02f, 0}, {"vtol", 250.0f, 0.5f, 10.0f, 0.0f, 0},
+                   {"timed", 1000.0f, 0.001f, 5.0f, 0.001f, 6000}, {"fine", 100.0f, 0.333333f, 100.0f, 0.016667f, 0}};
+    for (const auto& flight : flights) {
+        Yard yard(50.0f, 0.0f, 100.0f, true);
+        Aircraft& plane = yard.plane();
+        plane.fuel = to_amount(flight.fuel);
+        plane.fuel_consumption_rate = to_amount(flight.fuel_per_second);
+        plane.material = to_amount(flight.material);
+        plane.material_consumption_rate = to_amount(flight.material_per_second);
+        plane.max_airborne_ticks = flight.most;
+        std::uint32_t ticks = 0;
+        Amount fuel_at_3000, material_at_3000;
+        while (yard.plane().status != Aircraft::Status::CRASHED && ticks < 100000) {
+            yard.logistics.update_all();
+            ++ticks;
+            if (ticks == 3000) {
+                fuel_at_3000 = yard.plane().fuel;
+                material_at_3000 = yard.plane().material;
+            }
+        }
+        got += std::string(flight.fuel_rate) + " " + std::to_string(ticks) + " " + std::to_string(fuel_at_3000.raw()) + " " +
+               std::to_string(material_at_3000.raw()) + " " + std::to_string(yard.plane().fuel.raw()) + " " +
+               std::to_string(yard.plane().material.raw()) + "; ";
+    }
+    ComponentManager components;
+    LogisticsManager logistics;
+    logistics.set_component_manager(&components);
+    NavalVessel boat{};
+    boat.fuel = boat.max_fuel = Amount::from_int(500);
+    boat.fuel_consumption_rate = to_amount(0.12345f);
+    components.add_component<NavalVessel>(9, boat);
+    std::uint32_t ticks = 0;
+    while (!components.get_component<NavalVessel>(9)->is_stranded && ticks < 200000) {
+        logistics.update_all();
+        ++ticks;
+        if (ticks == 40000) got += "boat at 40000 " + std::to_string(components.get_component<NavalVessel>(9)->fuel.raw()) + " ";
+    }
+    got += "stranded " + std::to_string(ticks);
+    verify(got == "fighter 20000 347500000 17000000 50000000 0; vtol 10000 175000000 10000000 0 10000000; timed 6000 999850000 4850000 999700000 4700000; fine 6000 49999000 97501000 0 95002000; boat at 40000 253080000 stranded 80998", got);
+}
+
+TEST(an_unseen_contact_stays_fresh_for_the_same_ticks) {
+    ComponentManager components;
+    LogisticsManager logistics;
+    logistics.set_component_manager(&components);
+    see(logistics, 5, 1);
+    logistics.update_all();
+    verify(freshness_of(*logistics.get_intelligence(5)) == 1.0f, "a contact in sight does not fade");
+    logistics.archive_intelligence(5);
+    std::uint32_t ticks = 0;
+    while (freshness_of(*logistics.get_intelligence(5)) > 0.0f && ticks < 1000) {
+        logistics.update_all();
+        ++ticks;
+        const float shown = freshness_of(*logistics.get_intelligence(5));
+        const float nominal = std::max(0.0f, 1.0f - 0.005f * static_cast<float>(ticks));
+        verify(std::abs(shown - nominal) < 0.00001f, "it fades a two-hundredth a tick, at tick " + std::to_string(ticks));
+    }
+    // One tick more than the nominal two hundred, as the float countdown went.
+    verify(ticks == 201, "gone after " + std::to_string(ticks) + " ticks");
+    logistics.update_all();
+    verify(freshness_of(*logistics.get_intelligence(5)) == 0.0f, "and stays gone");
+}
+
+TEST(a_plane_turns_for_home_on_the_same_tick) {
+    // A fighter ordered nowhere, near or far from its side's airfield, short of fuel, materials or
+    // airborne hours. The tick is the one its way home begins.
+    const struct {
+        float x, y, fuel, material;
+        std::uint32_t airborne_left;   // 0: no limit
+    } starts[] = {{2000.0f, 0.0f, 40.0f, 1000.0f, 0},   {-3500.0f, 1500.0f, 45.0f, 1000.0f, 0},
+                  {9000.0f, -7000.0f, 80.0f, 1000.0f, 0}, {500.5f, 250.25f, 33.3f, 1000.0f, 0},
+                  {2000.0f, 0.0f, 1000.0f, 3.0f, 0},     {-6000.0f, -2000.0f, 1000.0f, 4.7f, 0},
+                  {2000.0f, 0.0f, 1000.0f, 1000.0f, 2600}, {7777.7f, 3333.3f, 1000.0f, 1000.0f, 4000},
+                  {0.0f, 100.0f, 1000.0f, 1000.0f, 1900}};
+    std::string got;
+    for (const auto& start : starts) {
+        Simulation simulation;
+        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.start();
+        simulation.enable_ai(false);
+        const FactionId elite = FactionId::ELITE_PRECISION;
+        simulation.create_faction_base(elite, -15000.0f, -15000.0f);
+        simulation.territorial_control_manager().add_installation(to_fixed(0.0f), to_fixed(0.0f), InstallationType::AIRFIELD, elite);
+        const int id = simulation.create_unit_with_type(start.x, start.y, UnitType::ELITE_T1_FIGHTER, elite);
+        verify(id >= 0, "a fighter");
+        Aircraft& plane = *simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id));
+        plane.status = Aircraft::Status::AIRBORNE;
+        plane.mission = Aircraft::Mission::PATROL;
+        plane.fuel = to_amount(start.fuel);
+        plane.fuel_consumption_rate = to_amount(0.37f);
+        plane.material = to_amount(start.material);
+        plane.material_consumption_rate = to_amount(0.021f);
+        plane.airborne_ticks = 0;
+        plane.max_airborne_ticks = start.airborne_left;
+        int ticks = 0;
+        while (!simulation.order_state().ferry_flights.contains(static_cast<EntityId>(id)) && ticks < 20 * 600 &&
+               simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id))) {
+            simulation.step();
+            ++ticks;
+        }
+        got += std::to_string(ticks) + " ";
+        simulation.stop();
+    }
+    verify(got == "98 195 706 51 823 1843 708 804 138 ", got);
+}
+
+TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
+    std::string got;
+    std::vector<std::pair<float, float>> starts = {{620.0f, 0.0f}, {420.0f, 560.0f}, {-700.3f, 311.7f}, {353.6f, -353.6f},
+                                                   {900.0f, 1200.0f}, {300.0f, 400.1f}};
+    // Along a 3-4-5 line, whole ticks of flight (7 m at 140 m/s) outside the 500 m circle: the
+    // plane comes to rest exactly on it, where the float rounding of the steps decides the tick.
+    for (int k = 1; k <= 12; ++k) {
+        const float away = 500.0f + 7.0f * static_cast<float>(k);
+        starts.push_back({away * 0.6f, away * 0.8f});
+    }
+    for (const auto& start : starts) {
+        Simulation simulation;
+        simulation.configure_world_size(4000.0f, 4000.0f);
+        simulation.start();
+        simulation.enable_ai(false);
+        const EntityId field = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+        add_base(simulation.logistics_manager(), field, 0.0f, 0.0f);
+        const int id = simulation.create_unit_with_type(start.first, start.second, UnitType::ELITE_T1_FIGHTER,
+                                                        FactionId::ELITE_PRECISION);
+        verify(id >= 0, "a fighter");
+        const auto plane_id = static_cast<EntityId>(id);
+        {
+            Aircraft& plane = *simulation.component_manager().get_component<Aircraft>(plane_id);
+            plane.status = Aircraft::Status::RETURNING;
+            plane.mission = Aircraft::Mission::REFUEL;
+            plane.target_base = field;
+            plane.fuel = plane.max_fuel - Amount::from_int(11);
+        }
+        Aircraft::Status last = Aircraft::Status::RETURNING;
+        for (int tick = 1; tick <= 2000; ++tick) {
+            simulation.step();
+            const Aircraft* plane = simulation.component_manager().get_component<Aircraft>(plane_id);
+            if (!plane) {
+                got += "lost@" + std::to_string(tick);
+                break;
+            }
+            if (plane->status != last) {
+                last = plane->status;
+                got += std::to_string(static_cast<int>(last)) + "@" + std::to_string(tick) + " ";
+            }
+            if (last == Aircraft::Status::ON_GROUND) break;
+        }
+        got += "; ";
+        simulation.stop();
+    }
+    verify(got == "6@18 7@38 0@50 ; 6@29 7@49 0@62 ; 6@39 7@59 0@72 ; 6@1 7@21 0@33 ; 6@143 7@163 0@179 ; 6@1 7@21 0@33 ; 6@1 7@21 0@33 ; 6@2 7@22 0@34 ; 6@3 7@23 0@35 ; 6@4 7@24 0@36 ; 6@5 7@25 0@37 ; 6@6 7@26 0@38 ; 6@7 7@27 0@39 ; 6@8 7@28 0@40 ; 6@9 7@29 0@41 ; 6@10 7@30 0@42 ; 6@11 7@31 0@43 ; 6@12 7@32 0@44 ; ", got);
+}
+
+TEST(the_saved_return_and_lookup_caches_answer_on_the_same_ticks) {
+    // A plane flying past two airfields, straight, aslant and in short hops: which looks the caches
+    // answered and which were worked out again.
+    std::string got;
+    const float steps[][2] = {{5.0f, 0.0f}, {3.0f, 4.0f}, {3.1f, -4.3f}, {0.7f, 0.2f}, {-12.5f, 0.0f}, {24.99f, 0.0f}};
+    for (const auto& step : steps) {
+        Yard yard(40.3f, -11.7f, 140.0f, true);
+        add_base(yard.logistics, 4, 301.0f, 77.0f);
+        Trail trail;
+        for (int tick = 0; tick < 120; ++tick) {
+            yard.plane().x += step[0];
+            yard.plane().y += step[1];
+            const SafeReturnEstimate estimate = yard.estimate();
+            trail.add(estimate.facility_id);
+            trail.add(static_cast<std::uint64_t>(estimate.energy_cost.raw()));
+            trail.add(yard.logistics.safe_return_cache_hits());
+            trail.add(yard.logistics.facility_lookup_cache_hits());
+        }
+        got += std::to_string(yard.logistics.safe_return_cache_hits()) + "/" +
+               std::to_string(yard.logistics.facility_lookup_cache_hits()) + "/" + std::to_string(trail.hash) + " ";
+    }
+    verify(got == "99/28/10261321875739607016 99/25/15516517227983641839 96/23/7838795512958568373 116/4/10352749997060731243 79/56/10332973557335058726 60/70/5325276202927180595 ", got);
+}
+
+TEST(of_two_facilities_as_near_the_lower_id_is_taken_and_a_base_before_a_deck) {
+    ComponentManager components;
+    LogisticsManager logistics;
+    logistics.set_component_manager(&components);
+    add_base(logistics, 12, 100.0f, 0.0f);
+    add_base(logistics, 11, -100.0f, 0.0f);
+    verify(logistics.find_nearest_recovery_facility(0.0f, 0.0f, RecoveryFacility::Type::AIRBASE) == 11, "as near: the lower id");
+    verify(logistics.find_nearest_recovery_facility(0.5f, 0.0f, RecoveryFacility::Type::AIRBASE) == 12, "nearer by half a metre");
+    verify(logistics.find_nearest_recovery_facility(-0.5f, 300.0f, RecoveryFacility::Type::AIRBASE) == 11, "and the other way");
+    add_deck(logistics, 2, 0.0f, 100.0f);
+    verify(logistics.find_nearest_aircraft_recovery_facility(0.0f, 0.0f) == 11, "a base before a deck as near");
+    verify(logistics.find_nearest_aircraft_recovery_facility(0.0f, 1.0f) == 2, "but not before a nearer deck");
+    verify(logistics.find_nearest_recovery_facility(0.0f, 0.0f, RecoveryFacility::Type::NAVAL_BASE) == INVALID_ENTITY, "no harbour");
+    logistics.add_naval_base(11, -100.0f, 0.0f, 80.0f);
+    verify(logistics.find_nearest_recovery_facility(5000.0f, 0.0f, RecoveryFacility::Type::NAVAL_BASE) == 11, "now one");
+}
