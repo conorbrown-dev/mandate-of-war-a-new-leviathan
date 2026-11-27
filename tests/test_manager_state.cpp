@@ -73,7 +73,7 @@ TEST(port_network_state_is_fully_written) {
     using Net = PortNetwork;
     const auto setup = [](Net& n) {
         Port port;
-        port.id = 4; port.x = 10.0f; port.y = 20.0f;
+        port.id = 4; port.x = to_fixed(10.0f); port.y = to_fixed(20.0f);
         n.add(port);
     };
     check(!change_is_visible<Net>(setup, [](Net&) {}), "an untouched copy matches");

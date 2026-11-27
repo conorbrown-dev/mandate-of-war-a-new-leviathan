@@ -380,7 +380,7 @@ void AIManager::update_port_repair() {
         if (port.owner != static_cast<int>(state_.faction_id)) continue;
         // A port that is merely scratched is left alone; a ruin or a battered one is worth the trip.
         if (!port.destroyed && port.hp > mow::sim::product(kPortMaxHealth, Amount::from_ratio(7, 10))) continue;
-        const auto distance = motion::distance_between(ex, ey, port.x, port.y);
+        const auto distance = motion::distance_between(ex, ey, to_coord(port.x), to_coord(port.y));
         if (distance < best) {
             best = distance;
             state_.port_repair_target = id;
@@ -391,13 +391,15 @@ void AIManager::update_port_repair() {
     // The opening belongs to the airfield, which the same engineer builds; the
     // money for the repair is held from the start, the trip waits.
     if (simulation_->simulation_tick() < seconds_to_ticks(120.0f)) return;
-    if (best <= kPortCaptureRadius * 0.6f) return; // already there, repairing
+    if (best <= to_coord(kPortCaptureRadius) * 0.6f) return; // already there, repairing
     // Someone else is using the engineer: wait until it is free.
     if (simulation_->has_move_target(engineer)) return;
     const uint32_t tick = simulation_->simulation_tick();
     if (tick < state_.next_repair_order_tick) return;
     state_.next_repair_order_tick = tick + seconds_to_ticks(10.0f);
-    if (simulation_->issue_commands({engineer}, state_.faction_id, CommandType::MOVE, port.x, port.y) > 0) ++state_.port_repair_orders;
+    if (simulation_->issue_commands({engineer}, state_.faction_id, CommandType::MOVE, to_coord(port.x), to_coord(port.y)) > 0) {
+        ++state_.port_repair_orders;
+    }
 }
 
 // A small squad drives to the nearest port the AI does not hold and stays until
@@ -418,7 +420,8 @@ void AIManager::update_port_squad() {
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner == static_cast<int>(state_.faction_id)) continue;
         // Neutral ports first: taking one costs nobody a fight.
-        const auto score = motion::distance_between(base_x, base_y, port.x, port.y) + (port.owner >= 0 ? 4000.0f : 0.0f);
+        const auto score = motion::distance_between(base_x, base_y, to_coord(port.x), to_coord(port.y)) +
+                           (port.owner >= 0 ? 4000.0f : 0.0f);
         if (score < best_score) {
             best_score = score;
             state_.port_target = id;
@@ -449,9 +452,9 @@ void AIManager::update_port_squad() {
         }
     }
     for (EntityId unit : state_.port_squad) {
-        const Coord dx = simulation_->get_unit_x(unit) - target.x, dy = simulation_->get_unit_y(unit) - target.y;
+        const Coord dx = simulation_->get_unit_x(unit) - to_coord(target.x), dy = simulation_->get_unit_y(unit) - to_coord(target.y);
         if (dx * dx + dy * dy > 60.0f * 60.0f) {
-            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, target.x, target.y);
+            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, to_coord(target.x), to_coord(target.y));
         }
     }
 }

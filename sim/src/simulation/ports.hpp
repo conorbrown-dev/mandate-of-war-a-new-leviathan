@@ -17,10 +17,10 @@ namespace rts {
 // and supplies in by cargo ship, so holding ports is how a side controls the
 // sea lanes. Capture works like the power stations and depots: a ground unit
 // that stays at the port, with no enemy ground unit there, takes it.
-inline constexpr Coord kPortCaptureRadius = 140.0f;
+inline constexpr Fixed kPortCaptureRadius = Fixed::from_int(140);
 inline constexpr uint32_t kPortHoldTicks = 8 * mow::sim::kTicksPerSecond;
 // A cargo ship has reached its port when it is this close to the berth.
-inline constexpr Coord kPortBerthRadius = 80.0f;
+inline constexpr Fixed kPortBerthRadius = Fixed::from_int(80);
 // A port held by a side is a target: it has hit points, can be shot to rubble
 // and then serves nobody until it is repaired. Neutral ports have no owner to
 // attack and cannot be damaged.
@@ -35,14 +35,14 @@ inline constexpr Amount kPortRepairCostPerHealth = Amount::from_raw(100000);   /
 struct Port {
     uint32_t id = 0;
     // The quay, on land: where it is captured and where cargo is landed.
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x;
+    Fixed y;
     // Where a ship ties up, in the water beside the quay.
-    Coord berth_x = 0.0f;
-    Coord berth_y = 0.0f;
+    Fixed berth_x;
+    Fixed berth_y;
     // Where ships enter the map, in the water, at the start of the sea lane.
-    Coord entry_x = 0.0f;
-    Coord entry_y = 0.0f;
+    Fixed entry_x;
+    Fixed entry_y;
     // -1 is neutral: nobody can ship in through it.
     int owner = -1;
     // The side currently taking it and how long it has held on.
@@ -62,8 +62,8 @@ struct PortFacility {
 
 struct PortPresence {
     int faction = 0;
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x;
+    Fixed y;
 };
 
 class PortNetwork {

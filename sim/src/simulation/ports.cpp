@@ -10,9 +10,7 @@ bool valid_owner(int owner) { return owner >= -1 && owner < PortNetwork::kFactio
 }
 
 bool PortNetwork::add(const Port& port) {
-    if (port.id == 0 || ports_.contains(port.id) || !valid_owner(port.owner) ||
-        !is_finite(port.x) || !is_finite(port.y) || !is_finite(port.berth_x) ||
-        !is_finite(port.berth_y) || !is_finite(port.entry_x) || !is_finite(port.entry_y)) return false;
+    if (port.id == 0 || ports_.contains(port.id) || !valid_owner(port.owner)) return false;
     Port stored = port;
     stored.claimant = -1;
     stored.hold_ticks = 0;
@@ -61,7 +59,7 @@ std::vector<uint32_t> PortNetwork::update(const std::vector<PortPresence>& groun
         unsigned present = 0;
         for (const auto& unit : ground_units) {
             if (unit.faction < 0 || unit.faction >= kFactions) continue;
-            if (motion::in_reach(port.x, port.y, unit.x, unit.y, kPortCaptureRadius)) present |= 1u << unit.faction;
+            if (motion::within(unit.x - port.x, unit.y - port.y, kPortCaptureRadius)) present |= 1u << unit.faction;
         }
         int sole = -1;
         if (present != 0 && (present & (present - 1)) == 0) {

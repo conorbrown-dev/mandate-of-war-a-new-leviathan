@@ -1376,8 +1376,11 @@ public:
     // The attackable facility of the visible enemy port nearest a point, or -1.
     int64_t port_attack_target(int64_t faction_id, double x, double y) const {
         if (faction_id < 0 || faction_id >= 3) return -1;
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        if (!at_x || !at_y) return -1;
         const auto target = rts::runtime_simulation()->port_attack_target(
-            static_cast<rts::FactionId>(faction_id), static_cast<float>(x), static_cast<float>(y));
+            static_cast<rts::FactionId>(faction_id), *at_x, *at_y);
         return target == rts::INVALID_ENTITY ? -1 : static_cast<int64_t>(target);
     }
 
@@ -1395,10 +1398,10 @@ public:
         for (const auto& [id, port] : rts::runtime_simulation()->port_network().ports()) {
             Dictionary entry;
             entry["id"] = static_cast<int64_t>(id);
-            entry["x"] = port.x;
-            entry["y"] = port.y;
-            entry["berth"] = Vector2(port.berth_x, port.berth_y);
-            entry["entry"] = Vector2(port.entry_x, port.entry_y);
+            entry["x"] = rts::edge::to_float(port.x);
+            entry["y"] = rts::edge::to_float(port.y);
+            entry["berth"] = Vector2(rts::edge::to_float(port.berth_x), rts::edge::to_float(port.berth_y));
+            entry["entry"] = Vector2(rts::edge::to_float(port.entry_x), rts::edge::to_float(port.entry_y));
             entry["owner"] = port.owner;
             entry["claimant"] = port.claimant;
             entry["hold"] = std::clamp(static_cast<double>(port.hold_ticks) / rts::kPortHoldTicks, 0.0, 1.0);
@@ -1521,8 +1524,8 @@ public:
             if (force.route_mode == 3) {
                 entry["port_id"] = static_cast<int64_t>(force.port_id);
                 if (const auto* port = simulation.port_network().port(force.port_id)) {
-                    entry["entry"] = Vector2(port->entry_x, port->entry_y);
-                    entry["terminal"] = Vector2(port->berth_x, port->berth_y);
+                    entry["entry"] = Vector2(rts::edge::to_float(port->entry_x), rts::edge::to_float(port->entry_y));
+                    entry["terminal"] = Vector2(rts::edge::to_float(port->berth_x), rts::edge::to_float(port->berth_y));
                 }
                 entry["in_transit"] = force.transport != rts::INVALID_ENTITY;
             }

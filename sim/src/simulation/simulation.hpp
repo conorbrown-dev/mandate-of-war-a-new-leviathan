@@ -522,7 +522,7 @@ public:
     // Ports and the sea lanes. A side ships in only through a port it holds;
     // an armed enemy ship it can see in the lane blocks the order. Cargo ships
     // are real unarmed vessels: shoot one down and its load is lost.
-    bool add_port(uint32_t id, Coord x, Coord y, Coord berth_x, Coord berth_y, Coord entry_x, Coord entry_y, int owner);
+    bool add_port(uint32_t id, Fixed x, Fixed y, Fixed berth_x, Fixed berth_y, Fixed entry_x, Fixed entry_y, int owner);
     PortNetwork& port_network() { return port_network_; }
     const PortNetwork& port_network() const { return port_network_; }
     std::optional<UnitType> cargo_ship_type(FactionId faction) const;
@@ -532,7 +532,7 @@ public:
     // The facility to attack for the enemy port whose quay is nearest (x, y) and
     // within `radius`, if this side can see it now and it is still standing.
     // INVALID_ENTITY otherwise. The result is an ordinary ATTACK target.
-    EntityId port_attack_target(FactionId faction, Coord x, Coord y, Coord radius = 220.0f) const;
+    EntityId port_attack_target(FactionId faction, Fixed x, Fixed y, Fixed radius = Fixed::from_int(220)) const;
     // Empty when the side can ship this unit in now (port 0 picks the best port).
     std::string sea_delivery_refusal(FactionId faction, UnitType type, uint32_t port_id) const;
     bool order_sea_delivery(FactionId faction, UnitType type, uint32_t port_id);
@@ -545,7 +545,7 @@ public:
     size_t issue_naval_command(FactionId faction, UnitType type);
     // Cargo ships shot down on their way, since the match began.
     int ships_lost(FactionId faction) const { return ships_lost_[static_cast<size_t>(faction)]; }
-    static constexpr Coord kSeaLaneClearance = 700.0f;
+    static constexpr Fixed kSeaLaneClearance = Fixed::from_int(700);
     // A cargo ship carries up to this many orders for the same port. Orders
     // placed within kConvoyWindowSeconds of its departure share its hold.
     static constexpr int kShipCapacity = 4;
@@ -763,6 +763,9 @@ private:
     std::array<int, FACTION_COUNT> ships_lost_{};
     EntityId launch_cargo_ship(FactionId faction, const Port& port);
     bool unload_at_port(const InboundForce& force, const Port& port);
+    // The port of these nearest the side's command post's store, the first listed of any as near;
+    // the first listed if the side has no store. 0 for none.
+    uint32_t nearest_port_to_post(FactionId faction, const std::vector<uint32_t>& ids) const;
     void update_ports();
     void sync_port_facilities();
     void repair_ports();

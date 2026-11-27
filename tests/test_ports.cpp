@@ -18,6 +18,9 @@ constexpr uint32_t kNeutralPort = 2;
 constexpr float kQuayX = -5700.0f;
 constexpr float kBerthX = -5300.0f;
 
+// The tests place ports in metres that Fixed holds exactly.
+Fixed at(float metres) { return to_fixed(metres); }
+
 struct PortTheater {
     Simulation simulation;
     EntityId player_post = INVALID_ENTITY;
@@ -31,8 +34,8 @@ struct PortTheater {
         player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
         enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, -15000.0f, -6500.0f);
         // The home port is 2 km from its entry; the neutral one is further south.
-        simulation.add_port(kHomePort, kQuayX, 3000.0f, kBerthX, 3000.0f, kBerthX, 5000.0f, 0);
-        simulation.add_port(kNeutralPort, kQuayX, -4000.0f, kBerthX, -4000.0f, kBerthX, -6000.0f, -1);
+        simulation.add_port(kHomePort, at(kQuayX), at(3000.0f), at(kBerthX), at(3000.0f), at(kBerthX), at(5000.0f), 0);
+        simulation.add_port(kNeutralPort, at(kQuayX), at(-4000.0f), at(kBerthX), at(-4000.0f), at(kBerthX), at(-6000.0f), -1);
     }
     ~PortTheater() { simulation.stop(); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
@@ -59,13 +62,11 @@ TEST(an_enemy_at_the_port_stops_it_being_taken) {
     PortNetwork network;
     Port port;
     port.id = 7;
-    port.x = 0.0f;
-    port.y = 0.0f;
     verify(network.add(port), "the port is added");
-    const std::vector<PortPresence> both{{0, 10.0f, 0.0f}, {1, -10.0f, 0.0f}};
+    const std::vector<PortPresence> both{{0, at(10.0f), at(0.0f)}, {1, at(-10.0f), at(0.0f)}};
     for (int step = 0; step < 400; ++step) network.update(both);
     verify(network.port(7)->owner == -1, "a contested port is taken by neither side");
-    const std::vector<PortPresence> alone{{0, 10.0f, 0.0f}};
+    const std::vector<PortPresence> alone{{0, at(10.0f), at(0.0f)}};
     for (int step = 0; step < 100; ++step) network.update(alone);
     verify(network.port(7)->owner == -1, "5 seconds alone is not enough");
     // A claim fades while nobody holds on, so a drive-by does not add up.
@@ -217,7 +218,7 @@ TEST(a_lane_shorter_than_a_metre_measures_to_a_point_short_of_the_nearest) {
         simulation.begin_match(theater.player_post, theater.enemy_post);
         simulation.enable_ai(false);
         // Half a metre of lane, from x = -5300 east to the berth.
-        simulation.add_port(kStub, kQuayX, 0.0f, -5299.5f, 0.0f, -5300.0f, 0.0f, 1);
+        simulation.add_port(kStub, at(kQuayX), at(0.0f), at(-5299.5f), at(0.0f), at(-5300.0f), at(0.0f), 1);
         const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX, 600.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE));
         simulation.stop_unit(scout);
         const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(-5299.0f, boat_y, UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
@@ -241,8 +242,8 @@ TEST(equally_near_ports_are_chosen_in_a_fixed_order) {
     simulation.enable_ai(false);
     simulation.set_forces_by_transport(true);
     simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
-    simulation.add_port(7, kQuayX, 3000.0f, kBerthX, 3000.0f, kBerthX, 5000.0f, 0);
-    simulation.add_port(4, kQuayX, -3000.0f, kBerthX, -3000.0f, kBerthX, -5000.0f, 0);
+    simulation.add_port(7, at(kQuayX), at(3000.0f), at(kBerthX), at(3000.0f), at(kBerthX), at(5000.0f), 0);
+    simulation.add_port(4, at(kQuayX), at(-3000.0f), at(kBerthX), at(-3000.0f), at(kBerthX), at(-5000.0f), 0);
     verify(simulation.choose_port(FactionId::ELITE_PRECISION) == 4, "the lower number of two as near the command post");
     verify(simulation.order_naval_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_PATROL_BOAT), "a boat is ordered");
     verify(simulation.inbound_forces().back().port_id == 4, "and built at the same one");
@@ -574,23 +575,23 @@ TEST(a_visible_enemy_port_can_be_picked_as_an_attack_target) {
     simulation.enable_ai(false);
     theater.run(2);
     // Nobody on the Mass side can see the Elite home port yet.
-    verify(simulation.port_attack_target(FactionId::MASS_WARFARE, kQuayX, 3000.0f) == INVALID_ENTITY, "an unseen port is not a target");
+    verify(simulation.port_attack_target(FactionId::MASS_WARFARE, at(kQuayX), at(3000.0f)) == INVALID_ENTITY, "an unseen port is not a target");
     const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 350.0f, 3000.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE));
     simulation.stop_unit(scout);
     theater.run(40);
-    const EntityId facility = simulation.port_attack_target(FactionId::MASS_WARFARE, kQuayX - 30.0f, 3040.0f);
+    const EntityId facility = simulation.port_attack_target(FactionId::MASS_WARFARE, at(kQuayX - 30.0f), at(3040.0f));
     verify(facility != INVALID_ENTITY && facility == facility_of(simulation, kHomePort), "a seen enemy port is found near the click");
-    verify(simulation.port_attack_target(FactionId::MASS_WARFARE, kQuayX - 2000.0f, 3000.0f) == INVALID_ENTITY, "a click far from it finds nothing");
-    verify(simulation.port_attack_target(FactionId::ELITE_PRECISION, kQuayX, 3000.0f) == INVALID_ENTITY, "your own port is never an attack target");
-    verify(simulation.port_attack_target(FactionId::MASS_WARFARE, kQuayX, -4000.0f) == INVALID_ENTITY, "a neutral port is not one either");
+    verify(simulation.port_attack_target(FactionId::MASS_WARFARE, at(kQuayX - 2000.0f), at(3000.0f)) == INVALID_ENTITY, "a click far from it finds nothing");
+    verify(simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f)) == INVALID_ENTITY, "your own port is never an attack target");
+    verify(simulation.port_attack_target(FactionId::MASS_WARFARE, at(kQuayX), at(-4000.0f)) == INVALID_ENTITY, "a neutral port is not one either");
     // The ordinary attack command takes it, and shelling with it ruins the port.
     simulation.port_network().set_owner(kHomePort, 1);
     simulation.port_network().set_owner(kNeutralPort, 0);
     theater.run(2);
     const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 165.0f, -4000.0f - 0.0f, UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
     simulation.stop_unit(gun);
-    verify(simulation.port_attack_target(FactionId::ELITE_PRECISION, kQuayX, 3000.0f) == INVALID_ENTITY ||
-           simulation.port_attack_target(FactionId::ELITE_PRECISION, kQuayX, 3000.0f) == facility_of(simulation, kHomePort),
+    verify(simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f)) == INVALID_ENTITY ||
+           simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f)) == facility_of(simulation, kHomePort),
            "the target is the facility");
 }
 
@@ -604,7 +605,7 @@ TEST(an_attack_order_on_a_port_is_accepted_and_the_guns_obey_it) {
     const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 165.0f, 3000.0f, UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
     simulation.stop_unit(gun);
     theater.run(40);
-    const EntityId facility = simulation.port_attack_target(FactionId::ELITE_PRECISION, kQuayX, 3000.0f);
+    const EntityId facility = simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f));
     verify(facility == facility_of(simulation, kHomePort) && facility != INVALID_ENTITY, "the Elite side sees and can pick the Mass port");
     verify(simulation.issue_attack_commands({gun}, FactionId::ELITE_PRECISION, facility) == 1, "the attack order is accepted");
     const float before = to_coord(simulation.port_network().port(kHomePort)->hp);

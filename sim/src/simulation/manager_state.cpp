@@ -93,9 +93,9 @@ void PortNetwork::write(ByteWriter& out) const {
     for (const auto& [id, port] : ports_) {
         out.u32(id);
         out.u32(port.id);
-        put_f32(out, port.x); put_f32(out, port.y);
-        put_f32(out, port.berth_x); put_f32(out, port.berth_y);
-        put_f32(out, port.entry_x); put_f32(out, port.entry_y);
+        put_fixed(out, port.x); put_fixed(out, port.y);
+        put_fixed(out, port.berth_x); put_fixed(out, port.berth_y);
+        put_fixed(out, port.entry_x); put_fixed(out, port.entry_y);
         out.i32(port.owner);
         out.i32(port.claimant);
         out.u32(port.hold_ticks);
@@ -386,14 +386,14 @@ bool PowerGrid::read(ByteReader& in) {
 bool PortNetwork::read(ByteReader& in) {
     ports_.clear();
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 57)) return false;
+    if (!plausible(in, count, 81)) return false;
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t key = in.u32();
         Port port;
         port.id = in.u32();
-        port.x = get_f32(in); port.y = get_f32(in);
-        port.berth_x = get_f32(in); port.berth_y = get_f32(in);
-        port.entry_x = get_f32(in); port.entry_y = get_f32(in);
+        port.x = get_fixed(in); port.y = get_fixed(in);
+        port.berth_x = get_fixed(in); port.berth_y = get_fixed(in);
+        port.entry_x = get_fixed(in); port.entry_y = get_fixed(in);
         port.owner = in.i32();
         port.claimant = in.i32();
         port.hold_ticks = in.u32();

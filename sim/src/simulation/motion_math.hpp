@@ -85,6 +85,14 @@ inline Angle turn_fraction(std::uint32_t part, std::uint32_t parts) {
     return Angle::from_raw(static_cast<std::uint32_t>((static_cast<std::uint64_t>(part) << 32) / parts));
 }
 
+// The bearing of spot `number` in a golden-angle spiral, which keeps spots that are placed one
+// after another apart: `number` golden angles, 0.3819660113 of a turn each. In binary angles the
+// whole turns drop out exactly, however large the number.
+inline Angle golden_spiral(std::uint32_t number) {
+    constexpr std::uint32_t kGoldenTurn = 1640531527u;   // 2^32 * (3 - sqrt 5) / 2, to the nearest
+    return Angle::from_raw(number * kGoldenTurn);
+}
+
 // Which cell of a grid with cells `cell_metres` wide a coordinate is in: floor(value / cell),
 // exact (the conversion rounds down, so a point never crosses a cell edge).
 inline std::int64_t grid_cell(Coord value, int cell_metres) {

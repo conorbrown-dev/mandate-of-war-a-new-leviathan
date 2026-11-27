@@ -734,7 +734,7 @@ size_t Simulation::issue_ground_transport_command(FactionId faction, UnitType ty
     return issue_commands({post}, faction, CommandType::BUILD, 0.0f, 0.0f, flag | static_cast<uint32_t>(type));
 }
 
-bool Simulation::add_port(uint32_t id, Coord x, Coord y, Coord berth_x, Coord berth_y, Coord entry_x, Coord entry_y, int owner) {
+bool Simulation::add_port(uint32_t id, Fixed x, Fixed y, Fixed berth_x, Fixed berth_y, Fixed entry_x, Fixed entry_y, int owner) {
     Port port;
     port.id = id;
     port.x = x;
@@ -758,9 +758,11 @@ std::optional<UnitType> Simulation::cargo_ship_type(FactionId faction) const {
 bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
     const Port* port = port_network_.port(port_id);
     if (!port) return true;
-    const Coord lane_x = port->berth_x - port->entry_x;
-    const Coord lane_y = port->berth_y - port->entry_y;
-    const Coord lane_length_squared = std::max(lane_x * lane_x + lane_y * lane_y, 1.0f);
+    const Fixed lane_x = port->berth_x - port->entry_x;
+    const Fixed lane_y = port->berth_y - port->entry_y;
+    // The lane's squared length counts as at least a square metre, so on a lane shorter than a
+    // metre the point measured to stops short of the nearest. No shipped lane is that short.
+    const bool stub = motion::closer_than(lane_x, lane_y, Fixed::one());
     // Only what the side can see blocks it, so a lane never gives away a hidden ship.
     for (const EntityId enemy : seen_enemies(faction)) {
         const auto* position = component_manager_.get_component<Position>(enemy);
@@ -769,45 +771,58 @@ bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
         if (!position || !data || !weapon || weapon->damage <= Amount::zero()) continue;
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(data->unit_type));
         if (prototype == get_unit_prototypes().end() || !prototype->second.is_naval) continue;
-        const Coord along = std::clamp(((position->x - port->entry_x) * lane_x + (position->y - port->entry_y) * lane_y) / lane_length_squared, 0.0f, 1.0f);
-        const Coord nearest_x = port->entry_x + lane_x * along;
-        const Coord nearest_y = port->entry_y + lane_y * along;
-        if (motion::in_reach(position->x, position->y, nearest_x, nearest_y, kSeaLaneClearance)) return true;
+        const Fixed ship_x = to_fixed(position->x), ship_y = to_fixed(position->y);
+        motion::PlanarPoint nearest = motion::nearest_on_segment(ship_x, ship_y, port->entry_x, port->entry_y,
+                                                                 port->berth_x, port->berth_y);
+        if (stub) {
+            const Fixed along = mow::sim::clamp((ship_x - port->entry_x) * lane_x + (ship_y - port->entry_y) * lane_y,
+                                                Fixed::zero(), Fixed::one());
+            nearest = {port->entry_x + lane_x * along, port->entry_y + lane_y * along};
+        }
+        if (motion::within(ship_x - nearest.x, ship_y - nearest.y, kSeaLaneClearance)) return true;
     }
     return false;
 }
 
-EntityId Simulation::port_attack_target(FactionId faction, Coord x, Coord y, Coord radius) const {
+EntityId Simulation::port_attack_target(FactionId faction, Fixed x, Fixed y, Fixed radius) const {
     EntityId best = INVALID_ENTITY;
-    Coord best_distance = radius;
+    Fixed best_dx, best_dy;
     for (const auto& [id, port] : port_network_.ports()) {
         if (port.owner < 0 || port.owner == static_cast<int>(faction) || port.destroyed || port.entity == INVALID_ENTITY) continue;
         if (!is_visible_to(faction, port.entity)) continue;
-        const auto distance = motion::distance_between(x, y, port.x, port.y);
-        if (distance <= best_distance) {
-            best_distance = distance;
-            best = port.entity;
+        const Fixed dx = port.x - x, dy = port.y - y;
+        if (!motion::within(dx, dy, radius)) continue;
+        if (best != INVALID_ENTITY && motion::squared_less(best_dx, best_dy, dx, dy)) continue;   // further than the best
+        best_dx = dx;
+        best_dy = dy;
+        best = port.entity;
+    }
+    return best;
+}
+
+uint32_t Simulation::nearest_port_to_post(FactionId faction, const std::vector<uint32_t>& ids) const {
+    const auto storage = production_manager_.storages().find(production_manager_.faction_line(faction));
+    uint32_t best = 0;
+    Fixed best_dx, best_dy;
+    for (const uint32_t id : ids) {
+        const Port& port = *port_network_.port(id);
+        Fixed dx, dy;
+        if (storage != production_manager_.storages().end()) {
+            dx = port.x - to_fixed(storage->second.x);
+            dy = port.y - to_fixed(storage->second.y);
         }
+        if (best != 0 && !motion::squared_less(dx, dy, best_dx, best_dy)) continue;
+        best_dx = dx;
+        best_dy = dy;
+        best = id;
     }
     return best;
 }
 
 uint32_t Simulation::choose_port(FactionId faction) const {
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto storage = production_manager_.storages().find(line);
-    uint32_t best = 0;
-    Coord best_distance = std::numeric_limits<Coord>::infinity();
-    for (const uint32_t id : port_network_.usable_by(static_cast<int>(faction))) {
-        if (sea_lane_contested(faction, id)) continue;
-        const Port& port = *port_network_.port(id);
-        const Coord distance = storage == production_manager_.storages().end() ? 0.0f
-            : motion::distance_between(storage->second.x, storage->second.y, port.x, port.y);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = id;
-        }
-    }
-    return best;
+    std::vector<uint32_t> open = port_network_.usable_by(static_cast<int>(faction));
+    std::erase_if(open, [this, faction](uint32_t id) { return sea_lane_contested(faction, id); });
+    return nearest_port_to_post(faction, open);
 }
 
 std::string Simulation::sea_delivery_refusal(FactionId faction, UnitType type, uint32_t port_id) const {
@@ -846,7 +861,8 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto ship = cargo_ship_type(faction);
     const Coord speed = ship ? std::max(get_unit_prototypes().at(*ship).speed, 1.0f) : 7.0f;
-    const auto sailing = motion::distance_between(port->entry_x, port->entry_y, port->berth_x, port->berth_y) / speed;
+    const auto sailing = motion::distance_between(to_coord(port->entry_x), to_coord(port->entry_y),
+                                                  to_coord(port->berth_x), to_coord(port->berth_y)) / speed;
     int queued_by_sea = 0;
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
@@ -887,19 +903,7 @@ std::string Simulation::naval_order_refusal(FactionId faction, UnitType type) co
 bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
     if (!naval_order_refusal(faction, type).empty()) return false;
     // Built at the held port nearest the command post, contested or not.
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto storage = production_manager_.storages().find(line);
-    uint32_t port_id = 0;
-    Coord best = std::numeric_limits<Coord>::infinity();
-    for (const uint32_t id : port_network_.usable_by(static_cast<int>(faction))) {
-        const Port& port = *port_network_.port(id);
-        const Coord distance = storage == production_manager_.storages().end() ? 0.0f
-            : motion::distance_between(storage->second.x, storage->second.y, port.x, port.y);
-        if (distance < best) {
-            best = distance;
-            port_id = id;
-        }
-    }
+    const uint32_t port_id = nearest_port_to_post(faction, port_network_.usable_by(static_cast<int>(faction)));
     if (port_id == 0) return false;
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
@@ -932,23 +936,20 @@ size_t Simulation::issue_sea_delivery_command(FactionId faction, UnitType type, 
 EntityId Simulation::launch_cargo_ship(FactionId faction, const Port& port) {
     const auto ship_type = cargo_ship_type(faction);
     if (!ship_type) return INVALID_ENTITY;
-    const int spawned = create_unit_with_type(port.entry_x, port.entry_y, *ship_type, faction);
+    const int spawned = create_unit_with_type(to_coord(port.entry_x), to_coord(port.entry_y), *ship_type, faction);
     if (spawned < 0) return INVALID_ENTITY;
     const auto ship = static_cast<EntityId>(spawned);
-    move_unit(ship, port.berth_x, port.berth_y);
+    move_unit(ship, to_coord(port.berth_x), to_coord(port.berth_y));
     return ship;
 }
 
 // The cargo comes ashore on open ground beside the quay, on its own spot.
 bool Simulation::unload_at_port(const InboundForce& force, const Port& port) {
-    constexpr Coord kGoldenAngle = 2.39996323f;
     for (int attempt = 0; attempt < 24; ++attempt) {
-        const Coord turn = static_cast<Coord>(force.order_id + static_cast<uint32_t>(attempt) * 5u);
-        const Coord radius = 25.0f + 8.0f * static_cast<Coord>(attempt);
-        const motion::Angle bearing = to_angle(turn * kGoldenAngle);
-        const Fixed reach = to_fixed(radius);
-        const Coord x = to_coord(to_fixed(port.x) + mow::sim::cos(bearing) * reach);
-        const Coord y = to_coord(to_fixed(port.y) + mow::sim::sin(bearing) * reach);
+        const motion::Angle bearing = motion::golden_spiral(force.order_id + static_cast<uint32_t>(attempt) * 5u);
+        const Fixed reach = Fixed::from_int(25 + 8 * attempt);
+        const Coord x = to_coord(port.x + mow::sim::cos(bearing) * reach);
+        const Coord y = to_coord(port.y + mow::sim::sin(bearing) * reach);
         if (!is_land_position(x, y)) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
@@ -971,7 +972,7 @@ void Simulation::update_ports() {
         const auto* faction = component_manager_.get_component<Faction>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
         if (position && faction && (!health || !health->is_dead)) {
-            presence.push_back({static_cast<int>(faction->faction_id), position->x, position->y});
+            presence.push_back({static_cast<int>(faction->faction_id), to_fixed(position->x), to_fixed(position->y)});
         }
     }
     port_network_.update(presence);
@@ -991,7 +992,7 @@ void Simulation::repair_ports() {
             const auto* health = component_manager_.get_component<Health>(unit);
             if (!position || !faction || static_cast<int>(faction->faction_id) != held.owner || (health && health->is_dead) ||
                 !is_construction_unit(unit)) continue;
-            if (motion::in_reach(held.x, held.y, position->x, position->y, kPortCaptureRadius)) ++engineers;
+            if (motion::within(to_fixed(position->x) - held.x, to_fixed(position->y) - held.y, kPortCaptureRadius)) ++engineers;
         }
         if (engineers == 0) continue;
         Port* port = port_network_.mutable_port(id);
@@ -1046,11 +1047,12 @@ void Simulation::sync_port_facilities() {
         }
         if (port->entity == INVALID_ENTITY) {
             const Entity facility = entity_manager_.create_entity();
-            component_manager_.add_component(facility.id, Position{port->x, port->y, terrain_.height_at(port->x, port->y)});
+            const Coord quay_x = to_coord(port->x), quay_y = to_coord(port->y);
+            component_manager_.add_component(facility.id, Position{quay_x, quay_y, terrain_.height_at(quay_x, quay_y)});
             component_manager_.add_component(facility.id, Health{port->hp, kPortMaxHealth});
             component_manager_.add_component(facility.id, Faction{static_cast<FactionId>(port->owner)});
             component_manager_.add_component(facility.id, PortFacility{id});
-            spatial_grid_.insert(facility.id, port->x, port->y);
+            spatial_grid_.insert(facility.id, quay_x, quay_y);
             port->entity = facility.id;
         } else {
             // Capture changes the faction the facility belongs to.
@@ -1218,12 +1220,10 @@ void Simulation::deliver_inbound_forces() {
             }
             bool launched = false;
             for (int attempt = 0; attempt < 16 && !launched; ++attempt) {
-                const Coord angle = static_cast<Coord>(force.order_id + static_cast<uint32_t>(attempt) * 3u) * 2.39996323f;
-                const Coord radius = attempt == 0 ? 0.0f : 30.0f + 12.0f * static_cast<Coord>(attempt);
-                const motion::Angle bearing = to_angle(angle);
-                const Fixed reach = to_fixed(radius);
-                launched = create_unit_with_type(to_coord(to_fixed(port->berth_x) + mow::sim::cos(bearing) * reach),
-                    to_coord(to_fixed(port->berth_y) + mow::sim::sin(bearing) * reach), force.type, force.faction) >= 0;
+                const motion::Angle bearing = motion::golden_spiral(force.order_id + static_cast<uint32_t>(attempt) * 3u);
+                const Fixed reach = Fixed::from_int(attempt == 0 ? 0 : 30 + 12 * attempt);
+                launched = create_unit_with_type(to_coord(port->berth_x + mow::sim::cos(bearing) * reach),
+                    to_coord(port->berth_y + mow::sim::sin(bearing) * reach), force.type, force.faction) >= 0;
             }
             if (launched) inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
             else ++index;
@@ -1270,12 +1270,14 @@ void Simulation::deliver_inbound_forces() {
                 ++index;
                 continue;
             }
-            const auto distance = motion::distance_between(position->x, position->y, port->berth_x, port->berth_y);
+            const auto distance = motion::distance_between(position->x, position->y,
+                                                           to_coord(port->berth_x), to_coord(port->berth_y));
             const auto* data = component_manager_.get_component<UnitData>(ship);
             const Coord speed = std::max(data ? data->speed : 7.0f, 1.0f);
-            voyage.arrive_tick = tick_ + static_cast<uint32_t>(std::ceil(std::max(0.0f, distance - kPortBerthRadius) / speed * 20.0f));
+            const Coord berth_reach = to_coord(kPortBerthRadius);
+            voyage.arrive_tick = tick_ + static_cast<uint32_t>(std::ceil(std::max(0.0f, distance - berth_reach) / speed * 20.0f));
             // A ship waits at the berth until its side holds the port and there is room.
-            if (distance <= kPortBerthRadius && port->owner == static_cast<int>(voyage.faction) && !port->destroyed) {
+            if (distance <= berth_reach && port->owner == static_cast<int>(voyage.faction) && !port->destroyed) {
                 bool all_ashore = true;
                 const size_t aboard_before = inbound_forces_.size();
                 for (size_t aboard = 0; aboard < inbound_forces_.size();) {
@@ -3814,11 +3816,13 @@ void Simulation::update_fuel_supply() {
         if (shipment.port_id != 0) {
             const Port* port = port_network_.port(shipment.port_id);
             if (!port) return true;
-            const auto distance = motion::distance_between(position->x, position->y, port->berth_x, port->berth_y);
+            const auto distance = motion::distance_between(position->x, position->y,
+                                                           to_coord(port->berth_x), to_coord(port->berth_y));
             const auto* ship = component_manager_.get_component<UnitData>(shipment.transport);
-            shipment.remaining_ms = std::max(0.0f, distance - kPortBerthRadius) / std::max(ship ? ship->speed : 20.0f, 1.0f) * 1000.0f;
+            const Coord berth_reach = to_coord(kPortBerthRadius);
+            shipment.remaining_ms = std::max(0.0f, distance - berth_reach) / std::max(ship ? ship->speed : 20.0f, 1.0f) * 1000.0f;
             // The ship waits at the berth until its side holds the port.
-            if (distance > kPortBerthRadius || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
+            if (distance > berth_reach || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
             destroy_unit(shipment.transport);
             production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), Amount::zero(), kFuelShipmentLoad);
             reason = "FUEL SHIPMENT DELIVERED";
@@ -3958,8 +3962,9 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
         return false;
     }
     const Coord speed = std::max(get_unit_prototypes().at(*cargo_ship_type(player)).speed, 1.0f);
-    const auto total_ms = motion::distance_between(port.entry_x, port.entry_y, port.berth_x, port.berth_y) / speed * 1000.0f;
-    FuelShipment shipment{player, port.berth_x, port.berth_y, total_ms, ship, total_ms};
+    const Coord berth_x = to_coord(port.berth_x), berth_y = to_coord(port.berth_y);
+    const auto total_ms = motion::distance_between(to_coord(port.entry_x), to_coord(port.entry_y), berth_x, berth_y) / speed * 1000.0f;
+    FuelShipment shipment{player, berth_x, berth_y, total_ms, ship, total_ms};
     shipment.port_id = port_id;
     fuel_shipments_.push_back(shipment);
     reason = "FUEL SHIPMENT INBOUND BY SEA";

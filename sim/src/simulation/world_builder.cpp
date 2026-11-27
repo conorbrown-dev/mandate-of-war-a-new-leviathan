@@ -101,6 +101,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     // 5. Power grid: stations, junctions and loads, then the lines that join them.
     for (const ScenarioPowerNode& definition : scenario.power_nodes) {
         PowerNode node;
+        if (!is_finite(definition.x) || !is_finite(definition.y)) return "a power node was refused";
         node.id = definition.id;
         node.kind = static_cast<PowerNodeKind>(definition.kind);
         node.x = to_fixed(definition.x);
@@ -113,6 +114,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     for (const ScenarioPowerLine& definition : scenario.power_lines) {
         std::vector<std::array<Fixed, 2>> via;
         for (size_t index = 0; index + 1 < definition.via.size(); index += 2) {
+            if (!is_finite(definition.via[index]) || !is_finite(definition.via[index + 1])) return "a power line was refused";
             via.push_back({to_fixed(definition.via[index]), to_fixed(definition.via[index + 1])});
         }
         if (!power_grid_.add_line(definition.id, definition.from, definition.to, static_cast<PowerLineKind>(definition.kind),
@@ -123,7 +125,9 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
 
     // 6. Ports.
     for (const ScenarioPort& port : scenario.ports) {
-        if (!add_port(port.id, port.quay_x, port.quay_y, port.berth_x, port.berth_y, port.entry_x, port.entry_y, port.owner)) {
+        const auto all_numbers = [](const auto&... at) { return (is_finite(at) && ...); };
+        if (!all_numbers(port.quay_x, port.quay_y, port.berth_x, port.berth_y, port.entry_x, port.entry_y) || !add_port(port.id, to_fixed(port.quay_x), to_fixed(port.quay_y), to_fixed(port.berth_x),
+                                  to_fixed(port.berth_y), to_fixed(port.entry_x), to_fixed(port.entry_y), port.owner)) {
             return "a port was refused";
         }
     }

@@ -1,4 +1,5 @@
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -117,8 +118,9 @@ void the_old_way(Simulation& s) {
     }
     // _spawn_ports
     for (const auto& p : arr(src, "ports")) {
-        s.add_port(static_cast<uint32_t>(p.get("id")->as_number()), pt(*p.get("quay"), 0), pt(*p.get("quay"), 1),
-                   pt(*p.get("berth"), 0), pt(*p.get("berth"), 1), pt(*p.get("entry"), 0), pt(*p.get("entry"), 1),
+        const auto place = [&](const char* name, int axis) { return to_fixed(pt(*p.get(name), axis)); };
+        s.add_port(static_cast<uint32_t>(p.get("id")->as_number()), place("quay", 0), place("quay", 1),
+                   place("berth", 0), place("berth", 1), place("entry", 0), place("entry", 1),
                    static_cast<int>(p.get("owner")->as_number()));
     }
     summary.built = true;
@@ -191,6 +193,27 @@ TEST(a_bad_scenario_is_refused_with_a_reason) {
     no_land.landmasses.clear();
     Simulation t;
     check(!t.build_world(no_land).empty(), "a scenario without its landmasses cannot be built");
+}
+
+// A position that is not a number must stop the build: turned into Fixed it would become a real
+// place (the edge of the number range, or the middle of the map).
+TEST(a_scenario_with_a_power_or_port_position_that_is_not_a_number_is_refused) {
+    const float bad[] = {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()};
+    for (const float value : bad) {
+        const auto refused = [](const ScenarioDefinition& definition) {
+            Simulation s;
+            return s.build_world(definition);
+        };
+        ScenarioDefinition node = load(1.0, false);
+        node.power_nodes.at(0).y = value;
+        check(refused(node) == "a power node was refused", "a power node");
+        ScenarioDefinition line = load(1.0, false);
+        line.power_lines.at(1).via.at(0) = value;
+        check(refused(line) == "a power line was refused", "a bend in a power line");
+        ScenarioDefinition port = load(1.0, false);
+        port.ports.at(0).berth_x = value;
+        check(refused(port) == "a port was refused", "a port");
+    }
 }
 
 TEST(the_content_built_world_is_the_world_main_gd_used_to_build) {
