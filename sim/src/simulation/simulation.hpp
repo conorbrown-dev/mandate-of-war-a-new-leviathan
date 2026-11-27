@@ -243,6 +243,14 @@ public:
     // changes simulation state.
     static constexpr std::size_t MAX_ROUTE_POINTS = 128;
     bool get_unit_route(EntityId entity, std::vector<std::pair<Coord, Coord>>& route) const;
+    // Whether this side may be shown the unit's orders (its route and waypoints): only a unit of
+    // its own. An entity that is unknown or belongs to no side is nobody's.
+    bool may_see_orders(FactionId viewer, EntityId entity) const;
+    // Whole ticks since the record of this contact was last refreshed; -1 with no record.
+    int intelligence_age_ticks(EntityId entity);
+    // A record more than this many ticks old is stale. No record is not stale.
+    static constexpr uint32_t STALE_INTELLIGENCE_TICKS = 100;
+    bool is_intelligence_stale(EntityId entity);
     Coord get_unit_x(EntityId entity) const;
     Coord get_unit_y(EntityId entity) const;
     Coord get_unit_heading(EntityId entity) const;

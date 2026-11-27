@@ -26,6 +26,8 @@ public:
 
     void set_simulation(Simulation* sim);
     void set_faction_id(FactionId faction_id);
+    // The same from a plain number. A number that names no side is refused, never wrapped into one.
+    bool set_faction_index(int faction_index);
     
     void update();   // one tick; decides when its interval comes round
     void reset();
@@ -116,14 +118,3 @@ private:
 };
 
 } // namespace rts
-
-extern "C" {
-
-void ai_init();
-void ai_update();
-void ai_reset();
-void ai_set_faction_id(int faction_id);
-int ai_get_visible_unit_count();
-int ai_get_enemy_unit_count();
-
-}

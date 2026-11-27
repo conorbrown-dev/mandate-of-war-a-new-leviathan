@@ -131,6 +131,12 @@ void ProductionManager::add_storage(EntityId storage_id, const Storage& storage)
     state_.storages[storage_id] = migrated;
 }
 
+bool ProductionManager::add_tactical_storage(EntityId storage_id, const Storage& storage) {
+    if (storage.tactical.materials.max < Amount::zero() || storage.tactical.fuel.capacity < Amount::zero()) return false;
+    state_.storages[storage_id] = storage;
+    return true;
+}
+
 const TacticalResources* ProductionManager::tactical_resources(EntityId storage_id) const {
     const auto it = state_.storages.find(storage_id);
     return it == state_.storages.end() ? nullptr : &it->second.tactical;

@@ -1,48 +1,60 @@
 #include "test_framework.hpp"
-#include "simulation/economy_api.h"
 
 #include "simulation/simulation.hpp"
 TEST(economy_resource_node_count) {
     using namespace rts;
-    
+
     Simulation sim;
     sim.start();
-    
-    ::economy_add_resource_node(1, 100.0f, 100.0f, 1000.0f, 0);
-    
-    if (::economy_get_resource_node_count() != 1) {
+
+    ResourceNode node{};
+    node.x = 100.0f;
+    node.y = 100.0f;
+    node.amount = Amount::from_int(1000);
+    node.max_amount = Amount::from_int(1000);
+    node.depleted = false;
+    node.type = ResourceNode::Type::METAL;
+    sim.production_manager().add_resource_node(1, node);
+
+    if (sim.production_manager().resource_nodes().size() != 1) {
         throw std::runtime_error("Expected 1 resource node");
     }
-    
+
     sim.stop();
 }
 
+namespace {
+rts::Storage legacy_storage() {
+    rts::Storage storage{};
+    storage.x = 100.0f;
+    storage.y = 100.0f;
+    storage.metal_capacity = rts::Amount::from_int(5000);
+    storage.energy_capacity = rts::Amount::from_int(5000);
+    return storage;
+}
+}  // namespace
+
 TEST(economy_storage_info) {
     using namespace rts;
-    
+
     Simulation sim;
     sim.start();
-    
-    ::economy_add_storage(1, 100.0f, 100.0f, 5000.0f, 5000.0f);
-    
-    float metal_storage, energy_storage;
-    float metal_capacity, energy_capacity;
-    
-    bool result = ::economy_get_storage_info(1, 
-        &metal_storage, &energy_storage,
-        &metal_capacity, &energy_capacity);
-    
-    if (!result) {
-        throw std::runtime_error("economy_get_storage_info should return true");
+
+    sim.production_manager().add_storage(1, legacy_storage());
+
+    const auto found = sim.production_manager().storages().find(1);
+
+    if (found == sim.production_manager().storages().end()) {
+        throw std::runtime_error("the storage should be there");
     }
-    
-    if (metal_capacity != 5000.0f) {
+
+    if (found->second.metal_capacity != Amount::from_int(5000)) {
         throw std::runtime_error("Metal capacity should be 5000");
     }
-    if (energy_capacity != 5000.0f) {
+    if (found->second.energy_capacity != Amount::from_int(5000)) {
         throw std::runtime_error("Energy capacity should be 5000");
     }
-    
+
     sim.stop();
 }
 
@@ -50,44 +62,64 @@ TEST(economy_tactical_storage_info) {
     using namespace rts;
     Simulation sim;
     sim.start();
-    ::economy_add_tactical_storage(9, 10.0f, 20.0f, 500.0f, 300.0f, 100.0f, 70.0f);
-    float materials, materials_capacity, fuel, fuel_capacity, generation, demand, reserve;
-    if (!::economy_get_tactical_resources(9, &materials, &materials_capacity, &fuel, &fuel_capacity,
-            &generation, &demand, &reserve)) throw std::runtime_error("Expected tactical storage info");
-    if (materials != 0.0f || materials_capacity != 500.0f || fuel != 0.0f || fuel_capacity != 300.0f)
+    Storage storage{};
+    storage.x = 10.0f;
+    storage.y = 20.0f;
+    storage.tactical.materials = {Amount::zero(), Amount::from_int(500), Amount::zero()};
+    storage.tactical.fuel = {Amount::zero(), Amount::from_int(300)};
+    storage.tactical.power = {100.0f, 70.0f};
+    if (!sim.production_manager().add_tactical_storage(9, storage)) throw std::runtime_error("Expected tactical storage");
+    const auto* resources = sim.production_manager().tactical_resources(9);
+    if (!resources) throw std::runtime_error("Expected tactical storage info");
+    if (resources->materials.current != Amount::zero() || resources->materials.max != Amount::from_int(500) ||
+        resources->fuel.current != Amount::zero() || resources->fuel.capacity != Amount::from_int(300))
         throw std::runtime_error("Tactical storage capacity state mismatch");
-    if (generation != 100.0f || demand != 70.0f || reserve != 30.0f)
+    if (resources->power.generation_mw != 100.0f || resources->power.demand_mw != 70.0f ||
+        resources->power.reserve_mw() != 30.0f)
         throw std::runtime_error("Tactical power snapshot mismatch");
+    storage.tactical.materials.max = -Amount::one();
+    if (sim.production_manager().add_tactical_storage(10, storage) || sim.production_manager().tactical_resources(10))
+        throw std::runtime_error("A negative Material capacity is refused");
+    storage.tactical.materials.max = Amount::from_int(500);
+    storage.tactical.fuel.capacity = -Amount::one();
+    if (sim.production_manager().add_tactical_storage(10, storage) || sim.production_manager().tactical_resources(10))
+        throw std::runtime_error("A negative Fuel capacity is refused");
     sim.stop();
 }
 
 TEST(economy_queue_size) {
     using namespace rts;
-    
+
     Simulation sim;
     sim.start();
-    
-    ::economy_add_storage(1, 100.0f, 100.0f, 5000.0f, 5000.0f);
-    ::economy_add_production_line(1, 1, 10.0f, 10.0f, 2);
-    
-    int queue_size = ::economy_get_queue_size(1);
-    if (queue_size != 0) {
+
+    sim.production_manager().add_storage(1, legacy_storage());
+    ProductionLine line{};
+    line.storage_id = 1;
+    line.build_speed_metal = 10.0f;
+    line.build_speed_energy = 10.0f;
+    line.active_jobs = 0;
+    line.max_jobs = 2;
+    sim.production_manager().add_production_line(1, line);
+
+    const auto found = sim.production_manager().production_lines().find(1);
+    if (found == sim.production_manager().production_lines().end() || !found->second.queue.empty()) {
         throw std::runtime_error("Queue should be empty initially");
     }
-    
+
     sim.stop();
 }
 
 TEST(economy_get_completed_build_count) {
     using namespace rts;
-    
+
     Simulation sim;
     sim.start();
-    
-    int completed = ::economy_get_completed_build_count();
+
+    const int completed = sim.production_manager().get_construction_count();
     if (completed < 0) {
         throw std::runtime_error("Completed build count should be non-negative");
     }
-    
+
     sim.stop();
 }

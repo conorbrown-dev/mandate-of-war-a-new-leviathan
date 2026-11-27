@@ -268,6 +268,7 @@ add_executable(rts_integration_tests
     tests/test_step.cpp
     tests/test_frame_clock.cpp
     tests/test_bridge_session.cpp
+    tests/test_bridge_arguments.cpp
     tests/test_host_io.cpp
     tests/test_ecs_storage.cpp
     tests/test_production_state.cpp

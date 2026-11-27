@@ -22,6 +22,9 @@ public:
     void extract_resource(EntityId extractor_id);   // one tick
     
     void add_storage(EntityId storage_id, const Storage& storage);
+    // A store whose tactical block (materials, fuel, power) is kept as given; add_storage builds it
+    // from the legacy metal and energy fields instead. Refused for a negative capacity.
+    bool add_tactical_storage(EntityId storage_id, const Storage& storage);
     // Phase-1 canonical resource access.  This is the authoritative API for
     // new tactical systems; it has no research balance.
     const TacticalResources* tactical_resources(EntityId storage_id) const;

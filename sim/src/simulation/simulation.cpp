@@ -17,7 +17,6 @@
 #include "network/types.hpp"
 #include "network/buffer.hpp"
 #include "network/serializer.hpp"
-#include "economy_api.h"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/faction.hpp"
 #include "ecs/components/weapon.hpp"
@@ -29,12 +28,10 @@ namespace {
 
 } // namespace
 
-static Simulation* get_simulation() {
+Simulation* runtime_simulation() {
     static Simulation sim;
     return &sim;
 }
-
-Simulation* runtime_simulation() { return get_simulation(); }
 
 Simulation::Simulation() {
     combat_manager_.set_event_sink([this](CombatEventKind kind, EntityId entity, Coord vx, Coord vy) {
@@ -4343,6 +4340,21 @@ bool Simulation::get_unit_health(EntityId entity, Coord& current, Coord& max) {
     return true;
 }
 
+bool Simulation::may_see_orders(FactionId viewer, EntityId entity) const {
+    const auto* faction = component_manager_.get_component<Faction>(entity);
+    return faction && faction->faction_id == viewer;
+}
+
+int Simulation::intelligence_age_ticks(EntityId entity) {
+    const Intelligence* record = logistics_manager_.get_intelligence(entity);
+    return record ? static_cast<int>(tick_ - record->last_seen_tick) : -1;
+}
+
+bool Simulation::is_intelligence_stale(EntityId entity) {
+    const Intelligence* record = logistics_manager_.get_intelligence(entity);
+    return record && tick_ - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
+}
+
 bool Simulation::get_unit_is_dead(EntityId entity) {
     auto* health = component_manager_.get_component<Health>(entity);
     return health ? health->is_dead : true;
@@ -4386,310 +4398,8 @@ void Simulation::destroy_unit(EntityId entity) {
     spatial_grid_.remove(entity);
 }
 
-} // namespace rts
+// ===== Faction Initialization =====
 
-using namespace rts;
-// Logistics API
-extern "C" {
-    void simulation_start() {
-        get_simulation()->start();
-    }
-
-    void simulation_stop() {
-        get_simulation()->stop();
-    }
-
-    void simulation_reset() {
-        get_simulation()->reset();
-    }
-
-    // One tick, for the C API tests; frame time is the bridge's (src/bridge/frame_clock.hpp).
-    void simulation_step() {
-        get_simulation()->step();
-    }
-
-    int simulation_create_unit(rts::Coord x, rts::Coord y) {
-        Entity entity = get_simulation()->create_unit(x, y);
-        return static_cast<int>(entity.id);
-    }
-
-    void simulation_move_units_formation(
-        const int32_t* entity_ids,
-        int entity_count,
-        rts::Coord center_x,
-        rts::Coord center_y,
-        rts::Coord spacing) {
-        if (!entity_ids || entity_count <= 0 || entity_count > 100000) {
-            return;
-        }
-
-        std::vector<EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] >= 0) {
-                entities.push_back(static_cast<EntityId>(entity_ids[index]));
-            }
-        }
-        get_simulation()->move_units_formation(entities, center_x, center_y, spacing);
-    }
-
-    void simulation_destroy_unit(int entity_id) {
-        get_simulation()->destroy_unit(static_cast<EntityId>(entity_id));
-    }
-
-    int simulation_entity_count() {
-        return static_cast<int>(get_simulation()->entity_count());
-    }
-
-    rts::Coord simulation_get_unit_x(int entity_id) {
-        return get_simulation()->get_unit_x(static_cast<EntityId>(entity_id));
-    }
-
-    rts::Coord simulation_get_unit_y(int entity_id) {
-        return get_simulation()->get_unit_y(static_cast<EntityId>(entity_id));
-    }
-
-    int simulation_has_unit_move_target(int entity_id) {
-        return get_simulation()->has_move_target(static_cast<EntityId>(entity_id)) ? 1 : 0;
-    }
-
-    int simulation_get_unit_route(int entity_id, int player_id, rts::Coord* points_xy, int point_capacity) {
-        if (!points_xy || entity_id <= 0 || point_capacity <= 0 || player_id < 0 || player_id > 2) return 0;
-        rts::Simulation* sim = get_simulation();
-        const auto entity = static_cast<EntityId>(entity_id);
-        const auto* faction = sim->component_manager().get_component<Faction>(entity);
-        if (!faction || faction->faction_id != static_cast<rts::FactionId>(player_id)) return 0;
-        std::vector<std::pair<rts::Coord, rts::Coord>> route;
-        if (!sim->get_unit_route(entity, route)) return 0;
-        const int count = std::min(static_cast<int>(route.size()), point_capacity);
-        for (int index = 0; index < count; ++index) {
-            points_xy[index * 2] = route[static_cast<std::size_t>(index)].first;
-            points_xy[index * 2 + 1] = route[static_cast<std::size_t>(index)].second;
-        }
-        return count;
-    }
-
-    int simulation_get_unit_waypoints(int entity_id, int player_id, rts::Coord* points_xy, int point_capacity) {
-        if (!points_xy || entity_id <= 0 || point_capacity <= 0 || player_id < 0 || player_id > 2) return 0;
-        rts::Simulation* sim = get_simulation();
-        const auto entity = static_cast<EntityId>(entity_id);
-        const auto* faction = sim->component_manager().get_component<Faction>(entity);
-        if (!faction || faction->faction_id != static_cast<rts::FactionId>(player_id)) return 0;
-        const auto waypoints = sim->get_unit_waypoints(entity);
-        const int count = std::min(static_cast<int>(waypoints.size()), point_capacity);
-        for (int index = 0; index < count; ++index) {
-            points_xy[index * 2] = waypoints[static_cast<std::size_t>(index)].first;
-            points_xy[index * 2 + 1] = waypoints[static_cast<std::size_t>(index)].second;
-        }
-        return count;
-    }
-
-    int simulation_get_unit_headings(const int32_t* entity_ids, int entity_count, rts::Coord* headings, int heading_capacity) {
-        if (!entity_ids || !headings || entity_count < 0 || entity_count > 100000 || heading_capacity < entity_count) return 0;
-        for (int index = 0; index < entity_count; ++index) {
-            headings[index] = get_simulation()->get_unit_heading(static_cast<EntityId>(entity_ids[index]));
-        }
-        return entity_count;
-    }
-
-    int simulation_get_unit_steering_state(int entity_id, rts::Coord* heading, rts::Coord* desired_heading, rts::Coord* speed) {
-        if (!heading || !desired_heading || !speed) return 0;
-        return get_simulation()->get_unit_steering_state(
-            static_cast<EntityId>(entity_id), *heading, *desired_heading, *speed
-        ) ? 1 : 0;
-    }
-
-    int simulation_get_unit_off_road_state(int entity_id, rts::Coord* wear, rts::Coord* distance, rts::Coord* speed_multiplier) {
-        if (!wear || !distance || !speed_multiplier) return 0;
-        return get_simulation()->get_unit_off_road_state(
-            static_cast<EntityId>(entity_id), *wear, *distance, *speed_multiplier) ? 1 : 0;
-    }
-
-    int simulation_get_unit_health(int entity_id, rts::Coord* current, rts::Coord* max) {
-        if (!current || !max) return 0;
-        rts::Coord c, m;
-        if (!get_simulation()->get_unit_health(static_cast<EntityId>(entity_id), c, m)) {
-            return 0;
-        }
-        *current = c;
-        *max = m;
-        return 1;
-    }
-
-    int simulation_get_unit_positions(
-        const int32_t* entity_ids,
-        int entity_count,
-        rts::Coord* positions_xy,
-        int position_capacity) {
-        if (!entity_ids || !positions_xy || entity_count < 0 || entity_count > 100000 ||
-            position_capacity < entity_count * 2) {
-            return 0;
-        }
-
-        for (int index = 0; index < entity_count; ++index) {
-            positions_xy[index * 2] = get_simulation()->get_unit_x(static_cast<EntityId>(entity_ids[index]));
-            positions_xy[index * 2 + 1] = get_simulation()->get_unit_y(static_cast<EntityId>(entity_ids[index]));
-        }
-        return entity_count;
-    }
-}
-
-extern "C" {
-    void economy_add_resource_node(int node_id, rts::Coord x, rts::Coord y, rts::Coord amount, int type) {
-        rts::ResourceNode node{};
-        node.x = x;
-        node.y = y;
-        node.amount = to_amount(amount);
-        node.max_amount = to_amount(amount);
-        node.depleted = false;
-        
-        switch (type) {
-            case 0: node.type = rts::ResourceNode::Type::METAL; break;
-            case 1: node.type = rts::ResourceNode::Type::ENERGY; break;
-            default: return;
-        }
-        
-        get_simulation()->production_manager().add_resource_node(static_cast<EntityId>(node_id), node);
-    }
-
-    void economy_add_storage(int storage_id, rts::Coord x, rts::Coord y, rts::Coord metal_capacity, rts::Coord energy_capacity) {
-        rts::Storage storage{};
-        storage.x = x;
-        storage.y = y;
-        storage.metal_capacity = to_amount(metal_capacity);
-        storage.energy_capacity = to_amount(energy_capacity);
-        
-        get_simulation()->production_manager().add_storage(static_cast<EntityId>(storage_id), storage);
-    }
-
-    void economy_add_tactical_storage(int storage_id, rts::Coord x, rts::Coord y, rts::Coord materials_capacity,
-                                      rts::Coord fuel_capacity, rts::Coord power_generation_mw, rts::Coord power_demand_mw) {
-        if (!std::isfinite(materials_capacity) || !std::isfinite(fuel_capacity) ||
-            materials_capacity < 0.0f || fuel_capacity < 0.0f) return;
-        rts::Storage storage{};
-        storage.x = x; storage.y = y;
-        storage.tactical.materials = {Amount::zero(), to_amount(materials_capacity), Amount::zero()};
-        storage.tactical.fuel = {Amount::zero(), to_amount(fuel_capacity)};
-        storage.tactical.power = {power_generation_mw, power_demand_mw};
-        get_simulation()->production_manager().add_storage(static_cast<EntityId>(storage_id), storage);
-        auto* resources = get_simulation()->production_manager().tactical_resources(static_cast<EntityId>(storage_id));
-        if (resources) *resources = storage.tactical;
-    }
-
-    void economy_add_production_line(int line_id, int storage_id, rts::Coord build_speed_metal, rts::Coord build_speed_energy, int max_jobs) {
-        rts::ProductionLine line{};
-        line.storage_id = static_cast<EntityId>(storage_id);
-        line.build_speed_metal = build_speed_metal;
-        line.build_speed_energy = build_speed_energy;
-        line.active_jobs = 0;
-        line.max_jobs = max_jobs;
-        
-        get_simulation()->production_manager().add_production_line(static_cast<EntityId>(line_id), line);
-    }
-}
-
-extern "C" {
-    // Faction extern "C" wrappers
-    
-    int simulation_create_unit_with_type(rts::Coord x, rts::Coord y, int unit_type, int faction_id) {
-        rts::Simulation* sim = get_simulation();
-        return sim->create_unit_with_type(x, y, static_cast<rts::UnitType>(unit_type), static_cast<rts::FactionId>(faction_id));
-    }
-    
-    int simulation_issue_move_commands(const int32_t* entity_ids, int entity_count, int player_id, rts::Coord center_x, rts::Coord center_y, rts::Coord spacing, int queued) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_move_commands(entities, static_cast<rts::FactionId>(player_id), center_x, center_y, spacing, queued != 0);
-        return static_cast<int>(result);
-    }
-    
-    int simulation_issue_stop_commands(const int32_t* entity_ids, int entity_count, int player_id) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_stop_commands(entities, static_cast<rts::FactionId>(player_id));
-        return static_cast<int>(result);
-    }
-    
-    int simulation_issue_attack_commands(const int32_t* entity_ids, int entity_count, int player_id, int64_t target_entity_id) {
-        rts::Simulation* sim = get_simulation();
-        if (target_entity_id <= 0 || target_entity_id > std::numeric_limits<uint32_t>::max()) return 0;
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_attack_commands(entities, static_cast<rts::FactionId>(player_id), rts::EntityId{static_cast<uint32_t>(target_entity_id)});
-        return static_cast<int>(result);
-    }
-    
-    int simulation_issue_build_commands(const int32_t* entity_ids, int entity_count, int player_id, rts::Coord x, rts::Coord y, int64_t unit_type) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_build_commands(entities, static_cast<rts::FactionId>(player_id), x, y, unit_type);
-        return static_cast<int>(result);
-    }
-    
-    int simulation_issue_harvest_commands(const int32_t* entity_ids, int entity_count, int player_id, rts::Coord x, rts::Coord y) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) {
-            return 0;
-        }
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        size_t result = sim->issue_harvest_commands(entities, static_cast<rts::FactionId>(player_id), x, y);
-        return static_cast<int>(result);
-    }
-    
-    int simulation_issue_install_commands(const int32_t* entity_ids, int entity_count, int player_id, rts::Coord x, rts::Coord y, int installation_type) {
-        rts::Simulation* sim = get_simulation();
-        if (!entity_ids || entity_count <= 0 || entity_count > static_cast<int>(MAX_COMMANDS_PER_TICK) || player_id < 0 || player_id > 2) return 0;
-        std::vector<rts::EntityId> entities;
-        entities.reserve(static_cast<std::size_t>(entity_count));
-        for (int index = 0; index < entity_count; ++index) {
-            if (entity_ids[index] <= 0) return 0;
-            entities.push_back(rts::EntityId{static_cast<uint32_t>(entity_ids[index])});
-        }
-        if (installation_type != static_cast<int>(rts::InstallationType::FORWARD_OPERATING_BASE)) return 0;
-        return static_cast<int>(sim->issue_install_commands(entities, static_cast<rts::FactionId>(player_id), x, y,
-            static_cast<rts::InstallationType>(installation_type)));
-    }
-}
-
-// ===== Faction Initialization (inside namespace rts) =====
-
-namespace rts {
 
 void Simulation::configure_world_size(Coord width, Coord height) {
     if (!std::isfinite(width) || !std::isfinite(height) || width < 1.0f || height < 1.0f) {
@@ -5429,154 +5139,3 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
 
 
 } // namespace rts
-
-using namespace rts;
-
-extern "C" {
-    // AI bindings share the same owner as fixed-tick simulation updates.
-    void ai_init() { get_simulation()->ai_manager().reset(); }
-    void ai_update() { get_simulation()->ai_manager().update(); }
-    void ai_reset() { get_simulation()->ai_manager().reset(); }
-    void ai_set_faction_id(int faction_id) {
-        if (faction_id < 0 || faction_id > static_cast<int>(FactionId::INDUSTRIAL_EXPERIMENTAL)) return;
-        get_simulation()->ai_manager().set_faction_id(static_cast<FactionId>(faction_id));
-    }
-    int ai_get_visible_unit_count() {
-        return static_cast<int>(get_simulation()->ai_manager().get_visible_units().size());
-    }
-    int ai_get_enemy_unit_count() {
-        return static_cast<int>(get_simulation()->ai_manager().get_enemy_units().size());
-    }
-
-    // Economy getters for GDExtension
-    int economy_get_resource_node_count() {
-        return static_cast<int>(get_simulation()->production_manager().resource_nodes().size());
-    }
-    
-    bool economy_get_storage_info(int storage_id, rts::Coord* out_metal_storage, rts::Coord* out_energy_storage,
-                                  rts::Coord* out_metal_capacity, rts::Coord* out_energy_capacity) {
-        auto it = get_simulation()->production_manager().storages().find(static_cast<EntityId>(storage_id));
-        if (it == get_simulation()->production_manager().storages().end()) {
-            return false;
-        }
-        *out_metal_storage = to_coord(it->second.metal_storage);
-        *out_energy_storage = to_coord(it->second.energy_storage);
-        *out_metal_capacity = to_coord(it->second.metal_capacity);
-        *out_energy_capacity = to_coord(it->second.energy_capacity);
-        return true;
-    }
-
-    bool economy_get_tactical_resources(int storage_id, rts::Coord* out_materials, rts::Coord* out_materials_capacity,
-                                        rts::Coord* out_fuel, rts::Coord* out_fuel_capacity,
-                                        rts::Coord* out_power_generation_mw, rts::Coord* out_power_demand_mw,
-                                        rts::Coord* out_power_reserve_mw) {
-        if (!out_materials || !out_materials_capacity || !out_fuel || !out_fuel_capacity ||
-            !out_power_generation_mw || !out_power_demand_mw || !out_power_reserve_mw) return false;
-        const auto* resources = get_simulation()->production_manager().tactical_resources(static_cast<EntityId>(storage_id));
-        if (!resources) return false;
-        *out_materials = to_coord(resources->materials.current);
-        *out_materials_capacity = to_coord(resources->materials.max);
-        *out_fuel = to_coord(resources->fuel.current);
-        *out_fuel_capacity = to_coord(resources->fuel.capacity);
-        *out_power_generation_mw = resources->power.generation_mw;
-        *out_power_demand_mw = resources->power.demand_mw;
-        *out_power_reserve_mw = resources->power.reserve_mw();
-        return true;
-    }
-    
-    int economy_get_queue_size(int line_id) {
-        auto it = get_simulation()->production_manager().production_lines().find(static_cast<EntityId>(line_id));
-        if (it == get_simulation()->production_manager().production_lines().end()) {
-            return 0;
-        }
-        return static_cast<int>(it->second.queue.size());
-    }
-    
-    int economy_get_completed_build_count() {
-        return get_simulation()->production_manager().get_construction_count();
-    }
-}
-
-extern "C" {
-    // Combat getters for GDExtension
-    bool combat_get_unit_health(int entity_id, rts::Coord* out_current, rts::Coord* out_max) {
-        if (!out_current || !out_max) return false;
-        rts::Coord current, max;
-        if (!::simulation_get_unit_health(entity_id, &current, &max)) {
-            return false;
-        }
-        *out_current = current;
-        *out_max = max;
-        return true;
-    }
-}
-
-extern "C" {
-    // Logistics getters for GDExtension
-    int logistics_carrier_deck_occupancy(int facility_id) {
-        return static_cast<int>(get_simulation()->logistics_manager().carrier_deck_occupancy(static_cast<EntityId>(facility_id)));
-    }
-    
-    int logistics_takeoff_queue_size(int facility_id) {
-        return static_cast<int>(get_simulation()->logistics_manager().takeoff_queue_size(static_cast<EntityId>(facility_id)));
-    }
-    
-    int logistics_landing_queue_size(int facility_id) {
-        return static_cast<int>(get_simulation()->logistics_manager().landing_queue_size(static_cast<EntityId>(facility_id)));
-    }
-    
-    int logistics_active_runway_operations(int facility_id) {
-        return static_cast<int>(get_simulation()->logistics_manager().active_runway_operations(static_cast<EntityId>(facility_id)));
-    }
-    
-    int logistics_get_intelligence_age(int entity_id) {
-        Intelligence* intel = get_simulation()->logistics_manager().get_intelligence(static_cast<EntityId>(entity_id));
-        if (!intel) return -1;
-        return static_cast<int>(get_simulation()->simulation_tick() - intel->last_seen_tick);
-    }
-    
-    bool logistics_is_intelligence_stale(int entity_id) {
-        Intelligence* intel = get_simulation()->logistics_manager().get_intelligence(static_cast<EntityId>(entity_id));
-        if (!intel) return false;
-        return (get_simulation()->simulation_tick() - intel->last_seen_tick) > 100;
-    }
-}
-
-
-extern "C" {
-    int territory_get_zone_count() {
-        return static_cast<int>(get_simulation()->territorial_control_manager().zone_count());
-    }
-    
-    bool territory_get_zone_info(int zone_id, rts::Coord* out_x, rts::Coord* out_y, int* out_state, int* out_type, int* out_security) {
-        if (zone_id < 0 || zone_id >= territory_get_zone_count()) return false;
-        if (!out_x || !out_y || !out_state || !out_type || !out_security) return false;
-        
-        auto& manager = get_simulation()->territorial_control_manager();
-        const auto& zones = manager.get_zones();
-        if (zone_id >= static_cast<int>(zones.size())) return false;
-        
-        const auto& zone = zones[zone_id];
-        *out_x = zone.center_x;
-        *out_y = zone.center_y;
-        *out_state = static_cast<int>(zone.state);
-        *out_type = static_cast<int>(zone.type);
-        *out_security = static_cast<int>(zone.security_score);
-        return true;
-    }
-
-    bool territory_get_installation_info(rts::Coord x, rts::Coord y, int* out_type, int* out_faction,
-                                         int* out_active, int* out_constructing,
-                                         rts::Coord* out_progress, rts::Coord* out_cost) {
-        if (!out_type || !out_faction || !out_active || !out_constructing || !out_progress || !out_cost) return false;
-        const auto state = get_simulation()->territorial_control_manager().get_installation_at(x, y);
-        if (!state.active && !state.constructing) return false;
-        *out_type = static_cast<int>(state.type);
-        *out_faction = static_cast<int>(state.faction);
-        *out_active = state.active ? 1 : 0;
-        *out_constructing = state.constructing ? 1 : 0;
-        *out_progress = state.construction_progress;
-        *out_cost = state.construction_cost;
-        return true;
-    }
-}

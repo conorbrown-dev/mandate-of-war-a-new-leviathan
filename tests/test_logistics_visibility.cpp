@@ -8,15 +8,6 @@
 
 using namespace rts;
 
-extern "C" {
-    int logistics_carrier_deck_occupancy(int facility_id);
-    int logistics_takeoff_queue_size(int facility_id);
-    int logistics_landing_queue_size(int facility_id);
-    int logistics_active_runway_operations(int facility_id);
-    int logistics_get_intelligence_age(int entity_id);
-    bool logistics_is_intelligence_stale(int entity_id);
-}
-
 TEST(logistics_visibility_carrier_occupancy) {
     LogisticsManager manager;
     ComponentManager component_manager;
@@ -46,7 +37,7 @@ TEST(logistics_visibility_carrier_occupancy) {
         manager.add_carrier(carrier_id, carrier);
     }
     
-    if (logistics_carrier_deck_occupancy(carrier_id) != 0) {
+    if (manager.carrier_deck_occupancy(carrier_id) != 0) {
         throw std::runtime_error("carrier_occupancy_initial_should_be_zero");
     }
     
@@ -59,7 +50,9 @@ TEST(logistics_visibility_carrier_occupancy) {
         manager.add_aircraft(1, x, y, 100.0f);
     }
     
-    if (logistics_get_intelligence_age(1) != -1) {
+    Simulation simulation;
+    simulation.start();
+    if (manager.get_intelligence(1) || simulation.intelligence_age_ticks(1) != -1 || simulation.is_intelligence_stale(1)) {
         throw std::runtime_error("intelligence_age_before_update_should_be_minus_one");
     }
 }
@@ -185,6 +178,25 @@ TEST(logistics_visibility_stale_intelligence) {
     }
 }
 
+TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
+    Simulation simulation;
+    simulation.start();
+    simulation.step();
+    simulation.logistics_manager().update_intelligence(7, 100.0f, 100.0f, simulation.simulation_tick());
+    const auto expect = [&](int age, bool stale, const char* reason) {
+        if (simulation.intelligence_age_ticks(7) != age || simulation.is_intelligence_stale(7) != stale) {
+            throw std::runtime_error(reason);
+        }
+    };
+    expect(0, false, "a fresh record is 0 ticks old");
+    for (int tick = 0; tick < 100; ++tick) simulation.step();
+    expect(100, false, "100 ticks old is not yet stale");
+    simulation.step();
+    expect(101, true, "101 ticks old is stale");
+    simulation.logistics_manager().update_intelligence(7, 100.0f, 100.0f, simulation.simulation_tick());
+    expect(0, false, "seeing it again makes it fresh");
+}
+
 TEST(logistics_visibility_takeoff_queue) {
     LogisticsManager manager;
     ComponentManager component_manager;
@@ -214,7 +226,7 @@ TEST(logistics_visibility_takeoff_queue) {
         manager.add_carrier(carrier_id, carrier);
     }
     
-    if (logistics_takeoff_queue_size(carrier_id) != 0) {
+    if (manager.takeoff_queue_size(carrier_id) != 0) {
         throw std::runtime_error("takeoff_queue_should_be_empty_initially");
     }
 }
@@ -248,7 +260,7 @@ TEST(logistics_visibility_landing_queue) {
         manager.add_carrier(carrier_id, carrier);
     }
     
-    if (logistics_landing_queue_size(carrier_id) != 0) {
+    if (manager.landing_queue_size(carrier_id) != 0) {
         throw std::runtime_error("landing_queue_should_be_empty_initially");
     }
 }
@@ -282,7 +294,7 @@ TEST(logistics_visibility_active_runway_operations) {
         manager.add_carrier(carrier_id, carrier);
     }
     
-    if (logistics_active_runway_operations(carrier_id) != 0) {
+    if (manager.active_runway_operations(carrier_id) != 0) {
         throw std::runtime_error("active_runway_operations_should_be_zero_initially");
     }
 }

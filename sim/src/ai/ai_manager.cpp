@@ -80,6 +80,12 @@ void AIManager::set_faction_id(FactionId faction_id) {
     state_.faction_id = faction_id;
 }
 
+bool AIManager::set_faction_index(int faction_index) {
+    if (faction_index < 0 || faction_index > static_cast<int>(FactionId::INDUSTRIAL_EXPERIMENTAL)) return false;
+    set_faction_id(static_cast<FactionId>(faction_index));
+    return true;
+}
+
 void AIManager::update() {
     if (!simulation_) {
         return;

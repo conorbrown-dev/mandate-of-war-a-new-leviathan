@@ -1,0 +1,86 @@
+#pragma once
+
+// Turning the engine's plain, signed numbers into the simulation's types, without Godot, so the
+// checks can be tested. gd_extension.cpp only unpacks the Godot types and calls these and the
+// simulation's own methods. (These checks were in the simulation's plain C functions until S24b-3.)
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "simulation/simulation.hpp"
+
+namespace rts::bridge {
+
+// The most entities one formation move or one batched pose query may carry.
+inline constexpr std::int64_t kMaxBatchEntities = 100000;
+
+// A side from a plain number: 0, 1 or 2.
+inline std::optional<FactionId> faction_of(std::int64_t number) {
+    if (number < 0 || number > static_cast<std::int64_t>(FactionId::INDUSTRIAL_EXPERIMENTAL)) return std::nullopt;
+    return static_cast<FactionId>(number);
+}
+
+// The units of one order, all or nothing: nothing for no ids, for more than one tick's commands,
+// or if any id is not positive.
+inline std::optional<std::vector<EntityId>> order_ids(std::span<const std::int32_t> ids) {
+    if (ids.empty() || ids.size() > MAX_COMMANDS_PER_TICK) return std::nullopt;
+    std::vector<EntityId> entities;
+    entities.reserve(ids.size());
+    for (const std::int32_t id : ids) {
+        if (id <= 0) return std::nullopt;
+        entities.push_back(static_cast<EntityId>(id));
+    }
+    return entities;
+}
+
+// The units of a direct formation move: negative ids are skipped (so the result may be empty).
+// Nothing for no ids at all or too many.
+inline std::optional<std::vector<EntityId>> formation_ids(std::span<const std::int32_t> ids) {
+    if (ids.empty() || ids.size() > static_cast<std::size_t>(kMaxBatchEntities)) return std::nullopt;
+    std::vector<EntityId> entities;
+    entities.reserve(ids.size());
+    for (const std::int32_t id : ids) {
+        if (id >= 0) entities.push_back(static_cast<EntityId>(id));
+    }
+    return entities;
+}
+
+// The target of an attack order: a positive number that fits an entity id.
+inline std::optional<EntityId> target_id(std::int64_t id) {
+    if (id <= 0 || id > std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
+    return static_cast<EntityId>(id);
+}
+
+using Points = std::vector<std::pair<Coord, Coord>>;
+
+// Whether `player` may ask about this unit's orders: a real side, a positive id, its own unit.
+inline bool may_query_orders(const Simulation& simulation, std::int32_t entity_id, int player) {
+    const auto side = faction_of(player);
+    return side && entity_id > 0 && simulation.may_see_orders(*side, static_cast<EntityId>(entity_id));
+}
+
+// The remaining route of the player's own unit, at most `capacity` points. Empty for another
+// side's unit, a bad id or side, or a unit with no move order.
+inline Points visible_route(const Simulation& simulation, std::int32_t entity_id, int player, std::size_t capacity) {
+    Points route;
+    if (!may_query_orders(simulation, entity_id, player) ||
+        !simulation.get_unit_route(static_cast<EntityId>(entity_id), route)) return {};
+    route.resize(std::min(route.size(), capacity));
+    return route;
+}
+
+// The player's own unit's destination and queued waypoints, at most `capacity` points.
+inline Points visible_waypoints(const Simulation& simulation, std::int32_t entity_id, int player, std::size_t capacity) {
+    if (!may_query_orders(simulation, entity_id, player)) return {};
+    Points waypoints = simulation.get_unit_waypoints(static_cast<EntityId>(entity_id));
+    waypoints.resize(std::min(waypoints.size(), capacity));
+    return waypoints;
+}
+
+}  // namespace rts::bridge

@@ -26,6 +26,7 @@
 #include "ecs/components/factions.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
+#include "bridge/arguments.hpp"
 #include "bridge/session.hpp"
 #include "content/skirmish.hpp"
 #include "util/host_io.hpp"
@@ -62,91 +63,22 @@ PackedInt32Array to_packed(const std::vector<int32_t>& values) {
     if (!values.empty()) std::memcpy(packed.ptrw(), values.data(), values.size() * sizeof(int32_t));
     return packed;
 }
+std::span<const int32_t> ids_of(const PackedInt32Array& values) {
+    return {values.ptr(), static_cast<size_t>(values.size())};
+}
+PackedVector2Array to_vector2s(const rts::bridge::Points& points) {
+    PackedVector2Array packed;
+    packed.resize(static_cast<int64_t>(points.size()));
+    for (size_t index = 0; index < points.size(); ++index) {
+        packed.set(static_cast<int64_t>(index), Vector2(points[index].first, points[index].second));
+    }
+    return packed;
+}
 }  // namespace
 
+// The network library's C entry points (src/network/network_exports.cpp; step S26 replaces it).
+// The simulation has no C functions: call rts::Simulation and its managers.
 extern "C" {
-void simulation_start();
-void simulation_stop();
-void simulation_reset();
-int simulation_create_unit(float x, float y);
-void simulation_move_units_formation(
-    const int32_t* entity_ids,
-    int entity_count,
-    float center_x,
-    float center_y,
-    float spacing
-);
-int simulation_issue_move_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float center_x,
-    float center_y,
-    float spacing,
-    int queued
-);
-int simulation_issue_stop_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id
-);
-int simulation_issue_attack_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    int64_t target_entity_id
-);
-int simulation_issue_build_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float x,
-    float y,
-    int64_t unit_type
-);
-int simulation_issue_harvest_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float x,
-    float y
-);
-int simulation_issue_install_commands(
-    const int32_t* entity_ids,
-    int entity_count,
-    int player_id,
-    float x,
-    float y,
-    int installation_type
-);
-void simulation_destroy_unit(int entity_id);
-int simulation_entity_count();
-float simulation_get_unit_x(int entity_id);
-float simulation_get_unit_y(int entity_id);
-int simulation_has_unit_move_target(int entity_id);
-int simulation_get_unit_route(int entity_id, int player_id, float* points_xy, int point_capacity);
-int simulation_get_unit_waypoints(int entity_id, int player_id, float* points_xy, int point_capacity);
-int simulation_get_unit_positions(
-    const int32_t* entity_ids,
-    int entity_count,
-    float* positions_xy,
-    int position_capacity
-);
-int simulation_get_unit_headings(const int32_t* entity_ids, int entity_count, float* headings, int heading_capacity);
-int simulation_get_unit_steering_state(int entity_id, float* heading, float* desired_heading, float* speed);
-int simulation_get_unit_off_road_state(int entity_id, float* wear, float* distance, float* speed_multiplier);
-int simulation_create_unit_with_type(float x, float y, int unit_type, int faction_id);
-int logistics_get_intelligence_age(int entity_id);
-bool logistics_is_intelligence_stale(int entity_id);
-int economy_get_resource_node_count();
-bool economy_get_tactical_resources(int storage_id, float* out_materials, float* out_materials_capacity,
-                                    float* out_fuel, float* out_fuel_capacity,
-                                    float* out_power_generation_mw, float* out_power_demand_mw,
-                                    float* out_power_reserve_mw);
-int territory_get_zone_count();
-bool territory_get_zone_info(int zone_id, float* out_x, float* out_y, int* out_state, int* out_type, int* out_security);
-bool territory_get_installation_info(float x, float y, int* out_type, int* out_faction, int* out_active, int* out_constructing, float* out_progress, float* out_cost);
-bool combat_get_unit_health(int entity_id, float* out_current, float* out_max);
 void network_send_visual_pack_handshake(const char* pack_id, uint32_t pack_version, const char* pack_hash);
 void network_set_expected_visual_pack(const char* pack_id, uint32_t pack_version, const char* pack_hash);
 }
@@ -295,37 +227,35 @@ protected:
     }
     
     Array territory_get_zone_info(int64_t zone_id) const {
-        float x, y;
-        int state, type, security;
-        if (!::territory_get_zone_info(static_cast<int>(zone_id), &x, &y, &state, &type, &security)) {
-            return Array();
-        }
+        const auto& zones = rts::runtime_simulation()->territorial_control_manager().get_zones();
+        const int index = static_cast<int>(zone_id);
+        if (index < 0 || index >= static_cast<int>(zones.size())) return Array();
+        const auto& zone = zones[static_cast<size_t>(index)];
         Array info;
-        info.append(x);
-        info.append(y);
-        info.append(state);
-        info.append(type);
-        info.append(security);
+        info.append(zone.center_x);
+        info.append(zone.center_y);
+        info.append(static_cast<int>(zone.state));
+        info.append(static_cast<int>(zone.type));
+        info.append(static_cast<int>(zone.security_score));
         return info;
     }
 
     Array territory_get_installation_info(double x, double y) const {
-        int type, faction, active, constructing;
-        float progress, cost;
-        if (!::territory_get_installation_info(static_cast<float>(x), static_cast<float>(y), &type, &faction,
-                                               &active, &constructing, &progress, &cost)) return Array();
+        const auto installation = rts::runtime_simulation()->territorial_control_manager()
+            .get_installation_at(static_cast<float>(x), static_cast<float>(y));
+        if (!installation.active && !installation.constructing) return Array();
         Array info;
-        info.append(type);
-        info.append(faction);
-        info.append(active);
-        info.append(constructing);
-        info.append(progress);
-        info.append(cost);
+        info.append(static_cast<int>(installation.type));
+        info.append(static_cast<int>(installation.faction));
+        info.append(installation.active ? 1 : 0);
+        info.append(installation.constructing ? 1 : 0);
+        info.append(installation.construction_progress);
+        info.append(installation.construction_cost);
         return info;
     }
-    
+
     int territory_get_zone_count() const {
-        return ::territory_get_zone_count();
+        return static_cast<int>(rts::runtime_simulation()->territorial_control_manager().zone_count());
     }
 
     bool control_point_battle_begin(const PackedFloat32Array& packed_points, int64_t player_faction,
@@ -907,8 +837,8 @@ public:
             unit["health"]=hp; unit["max_health"]=max_hp;
             unit["base"]=id==skirmish_->base(static_cast<int>(faction));
             if (faction != rts::FactionId::ELITE_PRECISION) {
-                unit["intel_age"] = ::logistics_get_intelligence_age(static_cast<int>(id));
-                unit["intel_stale"] = ::logistics_is_intelligence_stale(static_cast<int>(id));
+                unit["intel_age"] = simulation.intelligence_age_ticks(id);
+                unit["intel_stale"] = simulation.is_intelligence_stale(id);
             }
             unit["kind"]="ground";
             if(auto* aircraft=simulation.component_manager().get_component<rts::Aircraft>(id)) {
@@ -1001,7 +931,7 @@ public:
 
     void start_simulation() {
         if (!started_) {
-            simulation_start();
+            rts::runtime_simulation()->start();
             session().new_match();
             started_ = true;
         }
@@ -1009,14 +939,14 @@ public:
 
     void stop_simulation() {
         if (started_) {
-            simulation_stop();
+            rts::runtime_simulation()->stop();
             started_ = false;
         }
     }
 
     void reset_simulation() {
         started_ = false;
-        simulation_reset();
+        rts::runtime_simulation()->reset();
         session().new_match();
     }
 
@@ -1047,7 +977,8 @@ public:
     }
 
     int64_t create_unit(double x, double y) const {
-        return simulation_create_unit(static_cast<float>(x), static_cast<float>(y));
+        return static_cast<int>(rts::runtime_simulation()->create_unit(
+            static_cast<float>(x), static_cast<float>(y)).id);
     }
 
     int64_t create_faction_base(int64_t faction_id, double x, double y) const {
@@ -1689,9 +1620,10 @@ public:
         std::vector<double> args{center_x, center_y, spacing};
         for (int64_t index = 0; index < entity_ids.size(); ++index) args.push_back(entity_ids[index]);
         record_action("move_units_formation", std::move(args));
-        simulation_move_units_formation(
-            entity_ids.ptr(),
-            entity_ids.size(),
+        const auto ids = rts::bridge::formation_ids(ids_of(entity_ids));
+        if (!ids) return;
+        rts::runtime_simulation()->move_units_formation(
+            *ids,
             static_cast<float>(center_x),
             static_cast<float>(center_y),
             static_cast<float>(spacing)
@@ -1705,25 +1637,22 @@ public:
         double center_y,
         double spacing,
         bool queued) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_move_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id),
+        const auto side = rts::bridge::faction_of(player_id);
+        const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
+        if (!side || !ids) return 0;
+        return static_cast<int>(rts::runtime_simulation()->issue_move_commands(
+            *ids, *side,
             static_cast<float>(center_x),
             static_cast<float>(center_y),
             static_cast<float>(spacing),
-            queued ? 1 : 0
-        );
+            queued));
     }
 
     int64_t issue_stop_commands(const PackedInt32Array& entity_ids, int64_t player_id) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_stop_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id)
-        );
+        const auto side = rts::bridge::faction_of(player_id);
+        const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
+        if (!side || !ids) return 0;
+        return static_cast<int>(rts::runtime_simulation()->issue_stop_commands(*ids, *side));
     }
 
     int64_t issue_attack_commands(
@@ -1731,13 +1660,11 @@ public:
         int64_t player_id,
         int64_t target_entity_id
     ) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_attack_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id),
-            target_entity_id
-        );
+        const auto side = rts::bridge::faction_of(player_id);
+        const auto target = rts::bridge::target_id(target_entity_id);
+        const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
+        if (!side || !target || !ids) return 0;
+        return static_cast<int>(rts::runtime_simulation()->issue_attack_commands(*ids, *side, *target));
     }
 
     int64_t issue_build_commands(
@@ -1747,15 +1674,11 @@ public:
         double y,
         int64_t unit_type
     ) const {
-        if (unit_type < 0 || unit_type > 255 || player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_build_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id),
-            static_cast<float>(x),
-            static_cast<float>(y),
-            static_cast<int>(unit_type)
-        );
+        const auto side = rts::bridge::faction_of(player_id);
+        const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
+        if (unit_type < 0 || unit_type > 255 || !side || !ids) return 0;
+        return static_cast<int>(rts::runtime_simulation()->issue_build_commands(
+            *ids, *side, static_cast<float>(x), static_cast<float>(y), unit_type));
     }
 
     int64_t issue_harvest_commands(
@@ -1764,39 +1687,39 @@ public:
         double x,
         double y
     ) const {
-        if (player_id < 0 || player_id > 2) return 0;
-        return simulation_issue_harvest_commands(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            static_cast<int>(player_id),
-            static_cast<float>(x),
-            static_cast<float>(y)
-        );
+        const auto side = rts::bridge::faction_of(player_id);
+        const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
+        if (!side || !ids) return 0;
+        return static_cast<int>(rts::runtime_simulation()->issue_harvest_commands(
+            *ids, *side, static_cast<float>(x), static_cast<float>(y)));
     }
 
     int64_t issue_install_commands(const PackedInt32Array& entity_ids, int64_t player_id,
                                    double x, double y, int64_t installation_type) const {
-        if (player_id < 0 || player_id > 2 || installation_type < 0 || installation_type > 255) return 0;
-        return simulation_issue_install_commands(entity_ids.ptr(), entity_ids.size(), static_cast<int>(player_id),
-                                                  static_cast<float>(x), static_cast<float>(y), static_cast<int>(installation_type));
+        const auto side = rts::bridge::faction_of(player_id);
+        const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
+        if (!side || !ids || installation_type < 0 || installation_type > 255) return 0;
+        return static_cast<int>(rts::runtime_simulation()->issue_install_commands(
+            *ids, *side, static_cast<float>(x), static_cast<float>(y),
+            static_cast<rts::InstallationType>(installation_type)));
     }
 
     int64_t create_unit_with_type(double x, double y, int64_t unit_type, int64_t faction_id) {
         record_action("create_unit_with_type", {x, y, static_cast<double>(unit_type), static_cast<double>(faction_id)});
-        return simulation_create_unit_with_type(
+        return rts::runtime_simulation()->create_unit_with_type(
             static_cast<float>(x),
             static_cast<float>(y),
-            static_cast<int>(unit_type),
-            static_cast<int>(faction_id)
+            static_cast<rts::UnitType>(static_cast<int>(unit_type)),
+            static_cast<rts::FactionId>(static_cast<int>(faction_id))
         );
     }
 
     void destroy_unit(int64_t entity_id) const {
-        simulation_destroy_unit(static_cast<int>(entity_id));
+        rts::runtime_simulation()->destroy_unit(static_cast<rts::EntityId>(entity_id));
     }
 
     int64_t get_entity_count() const {
-        return simulation_entity_count();
+        return static_cast<int>(rts::runtime_simulation()->entity_count());
     }
 
     double get_simulation_tick_ms() const {
@@ -1804,11 +1727,11 @@ public:
     }
 
     double get_unit_x(int64_t entity_id) const {
-        return simulation_get_unit_x(static_cast<int>(entity_id));
+        return rts::runtime_simulation()->get_unit_x(static_cast<rts::EntityId>(entity_id));
     }
 
     double get_unit_y(int64_t entity_id) const {
-        return simulation_get_unit_y(static_cast<int>(entity_id));
+        return rts::runtime_simulation()->get_unit_y(static_cast<rts::EntityId>(entity_id));
     }
 
     PackedFloat32Array get_unit_position(int64_t entity_id) const {
@@ -1821,24 +1744,24 @@ public:
 
     PackedFloat32Array get_unit_positions(const PackedInt32Array& entity_ids) const {
         PackedFloat32Array positions;
+        if (entity_ids.size() > rts::bridge::kMaxBatchEntities) return positions;
         positions.resize(entity_ids.size() * 2);
-        const int copied = simulation_get_unit_positions(
-            entity_ids.ptr(),
-            entity_ids.size(),
-            positions.ptrw(),
-            positions.size()
-        );
-        if (copied != entity_ids.size()) {
-            positions.clear();
+        const auto* simulation = rts::runtime_simulation();
+        for (int64_t index = 0; index < entity_ids.size(); ++index) {
+            const auto entity = static_cast<rts::EntityId>(entity_ids[index]);
+            positions.set(index * 2, simulation->get_unit_x(entity));
+            positions.set(index * 2 + 1, simulation->get_unit_y(entity));
         }
         return positions;
     }
 
     PackedFloat32Array get_unit_headings(const PackedInt32Array& entity_ids) const {
         PackedFloat32Array headings;
+        if (entity_ids.size() > rts::bridge::kMaxBatchEntities) return headings;
         headings.resize(entity_ids.size());
-        if (simulation_get_unit_headings(entity_ids.ptr(), entity_ids.size(), headings.ptrw(), headings.size()) != entity_ids.size()) {
-            headings.clear();
+        const auto* simulation = rts::runtime_simulation();
+        for (int64_t index = 0; index < entity_ids.size(); ++index) {
+            headings.set(index, simulation->get_unit_heading(static_cast<rts::EntityId>(entity_ids[index])));
         }
         return headings;
     }
@@ -1861,17 +1784,20 @@ public:
 
     PackedFloat32Array get_unit_steering_state(int64_t entity_id) const {
         PackedFloat32Array state;
-        state.resize(3);
-        float* values = state.ptrw();
-        if (!simulation_get_unit_steering_state(
-                static_cast<int>(entity_id), &values[0], &values[1], &values[2])) {
-            state.clear();
+        rts::Coord heading{}, desired_heading{}, speed{};
+        if (!rts::runtime_simulation()->get_unit_steering_state(
+                static_cast<rts::EntityId>(entity_id), heading, desired_heading, speed)) {
+            return state;
         }
+        state.resize(3);
+        state.set(0, heading);
+        state.set(1, desired_heading);
+        state.set(2, speed);
         return state;
     }
 
     bool has_unit_move_target(int64_t entity_id) const {
-        return simulation_has_unit_move_target(static_cast<int>(entity_id)) != 0;
+        return rts::runtime_simulation()->has_move_target(static_cast<rts::EntityId>(entity_id));
     }
 
     // Presentation-only: the remaining route of each of the player's own units
@@ -1884,15 +1810,8 @@ public:
         Array routes;
         const int64_t count = std::min<int64_t>(entity_ids.size(), MAX_ROUTE_QUERIES);
         for (int64_t entry = 0; entry < count; ++entry) {
-            float points[ROUTE_CAPACITY * 2];
-            const int point_count = simulation_get_unit_route(
-                entity_ids[entry], static_cast<int>(player_id), points, ROUTE_CAPACITY);
-            PackedVector2Array route;
-            route.resize(point_count);
-            for (int index = 0; index < point_count; ++index) {
-                route.set(index, Vector2(points[index * 2], points[index * 2 + 1]));
-            }
-            routes.append(route);
+            routes.append(to_vector2s(rts::bridge::visible_route(*rts::runtime_simulation(),
+                entity_ids[entry], static_cast<int>(player_id), ROUTE_CAPACITY)));
         }
         return routes;
     }
@@ -1905,27 +1824,23 @@ public:
         Array result;
         const int64_t count = std::min<int64_t>(entity_ids.size(), MAX_WAYPOINT_QUERIES);
         for (int64_t entry = 0; entry < count; ++entry) {
-            float points[WAYPOINT_CAPACITY * 2];
-            const int point_count = simulation_get_unit_waypoints(
-                entity_ids[entry], static_cast<int>(player_id), points, WAYPOINT_CAPACITY);
-            PackedVector2Array waypoints;
-            waypoints.resize(point_count);
-            for (int index = 0; index < point_count; ++index) {
-                waypoints.set(index, Vector2(points[index * 2], points[index * 2 + 1]));
-            }
-            result.append(waypoints);
+            result.append(to_vector2s(rts::bridge::visible_waypoints(*rts::runtime_simulation(),
+                entity_ids[entry], static_cast<int>(player_id), WAYPOINT_CAPACITY)));
         }
         return result;
     }
 
     PackedFloat32Array get_unit_off_road_state(int64_t entity_id) const {
         PackedFloat32Array state;
-        state.resize(3);
-        float* values = state.ptrw();
-        if (!simulation_get_unit_off_road_state(
-                static_cast<int>(entity_id), &values[0], &values[1], &values[2])) {
-            state.clear();
+        rts::Coord wear{}, distance{}, speed_multiplier{};
+        if (!rts::runtime_simulation()->get_unit_off_road_state(
+                static_cast<rts::EntityId>(entity_id), wear, distance, speed_multiplier)) {
+            return state;
         }
+        state.resize(3);
+        state.set(0, wear);
+        state.set(1, distance);
+        state.set(2, speed_multiplier);
         return state;
     }
 
@@ -2034,24 +1949,28 @@ public:
     }
 
     int economy_get_resource_node_count() const {
-        return ::economy_get_resource_node_count();
+        return static_cast<int>(rts::runtime_simulation()->production_manager().resource_nodes().size());
     }
     
     Array economy_get_tactical_resources(int64_t storage_id) const {
-        float materials, materials_capacity, fuel, fuel_capacity, generation, demand, reserve;
-        if (!::economy_get_tactical_resources(static_cast<int>(storage_id), &materials, &materials_capacity,
-                &fuel, &fuel_capacity, &generation, &demand, &reserve)) return Array();
+        const auto* resources = rts::runtime_simulation()->production_manager()
+            .tactical_resources(static_cast<rts::EntityId>(storage_id));
+        if (!resources) return Array();
         Array info;
-        info.append(materials); info.append(materials_capacity);
-        info.append(fuel); info.append(fuel_capacity);
-        info.append(generation); info.append(demand); info.append(reserve);
+        info.append(rts::to_coord(resources->materials.current));
+        info.append(rts::to_coord(resources->materials.max));
+        info.append(rts::to_coord(resources->fuel.current));
+        info.append(rts::to_coord(resources->fuel.capacity));
+        info.append(resources->power.generation_mw);
+        info.append(resources->power.demand_mw);
+        info.append(resources->power.reserve_mw());
         return info;
     }
-    
-    
+
+
     Array get_unit_health(int64_t entity_id) const {
-        float current, max;
-        if (!::combat_get_unit_health(static_cast<int>(entity_id), &current, &max)) {
+        rts::Coord current{}, max{};
+        if (!rts::runtime_simulation()->get_unit_health(static_cast<rts::EntityId>(entity_id), current, max)) {
             return Array();
         }
         Array info;
@@ -2059,7 +1978,7 @@ public:
         info.append(max);
         return info;
     }
-    
+
     String get_unit_display_name(int64_t entity_id) const {
         if (entity_id <= 0 || entity_id > INT32_MAX) return String();
         const auto* data = rts::runtime_simulation()->component_manager()

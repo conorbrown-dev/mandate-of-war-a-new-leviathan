@@ -7,12 +7,6 @@
 
 using namespace rts;
 
-extern "C" {
-void simulation_start();
-void simulation_step();
-int simulation_create_unit_with_type(float x, float y, int unit_type, int faction_id);
-}
-
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -112,26 +106,32 @@ TEST(ai_visibility_instances_and_order_are_deterministic) {
     require(second.ai_manager().get_enemy_units().size() == 2, "AI reset must not affect another simulation");
 }
 
-TEST(ai_c_api_uses_simulation_owned_manager) {
-    simulation_start();
-    ai_init();
-    ai_set_faction_id(1);
+TEST(the_runtime_simulations_ai_manager_is_driven_by_its_ticks) {
+    Simulation& sim = *runtime_simulation();
+    sim.start();
+    AIManager& ai = sim.ai_manager();
+    ai.reset();
+    require(ai.set_faction_index(1), "A side number is accepted");
+    const auto spawn_typed = [&](float x, int type, int faction) {
+        return sim.create_unit_with_type(x, 0.0f, static_cast<UnitType>(type), static_cast<FactionId>(faction));
+    };
     // An Assault Vehicle (type 4) survives the adjacent tank's first shot during the
     // one-second tick check below; a 60 hp Swarm Tank does not.
-    require(simulation_create_unit_with_type(0, 0, 4, 1) >= 0, "AI typed unit spawns");
-    require(simulation_create_unit_with_type(1, 0, 0, 0) >= 0, "Nearby enemy spawns");
-    require(simulation_create_unit_with_type(300, 0, 0, 0) >= 0, "Hidden enemy spawns");
-    for_ms(1000, [] { ai_update(); });
-    require(ai_get_visible_unit_count() == 1, "C API observes simulation-owned faction units");
-    require(ai_get_enemy_unit_count() == 1, "Typed units use prototype vision, not global enemy access");
-    ai_set_faction_id(257);
-    require(ai_get_visible_unit_count() == 1, "Invalid faction must not wrap into valid identity");
-    ai_reset();
-    require(ai_get_visible_unit_count() == 0 && ai_get_enemy_unit_count() == 0, "C API reset clears same manager");
-    for (int tick = 0; tick < 20; ++tick) simulation_step();
-    require(ai_get_visible_unit_count() == 1, "Fixed simulation ticks drive the exported manager");
-    simulation_start();
-    require(ai_get_visible_unit_count() == 0 && ai_get_enemy_unit_count() == 0, "Simulation restart clears exported AI state");
+    require(spawn_typed(0, 4, 1) >= 0, "AI typed unit spawns");
+    require(spawn_typed(1, 0, 0) >= 0, "Nearby enemy spawns");
+    require(spawn_typed(300, 0, 0) >= 0, "Hidden enemy spawns");
+    for_ms(1000, [&] { ai.update(); });
+    require(ai.get_visible_units().size() == 1, "The manager observes simulation-owned faction units");
+    require(ai.get_enemy_units().size() == 1, "Typed units use prototype vision, not global enemy access");
+    require(!ai.set_faction_index(257), "A number past the last side is refused");
+    require(!ai.set_faction_index(-1), "A negative number is refused");
+    require(ai.get_visible_units().size() == 1, "Invalid faction must not wrap into valid identity");
+    ai.reset();
+    require(ai.get_visible_units().empty() && ai.get_enemy_units().empty(), "Reset clears the same manager");
+    for (int tick = 0; tick < 20; ++tick) sim.step();
+    require(ai.get_visible_units().size() == 1, "Fixed simulation ticks drive the manager");
+    sim.start();
+    require(ai.get_visible_units().empty() && ai.get_enemy_units().empty(), "Simulation restart clears AI state");
 }
 
 TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
