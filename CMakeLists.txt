@@ -69,20 +69,42 @@ add_library(rts_simulation INTERFACE)
 target_include_directories(rts_simulation INTERFACE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(rts_simulation INTERFACE mow_sim_legacy mow_sim)
 
+# === Lockstep networking (mow_net) ===
+
+# Moves commands and state hashes between peers, and nothing else (S26): the wire
+# format, the Transport interface, the in-memory loopback and the lockstep session.
+# No sockets and no src/ here. It depends on the simulation, never the reverse; the
+# net_purity test below keeps floating point, clocks and sockets out of it.
+add_library(mow_net STATIC
+    net/src/wire.cpp
+    net/src/lockstep.cpp
+    net/src/loopback.cpp
+)
+set_target_properties(mow_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(mow_net PUBLIC ${CMAKE_SOURCE_DIR}/net/include)
+target_link_libraries(mow_net PUBLIC mow_sim_legacy mow_sim)
+if(MSVC)
+    target_compile_options(mow_net PRIVATE /W4 /WX)
+else()
+    target_compile_options(mow_net PRIVATE -Wall -Wextra)
+endif()
+
 # === Network library ===
 
-# The transport. It depends on the simulation (it hashes state and delivers
-# commands); the simulation does not know it exists, only the NetworkPort it
-# implements (sim/src/simulation/network_port.hpp). Migration step S5.
+# The sockets: the TCP and UDP code, the adapter that makes TCP a mow_net
+# Transport (tcp_link), and the older NetworkManager path the bridge still uses.
+# It depends on the simulation; the simulation does not know it exists, only the
+# NetworkPort it implements (sim/src/simulation/network_port.hpp). Migration step S5.
 add_library(rts_network STATIC
     src/network/network_manager.cpp
     src/network/discovery.cpp
     src/network/tcp_transport.cpp
+    src/network/tcp_link.cpp
     src/network/network_exports.cpp
 )
 set_target_properties(rts_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_network PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(rts_network PUBLIC rts_simulation)
+target_link_libraries(rts_network PUBLIC rts_simulation mow_net)
 if(WIN32)
     target_link_libraries(rts_network PUBLIC ws2_32)
 endif()
@@ -289,9 +311,11 @@ add_executable(rts_integration_tests
     tests/test_engineer_builds.cpp
     tests/test_world_builder.cpp
     tests/test_world_layout.cpp
+    tests/test_lockstep_wire.cpp
+    tests/test_lockstep.cpp
     tests/test_framework.hpp
 )
-target_link_libraries(rts_integration_tests rts_bridge_core rts_content rts_network rts_replay rts_simulation)
+target_link_libraries(rts_integration_tests rts_bridge_core rts_content rts_network rts_replay rts_simulation mow_net)
 target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -339,6 +363,10 @@ set_tests_properties(test_portable_snapshot PROPERTIES PASS_REGULAR_EXPRESSION "
 # (migration S12). Needs Python, not Godot.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    # The banned-token check that guards the simulation, run over mow_net with no
+    # allowlist (there is no net/purity_allowlist.txt, and there should not be one).
+    add_test(NAME net_purity
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_sim_purity.py --root ${CMAKE_SOURCE_DIR}/net)
     add_test(NAME bridge_methods_classified
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py)
     add_test(NAME bridge_methods_checker_self_test
