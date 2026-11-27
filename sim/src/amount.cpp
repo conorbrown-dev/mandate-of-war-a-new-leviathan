@@ -45,12 +45,12 @@ std::int64_t scale(std::uint64_t a, std::uint64_t b, std::uint64_t den, bool neg
 
 }  // namespace
 
-Amount Amount::from_ratio(std::int64_t num, std::int64_t den) noexcept {
+Amount Amount::quotient(std::int64_t num, std::int64_t den) noexcept {
     return from_raw(scale(magnitude_of(num), static_cast<std::uint64_t>(kOneRaw), magnitude_of(den),
                           (num < 0) != (den < 0), Rounding::Nearest));
 }
 
-Amount operator*(Amount a, std::int64_t count) noexcept {
+Amount repeated(Amount a, std::int64_t count) noexcept {
     return Amount::from_raw(scale(magnitude_of(a.raw()), magnitude_of(count), 1, (a.raw() < 0) != (count < 0), Rounding::Nearest));
 }
 

@@ -144,10 +144,10 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         carrier.deck_capacity = 10;
         carrier.refuel_rate = 100.0f;
         carrier.rearm_rate = 20.0f;
-        carrier.max_fuel = 1000.0f;
-        carrier.current_fuel = 1000.0f;
-        carrier.max_munitions = 100.0f;
-        carrier.current_munitions = 100.0f;
+        carrier.max_fuel = rts::Amount::from_int(1000);
+        carrier.current_fuel = rts::Amount::from_int(1000);
+        carrier.max_munitions = rts::Amount::from_int(100);
+        carrier.current_munitions = rts::Amount::from_int(100);
         carrier.max_speed = 50.0f;
         
         simulation.logistics_manager().add_carrier(carrier_id, carrier);

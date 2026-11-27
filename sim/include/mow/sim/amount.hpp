@@ -13,12 +13,16 @@
 //  * Division by zero saturates by the sign of the numerator (0 / 0 is 0).
 //  * No floating point and no libm anywhere.
 #include <compare>
+#include <concepts>
 #include <cstdint>
 
 #include "mow/sim/fixed.hpp"
 #include "mow/sim/ticks.hpp"
 
 namespace mow::sim {
+
+class Amount;
+Amount repeated(Amount a, std::int64_t count) noexcept;
 
 class Amount {
 public:
@@ -30,15 +34,21 @@ public:
 
     // A count of millionths.
     static constexpr Amount from_raw(std::int64_t raw) noexcept { return Amount(raw < kMinRaw ? kMinRaw : raw); }
-    // Whole units; saturates.
-    static constexpr Amount from_int(std::int64_t value) noexcept {
+    // Whole units; saturates. Only whole numbers: a decimal argument must not compile, since it
+    // would be cut to a whole one.
+    template <std::integral Whole>
+    static constexpr Amount from_int(Whole whole_units) noexcept {
+        const std::int64_t value = static_cast<std::int64_t>(whole_units);
         constexpr std::int64_t limit = kMaxRaw / kOneRaw;
         if (value > limit) return Amount(kMaxRaw);
         if (value < -limit) return Amount(kMinRaw);
         return Amount(value * kOneRaw);
     }
     // num / den to the nearest millionth: from_ratio(776, 10) is 77.6.
-    static Amount from_ratio(std::int64_t num, std::int64_t den) noexcept;
+    template <std::integral Num, std::integral Den>
+    static Amount from_ratio(Num num, Den den) noexcept {
+        return quotient(static_cast<std::int64_t>(num), static_cast<std::int64_t>(den));
+    }
     static constexpr Amount max() noexcept { return Amount(kMaxRaw); }
     static constexpr Amount min() noexcept { return Amount(kMinRaw); }
     static constexpr Amount zero() noexcept { return Amount(0); }
@@ -60,8 +70,10 @@ public:
     friend constexpr Amount operator+(Amount a, Amount b) noexcept { return Amount(sat_add(a.raw_, b.raw_)); }
     friend constexpr Amount operator-(Amount a, Amount b) noexcept { return Amount(sat_add(a.raw_, -b.raw_)); }
     friend constexpr Amount operator-(Amount a) noexcept { return Amount(-a.raw_); }
-    // So many of an amount: five tanks at their price.
-    friend Amount operator*(Amount a, std::int64_t count) noexcept;
+    // So many of an amount: five tanks at their price. Only whole counts: multiplying by 0.25 must
+    // not compile (it would multiply by 0). Use times() with a Fixed, or product() with an Amount.
+    template <std::integral Count>
+    friend Amount operator*(Amount a, Count count) noexcept { return repeated(a, static_cast<std::int64_t>(count)); }
     constexpr Amount& operator+=(Amount o) noexcept { return *this = *this + o; }
     constexpr Amount& operator-=(Amount o) noexcept { return *this = *this - o; }
 
@@ -69,6 +81,7 @@ public:
 
 private:
     explicit constexpr Amount(std::int64_t raw) noexcept : raw_(raw) {}
+    static Amount quotient(std::int64_t num, std::int64_t den) noexcept;
     static constexpr std::int64_t sat_add(std::int64_t a, std::int64_t b) noexcept {
         const std::int64_t sum = static_cast<std::int64_t>(static_cast<std::uint64_t>(a) + static_cast<std::uint64_t>(b));
         if (((a ^ sum) & (b ^ sum)) < 0) return a < 0 ? kMinRaw : kMaxRaw;
@@ -76,6 +89,9 @@ private:
     }
     std::int64_t raw_ = 0;
 };
+
+// What operator* does: a, count times over, saturating.
+Amount repeated(Amount a, std::int64_t count) noexcept;
 
 constexpr Amount abs(Amount v) noexcept { return v < Amount::zero() ? -v : v; }
 constexpr Amount min(Amount a, Amount b) noexcept { return b < a ? b : a; }

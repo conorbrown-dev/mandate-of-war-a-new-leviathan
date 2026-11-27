@@ -974,14 +974,17 @@ public:
             }
             unit["kind"]="ground";
             if(auto* aircraft=simulation.component_manager().get_component<rts::Aircraft>(id)) {
-                unit["kind"]="air"; unit["fuel"]=aircraft->fuel; unit["max_fuel"]=aircraft->max_fuel;
+                unit["kind"]="air"; unit["fuel"]=rts::to_coord(aircraft->fuel); unit["max_fuel"]=rts::to_coord(aircraft->max_fuel);
                 unit["safe_return"]=aircraft->safe_return; unit["status"]=static_cast<int>(aircraft->status);
-                unit["return_energy"] = aircraft->predicted_return_energy;
-                unit["return_material"] = aircraft->predicted_return_material;
+                const auto cost_shown = [](rts::Amount cost) {
+                    return cost == rts::Amount::max() ? std::numeric_limits<float>::infinity() : rts::to_coord(cost);
+                };
+                unit["return_energy"] = cost_shown(aircraft->predicted_return_energy);
+                unit["return_material"] = cost_shown(aircraft->predicted_return_material);
                 unit["return_time_ms"] = aircraft->predicted_return_time_ms;
             }
             if(auto* vessel=simulation.component_manager().get_component<rts::NavalVessel>(id)) {
-                unit["kind"]="sea"; unit["fuel"]=vessel->fuel; unit["max_fuel"]=vessel->max_fuel;
+                unit["kind"]="sea"; unit["fuel"]=rts::to_coord(vessel->fuel); unit["max_fuel"]=rts::to_coord(vessel->max_fuel);
                 unit["stranded"]=vessel->is_stranded;
             }
             units.append(unit);

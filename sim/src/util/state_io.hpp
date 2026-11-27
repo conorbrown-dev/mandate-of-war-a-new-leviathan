@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "mow/sim/amount.hpp"
 #include "mow/sim/bytes.hpp"
 
 namespace rts::state_io {
@@ -27,6 +28,9 @@ inline float get_f32(mow::sim::ByteReader& in) {
     std::memcpy(&v, &bits, sizeof(v));
     return v;
 }
+
+inline void put_amount(mow::sim::ByteWriter& out, mow::sim::Amount v) { out.i64(v.raw()); }
+inline mow::sim::Amount get_amount(mow::sim::ByteReader& in) { return mow::sim::Amount::from_raw(in.i64()); }
 
 inline void put_f64(mow::sim::ByteWriter& out, double v) {
     std::uint64_t bits = 0;

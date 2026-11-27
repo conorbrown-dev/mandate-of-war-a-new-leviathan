@@ -1,19 +1,20 @@
 #pragma once
 
 #include "ecs/entity.hpp"
+#include "simulation/coord.hpp"
 
 namespace rts {
 
 struct Aircraft {
     float x, y;
-    float fuel;
-    float max_fuel;
-    float fuel_consumption_rate;
-    float material;
-    float max_material;
-    float material_consumption_rate;
-    float ammunition;
-    float max_ammunition;
+    Amount fuel;
+    Amount max_fuel;
+    Amount fuel_consumption_rate;       // per second
+    Amount material;
+    Amount max_material;
+    Amount material_consumption_rate;   // per second
+    Amount ammunition;
+    Amount max_ammunition;
     float cruise_speed;
     uint32_t airborne_ticks;
     uint32_t max_airborne_ticks;   // 0: no limit
@@ -41,8 +42,8 @@ struct Aircraft {
     } type;
     EntityId target_base;
     EntityId closest_recovery_facility;
-    float predicted_return_energy;
-    float predicted_return_material;
+    Amount predicted_return_energy;     // Amount::max() when there is no way home
+    Amount predicted_return_material;
     float predicted_return_time_ms;
     bool safe_return;
     int queue_slot;

@@ -45,12 +45,12 @@ TEST(aircraft_component_registration) {
     Aircraft aircraft{};
     aircraft.x = 150.0f;
     aircraft.y = 250.0f;
-    aircraft.fuel = 80.0f;
+    aircraft.fuel = to_amount(80.0f);
     aircraft.status = Aircraft::Status::AIRBORNE;
     component_manager.add_component<Aircraft>(aircraft_id, aircraft);
     
     auto* retrieved = component_manager.get_component<Aircraft>(aircraft_id);
-    if (!retrieved || retrieved->fuel != 80.0f)
+    if (!retrieved || to_coord(retrieved->fuel) != 80.0f)
         throw std::runtime_error("aircraft_component_registration");
 }
 
@@ -82,11 +82,11 @@ TEST(naval_vessel_component_registration) {
     NavalVessel vessel{};
     vessel.x = 350.0f;
     vessel.y = 450.0f;
-    vessel.fuel = 400.0f;
+    vessel.fuel = to_amount(400.0f);
     component_manager.add_component<NavalVessel>(naval_vessel_id, vessel);
     
     auto* retrieved = component_manager.get_component<NavalVessel>(naval_vessel_id);
-    if (!retrieved || retrieved->fuel != 400.0f)
+    if (!retrieved || to_coord(retrieved->fuel) != 400.0f)
         throw std::runtime_error("naval_vessel_component_registration");
 }
 
@@ -159,8 +159,8 @@ TEST(aircraft_endurance_update) {
     EntityId airbase_id = 1;
     
     Aircraft aircraft{};
-    aircraft.fuel = 50.0f;
-    aircraft.fuel_consumption_rate = 0.5f;
+    aircraft.fuel = to_amount(50.0f);
+    aircraft.fuel_consumption_rate = to_amount(0.5f);
     aircraft.status = Aircraft::Status::AIRBORNE;
     component_manager.add_component<Aircraft>(aircraft_id, aircraft);
     component_manager.add_component<Airbase>(airbase_id, Airbase{});
@@ -171,7 +171,7 @@ TEST(aircraft_endurance_update) {
     for_ms(1000, [&] { manager.update_aircraft_endurance(aircraft_id); });
     
     aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
-    if (std::abs(aircraft_ptr->fuel - 49.5f) > 0.001f)
+    if (std::abs(to_coord(aircraft_ptr->fuel) - 49.5f) > 0.001f)
         throw std::runtime_error("aircraft_endurance_update");
 }
 
@@ -184,8 +184,8 @@ TEST(aircraft_endurance_crash) {
     EntityId airbase_id = 1;
     
     Aircraft aircraft{};
-    aircraft.fuel = 0.0f;
-    aircraft.fuel_consumption_rate = 1.0f;
+    aircraft.fuel = to_amount(0.0f);
+    aircraft.fuel_consumption_rate = to_amount(1.0f);
     aircraft.status = Aircraft::Status::AIRBORNE;
     component_manager.add_component<Aircraft>(aircraft_id, aircraft);
     component_manager.add_component<Airbase>(airbase_id, Airbase{});
@@ -209,8 +209,8 @@ TEST(naval_vessel_endurance_stranded) {
     EntityId recovery_id = 6;
     
     NavalVessel vessel{};
-    vessel.fuel = 1.0f;
-    vessel.fuel_consumption_rate = 2.0f;
+    vessel.fuel = to_amount(1.0f);
+    vessel.fuel_consumption_rate = to_amount(2.0f);
     component_manager.add_component<NavalVessel>(naval_vessel_id, vessel);
     component_manager.add_component<Recovered>(recovery_id, Recovered{});
     
@@ -233,18 +233,18 @@ TEST(naval_vessel_resupply) {
     EntityId carrier_id = 3;
     
     NavalVessel vessel{};
-    vessel.fuel = 100.0f;
-    vessel.max_fuel = 500.0f;
+    vessel.fuel = to_amount(100.0f);
+    vessel.max_fuel = to_amount(500.0f);
     component_manager.add_component<NavalVessel>(naval_vessel_id, vessel);
     component_manager.add_component<Recovered>(recovery_id, Recovered{});
     component_manager.add_component<Carrier>(carrier_id, Carrier{});
     
     auto* vessel_ptr = component_manager.get_component<NavalVessel>(naval_vessel_id);
     
-    manager.resupply_naval_vessel(naval_vessel_id, 100.0f);
+    manager.resupply_naval_vessel(naval_vessel_id, Amount::from_int(100));
     
     vessel_ptr = component_manager.get_component<NavalVessel>(naval_vessel_id);
-    if (vessel_ptr->fuel != 200.0f)
+    if (to_coord(vessel_ptr->fuel) != 200.0f)
         throw std::runtime_error("naval_vessel_resupply");
 }
 
@@ -363,23 +363,23 @@ TEST(fixed_wing_airbase_lifecycle) {
     airbase.runway_capacity = 1;
     airbase.refuel_rate = 100;
     airbase.rearm_rate = 20;
-    airbase.max_fuel = 1000.0f;
-    airbase.current_fuel = 500.0f;
-    airbase.max_munitions = 100.0f;
-    airbase.current_munitions = 50.0f;
+    airbase.max_fuel = to_amount(1000.0f);
+    airbase.current_fuel = to_amount(500.0f);
+    airbase.max_munitions = to_amount(100.0f);
+    airbase.current_munitions = to_amount(50.0f);
     airbase.runway_usable = false;
     manager.add_airbase(airbase_id, airbase);
 
     Aircraft aircraft{};
     aircraft.x = airbase.x;
     aircraft.y = airbase.y;
-    aircraft.fuel = 100.0f;
-    aircraft.max_fuel = 100.0f;
-    aircraft.fuel_consumption_rate = 1.0f;
-    aircraft.material = 10.0f;
-    aircraft.max_material = 10.0f;
-    aircraft.ammunition = 10.0f;
-    aircraft.max_ammunition = 10.0f;
+    aircraft.fuel = to_amount(100.0f);
+    aircraft.max_fuel = to_amount(100.0f);
+    aircraft.fuel_consumption_rate = to_amount(1.0f);
+    aircraft.material = to_amount(10.0f);
+    aircraft.max_material = to_amount(10.0f);
+    aircraft.ammunition = to_amount(10.0f);
+    aircraft.max_ammunition = to_amount(10.0f);
     aircraft.status = Aircraft::Status::ON_GROUND;
     aircraft.mission = Aircraft::Mission::REFUEL;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
@@ -393,7 +393,7 @@ TEST(fixed_wing_airbase_lifecycle) {
     auto* aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
     if (!aircraft_ptr || aircraft_ptr->status != Aircraft::Status::QUEUED_FOR_TAKEOFF ||
         manager.takeoff_queue_size(airbase_id) != 1 || manager.active_runway_operations(airbase_id) != 0 ||
-        aircraft_ptr->fuel != 100.0f)
+        to_coord(aircraft_ptr->fuel) != 100.0f)
         throw std::runtime_error("unusable_runway_did_not_hold_takeoff");
 
     if (!manager.set_airbase_runway_usable(airbase_id, true))
@@ -407,9 +407,9 @@ TEST(fixed_wing_airbase_lifecycle) {
         aircraft_ptr->mission != Aircraft::Mission::PATROL)
         throw std::runtime_error("takeoff_did_not_reach_mission_state");
 
-    aircraft_ptr->fuel = 20.0f;
-    aircraft_ptr->material = 0.0f;
-    aircraft_ptr->ammunition = 0.0f;
+    aircraft_ptr->fuel = to_amount(20.0f);
+    aircraft_ptr->material = to_amount(0.0f);
+    aircraft_ptr->ammunition = to_amount(0.0f);
     if (!manager.order_aircraft_return(aircraft_id, airbase_id) ||
         aircraft_ptr->status != Aircraft::Status::RETURNING)
         throw std::runtime_error("aircraft_return_order_failed");
@@ -432,15 +432,15 @@ TEST(fixed_wing_airbase_lifecycle) {
         aircraft_ptr->x != airbase.x || aircraft_ptr->y != airbase.y)
         throw std::runtime_error("landing_did_not_enter_recovery");
 
-    const float fuel_before_service = aircraft_ptr->fuel;
+    const Amount fuel_before_service = aircraft_ptr->fuel;
     for_ms(1000, [&] { manager.update_all(); });
     auto* airbase_ptr = component_manager.get_component<Airbase>(airbase_id);
     if (aircraft_ptr->status != Aircraft::Status::ON_GROUND ||
         aircraft_ptr->fuel != aircraft_ptr->max_fuel ||
         aircraft_ptr->material != aircraft_ptr->max_material ||
         aircraft_ptr->ammunition != aircraft_ptr->max_ammunition ||
-        std::abs(airbase_ptr->current_fuel - (500.0f - (100.0f - fuel_before_service))) > 0.001f ||
-        airbase_ptr->current_munitions != 30.0f)
+        airbase_ptr->current_fuel != Amount::from_int(500) - (Amount::from_int(100) - fuel_before_service) ||
+        to_coord(airbase_ptr->current_munitions) != 30.0f)
         throw std::runtime_error("aircraft_refuel_rearm_failed");
 }
 
@@ -457,9 +457,9 @@ TEST(airbase_runway_capacity_is_fifo) {
 
     for (EntityId aircraft_id : {EntityId{31}, EntityId{32}}) {
         Aircraft aircraft{};
-        aircraft.fuel = 100.0f;
-        aircraft.max_fuel = 100.0f;
-        aircraft.fuel_consumption_rate = 0.0f;
+        aircraft.fuel = to_amount(100.0f);
+        aircraft.max_fuel = to_amount(100.0f);
+        aircraft.fuel_consumption_rate = to_amount(0.0f);
         aircraft.type = Aircraft::Type::CONVENTIONAL;
         aircraft.status = Aircraft::Status::ON_GROUND;
         aircraft.target_base = INVALID_ENTITY;
@@ -504,12 +504,12 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     Aircraft aircraft{};
     aircraft.x = 0.0f;
     aircraft.y = 0.0f;
-    aircraft.fuel = 10.0f;
-    aircraft.max_fuel = 10.0f;
-    aircraft.fuel_consumption_rate = 2.0f;
-    aircraft.material = 2.0f;
-    aircraft.max_material = 2.0f;
-    aircraft.material_consumption_rate = 0.5f;
+    aircraft.fuel = to_amount(10.0f);
+    aircraft.max_fuel = to_amount(10.0f);
+    aircraft.fuel_consumption_rate = to_amount(2.0f);
+    aircraft.material = to_amount(2.0f);
+    aircraft.max_material = to_amount(2.0f);
+    aircraft.material_consumption_rate = to_amount(0.5f);
     aircraft.cruise_speed = 100.0f;
     aircraft.max_airborne_ticks = 100;
     aircraft.status = Aircraft::Status::AIRBORNE;
@@ -521,19 +521,19 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     auto* aircraft_ptr = component_manager.get_component<Aircraft>(42);
     if (initial.facility_id != 41 || !initial.safe ||
         std::abs(initial.distance - 125.0f) > 0.001f ||
-        std::abs(initial.energy_cost - 2.5f) > 0.001f ||
-        std::abs(initial.material_cost - 0.625f) > 0.001f ||
+        std::abs(to_coord(initial.energy_cost) - 2.5f) > 0.001f ||
+        std::abs(to_coord(initial.material_cost) - 0.625f) > 0.001f ||
         std::abs(initial.flight_time_ms - 1250.0f) > 0.001f ||
         aircraft_ptr->closest_recovery_facility != 41 || !aircraft_ptr->safe_return ||
         pathfinding.flow_field_generation_count() != 0 || manager.safe_return_cache_misses() != 1)
         throw std::runtime_error("initial_safe_return_estimate_incorrect");
 
-    aircraft_ptr->fuel = 2.0f;
+    aircraft_ptr->fuel = to_amount(2.0f);
     const SafeReturnEstimate cached_unsafe = manager.estimate_safe_return(42, pathfinding);
     if (cached_unsafe.safe || aircraft_ptr->safe_return || manager.safe_return_cache_hits() != 1)
         throw std::runtime_error("cached_safe_return_did_not_recheck_reserves");
 
-    aircraft_ptr->fuel = 10.0f;
+    aircraft_ptr->fuel = to_amount(10.0f);
     aircraft_ptr->x = 10.0f;
     const SafeReturnEstimate nearby_cached = manager.estimate_safe_return(42, pathfinding);
     if (!nearby_cached.safe || manager.safe_return_cache_hits() != 2)
@@ -565,12 +565,12 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     Aircraft aircraft{};
     aircraft.x = 0.0f;
     aircraft.y = 0.0f;
-    aircraft.fuel = 20.0f;
-    aircraft.max_fuel = 20.0f;
-    aircraft.fuel_consumption_rate = 2.0f;
-    aircraft.material = 10.0f;
-    aircraft.max_material = 10.0f;
-    aircraft.material_consumption_rate = 1.0f;
+    aircraft.fuel = to_amount(20.0f);
+    aircraft.max_fuel = to_amount(20.0f);
+    aircraft.fuel_consumption_rate = to_amount(2.0f);
+    aircraft.material = to_amount(10.0f);
+    aircraft.max_material = to_amount(10.0f);
+    aircraft.material_consumption_rate = to_amount(1.0f);
     aircraft.cruise_speed = 100.0f;
     aircraft.max_airborne_ticks = 200;
     aircraft.status = Aircraft::Status::AIRBORNE;
@@ -579,19 +579,19 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
 
     frame_ms(simulation, 1000);
     auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft_entity.id);
-    if (!aircraft_ptr || std::abs(aircraft_ptr->fuel - 19.5f) > 0.001f ||
-        std::abs(aircraft_ptr->material - 9.75f) > 0.001f ||
+    if (!aircraft_ptr || std::abs(to_coord(aircraft_ptr->fuel) - 19.5f) > 0.001f ||
+        std::abs(to_coord(aircraft_ptr->material) - 9.75f) > 0.001f ||
         aircraft_ptr->airborne_ticks != 5 ||
         aircraft_ptr->closest_recovery_facility != 50 || !aircraft_ptr->safe_return ||
         simulation.logistics_manager().safe_return_cache_hits() == 0)
         throw std::runtime_error("simulation_aircraft_range_update_failed");
 
-    const float airborne_fuel = aircraft_ptr->fuel;
-    const float airborne_material = aircraft_ptr->material;
+    const float airborne_fuel = to_coord(aircraft_ptr->fuel);
+    const float airborne_material = to_coord(aircraft_ptr->material);
     const uint32_t airborne_ticks = aircraft_ptr->airborne_ticks;
     aircraft_ptr->status = Aircraft::Status::ON_GROUND;
     simulation.step();
-    if (aircraft_ptr->fuel != airborne_fuel || aircraft_ptr->material != airborne_material ||
+    if (to_coord(aircraft_ptr->fuel) != airborne_fuel || to_coord(aircraft_ptr->material) != airborne_material ||
         aircraft_ptr->airborne_ticks != airborne_ticks)
         throw std::runtime_error("grounded_aircraft_consumed_endurance");
 }
@@ -657,11 +657,11 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
     Aircraft aircraft{};
     aircraft.x = 0.0f;
     aircraft.y = 0.0f;
-    aircraft.fuel = 0.05f;
-    aircraft.max_fuel = 1.0f;
-    aircraft.fuel_consumption_rate = 2.0f;
-    aircraft.material = 1.0f;
-    aircraft.max_material = 1.0f;
+    aircraft.fuel = to_amount(0.05f);
+    aircraft.max_fuel = to_amount(1.0f);
+    aircraft.fuel_consumption_rate = to_amount(2.0f);
+    aircraft.material = to_amount(1.0f);
+    aircraft.max_material = to_amount(1.0f);
     aircraft.cruise_speed = 100.0f;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
@@ -691,10 +691,10 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
 
     const Entity aircraft_entity = simulation.create_unit(0.0f, 0.0f);
     Aircraft aircraft{};
-    aircraft.fuel = 100.0f;
-    aircraft.max_fuel = 100.0f;
-    aircraft.material = 100.0f;
-    aircraft.max_material = 100.0f;
+    aircraft.fuel = to_amount(100.0f);
+    aircraft.max_fuel = to_amount(100.0f);
+    aircraft.material = to_amount(100.0f);
+    aircraft.max_material = to_amount(100.0f);
     aircraft.cruise_speed = 100.0f;
     aircraft.max_airborne_ticks = 2;
     aircraft.status = Aircraft::Status::AIRBORNE;
@@ -755,7 +755,7 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
         fighter_aircraft->type != Aircraft::Type::CONVENTIONAL ||
         vtol_aircraft->type != Aircraft::Type::VTOL ||
         vtol_aircraft->range != vtol.operational_range ||
-        vtol_aircraft->max_ammunition != vtol.payload)
+        to_coord(vtol_aircraft->max_ammunition) != vtol.payload)
         throw std::runtime_error("air_prototype_spawn_mapping_failed");
 
     if (simulation.logistics_manager().launch_vtol(fighter_id) ||
@@ -788,10 +788,10 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     carrier.runway_capacity = 1;
     carrier.refuel_rate = 100;
     carrier.rearm_rate = 20;
-    carrier.max_fuel = 1000.0f;
-    carrier.current_fuel = 500.0f;
-    carrier.max_munitions = 100.0f;
-    carrier.current_munitions = 50.0f;
+    carrier.max_fuel = to_amount(1000.0f);
+    carrier.current_fuel = to_amount(500.0f);
+    carrier.max_munitions = to_amount(100.0f);
+    carrier.current_munitions = to_amount(50.0f);
     carrier.runway_usable = true;
     carrier.deck_capacity = 1;
     carrier.max_speed = 30.0f;
@@ -800,13 +800,13 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     Aircraft first{};
     first.x = carrier.x;
     first.y = carrier.y;
-    first.fuel = 100.0f;
-    first.max_fuel = 100.0f;
-    first.fuel_consumption_rate = 1.0f;
-    first.material = 10.0f;
-    first.max_material = 10.0f;
-    first.ammunition = 10.0f;
-    first.max_ammunition = 10.0f;
+    first.fuel = to_amount(100.0f);
+    first.max_fuel = to_amount(100.0f);
+    first.fuel_consumption_rate = to_amount(1.0f);
+    first.material = to_amount(10.0f);
+    first.max_material = to_amount(10.0f);
+    first.ammunition = to_amount(10.0f);
+    first.max_ammunition = to_amount(10.0f);
     first.cruise_speed = 100.0f;
     first.max_airborne_ticks = 200;
     first.status = Aircraft::Status::ON_GROUND;
@@ -855,9 +855,9 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
         manager.carrier_deck_occupancy(carrier_id) != 0 || carrier_ptr->deck_occupancy != 0)
         throw std::runtime_error("carrier_launch_did_not_free_capacity");
 
-    first_ptr->fuel = 20.0f;
-    first_ptr->material = 0.0f;
-    first_ptr->ammunition = 0.0f;
+    first_ptr->fuel = to_amount(20.0f);
+    first_ptr->material = to_amount(0.0f);
+    first_ptr->ammunition = to_amount(0.0f);
     first_ptr->x = carrier_ptr->x;
     first_ptr->y = carrier_ptr->y;
     auto* second_ptr = component_manager.get_component<Aircraft>(second_aircraft_id);
@@ -889,13 +889,13 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
         manager.carrier_recovery_reservations(carrier_id) != 0)
         throw std::runtime_error("carrier_recovery_did_not_store_aircraft");
 
-    const float fuel_before_service = first_ptr->fuel;
+    const Amount fuel_before_service = first_ptr->fuel;
     for_ms(1000, [&] { manager.update_all(); });
     if (first_ptr->status != Aircraft::Status::ON_GROUND ||
         first_ptr->fuel != first_ptr->max_fuel ||
         first_ptr->material != first_ptr->max_material ||
         first_ptr->ammunition != first_ptr->max_ammunition ||
-        std::abs(carrier_ptr->current_fuel - (500.0f - (100.0f - fuel_before_service))) > 0.001f ||
-        carrier_ptr->current_munitions != 30.0f)
+        carrier_ptr->current_fuel != Amount::from_int(500) - (Amount::from_int(100) - fuel_before_service) ||
+        to_coord(carrier_ptr->current_munitions) != 30.0f)
         throw std::runtime_error("carrier_refuel_rearm_failed");
 }

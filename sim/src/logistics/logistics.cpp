@@ -14,7 +14,7 @@ bool LogisticsManager::is_safe_return(EntityId aircraft_id, const Pathfinding& p
     return estimate_safe_return(aircraft_id, pathfinding).safe;
 }
 
-float LogisticsManager::estimate_return_cost(EntityId aircraft_id, const Pathfinding& pathfinding) {
+Amount LogisticsManager::estimate_return_cost(EntityId aircraft_id, const Pathfinding& pathfinding) {
     return estimate_safe_return(aircraft_id, pathfinding).energy_cost;
 }
 
@@ -29,8 +29,7 @@ bool LogisticsManager::is_in_powered_flight(Aircraft::Status status) {
 bool LogisticsManager::has_safe_return_reserves(
     const Aircraft& aircraft,
     const SafeReturnEstimate& estimate) {
-    if (estimate.facility_id == INVALID_ENTITY || !is_finite(estimate.energy_cost) ||
-        !is_finite(estimate.material_cost) || !is_finite(estimate.flight_time_ms)) {
+    if (estimate.facility_id == INVALID_ENTITY || !is_finite(estimate.flight_time_ms)) {
         return false;
     }
 
@@ -63,8 +62,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     if (!aircraft || !is_in_powered_flight(aircraft->status) ||
         !is_finite(aircraft->x) || !is_finite(aircraft->y) ||
         !is_finite(aircraft->cruise_speed) || aircraft->cruise_speed <= 0.0f ||
-        !is_finite(aircraft->fuel_consumption_rate) || aircraft->fuel_consumption_rate < 0.0f ||
-        !is_finite(aircraft->material_consumption_rate) || aircraft->material_consumption_rate < 0.0f) {
+        aircraft->fuel_consumption_rate < Amount::zero() || aircraft->material_consumption_rate < Amount::zero()) {
         if (aircraft) {
             apply_safe_return_diagnostics(*aircraft, unavailable);
         }
@@ -74,11 +72,11 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     if (aircraft->type == Aircraft::Type::VTOL) {
         SafeReturnEstimate estimate;
         estimate.distance = 0.0f;
-        estimate.energy_cost = 0.0f;
-        estimate.material_cost = 0.0f;
+        estimate.energy_cost = Amount::zero();
+        estimate.material_cost = Amount::zero();
         estimate.flight_time_ms = 0.0f;
-        estimate.safe = aircraft->fuel > 0.0f &&
-            (aircraft->material_consumption_rate <= 0.0f || aircraft->material > 0.0f) &&
+        estimate.safe = aircraft->fuel > Amount::zero() &&
+            (aircraft->material_consumption_rate <= Amount::zero() || aircraft->material > Amount::zero()) &&
             (aircraft->max_airborne_ticks == 0 ||
              aircraft->airborne_ticks < aircraft->max_airborne_ticks);
         apply_safe_return_diagnostics(*aircraft, estimate);
@@ -161,8 +159,9 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     estimate.distance = travel_distance + SAFE_RETURN_DISTANCE_RESERVE;
     const float flight_time_seconds = estimate.distance / aircraft->cruise_speed;
     estimate.flight_time_ms = flight_time_seconds * 1000.0f;
-    estimate.energy_cost = flight_time_seconds * aircraft->fuel_consumption_rate;
-    estimate.material_cost = flight_time_seconds * aircraft->material_consumption_rate;
+    const Fixed flight_seconds = to_fixed(flight_time_seconds);
+    estimate.energy_cost = mow::sim::times(aircraft->fuel_consumption_rate, flight_seconds);
+    estimate.material_cost = mow::sim::times(aircraft->material_consumption_rate, flight_seconds);
     estimate.safe = has_safe_return_reserves(*aircraft, estimate);
 
     safe_return_cache_[aircraft_id] = {
@@ -475,17 +474,17 @@ void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id) {
         return;
     }
 
-    aircraft->fuel -= aircraft->fuel_consumption_rate * kTickSeconds;
-    aircraft->material -= aircraft->material_consumption_rate * kTickSeconds;
+    aircraft->fuel -= mow::sim::per_tick(aircraft->fuel_consumption_rate);
+    aircraft->material -= mow::sim::per_tick(aircraft->material_consumption_rate);
     ++aircraft->airborne_ticks;
 
-    const bool energy_exhausted = aircraft->fuel <= 0.0f;
-    const bool material_exhausted = aircraft->material_consumption_rate > 0.0f &&
-                                    aircraft->material <= 0.0f;
+    const bool energy_exhausted = aircraft->fuel <= Amount::zero();
+    const bool material_exhausted = aircraft->material_consumption_rate > Amount::zero() &&
+                                    aircraft->material <= Amount::zero();
     const bool time_exhausted = aircraft->max_airborne_ticks > 0 &&
                                 aircraft->airborne_ticks >= aircraft->max_airborne_ticks;
-    aircraft->fuel = std::max(0.0f, aircraft->fuel);
-    aircraft->material = std::max(0.0f, aircraft->material);
+    aircraft->fuel = mow::sim::max(Amount::zero(), aircraft->fuel);
+    aircraft->material = mow::sim::max(Amount::zero(), aircraft->material);
     if (energy_exhausted || material_exhausted || time_exhausted) {
         aircraft->status = Aircraft::Status::CRASHED;
         aircraft->safe_return = false;
@@ -503,11 +502,10 @@ void LogisticsManager::update_naval_endurance(EntityId vessel_id) {
         return;
     }
 
-    const auto tick_consumption = vessel->fuel_consumption_rate * kTickSeconds;
-    vessel->fuel -= tick_consumption;
+    vessel->fuel -= mow::sim::per_tick(vessel->fuel_consumption_rate);
 
-    if (vessel->fuel <= 0) {
-        vessel->fuel = 0;
+    if (vessel->fuel <= Amount::zero()) {
+        vessel->fuel = Amount::zero();
         vessel->is_stranded = true;
     }
 }
@@ -860,32 +858,24 @@ void LogisticsManager::update_recovering_aircraft(
                 return true;
             }
 
-            const float fuel_needed = std::max(0.0f, aircraft->max_fuel - aircraft->fuel);
-            const float fuel_transfer = std::min({
-                fuel_needed,
-                static_cast<float>(std::max(0, flight_deck->refuel_rate)) * kTickSeconds,
-                std::max(0.0f, flight_deck->current_fuel)
-            });
+            const auto a_tick_of = [](int per_second) { return mow::sim::per_tick(Amount::from_int(std::max(0, per_second))); };
+            const Amount fuel_transfer = mow::sim::min(
+                mow::sim::max(Amount::zero(), aircraft->max_fuel - aircraft->fuel),
+                mow::sim::min(a_tick_of(flight_deck->refuel_rate), mow::sim::max(Amount::zero(), flight_deck->current_fuel)));
             aircraft->fuel += fuel_transfer;
             flight_deck->current_fuel -= fuel_transfer;
 
-            float rearm_budget = static_cast<float>(std::max(0, flight_deck->rearm_rate)) * kTickSeconds;
-            const float material_needed = std::max(0.0f, aircraft->max_material - aircraft->material);
-            const float material_transfer = std::min({
-                material_needed,
-                rearm_budget,
-                std::max(0.0f, flight_deck->current_munitions)
-            });
+            Amount rearm_budget = a_tick_of(flight_deck->rearm_rate);
+            const Amount material_transfer = mow::sim::min(
+                mow::sim::max(Amount::zero(), aircraft->max_material - aircraft->material),
+                mow::sim::min(rearm_budget, mow::sim::max(Amount::zero(), flight_deck->current_munitions)));
             aircraft->material += material_transfer;
             flight_deck->current_munitions -= material_transfer;
             rearm_budget -= material_transfer;
 
-            const float ammunition_needed = std::max(0.0f, aircraft->max_ammunition - aircraft->ammunition);
-            const float ammunition_transfer = std::min({
-                ammunition_needed,
-                rearm_budget,
-                std::max(0.0f, flight_deck->current_munitions)
-            });
+            const Amount ammunition_transfer = mow::sim::min(
+                mow::sim::max(Amount::zero(), aircraft->max_ammunition - aircraft->ammunition),
+                mow::sim::min(rearm_budget, mow::sim::max(Amount::zero(), flight_deck->current_munitions)));
             aircraft->ammunition += ammunition_transfer;
             flight_deck->current_munitions -= ammunition_transfer;
 
@@ -1046,14 +1036,14 @@ void LogisticsManager::add_aircraft(EntityId aircraft_id, float x, float y, floa
     Aircraft aircraft{};
     aircraft.x = x;
     aircraft.y = y;
-    aircraft.fuel = fuel;
-    aircraft.max_fuel = 100.0f;
-    aircraft.fuel_consumption_rate = 0.5f;
-    aircraft.material = 20.0f;
-    aircraft.max_material = 20.0f;
-    aircraft.material_consumption_rate = 0.02f;
-    aircraft.ammunition = 10.0f;
-    aircraft.max_ammunition = 10.0f;
+    aircraft.fuel = to_amount(fuel);
+    aircraft.max_fuel = Amount::from_int(100);
+    aircraft.fuel_consumption_rate = Amount::from_ratio(1, 2);
+    aircraft.material = Amount::from_int(20);
+    aircraft.max_material = Amount::from_int(20);
+    aircraft.material_consumption_rate = Amount::from_ratio(2, 100);
+    aircraft.ammunition = Amount::from_int(10);
+    aircraft.max_ammunition = Amount::from_int(10);
     aircraft.cruise_speed = 100.0f;
     aircraft.airborne_ticks = 0;
     aircraft.max_airborne_ticks = 240 * mow::sim::kTicksPerSecond;
@@ -1062,8 +1052,8 @@ void LogisticsManager::add_aircraft(EntityId aircraft_id, float x, float y, floa
     aircraft.mission = Aircraft::Mission::PATROL;
     aircraft.target_base = INVALID_ENTITY;
     aircraft.closest_recovery_facility = INVALID_ENTITY;
-    aircraft.predicted_return_energy = std::numeric_limits<float>::infinity();
-    aircraft.predicted_return_material = std::numeric_limits<float>::infinity();
+    aircraft.predicted_return_energy = Amount::max();
+    aircraft.predicted_return_material = Amount::max();
     aircraft.predicted_return_time_ms = std::numeric_limits<float>::infinity();
     aircraft.safe_return = false;
     aircraft.queue_slot = -1;
@@ -1079,15 +1069,15 @@ void LogisticsManager::add_naval_vessel(EntityId vessel_id, float x, float y, fl
     NavalVessel vessel{};
     vessel.x = x;
     vessel.y = y;
-    vessel.fuel = fuel;
-    vessel.max_fuel = 500.0f;
-    vessel.fuel_consumption_rate = 2.0f;
+    vessel.fuel = to_amount(fuel);
+    vessel.max_fuel = Amount::from_int(500);
+    vessel.fuel_consumption_rate = Amount::from_int(2);
     vessel.is_stranded = false;
     
     component_manager_->add_component<NavalVessel>(vessel_id, vessel);
 }
 
-void LogisticsManager::resupply_naval_vessel(EntityId vessel_id, float amount) {
+void LogisticsManager::resupply_naval_vessel(EntityId vessel_id, Amount fuel) {
     if (!component_manager_) {
         return;
     }
@@ -1097,8 +1087,8 @@ void LogisticsManager::resupply_naval_vessel(EntityId vessel_id, float amount) {
         return;
     }
     
-    vessel->fuel = std::min(vessel->max_fuel, vessel->fuel + amount);
-    if (vessel->is_stranded && vessel->fuel > 10.0f) {
+    vessel->fuel = mow::sim::min(vessel->max_fuel, vessel->fuel + fuel);
+    if (vessel->is_stranded && vessel->fuel > Amount::from_int(10)) {
         vessel->is_stranded = false;
     }
 }
@@ -1161,14 +1151,14 @@ bool LogisticsManager::verify_safe_return_calculation(EntityId aircraft_id, cons
         return false;
     }
 
-    float current_fuel = aircraft->fuel;
-    float est_cost = estimate_return_cost(aircraft_id, pathfinding);
+    const Amount current_fuel = aircraft->fuel;
+    const Amount est_cost = estimate_return_cost(aircraft_id, pathfinding);
 
-    if (current_fuel == 0.0f) {
-        return est_cost == std::numeric_limits<float>::infinity();
+    if (current_fuel == Amount::zero()) {
+        return est_cost == Amount::max();
     }
 
-    bool safe = current_fuel >= est_cost * (1.0f - tolerance);
+    bool safe = current_fuel >= mow::sim::times(est_cost, to_fixed(1.0f - tolerance));
     return safe;
 }
 
@@ -1183,7 +1173,7 @@ bool LogisticsManager::verify_crashed_state(EntityId aircraft_id, float expected
     }
 
     bool crashed = aircraft->status == Aircraft::Status::CRASHED;
-    bool fuel_check = aircraft->fuel <= expected_fuel_threshold;
+    bool fuel_check = aircraft->fuel <= to_amount(expected_fuel_threshold);
 
     return crashed && fuel_check;
 }
@@ -1199,7 +1189,7 @@ bool LogisticsManager::verify_stranded_state(EntityId vessel_id, float expected_
     }
 
     bool stranded = vessel->is_stranded;
-    bool fuel_check = vessel->fuel <= expected_fuel_threshold;
+    bool fuel_check = vessel->fuel <= to_amount(expected_fuel_threshold);
 
     return stranded && fuel_check;
 }

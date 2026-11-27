@@ -42,6 +42,8 @@ using state_io::get_ids;
 using state_io::get_string;
 using state_io::plausible;
 using state_io::put_f32;
+using state_io::get_amount;
+using state_io::put_amount;
 using state_io::put_string;
 
 // An enum is one byte on the wire and must be below `count`.
@@ -127,7 +129,7 @@ void ReinforcementDelivery::write(ByteWriter& out) const {
     out.boolean(delivery_completed_);
     put_string(out, reason_);
     out.u8(static_cast<uint8_t>(package_.unit_type));
-    out.i64(package_.material_cost.raw());
+    put_amount(out, package_.material_cost);
     out.u32(package_.delivery_ticks);
 }
 
@@ -265,12 +267,12 @@ void LogisticsManager::write(ByteWriter& out) const {
         put_f32(out, entry.x); put_f32(out, entry.y);
         put_f32(out, entry.facility_x); put_f32(out, entry.facility_y);
         put_f32(out, entry.cruise_speed);
-        put_f32(out, entry.energy_rate); put_f32(out, entry.material_rate);
+        put_amount(out, entry.energy_rate); put_amount(out, entry.material_rate);
         out.u64(entry.facility_revision);
         out.u32(entry.estimate.facility_id);
         put_f32(out, entry.estimate.distance);
-        put_f32(out, entry.estimate.energy_cost);
-        put_f32(out, entry.estimate.material_cost);
+        put_amount(out, entry.estimate.energy_cost);
+        put_amount(out, entry.estimate.material_cost);
         put_f32(out, entry.estimate.flight_time_ms);
         out.boolean(entry.estimate.safe);
     }
@@ -429,7 +431,7 @@ bool ReinforcementDelivery::read(ByteReader& in) {
     delivery_completed_ = in.boolean();
     if (!get_string(in, reason_)) return false;
     package_.unit_type = static_cast<UnitType>(in.u8());   // unit types are data-driven
-    package_.material_cost = Amount::from_raw(in.i64());
+    package_.material_cost = get_amount(in);
     package_.delivery_ticks = in.u32();
     return in.ok();
 }
@@ -625,12 +627,12 @@ bool LogisticsManager::read(ByteReader& in) {
         entry.x = get_f32(in); entry.y = get_f32(in);
         entry.facility_x = get_f32(in); entry.facility_y = get_f32(in);
         entry.cruise_speed = get_f32(in);
-        entry.energy_rate = get_f32(in); entry.material_rate = get_f32(in);
+        entry.energy_rate = get_amount(in); entry.material_rate = get_amount(in);
         entry.facility_revision = in.u64();
         entry.estimate.facility_id = in.u32();
         entry.estimate.distance = get_f32(in);
-        entry.estimate.energy_cost = get_f32(in);
-        entry.estimate.material_cost = get_f32(in);
+        entry.estimate.energy_cost = get_amount(in);
+        entry.estimate.material_cost = get_amount(in);
         entry.estimate.flight_time_ms = get_f32(in);
         entry.estimate.safe = in.boolean();
         if (!in.ok() || !safe_return_cache_.emplace(id, entry).second) return false;

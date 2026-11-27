@@ -25,6 +25,8 @@ namespace {
 using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
 using state_io::get_f32;
+using state_io::get_amount;
+using state_io::put_amount;
 using state_io::put_f32;
 
 // FactionId has three values today (see factions.hpp).
@@ -60,11 +62,8 @@ template<> struct Codec<Health> {
 };
 
 template<> struct Codec<Material> {
-    static void write(ByteWriter& out, const Material& c) { out.i64(c.current.raw()); out.i64(c.max.raw()); out.i64(c.generation_rate.raw()); }
-    static bool read(ByteReader& in, Material& c) {
-        c.current = Amount::from_raw(in.i64()); c.max = Amount::from_raw(in.i64()); c.generation_rate = Amount::from_raw(in.i64());
-        return in.ok();
-    }
+    static void write(ByteWriter& out, const Material& c) { put_amount(out, c.current); put_amount(out, c.max); put_amount(out, c.generation_rate); }
+    static bool read(ByteReader& in, Material& c) { c.current = get_amount(in); c.max = get_amount(in); c.generation_rate = get_amount(in); return in.ok(); }
 };
 
 template<> struct Codec<Faction> {
@@ -135,28 +134,28 @@ template<> struct Codec<GroundSteering> {
 template<> struct Codec<Aircraft> {
     static void write(ByteWriter& out, const Aircraft& c) {
         put_f32(out, c.x); put_f32(out, c.y);
-        put_f32(out, c.fuel); put_f32(out, c.max_fuel); put_f32(out, c.fuel_consumption_rate);
-        put_f32(out, c.material); put_f32(out, c.max_material); put_f32(out, c.material_consumption_rate);
-        put_f32(out, c.ammunition); put_f32(out, c.max_ammunition);
+        put_amount(out, c.fuel); put_amount(out, c.max_fuel); put_amount(out, c.fuel_consumption_rate);
+        put_amount(out, c.material); put_amount(out, c.max_material); put_amount(out, c.material_consumption_rate);
+        put_amount(out, c.ammunition); put_amount(out, c.max_ammunition);
         put_f32(out, c.cruise_speed); out.u32(c.airborne_ticks); out.u32(c.max_airborne_ticks);
         put_f32(out, c.range);
         out.u8(static_cast<uint8_t>(c.status)); out.u8(static_cast<uint8_t>(c.mission)); out.u8(static_cast<uint8_t>(c.type));
         out.u32(c.target_base); out.u32(c.closest_recovery_facility);
-        put_f32(out, c.predicted_return_energy); put_f32(out, c.predicted_return_material);
+        put_amount(out, c.predicted_return_energy); put_amount(out, c.predicted_return_material);
         put_f32(out, c.predicted_return_time_ms);
         out.boolean(c.safe_return);
         out.i32(c.queue_slot);
     }
     static bool read(ByteReader& in, Aircraft& c) {
         c.x = get_f32(in); c.y = get_f32(in);
-        c.fuel = get_f32(in); c.max_fuel = get_f32(in); c.fuel_consumption_rate = get_f32(in);
-        c.material = get_f32(in); c.max_material = get_f32(in); c.material_consumption_rate = get_f32(in);
-        c.ammunition = get_f32(in); c.max_ammunition = get_f32(in);
+        c.fuel = get_amount(in); c.max_fuel = get_amount(in); c.fuel_consumption_rate = get_amount(in);
+        c.material = get_amount(in); c.max_material = get_amount(in); c.material_consumption_rate = get_amount(in);
+        c.ammunition = get_amount(in); c.max_ammunition = get_amount(in);
         c.cruise_speed = get_f32(in); c.airborne_ticks = in.u32(); c.max_airborne_ticks = in.u32();
         c.range = get_f32(in);
         if (!read_enum(in, c.status, 9) || !read_enum(in, c.mission, 4) || !read_enum(in, c.type, 2)) return false;
         c.target_base = in.u32(); c.closest_recovery_facility = in.u32();
-        c.predicted_return_energy = get_f32(in); c.predicted_return_material = get_f32(in);
+        c.predicted_return_energy = get_amount(in); c.predicted_return_material = get_amount(in);
         c.predicted_return_time_ms = get_f32(in);
         c.safe_return = in.boolean();
         c.queue_slot = in.i32();
@@ -167,16 +166,16 @@ template<> struct Codec<Aircraft> {
 void write_airbase(ByteWriter& out, const Airbase& c) {
     put_f32(out, c.x); put_f32(out, c.y);
     out.i32(c.runway_capacity); out.i32(c.refuel_rate); out.i32(c.rearm_rate);
-    put_f32(out, c.max_fuel); put_f32(out, c.current_fuel);
-    put_f32(out, c.max_munitions); put_f32(out, c.current_munitions);
+    put_amount(out, c.max_fuel); put_amount(out, c.current_fuel);
+    put_amount(out, c.max_munitions); put_amount(out, c.current_munitions);
     out.boolean(c.runway_usable);
 }
 
 void read_airbase(ByteReader& in, Airbase& c) {
     c.x = get_f32(in); c.y = get_f32(in);
     c.runway_capacity = in.i32(); c.refuel_rate = in.i32(); c.rearm_rate = in.i32();
-    c.max_fuel = get_f32(in); c.current_fuel = get_f32(in);
-    c.max_munitions = get_f32(in); c.current_munitions = get_f32(in);
+    c.max_fuel = get_amount(in); c.current_fuel = get_amount(in);
+    c.max_munitions = get_amount(in); c.current_munitions = get_amount(in);
     c.runway_usable = in.boolean();
 }
 
@@ -204,12 +203,12 @@ template<> struct Codec<Carrier> {
 template<> struct Codec<NavalVessel> {
     static void write(ByteWriter& out, const NavalVessel& c) {
         put_f32(out, c.x); put_f32(out, c.y);
-        put_f32(out, c.fuel); put_f32(out, c.max_fuel); put_f32(out, c.fuel_consumption_rate);
+        put_amount(out, c.fuel); put_amount(out, c.max_fuel); put_amount(out, c.fuel_consumption_rate);
         out.boolean(c.is_stranded);
     }
     static bool read(ByteReader& in, NavalVessel& c) {
         c.x = get_f32(in); c.y = get_f32(in);
-        c.fuel = get_f32(in); c.max_fuel = get_f32(in); c.fuel_consumption_rate = get_f32(in);
+        c.fuel = get_amount(in); c.max_fuel = get_amount(in); c.fuel_consumption_rate = get_amount(in);
         c.is_stranded = in.boolean();
         return in.ok();
     }

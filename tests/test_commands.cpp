@@ -811,7 +811,7 @@ TEST(commands_aircraft_returns_to_airfield_before_fuel_runs_out) {
     check(fighter != INVALID_ENTITY, "bingo test has a landed fighter");
     auto* state = s.component_manager().get_component<Aircraft>(fighter);
     check(state && state->fuel >= state->max_fuel, "landing refuels the aircraft");
-    state->fuel = state->max_fuel * 0.25f;
+    state->fuel = mow::sim::times(state->max_fuel, Fixed::from_ratio(1, 4));
     s.move_unit(fighter, ax + 9000.0f, ay);
     bool landed = false, crashed = false, took_off = false;
     float farthest = 0.0f;
@@ -826,7 +826,7 @@ TEST(commands_aircraft_returns_to_airfield_before_fuel_runs_out) {
     check(!crashed, "aircraft is not lost to fuel exhaustion");
     check(landed, "low-fuel aircraft lands back on the friendly airfield");
     check(farthest > 500.0f, "aircraft actually flew out before turning back");
-    check(state && state->fuel > state->max_fuel * 0.9f, "airfield refuels the returned aircraft");
+    check(state && state->fuel > mow::sim::times(state->max_fuel, Fixed::from_ratio(9, 10)), "airfield refuels the returned aircraft");
 }
 TEST(combat_projectile_pool_recycles_and_hits_between_ticks) {
     SpatialGrid grid(10); ComponentManager components;

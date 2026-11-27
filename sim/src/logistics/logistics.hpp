@@ -5,6 +5,7 @@
 #include <map>
 #include <tuple>
 
+#include "simulation/coord.hpp"
 #include "mow/sim/ticks.hpp"
 #include "ecs/entity.hpp"
 #include "pathfinding/pathfinding.hpp"
@@ -25,8 +26,9 @@ class ComponentManager;
 struct SafeReturnEstimate {
     EntityId facility_id = INVALID_ENTITY;
     float distance = std::numeric_limits<float>::infinity();
-    float energy_cost = std::numeric_limits<float>::infinity();
-    float material_cost = std::numeric_limits<float>::infinity();
+    // Amount::max() when there is no way home.
+    Amount energy_cost = Amount::max();
+    Amount material_cost = Amount::max();
     float flight_time_ms = std::numeric_limits<float>::infinity();
     bool safe = false;
 };
@@ -45,7 +47,7 @@ public:
 
     // Safe-return calculation
     bool is_safe_return(EntityId aircraft_id, const Pathfinding& pathfinding);
-    float estimate_return_cost(EntityId aircraft_id, const Pathfinding& pathfinding);
+    Amount estimate_return_cost(EntityId aircraft_id, const Pathfinding& pathfinding);
     SafeReturnEstimate estimate_safe_return(EntityId aircraft_id, const Pathfinding& pathfinding);
 
     // Recovery facility lookup
@@ -68,7 +70,7 @@ public:
     void update_naval_endurance(EntityId vessel_id);       // one tick
 
     // Resupply
-    void resupply_naval_vessel(EntityId vessel_id, float amount);
+    void resupply_naval_vessel(EntityId vessel_id, Amount fuel);
 
     // Facility management
     void add_airbase(EntityId airbase_id, const Airbase& airbase);
@@ -161,8 +163,8 @@ private:
         float facility_x = 0.0f;
         float facility_y = 0.0f;
         float cruise_speed = 0.0f;
-        float energy_rate = 0.0f;
-        float material_rate = 0.0f;
+        Amount energy_rate;
+        Amount material_rate;
         uint64_t facility_revision = 0;
         SafeReturnEstimate estimate;
     };

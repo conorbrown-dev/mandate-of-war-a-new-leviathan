@@ -64,7 +64,7 @@ TEST(skirmish_logistics_orders_recover_and_resupply) {
     match.update(50);
     for(int i=0;i<159;++i) match.update(50);
     plane=simulation.component_manager().get_component<Aircraft>(aircraft);
-    if (plane) std::cout << "recovery status=" << int(plane->status) << " fuel=" << plane->fuel << " max=" << plane->max_fuel << " x=" << plane->x << " y=" << plane->y << "\n";
+    if (plane) std::cout << "recovery status=" << int(plane->status) << " fuel=" << to_coord(plane->fuel) << " max=" << to_coord(plane->max_fuel) << " x=" << plane->x << " y=" << plane->y << "\n";
     verify(plane && plane->status==Aircraft::Status::ON_GROUND && plane->fuel==plane->max_fuel,"recovery lands and refuels aircraft");
     for(int i=0;i<201;++i) match.update(50);
     auto* boat=simulation.component_manager().get_component<NavalVessel>(vessel);
@@ -74,10 +74,10 @@ TEST(skirmish_logistics_orders_recover_and_resupply) {
     const auto old_material = storage.metal_storage;
     verify(simulation.issue_return_commands({vessel},FactionId::ELITE_PRECISION)==1,"in-range stranded vessel can request paid resupply");
     match.update(50);
-    verify(!boat->is_stranded && boat->fuel>90,"paid resupply restores operational vessel");
+    verify(!boat->is_stranded && to_coord(boat->fuel)>90,"paid resupply restores operational vessel");
     verify(storage.energy_storage < old_energy,"resupply consumes owned energy");
     verify(storage.metal_storage < old_material,"resupply consumes owned material");
-    boat->fuel = 0.0f;
+    boat->fuel = to_amount(0.0f);
     boat->is_stranded = true;
     storage.energy_storage = Amount::zero();
     const auto fuel_before_rejected = boat->fuel;

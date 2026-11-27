@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "ecs/component_manager.hpp"
+#include "logistics/logistics.hpp"
 #include "simulation/coord.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
@@ -70,10 +72,40 @@ TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
     check(previous == Amount::from_int(31000 - 600), "and has cost 600 Materials exactly");
 }
 
+TEST(a_ship_with_a_huge_bunker_still_burns_its_fuel) {
+    // Freighters carry 100,000 and burn 0.001 a second. A floating-point tank that large could not
+    // record so small a burn, so they never used any.
+    ComponentManager components;
+    LogisticsManager logistics;
+    logistics.set_component_manager(&components);
+    const Amount bunker = Amount::from_int(100000);
+    components.add_component<NavalVessel>(7, NavalVessel{0.0f, 0.0f, bunker, bunker, to_amount(0.001f), false});
+    for (int tick = 0; tick < 20 * 300; ++tick) logistics.update_naval_endurance(7);
+    check(bunker - components.get_component<NavalVessel>(7)->fuel == Amount::from_ratio(3, 10), "five minutes burns exactly 0.3");
+}
+
+TEST(an_aircraft_runs_dry_on_the_exact_tick) {
+    ComponentManager components;
+    LogisticsManager logistics;
+    logistics.set_component_manager(&components);
+    Aircraft craft{};
+    craft.fuel = to_amount(3.7f);                      // exactly a hundred seconds of flying
+    craft.fuel_consumption_rate = to_amount(0.037f);
+    craft.status = Aircraft::Status::AIRBORNE;
+    components.add_component<Aircraft>(3, craft);
+    for (int tick = 1; tick < 2000; ++tick) logistics.update_aircraft_endurance(3);
+    check(components.get_component<Aircraft>(3)->status == Aircraft::Status::AIRBORNE, "still flying after 1999 ticks");
+    logistics.update_aircraft_endurance(3);
+    check(components.get_component<Aircraft>(3)->status == Aircraft::Status::CRASHED, "dry on tick 2000, not a tick late");
+}
+
 TEST(todays_unit_data_and_map_values_become_exact_amounts) {
     for (const int whole : {0, 1, 260, 300, 7800, 10000, 50000}) check(to_amount(static_cast<float>(whole)) == Amount::from_int(whole), "whole numbers");
     check(to_amount(0.1f) == Amount::from_ratio(1, 10) && to_amount(0.5f) == Amount::from_ratio(1, 2), "the short decimals");
     check(to_amount(-12.25f) == Amount::from_ratio(-1225, 100), "negative too");
+    // Burn rates and tank sizes, to their decimals.
+    check(to_amount(0.001f) == Amount::from_ratio(1, 1000) && to_amount(0.05f) == Amount::from_ratio(5, 100) &&
+              to_amount(100000.0f) == Amount::from_int(100000), "rates and the largest tank");
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         const Amount list = to_amount(prototype.material_cost);
         check(list == Amount::from_int(list.round_int()), "every list price is a whole number");

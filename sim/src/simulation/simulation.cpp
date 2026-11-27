@@ -396,7 +396,7 @@ bool Simulation::assign_move_target(EntityId entity, float x, float y, float rou
         float ax = 0.0f, ay = 0.0f;
         if (owner && nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay) &&
             motion::within(to_fixed(ax) - to_fixed(position->x), to_fixed(ay) - to_fixed(position->y), Fixed::from_int(300)) &&
-            aircraft->fuel > 0.0f) {
+            aircraft->fuel > Amount::zero()) {
             aircraft->status = Aircraft::Status::AIRBORNE;
             aircraft->mission = Aircraft::Mission::PATROL;
         }
@@ -503,8 +503,7 @@ void Simulation::return_unit(EntityId entity) {
         if (!motion::within(to_fixed(vessel->x) - to_fixed(facility->x), to_fixed(vessel->y) - to_fixed(facility->y),
                             to_fixed(facility->max_recovery_distance))) return;
         auto funds = production_manager_.storages().find(base);
-        const float needed = std::max(0.0f, vessel->max_fuel - vessel->fuel);
-        const Amount fuel_cost = to_amount(needed);
+        const Amount fuel_cost = mow::sim::max(Amount::zero(), vessel->max_fuel - vessel->fuel);
         const Amount material_cost = mow::sim::product(fuel_cost, Amount::from_raw(100000));   // a tenth
         if (funds != production_manager_.storages().end() && funds->second.energy_storage >= fuel_cost &&
             funds->second.metal_storage >= material_cost) {
@@ -514,7 +513,7 @@ void Simulation::return_unit(EntityId entity) {
             // legacy logistics budget, so preserve the canonical Materials
             // snapshot until the logistics fuel migration removes this path.
             funds->second.tactical.materials.current = funds->second.metal_storage;
-            logistics_manager_.resupply_naval_vessel(entity, needed);
+            logistics_manager_.resupply_naval_vessel(entity, fuel_cost);
         }
         stop_unit(entity);
         return;
@@ -1117,8 +1116,8 @@ EntityId Simulation::launch_cargo_aircraft(FactionId faction, float x, float y) 
         aircraft->status = Aircraft::Status::AIRBORNE;
         aircraft->mission = Aircraft::Mission::RECON;
         aircraft->max_airborne_ticks = 0;
-        aircraft->fuel_consumption_rate = 0.0f;
-        aircraft->material_consumption_rate = 0.0f;
+        aircraft->fuel_consumption_rate = Amount::zero();
+        aircraft->material_consumption_rate = Amount::zero();
     }
     move_unit(transport, x, y);
     return transport;
@@ -1680,12 +1679,11 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             const auto* facility=component_manager_.get_component<RecoveryFacility>(naval_base);
             const float dx=facility ? vessel->x-facility->x : std::numeric_limits<float>::infinity();
             const float dy=facility ? vessel->y-facility->y : std::numeric_limits<float>::infinity();
-            const float needed_fuel = std::max(0.0f, vessel->max_fuel - vessel->fuel);
-            const Amount fuel_cost = to_amount(needed_fuel);
+            const Amount fuel_cost = mow::sim::max(Amount::zero(), vessel->max_fuel - vessel->fuel);
             const Amount material_cost = mow::sim::product(fuel_cost, Amount::from_raw(100000));
             bool ok = facility && dx*dx+dy*dy<=facility->max_recovery_distance*facility->max_recovery_distance &&
                 funds->second.energy_storage>=fuel_cost && funds->second.metal_storage>=material_cost;
-            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), to_coord(funds->second.energy_storage) - vessel->max_fuel + vessel->fuel);
+            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), to_coord(funds->second.energy_storage - vessel->max_fuel + vessel->fuel));
             return ok;
         }
 
@@ -3124,8 +3122,8 @@ void Simulation::economy_phase() {
                     // to return to and no airborne limit to crash against.
                     aircraft->mission = Aircraft::Mission::RECON;
                     aircraft->max_airborne_ticks = 0;
-                    aircraft->fuel_consumption_rate = 0.0f;
-                    aircraft->material_consumption_rate = 0.0f;
+                    aircraft->fuel_consumption_rate = Amount::zero();
+                    aircraft->material_consumption_rate = Amount::zero();
                 }
             }
             const bool flight_plan = proto->second.recon_loiter_seconds > 0.0f;
@@ -3340,8 +3338,8 @@ void Simulation::release_recon_flight(EntityId entity) {
     aircraft->mission = Aircraft::Mission::PATROL;
     aircraft->airborne_ticks = 0;
     aircraft->max_airborne_ticks = ticks_covering(prototype->second.max_airborne_time_seconds * 1000.0f);
-    aircraft->fuel_consumption_rate = prototype->second.energy_consumption_rate;
-    aircraft->material_consumption_rate = prototype->second.material_consumption_rate;
+    aircraft->fuel_consumption_rate = to_amount(prototype->second.energy_consumption_rate);
+    aircraft->material_consumption_rate = to_amount(prototype->second.material_consumption_rate);
 }
 
 bool Simulation::nearest_friendly_airfield(FactionId faction, float x, float y, float& ax, float& ay) const {
@@ -3391,9 +3389,10 @@ void Simulation::update_air_discipline() {
         // A straight-line estimate sent fighters home too late to fly a circuit.
         const auto seconds = (motion::distance_between(position->x, position->y, ax, ay) + kReserveDistance) /
             std::min(aircraft->cruise_speed, 120.0f) + 65.0f;
-        const bool low_fuel = aircraft->fuel <= (seconds * kReserveFraction + kReserveSeconds) * aircraft->fuel_consumption_rate;
-        const bool low_material = aircraft->material_consumption_rate > 0.0f &&
-            aircraft->material <= (seconds * kReserveFraction + kReserveSeconds) * aircraft->material_consumption_rate;
+        const Fixed reserve = to_fixed(seconds * kReserveFraction + kReserveSeconds);
+        const bool low_fuel = aircraft->fuel <= mow::sim::times(aircraft->fuel_consumption_rate, reserve);
+        const bool low_material = aircraft->material_consumption_rate > Amount::zero() &&
+            aircraft->material <= mow::sim::times(aircraft->material_consumption_rate, reserve);
         const bool low_time = aircraft->max_airborne_ticks > 0 &&
             ms_of_ticks(aircraft->max_airborne_ticks) - ms_of_ticks(aircraft->airborne_ticks) <= (seconds * kReserveFraction + kReserveSeconds) * 1000.0f;
         if (low_fuel || low_material || low_time) begin_airfield_return(plane);
@@ -4551,8 +4550,8 @@ extern "C" {
         airbase.x = x;
         airbase.y = y;
         airbase.runway_capacity = capacity;
-        airbase.current_fuel = 1000.0f;
-        airbase.max_fuel = 5000.0f;
+        airbase.current_fuel = Amount::from_int(1000);
+        airbase.max_fuel = Amount::from_int(5000);
         get_simulation()->logistics_manager().add_airbase(airbase_id, airbase);
     }
 
@@ -4564,9 +4563,9 @@ extern "C" {
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
-        carrier.max_fuel = 5000.0f;
+        carrier.max_fuel = Amount::from_int(5000);
         carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = 1000.0f;
+        carrier.max_munitions = Amount::from_int(1000);
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
@@ -4596,7 +4595,7 @@ extern "C" {
     }
 
     void simulation_logistics_resupply_naval_vessel(int vessel_id, float amount) {
-        get_simulation()->logistics_manager().resupply_naval_vessel(vessel_id, amount);
+        get_simulation()->logistics_manager().resupply_naval_vessel(vessel_id, to_amount(amount));
     }
 
     void simulation_combat_spawn_projectile(int entity_id, float target_x, float target_y) {
@@ -5364,20 +5363,18 @@ int rts::Simulation::create_unit_with_type(float x, float y, rts::UnitType unit_
         territorial_control_.assign_capability(entity, SeizureCapability::DEFEND);
     }
     if (proto.is_naval) {
-        component_manager_.add_component(entity.id, NavalVessel{x,y,proto.operational_energy,proto.operational_energy,proto.energy_consumption_rate,false});
+        const Amount bunker = to_amount(proto.operational_energy);
+        component_manager_.add_component(entity.id, NavalVessel{x, y, bunker, bunker, to_amount(proto.energy_consumption_rate), false});
     }
     if (proto.is_aircraft) {
         Aircraft aircraft{};
         aircraft.x = x;
         aircraft.y = y;
-        aircraft.fuel = proto.operational_energy;
-        aircraft.max_fuel = proto.operational_energy;
-        aircraft.fuel_consumption_rate = proto.energy_consumption_rate;
-        aircraft.material = proto.operational_material;
-        aircraft.max_material = proto.operational_material;
-        aircraft.material_consumption_rate = proto.material_consumption_rate;
-        aircraft.ammunition = proto.payload;
-        aircraft.max_ammunition = proto.payload;
+        aircraft.fuel = aircraft.max_fuel = to_amount(proto.operational_energy);
+        aircraft.fuel_consumption_rate = to_amount(proto.energy_consumption_rate);
+        aircraft.material = aircraft.max_material = to_amount(proto.operational_material);
+        aircraft.material_consumption_rate = to_amount(proto.material_consumption_rate);
+        aircraft.ammunition = aircraft.max_ammunition = to_amount(proto.payload);
         aircraft.cruise_speed = proto.speed;
         aircraft.airborne_ticks = 0;
         aircraft.max_airborne_ticks = ticks_covering(proto.max_airborne_time_seconds * 1000.0f);
@@ -5389,8 +5386,8 @@ int rts::Simulation::create_unit_with_type(float x, float y, rts::UnitType unit_
             : Aircraft::Type::VTOL;
         aircraft.target_base = INVALID_ENTITY;
         aircraft.closest_recovery_facility = INVALID_ENTITY;
-        aircraft.predicted_return_energy = std::numeric_limits<float>::infinity();
-        aircraft.predicted_return_material = std::numeric_limits<float>::infinity();
+        aircraft.predicted_return_energy = Amount::max();
+        aircraft.predicted_return_material = Amount::max();
         aircraft.predicted_return_time_ms = std::numeric_limits<float>::infinity();
         aircraft.safe_return = !proto.requires_runway;
         aircraft.queue_slot = -1;

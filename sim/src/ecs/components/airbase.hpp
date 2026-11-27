@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ecs/entity.hpp"
+#include "simulation/coord.hpp"
 
 namespace rts {
 
@@ -9,10 +10,10 @@ struct Airbase {
     int runway_capacity;
     int refuel_rate;
     int rearm_rate;
-    float max_fuel;
-    float current_fuel;
-    float max_munitions;
-    float current_munitions;
+    Amount max_fuel;
+    Amount current_fuel;
+    Amount max_munitions;
+    Amount current_munitions;
     bool runway_usable;
 };
 

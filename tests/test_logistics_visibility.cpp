@@ -39,9 +39,9 @@ TEST(logistics_visibility_carrier_occupancy) {
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
-        carrier.max_fuel = 5000.0f;
+        carrier.max_fuel = to_amount(5000.0f);
         carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = 1000.0f;
+        carrier.max_munitions = to_amount(1000.0f);
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
@@ -58,7 +58,7 @@ TEST(logistics_visibility_carrier_occupancy) {
         Aircraft aircraft{};
         aircraft.x = x;
         aircraft.y = y;
-        aircraft.fuel = 100.0f;
+        aircraft.fuel = to_amount(100.0f);
         aircraft.status = Aircraft::Status::AIRBORNE;
         manager.add_aircraft(1, x, y, 100.0f);
     }
@@ -87,9 +87,9 @@ TEST(logistics_visibility_is_safe_return) {
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
-        carrier.max_fuel = 5000.0f;
+        carrier.max_fuel = to_amount(5000.0f);
         carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = 1000.0f;
+        carrier.max_munitions = to_amount(1000.0f);
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
@@ -116,13 +116,13 @@ TEST(logistics_visibility_safe_return_uses_detour_route) {
     carrier.x = 8.0f; carrier.y = 1.0f;
     carrier.runway_capacity = 1; carrier.deck_capacity = 2;
     carrier.runway_usable = true; carrier.refuel_rate = 100.0f; carrier.rearm_rate = 20.0f;
-    carrier.max_fuel = carrier.current_fuel = 5000.0f;
-    carrier.max_munitions = carrier.current_munitions = 1000.0f;
+    carrier.max_fuel = carrier.current_fuel = Amount::from_int(5000);
+    carrier.max_munitions = carrier.current_munitions = Amount::from_int(1000);
     manager.add_carrier(41, carrier);
     Aircraft aircraft{};
-    aircraft.x = 1.0f; aircraft.y = 1.0f; aircraft.fuel = 100.0f; aircraft.max_fuel = 100.0f;
-    aircraft.fuel_consumption_rate = 0.5f; aircraft.material = aircraft.max_material = 20.0f;
-    aircraft.material_consumption_rate = 0.02f; aircraft.cruise_speed = 100.0f;
+    aircraft.x = 1.0f; aircraft.y = 1.0f; aircraft.fuel = to_amount(100.0f); aircraft.max_fuel = to_amount(100.0f);
+    aircraft.fuel_consumption_rate = to_amount(0.5f); aircraft.material = aircraft.max_material = Amount::from_int(20);
+    aircraft.material_consumption_rate = to_amount(0.02f); aircraft.cruise_speed = 100.0f;
     aircraft.status = Aircraft::Status::AIRBORNE; aircraft.type = Aircraft::Type::CONVENTIONAL;
     components.add_component<Aircraft>(42, aircraft);
     Pathfinding pathfinding(16, 8, 1.0f, 0.0f, 0.0f);
@@ -207,9 +207,9 @@ TEST(logistics_visibility_takeoff_queue) {
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
-        carrier.max_fuel = 5000.0f;
+        carrier.max_fuel = to_amount(5000.0f);
         carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = 1000.0f;
+        carrier.max_munitions = to_amount(1000.0f);
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
@@ -241,9 +241,9 @@ TEST(logistics_visibility_landing_queue) {
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
-        carrier.max_fuel = 5000.0f;
+        carrier.max_fuel = to_amount(5000.0f);
         carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = 1000.0f;
+        carrier.max_munitions = to_amount(1000.0f);
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
@@ -275,9 +275,9 @@ TEST(logistics_visibility_active_runway_operations) {
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
-        carrier.max_fuel = 5000.0f;
+        carrier.max_fuel = to_amount(5000.0f);
         carrier.current_fuel = carrier.max_fuel;
-        carrier.max_munitions = 1000.0f;
+        carrier.max_munitions = to_amount(1000.0f);
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;

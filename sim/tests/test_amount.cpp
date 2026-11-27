@@ -5,6 +5,19 @@
 #include "mow/sim/bytes.hpp"
 #include "mow/sim/rng.hpp"
 
+// A decimal where a whole number belongs must not compile: it would be cut to a whole one, and
+// Amount times 0.25 would silently be nothing.
+template <class T>
+concept TimesBy = requires(mow::sim::Amount a, T t) { a * t; };
+template <class T>
+concept MadeFrom = requires(T t) { mow::sim::Amount::from_int(t); };
+template <class T>
+concept RatioOf = requires(T t) { mow::sim::Amount::from_ratio(t, 10); };
+static_assert(RatioOf<int> && RatioOf<std::int64_t> && !RatioOf<float> && !RatioOf<double>);
+static_assert(TimesBy<int> && TimesBy<std::uint32_t> && TimesBy<std::int64_t>);
+static_assert(!TimesBy<float> && !TimesBy<double>);
+static_assert(MadeFrom<int> && MadeFrom<std::uint32_t> && !MadeFrom<float> && !MadeFrom<double>);
+
 using mow::sim::Amount;
 using mow::sim::Fixed;
 using mow::sim::Pcg32;
