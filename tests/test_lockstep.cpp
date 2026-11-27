@@ -3,11 +3,13 @@
 // an order running exactly the input delay later, a missing batch stalling and nothing else,
 // a state difference reported with its tick, and a hostile or mismatched peer refused.
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -16,6 +18,7 @@
 #include "mow/net/lockstep.hpp"
 #include "mow/net/loopback.hpp"
 #include "mow/sim/rng.hpp"
+#include "network/tcp_link.hpp"
 #include "simulation/command_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
@@ -730,4 +733,111 @@ TEST(lockstep_two_full_batches_in_one_tick_fit_the_simulation_queue) {
     check(pair.sim[0]->command_log().size() == 2 * kMaxCommandsPerBatch, "all ran");
     check(pair.session[0]->dropped_commands() == 0 && pair.session[1]->dropped_commands() == 0, "none dropped");
     pair.check_identical_every_tick(12);
+}
+
+// --- The TCP adapter (src/network/tcp_link.hpp), on this machine's loopback interface. ---
+
+namespace {
+
+void connect_pair(rts::TcpLink& server, rts::TcpLink& client, uint16_t port) {
+    check(server.state() == LinkState::Connecting, "not connected yet");
+    check(server.socket().listen(port), "loopback TCP unavailable: the transport proof was not executed");
+    bool connected = false;
+    std::thread connector([&] { connected = client.socket().connect("127.0.0.1", port); });
+    const bool accepted = server.socket().accept();
+    connector.join();
+    check(accepted && connected, "connected");
+}
+
+template <typename Done>
+bool wait_for(Done&& done) {
+    for (int i = 0; i < 5000; ++i) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST(lockstep_over_the_existing_tcp_stack_keeps_two_matches_identical) {
+    rts::TcpLink server, client;
+    connect_pair(server, client, 51236);
+    Transport* transport[2] = {&server, &client};
+    std::unique_ptr<Simulation> sim[2];
+    std::unique_ptr<LockstepSession> session[2];
+    for (int side = 0; side < 2; ++side) {
+        sim[side] = std::make_unique<Simulation>();
+        build_world(*sim[side]);
+        session[side] = std::make_unique<LockstepSession>(*sim[side], config_for(static_cast<uint8_t>(side), 3, 5));
+        check(session[side]->add_peer(static_cast<uint8_t>(1 - side), *transport[side]) && session[side]->start(), "starts");
+    }
+    std::map<uint32_t, uint64_t> hashes[2];
+    bool ordered[2] = {false, false};
+    const bool finished = wait_for([&] {
+        bool progressed = true;
+        while (progressed) {
+            progressed = false;
+            for (int side = 0; side < 2; ++side) {
+                if (sim[side]->simulation_tick() >= 100) {
+                    session[side]->poll();
+                    continue;
+                }
+                if (!ordered[side] && session[side]->state() == SessionState::Running) {
+                    // A full batch: a message longer than one read from the socket.
+                    const std::vector<InputCommand> full(kMaxCommandsPerBatch,
+                        order(CommandType::STOP, sim[0]->world_summary().engineer[side], static_cast<uint8_t>(side)));
+                    ordered[side] = session[side]->submit(full) != 0;
+                }
+                if (session[side]->advance() == AdvanceResult::Advanced) {
+                    hashes[side][sim[side]->simulation_tick()] = sim[side]->full_state_hash();
+                    progressed = true;
+                }
+            }
+        }
+        return session[0]->confirmed_tick() == 100 && session[1]->confirmed_tick() == 100;
+    });
+    check(finished, "both reach tick 100 and agree: " + session[0]->failure_reason() + " / " + session[1]->failure_reason());
+    check(hashes[0].size() == 100 && hashes[0] == hashes[1], "identical at every tick");
+    check(sim[0]->command_log().size() == 2 * kMaxCommandsPerBatch && sim[1]->command_log().size() == 2 * kMaxCommandsPerBatch, "orders crossed");
+
+    client.close();
+    check(wait_for([&] {
+              session[0]->poll();
+              return session[0]->state() == SessionState::Disconnected;
+          }),
+          "the other side notices the link closing: " + session[0]->failure_reason());
+}
+
+TEST(lockstep_tcp_framing_reassembles_split_frames_and_drops_a_bad_stream) {
+    const std::vector<uint8_t> frame = {3, 0, 0, 0, 'a', 'b', 'c'};
+    std::vector<uint8_t> message;
+    {
+        rts::TcpLink server, client;
+        connect_pair(server, client, 51237);
+        check(!server.send(std::vector<uint8_t>{}) && !server.send(std::vector<uint8_t>(kMaxMessageBytes + 1, 1)),
+              "refuses to send what the other end would refuse");
+        // Half a frame is not a message; the rest completes it. Two frames in one write come out one by one.
+        check(client.socket().write(frame.data(), 5) == 5, "first part");
+        check(!wait_for([&] { return server.receive(message) ? true : false; }) , "nothing yet");
+        std::vector<uint8_t> rest(frame.begin() + 5, frame.end());
+        rest.insert(rest.end(), frame.begin(), frame.end());
+        check(client.socket().write(rest.data(), rest.size()) == rest.size(), "the rest");
+        for (int i = 0; i < 2; ++i) {
+            check(wait_for([&] { return server.receive(message); }) && message == std::vector<uint8_t>({'a', 'b', 'c'}), "a frame");
+        }
+        // A whole frame sent just before closing still arrives; the half frame after it does not.
+        check(client.socket().write(frame.data(), frame.size()) == frame.size() && client.socket().write(frame.data(), 5) == 5, "sent");
+        client.close();
+        check(wait_for([&] { return server.receive(message); }), "the last whole frame");
+        check(wait_for([&] { return !server.receive(message) && server.state() == LinkState::Closed; }), "then closed");
+        check(!server.send(frame), "nothing more goes out");
+    }
+    for (const std::vector<uint8_t>& bad : {std::vector<uint8_t>{0xFF, 0xFF, 0xFF, 0xFF, 1}, std::vector<uint8_t>{0, 0, 0, 0}}) {
+        rts::TcpLink server, client;
+        connect_pair(server, client, 51238);
+        check(client.socket().write(bad.data(), bad.size()) == bad.size(), "sent");
+        check(wait_for([&] { return !server.receive(message) && server.state() == LinkState::Closed; }),
+              "an impossible length closes the link");
+    }
 }

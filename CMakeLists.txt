@@ -91,18 +91,20 @@ endif()
 
 # === Network library ===
 
-# The sockets: the TCP and UDP code and the older NetworkManager path the bridge uses.
+# The sockets: the TCP and UDP code, the adapter that makes TCP a mow_net
+# Transport (tcp_link), and the older NetworkManager path the bridge still uses.
 # It depends on the simulation; the simulation does not know it exists, only the
 # NetworkPort it implements (sim/src/simulation/network_port.hpp). Migration step S5.
 add_library(rts_network STATIC
     src/network/network_manager.cpp
     src/network/discovery.cpp
     src/network/tcp_transport.cpp
+    src/network/tcp_link.cpp
     src/network/network_exports.cpp
 )
 set_target_properties(rts_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_network PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(rts_network PUBLIC rts_simulation)
+target_link_libraries(rts_network PUBLIC rts_simulation mow_net)
 if(WIN32)
     target_link_libraries(rts_network PUBLIC ws2_32)
 endif()
