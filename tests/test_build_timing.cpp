@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "simulation/motion_math.hpp"
+#include "simulation/road_network.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/terrain.hpp"
 #include "test_framework.hpp"
@@ -240,7 +242,75 @@ void check_spread(const std::vector<Job>& jobs, std::size_t sites, int lowest, i
            what + ": the grid's earthworks have changed length");
 }
 
+// ---- Roads ----------------------------------------------------------------------------------
+
+// How many ticks a road took: its time in seconds was 8 and a rounded 1/300 for each metre, summed
+// as singles and then rounded to 1/65536; each tick added 50 / (seconds x 1000), also rounded to
+// 1/65536, until the bar was full. (So a 12 km road takes 964 ticks, not 960.)
+int old_road_ticks(float sx, float sy, float ex, float ey) {
+    const auto& settings = get_road_settings();
+    const float length = motion::distance_between(sx, sy, ex, ey);
+    const float seconds = to_coord(settings.construction_time_base_seconds) + length * to_coord(settings.construction_time_per_meter);
+    const Fixed step = Fixed::from_int(50) / (to_fixed(seconds) * Fixed::from_int(1000));
+    Fixed progress;
+    for (int tick = 1; tick <= 100000; ++tick) {
+        progress = mow::sim::min(Fixed::one(), progress + step);
+        if (progress >= Fixed::one()) return tick;
+    }
+    return -1;
+}
+
 }  // namespace
+
+TEST(a_road_of_any_length_is_finished_on_the_same_tick_as_before) {
+    Simulation simulation;
+    simulation.start();
+    simulation.configure_world_size(kWorld, kWorld);
+    simulation.enable_ai(false);
+    const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
+    const EntityId post = simulation.create_faction_base(side, -19000.0f, -19000.0f);
+    const int engineer = simulation.create_unit_with_type(-19000.0f, -18900.0f, UnitType::INDUSTRIAL_ENGINEERING, side);
+    verify(post != INVALID_ENTITY && engineer > 0, "a post and an engineer");
+    auto& store = simulation.production_manager().storages().at(post).tactical;
+    store.materials = {Amount::from_int(1000000), Amount::from_int(1000000), Amount::zero()};
+    struct Order { float sx, sy, ex, ey; };
+    std::vector<Order> orders;
+    // 400 roads from 130 m to 11.9 km, each at its own slant, all built at once.
+    for (int index = 0; index < 400; ++index) {
+        const int along = 130 + index * 29 + index % 7;
+        const int across = (index * 83) % (1 + along / 3);
+        const float sx = static_cast<float>(-15000 + index % 11), sy = static_cast<float>(-14000 + index * 70);
+        orders.push_back({sx, sy, sx + static_cast<float>(along), sy + static_cast<float>(across)});
+    }
+    for (const Order& o : orders) {
+        verify(simulation.issue_queue_road_command(static_cast<EntityId>(engineer), side, o.sx, o.sy, o.ex, o.ey) == 1,
+               "the road is ordered");
+    }
+    std::vector<int> ticks(orders.size(), 0);
+    for (int tick = 1; tick <= 1200; ++tick) {
+        simulation.step();
+        const auto& segments = simulation.road_network().segments();
+        verify(segments.size() == orders.size(), "every road is under way from the first tick");
+        for (std::size_t i = 0; i < segments.size(); ++i) {
+            if (segments[i].completed && ticks[i] == 0) ticks[i] = tick;
+        }
+    }
+    int lowest = 100000, highest = 0, sum = 0, off_nominal = 0;
+    for (std::size_t i = 0; i < orders.size(); ++i) {
+        const Order& o = orders[i];
+        const int expected = old_road_ticks(o.sx, o.sy, o.ex, o.ey);
+        verify(ticks[i] == expected, "road " + std::to_string(i) + " took " + std::to_string(ticks[i]) + " ticks, not " +
+                                     std::to_string(expected));
+        lowest = std::min(lowest, ticks[i]);
+        highest = std::max(highest, ticks[i]);
+        sum += ticks[i];
+        const float nominal = (8.0f + motion::distance_between(o.sx, o.sy, o.ex, o.ey) / 300.0f) * 20.0f;
+        off_nominal += std::abs(ticks[i] - static_cast<int>(std::ceil(nominal))) > 1 ? 1 : 0;
+    }
+    std::cout << "  PIN roads: " << lowest << " to " << highest << " ticks, " << sum << " in all, " << off_nominal
+              << " more than a tick from the nominal time\n";
+    verify(lowest == 169 && highest == 950 && sum == 223416 && off_nominal == 139, "the roads' build ticks have changed");
+}
 
 TEST(every_unit_in_the_data_finishes_building_on_the_same_tick_as_before) {
     const auto ticks = unit_ticks();
