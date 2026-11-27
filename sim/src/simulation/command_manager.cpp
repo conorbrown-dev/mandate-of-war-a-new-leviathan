@@ -1,3 +1,4 @@
+#include "simulation/coord.hpp"
 #include "simulation/command_manager.hpp"
 #include "simulation/network_port.hpp"
 #include "network/types.hpp"
@@ -57,7 +58,7 @@ void CommandManager::clear_local_commands() {
     local_command_queue_.clear();
 }
 
-void CommandManager::process_command(uint32_t player_id, uint8_t cmd_type, float target_x, float target_y, float extra_x, float extra_y, uint32_t extra) {
+void CommandManager::process_command(uint32_t player_id, uint8_t cmd_type, Coord target_x, Coord target_y, Coord extra_x, Coord extra_y, uint32_t extra) {
     InputCommand cmd{};
     cmd.entity_id = static_cast<EntityId>(player_id);
     cmd.player_id = static_cast<uint8_t>(player_id);

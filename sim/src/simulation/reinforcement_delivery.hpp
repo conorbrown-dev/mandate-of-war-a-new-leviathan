@@ -29,8 +29,8 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    bool configure(float zone_x, float zone_y, float zone_radius, FactionId owner);
-    bool select_airfield(float x, float y);
+    bool configure(Coord zone_x, Coord zone_y, Coord zone_radius, FactionId owner);
+    bool select_airfield(Coord x, Coord y);
     void require_airfield_selection();
     bool request(bool has_resources, bool has_unit_slot = true);
     // Why request() would refuse right now, or empty. Changes nothing.
@@ -43,11 +43,11 @@ public:
 
     ReinforcementDeliveryState state() const { return state_; }
     const std::string& reason() const { return reason_; }
-    float zone_x() const { return zone_x_; }
-    float zone_y() const { return zone_y_; }
-    float zone_radius() const { return zone_radius_; }
-    float selected_x() const { return selected_x_; }
-    float selected_y() const { return selected_y_; }
+    Coord zone_x() const { return zone_x_; }
+    Coord zone_y() const { return zone_y_; }
+    Coord zone_radius() const { return zone_radius_; }
+    Coord selected_x() const { return selected_x_; }
+    Coord selected_y() const { return selected_y_; }
     FactionId owner() const { return owner_; }
     const ReinforcementPackage& package() const { return package_; }
     uint32_t elapsed_ticks() const { return elapsed_ticks_; }
@@ -56,8 +56,8 @@ public:
 private:
     ReinforcementDeliveryState state_ = ReinforcementDeliveryState::INACTIVE;
     FactionId owner_ = FactionId::ELITE_PRECISION;
-    float zone_x_ = 0.0f, zone_y_ = 0.0f, zone_radius_ = 0.0f;
-    float selected_x_ = 0.0f, selected_y_ = 0.0f;
+    Coord zone_x_ = 0.0f, zone_y_ = 0.0f, zone_radius_ = 0.0f;
+    Coord selected_x_ = 0.0f, selected_y_ = 0.0f;
     uint32_t elapsed_ticks_ = 0;
     bool delivery_completed_ = false;
     std::string reason_;

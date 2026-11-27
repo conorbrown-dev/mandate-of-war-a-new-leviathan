@@ -4,6 +4,7 @@
 #include <map>
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/production.hpp"
 #include "ecs/entity.hpp"
@@ -17,7 +18,7 @@ struct CompletedConstruction {
     EntityId queue_entity_id;
     UnitType unit_type;
     FactionId faction_id;
-    float x, y;
+    Coord x, y;
     bool is_structure = false;
     uint8_t structure_type = 0;
     uint8_t graded_structure = 0;

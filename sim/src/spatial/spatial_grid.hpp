@@ -16,11 +16,11 @@ namespace mow::sim { class ByteReader; }
 namespace rts {
 
 struct Position {
-    float x, y, z;
+    Coord x, y, z;
 };
 
 struct Velocity {
-    float x, y, z;
+    Coord x, y, z;
 };
 
 struct Health {
@@ -37,39 +37,39 @@ struct Health {
 };
 
 struct UnitData {
-    float speed;
-    float view_range;
+    Coord speed;
+    Coord view_range;
     int unit_type = -1;
-    float intel_range = 0.0f; // Unidentified contacts only; never grants sight.
+    Coord intel_range = 0.0f; // Unidentified contacts only; never grants sight.
     // Cruise altitude in metres while flying; zero for ground units and ships.
-    float flight_altitude = 0.0f;
+    Coord flight_altitude = 0.0f;
 };
 
 // Lightweight deterministic ground-motion state; no rigid bodies required.
 struct GroundSteering {
-    float heading = 0.0f;
-    float desired_heading = 0.0f;
-    float current_speed = 0.0f;
-    float acceleration = 5.0f;
-    float deceleration = 8.0f;
-    float turn_rate = 1.8f;
-    float turn_rate_at_speed = 1.0f;
-    float minimum_turn_radius = 8.0f;
-    float max_reverse_speed = 0.0f;
-    float reverse_preference_threshold = 2.2f;
-    float steering_response = 1.0f;
+    Coord heading = 0.0f;
+    Coord desired_heading = 0.0f;
+    Coord current_speed = 0.0f;
+    Coord acceleration = 5.0f;
+    Coord deceleration = 8.0f;
+    Coord turn_rate = 1.8f;
+    Coord turn_rate_at_speed = 1.0f;
+    Coord minimum_turn_radius = 8.0f;
+    Coord max_reverse_speed = 0.0f;
+    Coord reverse_preference_threshold = 2.2f;
+    Coord steering_response = 1.0f;
     // Maximum low-speed yaw authority in radians/second. This permits bounded
     // maneuvering below the speed where a driving-radius-only limit is useful.
-    float maneuver_turn_rate = 0.0f;
+    Coord maneuver_turn_rate = 0.0f;
     bool can_pivot_turn = false;
     // Half the hull length; separation keeps centres this far plus the
     // neighbour's radius apart.
-    float footprint_radius = 4.0f;
+    Coord footprint_radius = 4.0f;
     // Where the unit last finished a move. A moving unit whose destination is
     // the same spot may stop when it touches this unit (crowded arrival).
     bool has_settled_goal = false;
-    float settled_goal_x = 0.0f;
-    float settled_goal_y = 0.0f;
+    Coord settled_goal_x = 0.0f;
+    Coord settled_goal_y = 0.0f;
     // A stopped unit that was overlapped drives a short way to a free spot (a
     // real move order, so it turns and accelerates like any other drive). It
     // is yielding until it arrives, is given another order, or times out; for
@@ -84,8 +84,8 @@ struct GroundSteering {
     // it drives back, so a formation that a passing unit shouldered through
     // closes up again. Given up after kYieldReturnWaitTicks if never clear.
     bool yield_home_valid = false;
-    float yield_home_x = 0.0f;
-    float yield_home_y = 0.0f;
+    Coord yield_home_x = 0.0f;
+    Coord yield_home_y = 0.0f;
     uint16_t yield_home_wait = 0;
 };
 

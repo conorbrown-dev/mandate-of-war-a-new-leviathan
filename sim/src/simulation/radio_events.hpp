@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "simulation/coord.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/entity.hpp"
 
@@ -26,12 +27,12 @@ struct RadioEvent {
     RadioEventKind kind = RadioEventKind::FUEL_DEPOT_SECURED;
     FactionId listener = FactionId::ELITE_PRECISION;
     // Where it happened, as the listener legitimately knows it.
-    float x = 0.0f;
-    float y = 0.0f;
+    Coord x = 0.0f;
+    Coord y = 0.0f;
     // The listener's command post, for a bearing. Absent outside a match.
     bool has_reference = false;
-    float reference_x = 0.0f;
-    float reference_y = 0.0f;
+    Coord reference_x = 0.0f;
+    Coord reference_y = 0.0f;
     // How many things the report covers (aircraft in sight); 1 otherwise.
     int count = 1;
     EntityId subject = INVALID_ENTITY;

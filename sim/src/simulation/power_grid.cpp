@@ -1,3 +1,4 @@
+#include "simulation/coord.hpp"
 #include "simulation/power_grid.hpp"
 #include "simulation/motion_math.hpp"
 
@@ -29,7 +30,7 @@ bool PowerGrid::add_node(const PowerNode& node) {
 }
 
 bool PowerGrid::add_line(uint32_t id, uint32_t from, uint32_t to, PowerLineKind kind, int owner,
-                         const std::vector<std::array<float, 2>>& via) {
+                         const std::vector<std::array<Coord, 2>>& via) {
     const auto first = nodes_.find(from);
     const auto last = nodes_.find(to);
     if (id == 0 || lines_.contains(id) || from == to || first == nodes_.end() || last == nodes_.end() ||
@@ -81,7 +82,7 @@ bool PowerGrid::capture_line(uint32_t id, int faction) {
     return true;
 }
 
-bool PowerGrid::sever_line(uint32_t id, float x, float y) {
+bool PowerGrid::sever_line(uint32_t id, Coord x, Coord y) {
     const auto found = lines_.find(id);
     if (found == lines_.end() || !found->second.intact) return false;
     PowerLine& line = found->second;
@@ -115,7 +116,7 @@ std::vector<uint32_t> PowerGrid::update() {
     return repaired;
 }
 
-float PowerGrid::repair_cost(uint32_t id) const {
+Coord PowerGrid::repair_cost(uint32_t id) const {
     const PowerLine* found = line(id);
     if (!found) return 0.0f;
     const PowerLineRules rules = power_line_rules(found->kind);
@@ -123,14 +124,14 @@ float PowerGrid::repair_cost(uint32_t id) const {
     return static_cast<Coord>(to_fixed(cost).round_int());
 }
 
-float PowerGrid::repair_seconds(uint32_t id) const {
+Coord PowerGrid::repair_seconds(uint32_t id) const {
     const PowerLine* found = line(id);
     if (!found) return 0.0f;
     const PowerLineRules rules = power_line_rules(found->kind);
     return rules.repair_seconds_base + rules.repair_seconds_per_meter * found->length;
 }
 
-void PowerGrid::add_structure_demand(int faction, float demand_mw) {
+void PowerGrid::add_structure_demand(int faction, Coord demand_mw) {
     if (valid_faction(faction) && is_finite(demand_mw) && demand_mw > 0.0f) {
         structure_demand_[static_cast<size_t>(faction)] += demand_mw;
     }
@@ -180,19 +181,19 @@ bool PowerGrid::load_powered(uint32_t load_id) const {
     return load && load->kind == PowerNodeKind::LOAD && !stations_reached_from(load_id, load->owner).empty();
 }
 
-float PowerGrid::distance_to_line(uint32_t id, float x, float y, float* nearest_x, float* nearest_y) const {
+Coord PowerGrid::distance_to_line(uint32_t id, Coord x, Coord y, Coord* nearest_x, Coord* nearest_y) const {
     const PowerLine* found = line(id);
-    float best = std::numeric_limits<float>::infinity();
+    Coord best = std::numeric_limits<Coord>::infinity();
     if (!found) return best;
     for (size_t index = 1; index < found->path.size(); ++index) {
-        const float ax = found->path[index - 1][0];
-        const float ay = found->path[index - 1][1];
-        const float dx = found->path[index][0] - ax;
-        const float dy = found->path[index][1] - ay;
-        const float span = dx * dx + dy * dy;
-        const float along = span > 0.0f ? std::clamp(((x - ax) * dx + (y - ay) * dy) / span, 0.0f, 1.0f) : 0.0f;
-        const float px = ax + dx * along;
-        const float py = ay + dy * along;
+        const Coord ax = found->path[index - 1][0];
+        const Coord ay = found->path[index - 1][1];
+        const Coord dx = found->path[index][0] - ax;
+        const Coord dy = found->path[index][1] - ay;
+        const Coord span = dx * dx + dy * dy;
+        const Coord along = span > 0.0f ? std::clamp(((x - ax) * dx + (y - ay) * dy) / span, 0.0f, 1.0f) : 0.0f;
+        const Coord px = ax + dx * along;
+        const Coord py = ay + dy * along;
         const auto distance = motion::distance_between(x, y, px, py);
         if (distance < best) {
             best = distance;
@@ -203,8 +204,8 @@ float PowerGrid::distance_to_line(uint32_t id, float x, float y, float* nearest_
     return best;
 }
 
-std::vector<std::array<float, 2>> PowerGrid::sample_line(uint32_t id, float spacing) const {
-    std::vector<std::array<float, 2>> points;
+std::vector<std::array<Coord, 2>> PowerGrid::sample_line(uint32_t id, Coord spacing) const {
+    std::vector<std::array<Coord, 2>> points;
     const PowerLine* found = line(id);
     if (!found || !(spacing > 0.0f)) return points;
     points.push_back(found->path.front());

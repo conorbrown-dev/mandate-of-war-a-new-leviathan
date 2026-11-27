@@ -6,7 +6,7 @@
 
 namespace rts {
 
-void TerritorialControlManager::assign_zone(float x, float y, float radius, ZoneType zone_type, FactionId faction) {
+void TerritorialControlManager::assign_zone(Coord x, Coord y, Coord radius, ZoneType zone_type, FactionId faction) {
     ZoneData zone;
     zone.center_x = x;
     zone.center_y = y;
@@ -18,10 +18,10 @@ void TerritorialControlManager::assign_zone(float x, float y, float radius, Zone
     zones_.push_back(zone);
 }
 
-void TerritorialControlManager::update_zone_state(float x, float y, float radius, TerritorialControlState state) {
+void TerritorialControlManager::update_zone_state(Coord x, Coord y, Coord radius, TerritorialControlState state) {
     for (auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= radius * radius) {
             zone.state = state;
             if (state == TerritorialControlState::CLAIMED && zone.entry_tick == 0) {
@@ -31,10 +31,10 @@ void TerritorialControlManager::update_zone_state(float x, float y, float radius
     }
 }
 
-ZoneType TerritorialControlManager::get_zone_at(float x, float y) const {
+ZoneType TerritorialControlManager::get_zone_at(Coord x, Coord y) const {
     for (const auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             return zone.type;
         }
@@ -42,10 +42,10 @@ ZoneType TerritorialControlManager::get_zone_at(float x, float y) const {
     return ZoneType::RECONZONE;
 }
 
-TerritorialControlState TerritorialControlManager::get_control_state(float x, float y) const {
+TerritorialControlState TerritorialControlManager::get_control_state(Coord x, Coord y) const {
     for (const auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             return zone.state;
         }
@@ -53,10 +53,10 @@ TerritorialControlState TerritorialControlManager::get_control_state(float x, fl
     return TerritorialControlState::NEUTRAL;
 }
 
-FactionId TerritorialControlManager::get_controlling_faction(float x, float y) const {
+FactionId TerritorialControlManager::get_controlling_faction(Coord x, Coord y) const {
     for (const auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             return zone.controlling_faction;
         }
@@ -87,9 +87,9 @@ bool TerritorialControlManager::can_progress_to(ZoneType from, ZoneType to) cons
     return to_idx == from_idx + 1;
 }
 
-float TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionId faction) const {
+Coord TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionId faction) const {
     // Base progress rate
-    float rate = 1.0f;
+    Coord rate = 1.0f;
     
     // Faction-specific modifiers
     // TODO: Implement faction-specific progress rates
@@ -119,7 +119,7 @@ float TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionI
     return rate;
 }
 
-void TerritorialControlManager::add_installation(float x, float y, InstallationType type, FactionId faction) {
+void TerritorialControlManager::add_installation(Coord x, Coord y, InstallationType type, FactionId faction) {
     InstallationData installation;
     installation.x = x;
     installation.y = y;
@@ -132,24 +132,24 @@ void TerritorialControlManager::add_installation(float x, float y, InstallationT
     installations_.push_back(installation);
 }
 
-void TerritorialControlManager::remove_installation(float x, float y, InstallationType type) {
+void TerritorialControlManager::remove_installation(Coord x, Coord y, InstallationType type) {
     installations_.erase(
         std::remove_if(installations_.begin(), installations_.end(),
             [x, y, type](const InstallationData& inst) {
-                float dx = inst.x - x;
-                float dy = inst.y - y;
+                Coord dx = inst.x - x;
+                Coord dy = inst.y - y;
                 return dx * dx + dy * dy < 1.0f && inst.type == type;
             }),
         installations_.end()
     );
 }
 
-InstallationState TerritorialControlManager::get_installation_at(float x, float y) const {
-    constexpr float INSTALLATION_RADIUS_SQ = 2.25f; // 1.5^2
+InstallationState TerritorialControlManager::get_installation_at(Coord x, Coord y) const {
+    constexpr Coord INSTALLATION_RADIUS_SQ = 2.25f; // 1.5^2
     
     for (const auto& inst : installations_) {
-        float dx = inst.x - x;
-        float dy = inst.y - y;
+        Coord dx = inst.x - x;
+        Coord dy = inst.y - y;
         if (dx * dx + dy * dy <= INSTALLATION_RADIUS_SQ) {
             InstallationState state;
             state.type = inst.type;
@@ -210,7 +210,7 @@ bool TerritorialControlManager::has_active_installation(FactionId faction, Insta
     return false;
 }
 
-bool TerritorialControlManager::get_active_installation_position(FactionId faction, InstallationType type, float& x, float& y) const {
+bool TerritorialControlManager::get_active_installation_position(FactionId faction, InstallationType type, Coord& x, Coord& y) const {
     for (const auto& inst : installations_) {
         if (inst.faction == faction && inst.type == type && !inst.constructing) {
             x = inst.x;
@@ -230,17 +230,17 @@ size_t TerritorialControlManager::active_installation_count(FactionId faction, I
 }
 
 bool TerritorialControlManager::get_active_installation_position_near(FactionId faction, InstallationType type,
-                                                                        float query_x, float query_y, float max_distance,
-                                                                        float& x, float& y) const {
+                                                                        Coord query_x, Coord query_y, Coord max_distance,
+                                                                        Coord& x, Coord& y) const {
     if (!is_finite(query_x) || !is_finite(query_y) || !is_finite(max_distance) || max_distance < 0.0f) return false;
-    const float max_distance_sq = max_distance * max_distance;
-    float best_distance_sq = max_distance_sq;
+    const Coord max_distance_sq = max_distance * max_distance;
+    Coord best_distance_sq = max_distance_sq;
     bool found = false;
     for (const auto& inst : installations_) {
         if (inst.faction != faction || inst.type != type || inst.constructing) continue;
-        const float dx = inst.x - query_x;
-        const float dy = inst.y - query_y;
-        const float distance_sq = dx * dx + dy * dy;
+        const Coord dx = inst.x - query_x;
+        const Coord dy = inst.y - query_y;
+        const Coord distance_sq = dx * dx + dy * dy;
         if (distance_sq <= best_distance_sq) {
             best_distance_sq = distance_sq;
             x = inst.x;
@@ -286,24 +286,24 @@ void TerritorialControlManager::remove_capability(Entity entity, SeizureCapabili
     }
 }
 
-void TerritorialControlManager::add_combat_presence(float x, float y, float radius, FactionId faction) {
+void TerritorialControlManager::add_combat_presence(Coord x, Coord y, Coord radius, FactionId faction) {
     // Zone management already handles this via update_zone_state
     // This method is for explicit combat presence tracking
     update_zone_state(x, y, radius, TerritorialControlState::SECURED);
 }
 
-void TerritorialControlManager::remove_combat_presence(float x, float y, float radius, FactionId faction) {
+void TerritorialControlManager::remove_combat_presence(Coord x, Coord y, Coord radius, FactionId faction) {
     // When combat presence is removed, zone may become contested or neutral
     update_zone_state(x, y, radius, TerritorialControlState::CONTESTED);
 }
 
-float TerritorialControlManager::get_security_score(float x, float y, FactionId faction) const {
-    float score = 0.0f;
+Coord TerritorialControlManager::get_security_score(Coord x, Coord y, FactionId faction) const {
+    Coord score = 0.0f;
     
     // Check zone state bonuses
     for (const auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             switch (zone.state) {
                 case TerritorialControlState::NEUTRAL:
@@ -338,8 +338,8 @@ float TerritorialControlManager::get_security_score(float x, float y, FactionId 
         if (inst.constructing) {
             continue;
         }
-        float dx = inst.x - x;
-        float dy = inst.y - y;
+        Coord dx = inst.x - x;
+        Coord dy = inst.y - y;
         if (dx * dx + dy * dy <= 100.0f) { // 10x10 cell radius
             if (inst.faction == faction) {
                 switch (inst.type) {
@@ -358,11 +358,11 @@ float TerritorialControlManager::get_security_score(float x, float y, FactionId 
      return std::max(0.0f, score);
 }
 
-void TerritorialControlManager::assign_unit_to_zone(Entity entity, float x, float y) {
+void TerritorialControlManager::assign_unit_to_zone(Entity entity, Coord x, Coord y) {
     // Find the zone that contains this position
     for (auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             // Check if already assigned
             bool already_assigned = false;
@@ -380,11 +380,11 @@ void TerritorialControlManager::assign_unit_to_zone(Entity entity, float x, floa
     }
 }
 
-void TerritorialControlManager::remove_unit_from_zone(Entity entity, float x, float y) {
+void TerritorialControlManager::remove_unit_from_zone(Entity entity, Coord x, Coord y) {
     // Find all zones that contain this position and remove the unit
     for (auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             auto it = std::find(zone.assigned_units.begin(), zone.assigned_units.end(), entity.id);
             if (it != zone.assigned_units.end()) {
@@ -394,7 +394,7 @@ void TerritorialControlManager::remove_unit_from_zone(Entity entity, float x, fl
     }
 }
 
-void TerritorialControlManager::update_unit_zone_assignment(Entity entity, float x, float y) {
+void TerritorialControlManager::update_unit_zone_assignment(Entity entity, Coord x, Coord y) {
     // Remove from all zones first
     remove_unit_from_zone(entity, x, y);
     
@@ -402,16 +402,16 @@ void TerritorialControlManager::update_unit_zone_assignment(Entity entity, float
     assign_unit_to_zone(entity, x, y);
 }
 
-void TerritorialControlManager::update_zone_progression(float x, float y, float radius) {
+void TerritorialControlManager::update_zone_progression(Coord x, Coord y, Coord radius) {
     // Update zones that contain this position
     for (auto& zone : zones_) {
-        float dx = zone.center_x - x;
-        float dy = zone.center_y - y;
+        Coord dx = zone.center_x - x;
+        Coord dy = zone.center_y - y;
         if (dx * dx + dy * dy <= zone.radius * zone.radius) {
             zone.last_update_tick++;
             
             // Recalculate security score based on assigned units
-            float score = 0.0f;
+            Coord score = 0.0f;
             for (auto unit_id : zone.assigned_units) {
                 // TODO: Query unit component for combat strength
                 score += 1.0f; // Placeholder: each unit adds 1.0
@@ -456,8 +456,8 @@ void TerritorialControlManager::process_zone_progression() {
                 // Check for FOB installation
                 bool has_fob = false;
                 for (const auto& inst : installations_) {
-                    float dx = inst.x - zone.center_x;
-                    float dy = inst.y - zone.center_y;
+                    Coord dx = inst.x - zone.center_x;
+                    Coord dy = inst.y - zone.center_y;
                     if (dx * dx + dy * dy <= 100.0f && 
                         inst.type == InstallationType::FORWARD_OPERATING_BASE &&
                         !inst.constructing) {
@@ -478,8 +478,8 @@ void TerritorialControlManager::process_zone_progression() {
                     if (inst.constructing) {
                         continue;
                     }
-                    float dx = inst.x - zone.center_x;
-                    float dy = inst.y - zone.center_y;
+                    Coord dx = inst.x - zone.center_x;
+                    Coord dy = inst.y - zone.center_y;
                     if (dx * dx + dy * dy <= 100.0f && inst.faction == zone.controlling_faction) {
                         installed_count++;
                     }
@@ -515,7 +515,7 @@ void TerritorialControlManager::update() {
     // seconds of simulation time completes a paid construction. The
     // installation remains queryable while constructing, but contributes no
     // active installation bonuses until completion.
-    constexpr float FOB_BUILD_TIME_MS = 10000.0f;
+    constexpr Coord FOB_BUILD_TIME_MS = 10000.0f;
     for (auto& installation : installations_) {
         if (!installation.constructing) {
             continue;

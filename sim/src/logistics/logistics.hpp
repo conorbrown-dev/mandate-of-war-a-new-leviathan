@@ -25,11 +25,11 @@ class ComponentManager;
 
 struct SafeReturnEstimate {
     EntityId facility_id = INVALID_ENTITY;
-    float distance = std::numeric_limits<float>::infinity();
+    Coord distance = std::numeric_limits<Coord>::infinity();
     // Amount::max() when there is no way home.
     Amount energy_cost = Amount::max();
     Amount material_cost = Amount::max();
-    float flight_time_ms = std::numeric_limits<float>::infinity();
+    Coord flight_time_ms = std::numeric_limits<Coord>::infinity();
     bool safe = false;
 };
 
@@ -51,14 +51,14 @@ public:
     SafeReturnEstimate estimate_safe_return(EntityId aircraft_id, const Pathfinding& pathfinding);
 
     // Recovery facility lookup
-    EntityId find_nearest_recovery_facility(float x, float y, RecoveryFacility::Type type, EntityId observer = INVALID_ENTITY);
-    EntityId find_nearest_aircraft_recovery_facility(float x, float y, EntityId observer = INVALID_ENTITY);
+    EntityId find_nearest_recovery_facility(Coord x, Coord y, RecoveryFacility::Type type, EntityId observer = INVALID_ENTITY);
+    EntityId find_nearest_aircraft_recovery_facility(Coord x, Coord y, EntityId observer = INVALID_ENTITY);
     bool compatible_facility(EntityId observer, EntityId facility) const;
-    bool update_recovery_facility_position(EntityId facility_id, float x, float y);
+    bool update_recovery_facility_position(EntityId facility_id, Coord x, Coord y);
     bool set_airbase_runway_usable(EntityId airbase_id, bool usable);
 
     // Intelligence management
-    void update_intelligence(EntityId entity_id, float x, float y, uint32_t tick);
+    void update_intelligence(EntityId entity_id, Coord x, Coord y, uint32_t tick);
     Intelligence* get_intelligence(EntityId entity_id);
     std::vector<Intelligence> intelligence_snapshot() const;
     std::vector<EntityId> get_stale_intelligence(uint32_t current_tick, uint32_t stale_threshold);
@@ -75,7 +75,7 @@ public:
     // Facility management
     void add_airbase(EntityId airbase_id, const Airbase& airbase);
     void add_carrier(EntityId carrier_id, const Carrier& carrier);
-    void add_naval_base(EntityId base_id, float x, float y, float max_recovery_distance);
+    void add_naval_base(EntityId base_id, Coord x, Coord y, Coord max_recovery_distance);
 
     // Conventional fixed-wing runway/flight-deck lifecycle
     bool embark_aircraft(EntityId aircraft_id, EntityId carrier_id);
@@ -97,8 +97,8 @@ public:
     size_t facility_lookup_cache_misses() const { return facility_lookup_cache_misses_; }
 
     // ECS convenience methods for simulation.cpp
-    void add_aircraft(EntityId airbase_id, float x, float y, float fuel);
-    void add_naval_vessel(EntityId vessel_id, float x, float y, float fuel);
+    void add_aircraft(EntityId airbase_id, Coord x, Coord y, Coord fuel);
+    void add_naval_vessel(EntityId vessel_id, Coord x, Coord y, Coord fuel);
 
     // Batch recovery for performance
     void batch_safe_return_check(const std::vector<EntityId>& aircraft_ids, const Pathfinding& pathfinding);
@@ -111,10 +111,10 @@ public:
     void reset_counters() { crashed_aircraft_count_ = 0; stranded_naval_count_ = 0; }
 
     // Verification/assertion methods for testing
-    bool verify_safe_return_calculation(EntityId aircraft_id, const Pathfinding& pathfinding, float tolerance = 0.1f);
-    bool verify_crashed_state(EntityId aircraft_id, float expected_fuel_threshold);
-    bool verify_stranded_state(EntityId vessel_id, float expected_fuel_threshold);
-    bool verify_intelligence_staleness(EntityId intel_id, uint32_t current_tick, uint32_t ticks_since_update, float expected_decay_rate = 0.1f);
+    bool verify_safe_return_calculation(EntityId aircraft_id, const Pathfinding& pathfinding, Coord tolerance = 0.1f);
+    bool verify_crashed_state(EntityId aircraft_id, Coord expected_fuel_threshold);
+    bool verify_stranded_state(EntityId vessel_id, Coord expected_fuel_threshold);
+    bool verify_intelligence_staleness(EntityId intel_id, uint32_t current_tick, uint32_t ticks_since_update, Coord expected_decay_rate = 0.1f);
     int count_crashed_aircraft();
     int count_stranded_naval();
 
@@ -152,17 +152,17 @@ private:
     struct FacilityLookupCacheEntry {
         EntityId facility_id = INVALID_ENTITY;
         uint64_t facility_revision = 0;
-        float origin_x = 0.0f;
-        float origin_y = 0.0f;
-        float stable_radius = 0.0f;
+        Coord origin_x = 0.0f;
+        Coord origin_y = 0.0f;
+        Coord stable_radius = 0.0f;
     };
 
     struct SafeReturnCacheEntry {
-        float x = 0.0f;
-        float y = 0.0f;
-        float facility_x = 0.0f;
-        float facility_y = 0.0f;
-        float cruise_speed = 0.0f;
+        Coord x = 0.0f;
+        Coord y = 0.0f;
+        Coord facility_x = 0.0f;
+        Coord facility_y = 0.0f;
+        Coord cruise_speed = 0.0f;
         Amount energy_rate;
         Amount material_rate;
         uint64_t facility_revision = 0;
@@ -197,12 +197,12 @@ private:
     void apply_safe_return_diagnostics(Aircraft& aircraft, const SafeReturnEstimate& estimate) const;
 
     static constexpr uint32_t RUNWAY_OPERATION_TICKS = mow::sim::kTicksPerSecond;
-    static constexpr float FACILITY_LOOKUP_CELL_SIZE = 128.0f;
-    static constexpr float SAFE_RETURN_CACHE_DISTANCE = 25.0f;
-    static constexpr float SAFE_RETURN_DISTANCE_RESERVE = 25.0f;
+    static constexpr Coord FACILITY_LOOKUP_CELL_SIZE = 128.0f;
+    static constexpr Coord SAFE_RETURN_CACHE_DISTANCE = 25.0f;
+    static constexpr Coord SAFE_RETURN_DISTANCE_RESERVE = 25.0f;
 
     // Cached indices for performance
-    std::vector<std::pair<float, EntityId>> nearby_facilities_cache_;
+    std::vector<std::pair<Coord, EntityId>> nearby_facilities_cache_;
     static constexpr int CACHE_SIZE = 100;
 
     // Counter for verification

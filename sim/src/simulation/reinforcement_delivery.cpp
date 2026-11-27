@@ -4,7 +4,7 @@
 
 namespace rts {
 
-bool ReinforcementDelivery::configure(float zone_x, float zone_y, float zone_radius, FactionId owner) {
+bool ReinforcementDelivery::configure(Coord zone_x, Coord zone_y, Coord zone_radius, FactionId owner) {
     reset();
     if (!is_finite(zone_x) || !is_finite(zone_y) || !is_finite(zone_radius) || zone_radius <= 0.0f) {
         reason_ = "INVALID DELIVERY ZONE";
@@ -17,7 +17,7 @@ bool ReinforcementDelivery::configure(float zone_x, float zone_y, float zone_rad
     return true;
 }
 
-bool ReinforcementDelivery::select_airfield(float x, float y) {
+bool ReinforcementDelivery::select_airfield(Coord x, Coord y) {
     if (state_ != ReinforcementDeliveryState::READY && state_ != ReinforcementDeliveryState::SELECTED) return false;
     selected_x_ = x;
     selected_y_ = y;

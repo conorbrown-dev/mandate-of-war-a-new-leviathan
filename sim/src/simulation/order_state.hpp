@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/airfield_approach.hpp"
@@ -26,8 +27,8 @@ struct PatrolOrder {
 
 // A recon plane flying its plan (a player order takes it off the plan).
 struct ReconFlight {
-    float x = 0.0f;
-    float y = 0.0f;
+    Coord x = 0.0f;
+    Coord y = 0.0f;
     uint32_t loiter_ticks_left = 0;
     bool on_station = false;
     bool leaving = false;
@@ -46,17 +47,17 @@ struct FerryFlight {
     bool taxiing = false;
     int parking_slot = -1;
     size_t taxi_leg = 0;
-    float airfield_x = 0, airfield_y = 0;
+    Coord airfield_x = 0, airfield_y = 0;
     std::optional<AirfieldApproach> approach;
 };
 
 // A conventional aircraft cannot hold still: with no order it flies a wide
 // circle that passes through the point it was sent to.
 struct AirOrbit {
-    float cx = 0.0f;
-    float cy = 0.0f;
-    float angle = 0.0f;
-    float radius = 0.0f;
+    Coord cx = 0.0f;
+    Coord cy = 0.0f;
+    Coord angle = 0.0f;
+    Coord radius = 0.0f;
 };
 
 // One thing an engineer has been told to build, and where it will stand to do it.

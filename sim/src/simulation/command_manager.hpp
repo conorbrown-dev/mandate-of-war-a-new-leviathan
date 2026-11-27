@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "network/types.hpp"
 #include "network/buffer.hpp"
 
@@ -23,7 +24,7 @@ public:
     std::vector<InputCommand> get_local_commands() const;
     
     void flush_local_commands();
-    void process_command(uint32_t player_id, uint8_t cmd_type, float target_x, float target_y, float extra_x, float extra_y, uint32_t extra);
+    void process_command(uint32_t player_id, uint8_t cmd_type, Coord target_x, Coord target_y, Coord extra_x, Coord extra_y, uint32_t extra);
     
     void clear();
     void clear_local_commands();

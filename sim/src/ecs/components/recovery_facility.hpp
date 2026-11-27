@@ -2,13 +2,14 @@
 
 #include <cstdint>
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 
 namespace rts {
 
 struct RecoveryFacility {
-    float x, y;
-    float max_recovery_distance;
+    Coord x, y;
+    Coord max_recovery_distance;
     enum class Type {
         AIRBASE,
         CARRIER,

@@ -26,7 +26,7 @@ public:
     // new tactical systems; it has no research balance.
     const TacticalResources* tactical_resources(EntityId storage_id) const;
     TacticalResources* tactical_resources(EntityId storage_id);
-    bool set_tactical_power(EntityId storage_id, float generation_mw, float demand_mw);
+    bool set_tactical_power(EntityId storage_id, Coord generation_mw, Coord demand_mw);
     void update_storage(EntityId storage_id, Amount metal, Amount energy);
     
     void add_to_queue(EntityId production_line_id, const ConstructionQueueEntry& entry);
@@ -60,22 +60,22 @@ public:
     const ProductionState& state() const { return state_; }
     ProductionState& state() { return state_; }
 
-    bool verify_extraction_rate(EntityId extractor_id, float expected_rate, float tolerance = 0.01f);
-    bool verify_storage_capacity(EntityId storage_id, float expected_metal, float expected_energy);
+    bool verify_extraction_rate(EntityId extractor_id, Coord expected_rate, Coord tolerance = 0.01f);
+    bool verify_storage_capacity(EntityId storage_id, Coord expected_metal, Coord expected_energy);
     bool verify_queue_length(EntityId production_line_id, int expected_length);
     
     // Faction-specific methods
     void add_faction_production_line(FactionId faction_id, EntityId line_id);
     bool can_produce_unit(FactionId faction_id, UnitType unit_type);
     bool can_queue_unit(EntityId line, FactionId faction, UnitType type) const;
-    bool queue_unit(EntityId line, FactionId faction, UnitType type, float x = 0.0f, float y = 0.0f);
+    bool queue_unit(EntityId line, FactionId faction, UnitType type, Coord x = 0.0f, Coord y = 0.0f);
     bool can_queue_structure(EntityId line, FactionId faction, uint8_t structure_type,
         Amount earthworks_material = Amount(), Amount earthworks_fuel = Amount(), int earthworks_jobs = 0) const;
-    void queue_earthworks(EntityId line, FactionId faction, uint8_t graded_structure, float x, float y,
-        Amount material, Amount fuel, float seconds);
-    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, float x = 0.0f, float y = 0.0f);
-    bool can_queue_requisition(EntityId line, FactionId faction, UnitType type, float x, float y) const;
-    bool queue_requisition(EntityId line, FactionId faction, UnitType type, float x, float y);
+    void queue_earthworks(EntityId line, FactionId faction, uint8_t graded_structure, Coord x, Coord y,
+        Amount material, Amount fuel, Coord seconds);
+    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Coord x = 0.0f, Coord y = 0.0f);
+    bool can_queue_requisition(EntityId line, FactionId faction, UnitType type, Coord x, Coord y) const;
+    bool queue_requisition(EntityId line, FactionId faction, UnitType type, Coord x, Coord y);
     EntityId faction_line(FactionId faction) const;
     // The store a faction spends from. It need not share its line's id.
     EntityId faction_storage(FactionId faction) const;
@@ -83,7 +83,7 @@ public:
     // Economy: deduct resources from faction's production line storage
     bool deduct_faction_resources(FactionId faction, Amount metal, Amount energy);
     Amount get_unit_metal_cost(FactionId faction_id, UnitType unit_type) const;
-     float get_build_time_seconds(UnitType unit_type) const;
+     Coord get_build_time_seconds(UnitType unit_type) const;
     
     
     // Completed constructions since last update
@@ -95,13 +95,13 @@ public:
     int get_transport_count() const { return state_.transport_count; }
     
     // Extractor lookup/creation for HARVEST command
-    bool find_or_create_extractor(float x, float y, EntityId& extractor_id, EntityId& node_id);
-    bool destroy_resource_site(float x, float y);
+    bool find_or_create_extractor(Coord x, Coord y, EntityId& extractor_id, EntityId& node_id);
+    bool destroy_resource_site(Coord x, Coord y);
     // The resource site a click at (x, y) means, or INVALID_ENTITY: the nearest within the claim radius.
     EntityId resource_site_at(Coord x, Coord y) const;
 
     // Fuel depots are ENERGY nodes: finite stores, not ground to extract from.
-    EntityId fuel_depot_at(float x, float y) const;
+    EntityId fuel_depot_at(Coord x, Coord y) const;
     EntityId fuel_depot_holder(EntityId depot_id) const;
     // A depot that is not drawing keeps its stock until someone captures it.
     void assign_fuel_depot(EntityId depot_id, EntityId storage_id, bool drawing);

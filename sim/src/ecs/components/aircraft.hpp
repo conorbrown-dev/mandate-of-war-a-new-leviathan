@@ -6,7 +6,7 @@
 namespace rts {
 
 struct Aircraft {
-    float x, y;
+    Coord x, y;
     Amount fuel;
     Amount max_fuel;
     Amount fuel_consumption_rate;       // per second
@@ -15,10 +15,10 @@ struct Aircraft {
     Amount material_consumption_rate;   // per second
     Amount ammunition;
     Amount max_ammunition;
-    float cruise_speed;
+    Coord cruise_speed;
     uint32_t airborne_ticks;
     uint32_t max_airborne_ticks;   // 0: no limit
-    float range;
+    Coord range;
     enum class Status {
         ON_GROUND,
         QUEUED_FOR_TAKEOFF,
@@ -44,7 +44,7 @@ struct Aircraft {
     EntityId closest_recovery_facility;
     Amount predicted_return_energy;     // Amount::max() when there is no way home
     Amount predicted_return_material;
-    float predicted_return_time_ms;
+    Coord predicted_return_time_ms;
     bool safe_return;
     int queue_slot;
 };

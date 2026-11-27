@@ -14,10 +14,10 @@ namespace rts {
 struct Heightfield {
     int width = 0;
     int height = 0;
-    std::vector<float> heights;
+    std::vector<Coord> heights;
 };
 Heightfield read_heightfield(const std::string& path);
-void write_heightfield(const std::string& path, int width, int height, const std::vector<float>& heights);
+void write_heightfield(const std::string& path, int width, int height, const std::vector<Coord>& heights);
 
 class Terrain {
 public:

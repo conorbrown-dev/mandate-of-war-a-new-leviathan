@@ -1,3 +1,4 @@
+#include "simulation/coord.hpp"
 #include "simulation/terrain.hpp"
 #include <algorithm>
 #include <sstream>
@@ -31,11 +32,11 @@ Heightfield read_heightfield(const std::string& path) {
         throw std::runtime_error("Heightfield size mismatch: " + path);
     }
     field.heights.reserve(samples.size());
-    for (const auto& sample : samples) field.heights.push_back(static_cast<float>(sample.as_number()));
+    for (const auto& sample : samples) field.heights.push_back(static_cast<Coord>(sample.as_number()));
     return field;
 }
 
-void write_heightfield(const std::string& path, int width, int height, const std::vector<float>& heights) {
+void write_heightfield(const std::string& path, int width, int height, const std::vector<Coord>& heights) {
     std::ostringstream output;
     output << "{\"format\":\"heightfield\",\"version\":1,\"width\":" << width
            << ",\"height\":" << height << ",\"heights\":[";

@@ -1,6 +1,8 @@
 #include <cstdint>
+#include <limits>
 
 #include "mini_test.hpp"
+#include "mow/sim/amount.hpp"
 #include "mow/sim/fixed.hpp"
 #include "mow/sim/rng.hpp"
 
@@ -18,7 +20,17 @@ std::int64_t reference_mul(std::int64_t a, std::int64_t b) {
     const std::int64_t rounded = (magnitude + 0x8000) >> 16;
     return product < 0 ? -rounded : rounded;
 }
+// True when std::numeric_limits<T> can be used at all.
+template <typename T>
+concept HasNumericLimits = requires { sizeof(std::numeric_limits<T>); };
 }  // namespace
+
+// The primary std::numeric_limits answers zero for a type it does not know, so "infinity" as a
+// "nothing found yet" distance would silently become 0 when a float turns into Fixed. Using it on
+// the number types must not compile: write Fixed::max() or Amount::max().
+static_assert(HasNumericLimits<int>);
+static_assert(!HasNumericLimits<mow::sim::Fixed>);
+static_assert(!HasNumericLimits<mow::sim::Amount>);
 
 MOW_TEST(fixed_basic_construction_and_ordering) {
     MOW_CHECK(whole(3).raw() == 3 * 65536);

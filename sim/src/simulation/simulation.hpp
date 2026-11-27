@@ -50,14 +50,14 @@ namespace rts {
 
 struct SimulationState {
     uint32_t tick_number;
-    float timestamp_ms;
+    Coord timestamp_ms;
     std::vector<EntityId> entity_ids;
-    std::vector<float> positions_x;
-    std::vector<float> positions_y;
-    std::vector<float> velocities_x;
-    std::vector<float> velocities_y;
-    std::vector<float> health_current;
-    std::vector<float> health_max;
+    std::vector<Coord> positions_x;
+    std::vector<Coord> positions_y;
+    std::vector<Coord> velocities_x;
+    std::vector<Coord> velocities_y;
+    std::vector<Coord> health_current;
+    std::vector<Coord> health_max;
     std::vector<uint8_t> is_dead;
 };
 
@@ -97,19 +97,19 @@ public:
     std::vector<RadioEvent> radio_events_after(uint64_t cursor, FactionId listener) const;
 
 
-    Entity create_unit(float x, float y);
-    void move_unit(EntityId entity, float x, float y);
+    Entity create_unit(Coord x, Coord y);
+    void move_unit(EntityId entity, Coord x, Coord y);
     // Replaces the unit's move order and clears any queued waypoints.
-    void move_unit_with_route(EntityId entity, float x, float y, float route_x, float route_y);
+    void move_unit_with_route(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
     // Appends a waypoint after the unit's current move order and any waypoints
     // already queued. With no current move order the unit starts on it now.
     // Returns false when the target is not walkable or the queue is full.
-    bool queue_unit_move_with_route(EntityId entity, float x, float y, float route_x, float route_y);
+    bool queue_unit_move_with_route(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
     void move_units_formation(
         const std::vector<EntityId>& entities,
-        float center_x,
-        float center_y,
-        float spacing,
+        Coord center_x,
+        Coord center_y,
+        Coord spacing,
         bool queued = false
     );
     // Most waypoints one unit may hold, counting its current destination.
@@ -122,7 +122,7 @@ public:
     // one of the faction's construction units, so a structure order is an
     // ordinary recorded command that plays back like any other.
     static constexpr uint32_t STRUCTURE_ORDER_FLAG = 0x40000000u;
-    size_t issue_structure_command(EntityId engineer, FactionId faction, uint8_t structure_type, float x, float y);
+    size_t issue_structure_command(EntityId engineer, FactionId faction, uint8_t structure_type, Coord x, Coord y);
     // Orders that used to reach the simulation as direct calls (S12). Each has a
     // read-only refusal (empty when the order would be accepted now) and an issuer
     // that checks it, then puts a command in the queue for the next tick. When the
@@ -155,26 +155,26 @@ public:
     bool structure_queued(FactionId faction, uint8_t structure_type) const;
     // The unit's current destination followed by its queued waypoints, in
     // the order it will drive them. Empty when the unit has no move order.
-    std::vector<std::pair<float, float>> get_unit_waypoints(EntityId entity) const;
+    std::vector<std::pair<Coord, Coord>> get_unit_waypoints(EntityId entity) const;
     std::size_t queued_waypoint_count(EntityId entity) const;
     void stop_unit(EntityId entity);
     void attack_unit(EntityId entity, EntityId target_id);
     void destroy_unit(EntityId entity);
-    void patrol_unit(EntityId entity, float x, float y);
+    void patrol_unit(EntityId entity, Coord x, Coord y);
     void return_unit(EntityId entity);
-    void build_structure(EntityId entity, float x, float y, UnitType unit_type);
-    void install_fob(EntityId entity, float x, float y, InstallationType installation_type);
-    void requisition_unit(EntityId entity, float x, float y, UnitType unit_type);
-    void harvest_resource(EntityId entity, float x, float y);
-    bool destroy_resource_site(EntityId entity, float x, float y);
-    void defend_area(EntityId entity, float x, float y);
+    void build_structure(EntityId entity, Coord x, Coord y, UnitType unit_type);
+    void install_fob(EntityId entity, Coord x, Coord y, InstallationType installation_type);
+    void requisition_unit(EntityId entity, Coord x, Coord y, UnitType unit_type);
+    void harvest_resource(EntityId entity, Coord x, Coord y);
+    bool destroy_resource_site(EntityId entity, Coord x, Coord y);
+    void defend_area(EntityId entity, Coord x, Coord y);
     
     size_t issue_move_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        float center_x,
-        float center_y,
-        float spacing,
+        Coord center_x,
+        Coord center_y,
+        Coord spacing,
         bool queued = false
     );
     size_t issue_stop_commands(
@@ -193,27 +193,27 @@ public:
     size_t issue_build_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        float build_x,
-        float build_y,
+        Coord build_x,
+        Coord build_y,
         int64_t unit_type
     );
     size_t issue_harvest_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        float harvest_x,
-        float harvest_y
+        Coord harvest_x,
+        Coord harvest_y
     );
     size_t issue_defend_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        float defend_x,
-        float defend_y
+        Coord defend_x,
+        Coord defend_y
     );
     size_t issue_install_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        float install_x,
-        float install_y,
+        Coord install_x,
+        Coord install_y,
         InstallationType installation_type
     );
 
@@ -227,7 +227,7 @@ public:
     // only so weapons can shoot at a held port.
     std::vector<EntityId> get_entity_list() const;
 
-    bool get_unit_position(EntityId entity, float& x, float& y);
+    bool get_unit_position(EntityId entity, Coord& x, Coord& y);
     bool has_move_target(EntityId entity) const;
     // True while a ground unit is driving aside (or back) to give a neighbour
     // room. That is not an order: it ends by itself and any real order replaces it.
@@ -242,17 +242,17 @@ public:
     // arrival point. Returns false when the unit has no move order. Never
     // changes simulation state.
     static constexpr std::size_t MAX_ROUTE_POINTS = 128;
-    bool get_unit_route(EntityId entity, std::vector<std::pair<float, float>>& route) const;
-    float get_unit_x(EntityId entity) const;
-    float get_unit_y(EntityId entity) const;
-    float get_unit_heading(EntityId entity) const;
-    bool get_unit_off_road_state(EntityId entity, float& wear, float& distance, float& speed_multiplier) const;
-    bool get_unit_steering_state(EntityId entity, float& heading, float& desired_heading, float& speed) const;
-    bool get_aircraft_approach_pose(EntityId entity, float& altitude, float& pitch, float& bank) const;
+    bool get_unit_route(EntityId entity, std::vector<std::pair<Coord, Coord>>& route) const;
+    Coord get_unit_x(EntityId entity) const;
+    Coord get_unit_y(EntityId entity) const;
+    Coord get_unit_heading(EntityId entity) const;
+    bool get_unit_off_road_state(EntityId entity, Coord& wear, Coord& distance, Coord& speed_multiplier) const;
+    bool get_unit_steering_state(EntityId entity, Coord& heading, Coord& desired_heading, Coord& speed) const;
+    bool get_aircraft_approach_pose(EntityId entity, Coord& altitude, Coord& pitch, Coord& bank) const;
     
-    bool get_unit_health(EntityId entity, float& current, float& max);
+    bool get_unit_health(EntityId entity, Coord& current, Coord& max);
     bool get_unit_is_dead(EntityId entity);
-    bool apply_damage(EntityId entity, float damage);
+    bool apply_damage(EntityId entity, Coord damage);
     bool get_unit_faction_id(EntityId entity, FactionId& faction_id);
 
     Pathfinding& pathfinding() { return pathfinding_; }
@@ -282,13 +282,13 @@ public:
     void process_commands();
     void process_network_commands();
     void process_command_internal(const InputCommand& cmd);
-     bool is_position_visible_to(FactionId faction, float x, float y) const;
+     bool is_position_visible_to(FactionId faction, Coord x, Coord y) const;
      bool is_visible_to(FactionId faction, EntityId target) const;
-     EntityId find_nearest_visible_enemy(FactionId faction, float x, float y, float max_range = 100.0f) const;
+     EntityId find_nearest_visible_enemy(FactionId faction, Coord x, Coord y, Coord max_range = 100.0f) const;
      bool validate_command(const InputCommand& cmd, uint32_t execution_tick) const;
      size_t submit_commands(const std::vector<InputCommand>& commands);
      size_t issue_commands(const std::vector<EntityId>& entities, FactionId player,
-                           CommandType type, float x = 0, float y = 0, uint32_t extra = 0);
+                           CommandType type, Coord x = 0, Coord y = 0, uint32_t extra = 0);
     TerritorialControlManager& territorial_control_manager() { return territorial_control_; }
 
 
@@ -302,31 +302,31 @@ public:
 
     // Scenario setup may select a larger theater before a match starts. Keep
     // the default 320x320 world for existing simulations and tests.
-    void configure_world_size(float width, float height);
+    void configure_world_size(Coord width, Coord height);
     void configure_theater_landmasses(
-        float first_center_x, float first_center_y, float first_width, float first_height,
-        float second_center_x, float second_center_y, float second_width, float second_height);
-    bool is_land_position(float x, float y) const;
-    void block_civilian_area(float x, float y, float radius);
-    bool validate_structure_placement(uint8_t structure_type, float x, float y) const;
-    bool structure_site_claimed(uint8_t structure_type, float x, float y) const;
-    StructureSite assess_structure_site(uint8_t structure_type, float x, float y, bool check_command_post = true, bool check_site_claims = true) const;
+        Coord first_center_x, Coord first_center_y, Coord first_width, Coord first_height,
+        Coord second_center_x, Coord second_center_y, Coord second_width, Coord second_height);
+    bool is_land_position(Coord x, Coord y) const;
+    void block_civilian_area(Coord x, Coord y, Coord radius);
+    bool validate_structure_placement(uint8_t structure_type, Coord x, Coord y) const;
+    bool structure_site_claimed(uint8_t structure_type, Coord x, Coord y) const;
+    StructureSite assess_structure_site(uint8_t structure_type, Coord x, Coord y, bool check_command_post = true, bool check_site_claims = true) const;
     // Queues the structure, with an earthworks job first when the ground needs it.
-    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, float x, float y);
-    bool validate_engineer_placement(float x, float y) const;
-    bool validate_road_placement(float start_x, float start_y, float end_x, float end_y) const;
-    bool queue_road(EntityId engineer, FactionId owner, float start_x, float start_y, float end_x, float end_y);
+    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Coord x, Coord y);
+    bool validate_engineer_placement(Coord x, Coord y) const;
+    bool validate_road_placement(Coord start_x, Coord start_y, Coord end_x, Coord end_y) const;
+    bool queue_road(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y);
     // A finished public road, drawn and driven on from the start. It must lie
     // wholly on walkable land and be 50 m to 20 km long.
-    bool add_public_road(float start_x, float start_y, float end_x, float end_y);
+    bool add_public_road(Coord start_x, Coord start_y, Coord end_x, Coord end_y);
     const RoadNetwork& road_network() const { return road_network_; }
     void enable_theater_water_rules(bool enabled = true) { theater_water_rules_enabled_ = enabled; }
 
     // Faction initialization
-    EntityId create_faction_base(FactionId faction, float x, float y);
-    void initialize_faction(FactionId faction_id, float x, float y);
+    EntityId create_faction_base(FactionId faction, Coord x, Coord y);
+    void initialize_faction(FactionId faction_id, Coord x, Coord y);
     // Returns -1 without creating anything when the faction is at its unit cap.
-    int create_unit_with_type(float x, float y, UnitType unit_type, FactionId faction_id);
+    int create_unit_with_type(Coord x, Coord y, UnitType unit_type, FactionId faction_id);
     int unit_count(FactionId faction_id) const;
     int unit_cap_per_player() const { return unit_cap_per_player_; }
     // Benchmarks raise this to probe beyond the gameplay limit.
@@ -387,13 +387,13 @@ public:
     const std::vector<InputCommand>& command_log() const { return command_log_; }
 
     bool begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
-                                    FactionId player, FactionId enemy, float hold_duration_ms);
+                                    FactionId player, FactionId enemy, Coord hold_duration_ms);
     void reset_control_point_battle() { control_point_battle_.reset(); }
     const ControlPointBattle& control_point_battle() const { return control_point_battle_; }
-    bool configure_reinforcement_delivery(float x, float y, float radius, FactionId owner);
-    bool select_reinforcement_delivery_zone(FactionId player, float x, float y);
+    bool configure_reinforcement_delivery(Coord x, Coord y, Coord radius, FactionId owner);
+    bool select_reinforcement_delivery_zone(FactionId player, Coord x, Coord y);
     bool request_reinforcement_delivery(FactionId player);
-    void set_reinforcement_resources(FactionId faction, float material, float energy);
+    void set_reinforcement_resources(FactionId faction, Coord material, Coord energy);
     const ReinforcementDelivery& reinforcement_delivery() const { return reinforcement_delivery_; }
     const DeliveryRule& delivery_rule() const { return delivery_rule_; }
     // Declares which side's delivery opens when its first airfield completes (build_world does
@@ -410,8 +410,8 @@ public:
         uint32_t arrive_tick;
         // A paratroop drop lands at its drop point instead of the landing site.
         bool airdrop = false;
-        float drop_x = 0.0f;
-        float drop_y = 0.0f;
+        Coord drop_x = 0.0f;
+        Coord drop_y = 0.0f;
         // Orders the drop count from, so each paratrooper lands on its own spot.
         uint32_t drop_sequence = 0;
         // A stick jumps together from one aircraft: units still to land, and
@@ -435,10 +435,10 @@ public:
     enum class GroundTransport : uint8_t { AIR = 0, ROAD = 1, RAIL = 2, SEA = 3 };
     struct TransportRoute {
         bool enabled = false;
-        float entry_x = 0.0f, entry_y = 0.0f;
-        float terminal_x = 0.0f, terminal_y = 0.0f;
+        Coord entry_x = 0.0f, entry_y = 0.0f;
+        Coord terminal_x = 0.0f, terminal_y = 0.0f;
     };
-    static constexpr float kTransitSeconds = 20.0f;
+    static constexpr Coord kTransitSeconds = 20.0f;
     static constexpr int kMaxInboundForces = 24;
     void set_forces_by_transport(bool enabled) { forces_by_transport_ = enabled; }
     // Ground vehicles draw fuel from their side's store as they drive, at the
@@ -449,18 +449,18 @@ public:
     // Ground vehicles of this side held still last tick for want of fuel.
     int fuel_starved_units(FactionId faction) const { return fuel_starved_[static_cast<size_t>(faction)]; }
     bool forces_by_transport() const { return forces_by_transport_; }
-    bool set_landing_zone(FactionId faction, float x, float y);
+    bool set_landing_zone(FactionId faction, Coord x, Coord y);
     // Where a faction's ground forces land, if anywhere.
-    bool landing_site(FactionId faction, float& x, float& y) const;
+    bool landing_site(FactionId faction, Coord& x, Coord& y) const;
     bool needs_delivery(UnitType type) const;
     // Empty when the faction can order this unit now, else why not.
     std::string delivery_refusal(FactionId faction, UnitType type) const;
     // Orders a unit the way a faction normally gets one: delivered when the
     // transport rule is on for ground units, otherwise built by its line.
-    bool order_unit(FactionId faction, UnitType type, float x, float y);
+    bool order_unit(FactionId faction, UnitType type, Coord x, Coord y);
     bool order_delivery(FactionId faction, UnitType type);
     bool configure_transport_route(FactionId faction, GroundTransport mode,
-                                   float entry_x, float entry_y, float terminal_x, float terminal_y);
+                                   Coord entry_x, Coord entry_y, Coord terminal_x, Coord terminal_y);
     TransportRoute transport_route(FactionId faction, GroundTransport mode) const;
     std::string delivery_refusal_via(FactionId faction, UnitType type, GroundTransport mode) const;
     bool order_delivery_via(FactionId faction, UnitType type, GroundTransport mode);
@@ -484,14 +484,14 @@ public:
     // so a shipment order is recorded and plays back like any other order.
     static constexpr uint32_t FUEL_SHIPMENT_ORDER_FLAG = 0x10000000u;
     size_t issue_fuel_shipment_command(FactionId faction, bool by_sea = false);
-    static constexpr float kParachuteSeconds = 12.0f;
+    static constexpr Coord kParachuteSeconds = 12.0f;
     // The cargo aircraft releases the drop when it is this close to the zone.
-    static constexpr float kParadropReleaseRadius = 100.0f;
+    static constexpr Coord kParadropReleaseRadius = 100.0f;
     // Drops lost because their aircraft was shot down, since the match began.
     int paradrops_lost(FactionId faction) const { return paradrops_lost_[static_cast<size_t>(faction)]; }
     // The side's unarmed cargo aircraft, which flies shipments and drops in.
     std::optional<UnitType> cargo_aircraft_type(FactionId faction) const;
-    static constexpr float kParadropScatterMeters = 150.0f;
+    static constexpr Coord kParadropScatterMeters = 150.0f;
     // A stick is up to this many of one unit in a single sortie. Each pays the
     // catalog price and holds a unit-cap slot from the order; the one aircraft
     // carries them all, so shooting it down loses the whole stick.
@@ -501,11 +501,11 @@ public:
     // sticks existed read.
     static constexpr uint32_t PARADROP_COUNT_SHIFT = 8;
     // Empty when the faction can drop `count` of this unit at this point now, else why not.
-    std::string paradrop_refusal(FactionId faction, UnitType type, float x, float y, int count = 1) const;
-    bool order_paradrop(FactionId faction, UnitType type, float x, float y, int count = 1);
-    size_t issue_paradrop_command(FactionId faction, UnitType type, float x, float y, int count = 1);
+    std::string paradrop_refusal(FactionId faction, UnitType type, Coord x, Coord y, int count = 1) const;
+    bool order_paradrop(FactionId faction, UnitType type, Coord x, Coord y, int count = 1);
+    size_t issue_paradrop_command(FactionId faction, UnitType type, Coord x, Coord y, int count = 1);
     // Seconds from the order until the unit is on the ground at this point.
-    float paradrop_seconds(UnitType type, float x) const;
+    Coord paradrop_seconds(UnitType type, Coord x) const;
     // Sorties and shipments in the air: what the in-air limit counts.
     int inbound_count(FactionId faction) const;
     // Units in the air: a stick of three counts three. What the unit cap counts.
@@ -514,7 +514,7 @@ public:
     // Ports and the sea lanes. A side ships in only through a port it holds;
     // an armed enemy ship it can see in the lane blocks the order. Cargo ships
     // are real unarmed vessels: shoot one down and its load is lost.
-    bool add_port(uint32_t id, float x, float y, float berth_x, float berth_y, float entry_x, float entry_y, int owner);
+    bool add_port(uint32_t id, Coord x, Coord y, Coord berth_x, Coord berth_y, Coord entry_x, Coord entry_y, int owner);
     PortNetwork& port_network() { return port_network_; }
     const PortNetwork& port_network() const { return port_network_; }
     std::optional<UnitType> cargo_ship_type(FactionId faction) const;
@@ -524,7 +524,7 @@ public:
     // The facility to attack for the enemy port whose quay is nearest (x, y) and
     // within `radius`, if this side can see it now and it is still standing.
     // INVALID_ENTITY otherwise. The result is an ordinary ATTACK target.
-    EntityId port_attack_target(FactionId faction, float x, float y, float radius = 220.0f) const;
+    EntityId port_attack_target(FactionId faction, Coord x, Coord y, Coord radius = 220.0f) const;
     // Empty when the side can ship this unit in now (port 0 picks the best port).
     std::string sea_delivery_refusal(FactionId faction, UnitType type, uint32_t port_id) const;
     bool order_sea_delivery(FactionId faction, UnitType type, uint32_t port_id);
@@ -537,11 +537,11 @@ public:
     size_t issue_naval_command(FactionId faction, UnitType type);
     // Cargo ships shot down on their way, since the match began.
     int ships_lost(FactionId faction) const { return ships_lost_[static_cast<size_t>(faction)]; }
-    static constexpr float kSeaLaneClearance = 700.0f;
+    static constexpr Coord kSeaLaneClearance = 700.0f;
     // A cargo ship carries up to this many orders for the same port. Orders
     // placed within kConvoyWindowSeconds of its departure share its hold.
     static constexpr int kShipCapacity = 4;
-    static constexpr float kConvoyWindowSeconds = 12.0f;
+    static constexpr Coord kConvoyWindowSeconds = 12.0f;
     const std::vector<InboundForce>& inbound_forces() const { return inbound_forces_; }
 
     // Arms the win condition: a side loses when its command post is destroyed.
@@ -559,17 +559,17 @@ public:
         const auto index = static_cast<size_t>(faction);
         return index < key_site_hold_ticks_.size() ? key_site_hold_ticks_[index] : 0;
     }
-    float match_seconds() const { return (tick_ - match_start_tick_) * 0.05f; }
+    Coord match_seconds() const { return (tick_ - match_start_tick_) * 0.05f; }
 
     const VisionMap& vision_map() const { return vision_map_; }
-    const std::vector<std::array<float, 2>>& radar_contacts(FactionId faction) const {
-        static const std::vector<std::array<float, 2>> empty;
+    const std::vector<std::array<Coord, 2>>& radar_contacts(FactionId faction) const {
+        static const std::vector<std::array<Coord, 2>> empty;
         const auto index = static_cast<size_t>(faction);
         return index < radar_contacts_.size() ? radar_contacts_[index] : empty;
     }
     uint32_t vision_revision() const { return vision_revision_; }
-    bool can_see(FactionId faction, float x, float y) const { return vision_map_.visible(faction, x, y); }
-    bool can_see_sky(FactionId faction, float x, float y) const { return vision_map_.visible_in_sky(faction, x, y); }
+    bool can_see(FactionId faction, Coord x, Coord y) const { return vision_map_.visible(faction, x, y); }
+    bool can_see_sky(FactionId faction, Coord x, Coord y) const { return vision_map_.visible_in_sky(faction, x, y); }
     bool vision_active() const { return vision_active_; }
     const SightingLog& last_known(FactionId faction) const { return sightings_[static_cast<size_t>(faction)]; }
     int recon_flights_in_air(FactionId faction) const;
@@ -609,19 +609,19 @@ public:
         EntityId unit = INVALID_ENTITY;
         PowerOrder order = PowerOrder::CAPTURE_LINE;
         uint32_t target = 0;
-        float x = 0.0f;
-        float y = 0.0f;
+        Coord x = 0.0f;
+        Coord y = 0.0f;
     };
     const std::vector<PowerTask>& power_tasks() const { return power_tasks_; }
     // The last thing that went wrong with a side's grid work, for its HUD.
     const std::string& power_notice(FactionId faction) const { return power_notices_[static_cast<size_t>(faction)]; }
 
 private:
-    void record_combat_event(CombatEventKind kind, EntityId entity, float vx = 0, float vy = 0);
+    void record_combat_event(CombatEventKind kind, EntityId entity, Coord vx = 0, Coord vy = 0);
     uint64_t combat_event_sequence_ = 0; // Monotonic even across match resets.
     std::array<uint64_t, 3> combat_event_viewer_sequences_{};
     std::deque<CombatPresentationEvent> combat_events_;
-    void record_radio_event(RadioEventKind kind, FactionId listener, float x, float y,
+    void record_radio_event(RadioEventKind kind, FactionId listener, Coord x, Coord y,
                             int count = 1, EntityId subject = INVALID_ENTITY);
     void update_air_threat_reports();
     std::array<uint64_t, 3> radio_event_sequences_{}; // Monotonic across resets.
@@ -645,7 +645,7 @@ private:
     bool ai_enabled_ = true;
     std::vector<InputCommand> command_log_;
     uint32_t tick_{0};
-    float command_position_scale_{INPUT_COMMAND_POSITION_SCALE};
+    Coord command_position_scale_{INPUT_COMMAND_POSITION_SCALE};
     bool theater_water_rules_enabled_{false};
 
     EntityManager entity_manager_{false}; // Match references never alias a later spawn.
@@ -662,25 +662,25 @@ private:
     std::function<void(Simulation&)> tick_observer_;
     // Every standing movement order and flight plan: a world resource, not private memory.
     OrderState orders_;
-    bool assign_move_target(EntityId entity, float x, float y, float route_x, float route_y);
-    bool trace_route_leg(EntityId entity, float from_x, float from_y, const MoveTarget& target,
-                         std::vector<std::pair<float, float>>& route) const;
+    bool assign_move_target(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
+    bool trace_route_leg(EntityId entity, Coord from_x, Coord from_y, const MoveTarget& target,
+                         std::vector<std::pair<Coord, Coord>>& route) const;
     Terrain terrain_;
     struct SiteClaim {
-        float x, y, half_x, half_y, pad_height;
+        Coord x, y, half_x, half_y, pad_height;
     };
-    bool site_claimed(float x, float y, float half_x, float half_y) const;
-    bool command_post_site_claimed(float x, float y, float half_x, float half_y) const;
+    bool site_claimed(Coord x, Coord y, Coord half_x, Coord half_y) const;
+    bool command_post_site_claimed(Coord x, Coord y, Coord half_x, Coord half_y) const;
     std::vector<SiteClaim> site_claims_;
     void refresh_contact_grid();
-    bool near_enemy(float x, float y, FactionId faction) const;
+    bool near_enemy(Coord x, Coord y, FactionId faction) const;
     std::array<uint8_t, 128 * 128> contact_grid_{};
     void update_match_result();
     void refresh_vision();
     void update_sightings(FactionId faction);
     bool is_airborne(EntityId entity) const;
-    bool is_watched(FactionId faction, EntityId entity, float x, float y) const;
-    bool has_unit_near(FactionId faction, float x, float y, float radius) const;
+    bool is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const;
+    bool has_unit_near(FactionId faction, Coord x, Coord y, Coord radius) const;
     void update_recon_flights();
     // A player order takes a recon plane off its flight plan and under normal
     // aircraft rules (endurance, return to an airfield, orbiting when idle).
@@ -688,9 +688,9 @@ private:
     void update_ferry_flights();
     void update_air_discipline();
     bool orbit_eligible(EntityId entity) const;
-    bool nearest_friendly_airfield(FactionId faction, float x, float y, float& ax, float& ay) const;
+    bool nearest_friendly_airfield(FactionId faction, Coord x, Coord y, Coord& ax, Coord& ay) const;
     bool begin_airfield_return(EntityId entity);
-    struct VisionSource { FactionId faction; float x, y, radius, eye_height; };
+    struct VisionSource { FactionId faction; Coord x, y, radius, eye_height; };
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).
     bool retasks_recon_flight(const InputCommand& cmd) const;
     bool retask_recon_flight(const InputCommand& cmd);
@@ -703,11 +703,11 @@ private:
     bool combat_observers_active_ = false;
     VisionMap vision_map_;
     VisionMap intel_map_;
-    std::array<std::vector<std::array<float, 2>>, 3> radar_contacts_;
+    std::array<std::vector<std::array<Coord, 2>>, 3> radar_contacts_;
     bool vision_active_ = false;
     uint32_t vision_revision_ = 0;
-    float world_width_ = 0.0f;
-    float world_height_ = 0.0f;
+    Coord world_width_ = 0.0f;
+    Coord world_height_ = 0.0f;
     MatchRecord match_record_;
     std::vector<InputCommand> playback_;
     size_t playback_cursor_ = 0;
@@ -736,7 +736,7 @@ private:
     PowerGrid power_grid_;
     std::vector<PowerTask> power_tasks_;
     std::array<std::string, FACTION_COUNT> power_notices_{};
-    bool power_work_point(EntityId unit, PowerOrder order, uint32_t target, float& x, float& y) const;
+    bool power_work_point(EntityId unit, PowerOrder order, uint32_t target, Coord& x, Coord& y) const;
     void order_power_work(EntityId unit, uint32_t extra);
     void update_power_grid();
     TerritorialControlManager territorial_control_;
@@ -746,7 +746,7 @@ private:
      bool ground_fuel_burn_ = false;
      std::array<int, FACTION_COUNT> fuel_starved_{};
      std::array<bool, FACTION_COUNT> has_landing_zone_{};
-     std::array<std::array<float, 2>, FACTION_COUNT> landing_zones_{};
+     std::array<std::array<Coord, 2>, FACTION_COUNT> landing_zones_{};
      std::vector<InboundForce> inbound_forces_;
      std::array<std::array<TransportRoute, 2>, FACTION_COUNT> transport_routes_{};
      uint32_t next_transport_order_id_ = 1;
@@ -761,7 +761,7 @@ private:
      std::array<int, FACTION_COUNT> paradrops_lost_{};
      // Puts a side's cargo aircraft in the air at the west map edge, level with
      // its destination, flying straight there. INVALID_ENTITY if it cannot.
-     EntityId launch_cargo_aircraft(FactionId faction, float x, float y);
+     EntityId launch_cargo_aircraft(FactionId faction, Coord x, Coord y);
      void deliver_inbound_forces();
      bool land_paradrop(const InboundForce& force);
      RequisitionManager requisition_manager_;
@@ -797,7 +797,7 @@ private:
     void apply_completed_road(const RoadSegment& segment);
     // Ground units caught inside a finished structure step out to the nearest
     // walkable ground beyond its footprint, so a builder is never sealed in.
-    void evict_ground_units(float x, float y, float half_x, float half_y);
+    void evict_ground_units(Coord x, Coord y, Coord half_x, Coord half_y);
 };
 
 Simulation* runtime_simulation();

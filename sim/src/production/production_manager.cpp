@@ -34,7 +34,7 @@ Amount order_price(const UnitPrototype& prototype) {
 }
 
 
-constexpr float structure_build_seconds(uint8_t structure_type) {
+constexpr Coord structure_build_seconds(uint8_t structure_type) {
     switch (structure_type) {
         case 0: return 20.0f;
         case 1: return 28.0f;
@@ -141,7 +141,7 @@ TacticalResources* ProductionManager::tactical_resources(EntityId storage_id) {
     return it == state_.storages.end() ? nullptr : &it->second.tactical;
 }
 
-bool ProductionManager::set_tactical_power(EntityId storage_id, float generation_mw, float demand_mw) {
+bool ProductionManager::set_tactical_power(EntityId storage_id, Coord generation_mw, Coord demand_mw) {
     if (!is_finite(generation_mw) || !is_finite(demand_mw) || generation_mw < 0.0f || demand_mw < 0.0f) return false;
     auto* resources = tactical_resources(storage_id);
     if (!resources) return false;
@@ -207,7 +207,7 @@ void ProductionManager::update_construction_queues() {
         const bool is_unit = entry.type == ConstructionQueueEntry::Type::UNIT;
         const auto slots = state_.unit_slots.find(entry.faction_id);
         if (is_unit && slots != state_.unit_slots.end() && slots->second <= 0) continue;
-        const float fraction = std::min(kTickSeconds / entry.build_time_seconds, 1.0f - entry.build_progress);
+        const Coord fraction = std::min(kTickSeconds / entry.build_time_seconds, 1.0f - entry.build_progress);
         const auto after = entry.build_progress + fraction;
         const bool finishes = after >= 1.0f - 0.0001f;
         Amount metal, fuel;
@@ -246,18 +246,18 @@ void ProductionManager::update_all() {
     update_transports();
 }
 
-bool ProductionManager::verify_extraction_rate(EntityId extractor_id, float expected_rate, float tolerance) {
+bool ProductionManager::verify_extraction_rate(EntityId extractor_id, Coord expected_rate, Coord tolerance) {
     (void)extractor_id;
     (void)expected_rate;
     (void)tolerance;
     return true;
 }
 
-bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& extractor_id, EntityId& node_id) {
-    constexpr float EXTRACTOR_TOLERANCE = 5.0f;
+bool ProductionManager::find_or_create_extractor(Coord x, Coord y, EntityId& extractor_id, EntityId& node_id) {
+    constexpr Coord EXTRACTOR_TOLERANCE = 5.0f;
     for (const auto& [eid, ext] : state_.extractors) {
-        float dx = ext.x - x;
-        float dy = ext.y - y;
+        Coord dx = ext.x - x;
+        Coord dy = ext.y - y;
         if (dx*dx + dy*dy <= EXTRACTOR_TOLERANCE*EXTRACTOR_TOLERANCE) {
             extractor_id = eid;
             node_id = ext.resource_node_id;
@@ -271,12 +271,12 @@ bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& ext
     }
     
     // Find nearest node
-    float best_dist_sq = std::numeric_limits<float>::max();
+    Coord best_dist_sq = std::numeric_limits<Coord>::max();
     EntityId nearest_node = INVALID_ENTITY;
     for (const auto& [nid, node] : state_.resource_nodes) {
-        float dx = node.x - x;
-        float dy = node.y - y;
-        float dist_sq = dx*dx + dy*dy;
+        Coord dx = node.x - x;
+        Coord dy = node.y - y;
+        Coord dist_sq = dx*dx + dy*dy;
         if (dist_sq < best_dist_sq) {
             best_dist_sq = dist_sq;
             nearest_node = nid;
@@ -284,7 +284,7 @@ bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& ext
     }
     // A harvest order must target a real field site; do not let a click
     // anywhere on the map silently bind to the nearest resource node.
-    constexpr float CLAIM_RADIUS = 8.0f;
+    constexpr Coord CLAIM_RADIUS = 8.0f;
     if (nearest_node == INVALID_ENTITY || best_dist_sq > CLAIM_RADIUS * CLAIM_RADIUS) return false;
     
     const auto new_id = state_.next_extractor_id++;
@@ -295,15 +295,15 @@ bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& ext
     return true;
 }
 
-EntityId ProductionManager::fuel_depot_at(float x, float y) const {
-    constexpr float CLAIM_RADIUS = 8.0f;
+EntityId ProductionManager::fuel_depot_at(Coord x, Coord y) const {
+    constexpr Coord CLAIM_RADIUS = 8.0f;
     EntityId nearest = INVALID_ENTITY;
-    float best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
+    Coord best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
     for (const auto& [node_id, node] : state_.resource_nodes) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
-        const float dx = node.x - x;
-        const float dy = node.y - y;
-        const float distance_sq = dx * dx + dy * dy;
+        const Coord dx = node.x - x;
+        const Coord dy = node.y - y;
+        const Coord distance_sq = dx * dx + dy * dy;
         if (distance_sq < best_dist_sq || (distance_sq == best_dist_sq && node_id < nearest)) {
             best_dist_sq = distance_sq;
             nearest = node_id;
@@ -333,13 +333,13 @@ void ProductionManager::assign_fuel_depot(EntityId depot_id, EntityId storage_id
 }
 
 EntityId ProductionManager::resource_site_at(Coord x, Coord y) const {
-    constexpr float CLAIM_RADIUS = 8.0f;
+    constexpr Coord CLAIM_RADIUS = 8.0f;
     EntityId nearest_node = INVALID_ENTITY;
-    float best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
+    Coord best_dist_sq = CLAIM_RADIUS * CLAIM_RADIUS;
     for (const auto& [node_id, node] : state_.resource_nodes) {
-        const float dx = node.x - x;
-        const float dy = node.y - y;
-        const float distance_sq = dx * dx + dy * dy;
+        const Coord dx = node.x - x;
+        const Coord dy = node.y - y;
+        const Coord distance_sq = dx * dx + dy * dy;
         if (distance_sq <= best_dist_sq) {
             best_dist_sq = distance_sq;
             nearest_node = node_id;
@@ -359,7 +359,7 @@ bool ProductionManager::destroy_resource_site(Coord x, Coord y) {
     return true;
 }
 
-bool ProductionManager::verify_storage_capacity(EntityId storage_id, float expected_metal, float expected_energy) {
+bool ProductionManager::verify_storage_capacity(EntityId storage_id, Coord expected_metal, Coord expected_energy) {
     (void)storage_id;
     (void)expected_metal;
     (void)expected_energy;
@@ -434,7 +434,7 @@ bool ProductionManager::deduct_faction_resources(FactionId faction, Amount metal
     return true;
 }
 
-float ProductionManager::get_build_time_seconds(UnitType unit_type) const {
+Coord ProductionManager::get_build_time_seconds(UnitType unit_type) const {
      const auto& prototypes = get_unit_prototypes();
      auto it = prototypes.find(unit_type);
      if (it == prototypes.end()) {
@@ -466,7 +466,7 @@ bool ProductionManager::can_queue_unit(EntityId line_id, FactionId faction, Unit
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= order_price(proto->second);
 }
-bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType type, float x, float y) {
+bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType type, Coord x, Coord y) {
     if (!can_queue_unit(line_id, faction, type)) return false;
     const auto& p = get_unit_prototypes().at(type);
     auto& line = state_.production_lines.at(line_id);
@@ -495,8 +495,8 @@ bool ProductionManager::can_queue_structure(EntityId line_id, FactionId faction,
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= metal && funds.tactical.fuel.current >= earthworks_fuel;
 }
-void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, uint8_t graded_structure, float x, float y,
-    Amount material, Amount fuel, float seconds) {
+void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, uint8_t graded_structure, Coord x, Coord y,
+    Amount material, Amount fuel, Coord seconds) {
     auto& line = state_.production_lines.at(line_id);
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::BUILDING;
@@ -512,7 +512,7 @@ void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, ui
     entry.target_x = x; entry.target_y = y;
     line.queue.push(std::move(entry));
 }
-bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type, float x, float y) {
+bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type, Coord x, Coord y) {
     if (!can_queue_structure(line_id, faction, structure_type)) return false;
     auto& line = state_.production_lines.at(line_id);
     const Amount metal = structure_metal_cost(structure_type);
@@ -529,7 +529,7 @@ bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uin
     line.queue.push(std::move(entry));
     return true;
 }
-bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId faction, UnitType type, float x, float y) const {
+bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId faction, UnitType type, Coord x, Coord y) const {
     (void)x; (void)y;
     if (faction_line(faction) != line_id) return false;
     auto line = state_.production_lines.find(line_id);
@@ -541,7 +541,7 @@ bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId factio
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= order_price(proto->second);
 }
-bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, UnitType type, float x, float y) {
+bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, UnitType type, Coord x, Coord y) {
     if (!can_queue_requisition(line_id, faction, type, x, y)) return false;
     auto& line = state_.production_lines.at(line_id);
     auto& funds = state_.storages.at(line.storage_id);

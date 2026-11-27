@@ -121,3 +121,7 @@ Amount amount_of(Fixed value) noexcept;
 Fixed fixed_of(Amount value) noexcept;
 
 }  // namespace mow::sim
+
+// As for Fixed (fixed.hpp): not defined, so that asking for Amount's limits does not compile.
+template <>
+class std::numeric_limits<mow::sim::Amount>;

@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/components/production.hpp"
 #include "ecs/components/factions.hpp"
@@ -19,8 +20,8 @@ struct RequisitionOrder {
     EntityId order_id;
     UnitType unit_type;
     FactionId faction_id;
-    float destination_x;
-    float destination_y;
+    Coord destination_x;
+    Coord destination_y;
     EntityId destination_entity_id;
     EntityId produced_unit_id;
     uint32_t tick_ordered = 0;
@@ -41,7 +42,7 @@ public:
 
     RequisitionManager() = default;
     
-    void add_requisition_order(FactionId faction_id, UnitType unit_type, float destination_x, float destination_y, EntityId destination_entity_id);
+    void add_requisition_order(FactionId faction_id, UnitType unit_type, Coord destination_x, Coord destination_y, EntityId destination_entity_id);
     void complete_requisition(EntityId order_id, EntityId produced_unit_id);
     void cancel_requisition(EntityId order_id);
     
@@ -54,7 +55,7 @@ public:
     void reset();
 
 private:
-    bool validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type, float destination_x, float destination_y) const;
+    bool validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type, Coord destination_x, Coord destination_y) const;
     
     std::vector<RequisitionOrder> orders_;
     

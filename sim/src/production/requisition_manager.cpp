@@ -1,10 +1,11 @@
+#include "simulation/coord.hpp"
 #include "production/requisition_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "production/production_manager.hpp"
 
 namespace rts {
 
-void RequisitionManager::add_requisition_order(FactionId faction_id, UnitType unit_type, float destination_x, float destination_y, EntityId destination_entity_id) {
+void RequisitionManager::add_requisition_order(FactionId faction_id, UnitType unit_type, Coord destination_x, Coord destination_y, EntityId destination_entity_id) {
     RequisitionOrder order;
     order.order_id = next_order_id_;
     order.unit_type = unit_type;
@@ -45,7 +46,7 @@ void RequisitionManager::cancel_requisition(EntityId order_id) {
     }
 }
 
-bool RequisitionManager::validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type, float destination_x, float destination_y) const {
+bool RequisitionManager::validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type, Coord destination_x, Coord destination_y) const {
     const auto& prototypes = get_unit_prototypes();
     auto proto_it = prototypes.find(unit_type);
     if (proto_it == prototypes.end()) {

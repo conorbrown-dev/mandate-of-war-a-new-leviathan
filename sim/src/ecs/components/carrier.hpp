@@ -1,5 +1,6 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 #include "airbase.hpp"
 
@@ -14,8 +15,8 @@ struct Carrier : public Airbase {
     };
 
     Tier tier = Tier::T1_LIGHT;
-    float speed = 0.0f;
-    float max_speed = 0.0f;
+    Coord speed = 0.0f;
+    Coord max_speed = 0.0f;
     int deck_capacity = 0;
     int deck_occupancy = 0;
     int launch_queue_size = 0;

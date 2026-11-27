@@ -13,6 +13,7 @@
 //  * No floating point and no libm anywhere.
 #include <compare>
 #include <cstdint>
+#include <limits>
 
 namespace mow::sim {
 
@@ -112,3 +113,8 @@ Fixed length(Fixed x, Fixed y) noexcept;
 Fixed length_squared(Fixed x, Fixed y) noexcept;
 
 }  // namespace mow::sim
+
+// Declared and never defined, so that std::numeric_limits<Fixed> does not compile. The primary
+// template would answer zero, also for infinity(). Write Fixed::max() or Fixed::min().
+template <>
+class std::numeric_limits<mow::sim::Fixed>;

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "ecs/components/territorial_control.hpp"
 #include "logistics/logistics.hpp"
 #include "mow/sim/bytes.hpp"
@@ -82,7 +83,7 @@ void PowerGrid::write(ByteWriter& out) const {
         out.u32(line.repair_ticks_left);
         out.i32(line.repair_faction);
     }
-    for (const float demand : structure_demand_) put_f32(out, demand);
+    for (const Coord demand : structure_demand_) put_f32(out, demand);
 }
 
 void PortNetwork::write(ByteWriter& out) const {

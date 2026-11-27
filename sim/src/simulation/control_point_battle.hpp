@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "ecs/components/factions.hpp"
 
 namespace mow::sim { class ByteWriter; }
@@ -25,15 +26,15 @@ enum class ControlPointBattleResult : uint8_t {
 };
 
 struct ControlPointDefinition {
-    float x = 0.0f;
-    float y = 0.0f;
-    float radius = 20.0f;
+    Coord x = 0.0f;
+    Coord y = 0.0f;
+    Coord radius = 20.0f;
 };
 
 struct ControlPointUnitPresence {
     FactionId faction = FactionId::ELITE_PRECISION;
-    float x = 0.0f;
-    float y = 0.0f;
+    Coord x = 0.0f;
+    Coord y = 0.0f;
 };
 
 struct ControlPointSnapshot {
@@ -41,7 +42,7 @@ struct ControlPointSnapshot {
     ControlPointState state = ControlPointState::NEUTRAL;
     // -1 is fully enemy control, +1 is fully player control. The value is
     // intentionally exposed so presentation can show native capture feedback.
-    float capture_progress = 0.0f;
+    Coord capture_progress = 0.0f;
     uint32_t friendly_units = 0;
     uint32_t enemy_units = 0;
 };
@@ -58,10 +59,10 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    static constexpr float kCaptureRatePerUnitPerSecond = 0.20f;
+    static constexpr Coord kCaptureRatePerUnitPerSecond = 0.20f;
 
     bool begin(const std::vector<ControlPointDefinition>& points, FactionId player,
-               FactionId enemy, float hold_duration_ms);
+               FactionId enemy, Coord hold_duration_ms);
     void reset();
     void update(const std::vector<ControlPointUnitPresence>& units);   // one tick
 

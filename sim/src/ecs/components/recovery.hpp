@@ -1,12 +1,13 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include "ecs/entity.hpp"
 
 namespace rts {
 
 struct Recovered {
-    float x, y;
-    float recovery_rate;
+    Coord x, y;
+    Coord recovery_rate;
 };
 
 } // namespace rts

@@ -35,21 +35,21 @@ public:
     const std::vector<std::vector<EntityId>>& army_groups() const { return state_.army_groups; }
     EntityId focus_target() const { return state_.focus_target; }
     EntityId expansion_target() const { return state_.expansion_target; }
-    float front_x() const { return state_.front_x; }
-    float front_y() const { return state_.front_y; }
-    float staging_x() const { return state_.staging_x; }
-    float staging_y() const { return state_.staging_y; }
+    Coord front_x() const { return state_.front_x; }
+    Coord front_y() const { return state_.front_y; }
+    Coord staging_x() const { return state_.staging_x; }
+    Coord staging_y() const { return state_.staging_y; }
     
     void gather_resources();
     void produce_units();
     void attack_enemy();
     void defend_base();
-    void set_objective(float x, float y);
+    void set_objective(Coord x, Coord y);
     // Holds units at home until a wave is ready, then commits them together.
     // Each wave grows by wave_growth up to max_wave.
     // The rectangle is the sector the briefing names, which is all the player is
     // told too. The AI learns where the enemy is the same way: by seeing it.
-    void configure_assault(float min_x, float min_y, float max_x, float max_y, int first_wave, int wave_growth, int max_wave);
+    void configure_assault(Coord min_x, Coord min_y, Coord max_x, Coord max_y, int first_wave, int wave_growth, int max_wave);
     int waves_launched() const { return state_.waves_launched; }
     bool is_committed(EntityId unit) const { return state_.committed.contains(unit); }
     int scout_count() const;
@@ -95,17 +95,17 @@ private:
     void order_paradrop(EntityId base);
     Amount own_fuel() const;
     bool holding_for_fuel(Amount price) const;
-    bool find_airfield_site(EntityId base, float& site_x, float& site_y) const;
+    bool find_airfield_site(EntityId base, Coord& site_x, Coord& site_y) const;
     // False when the transport rule would refuse this unit now.
     bool can_receive(UnitType type) const;
     bool holding_for_repair(Amount price) const;
     bool airfield_expected() const;
-    size_t stalest_sector(float x, float y, EntityId scout = INVALID_ENTITY, EntityId group = INVALID_ENTITY) const;
+    size_t stalest_sector(Coord x, Coord y, EntityId scout = INVALID_ENTITY, EntityId group = INVALID_ENTITY) const;
     static EntityId sweep_group(EntityId unit) { return unit / 3; }
-    bool sweep_target(EntityId unit, float& x, float& y) const;
-    size_t plot_recon_flight(float view_range, float base_x, float base_y);
+    bool sweep_target(EntityId unit, Coord& x, Coord& y) const;
+    size_t plot_recon_flight(Coord view_range, Coord base_x, Coord base_y);
     bool is_recon_asset(EntityId unit) const;
-    bool nearest_contact(float x, float y, float& contact_x, float& contact_y) const;
+    bool nearest_contact(Coord x, Coord y, Coord& contact_x, Coord& contact_y) const;
     void update_waves();
     void update_port_squad();
     void update_port_repair();

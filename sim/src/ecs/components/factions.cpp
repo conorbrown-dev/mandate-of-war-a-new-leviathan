@@ -1,4 +1,5 @@
 #include <cmath>
+#include "simulation/coord.hpp"
 #include "ecs/components/factions.hpp"
 #include <stdexcept>
 #include <string>
@@ -74,12 +75,12 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
 
     UnitPrototype prototype{
         name_opt.value().as_string(),
-        static_cast<float>(mat_cost_opt.value().as_number()),
-        static_cast<float>(build_time_opt.value().as_number()),
-        static_cast<float>(hp_opt.value().as_number()),
-        static_cast<float>(speed_opt.value().as_number()),
-        static_cast<float>(range_opt.value().as_number()),
-        static_cast<float>(view_opt.value().as_number()),
+        static_cast<Coord>(mat_cost_opt.value().as_number()),
+        static_cast<Coord>(build_time_opt.value().as_number()),
+        static_cast<Coord>(hp_opt.value().as_number()),
+        static_cast<Coord>(speed_opt.value().as_number()),
+        static_cast<Coord>(range_opt.value().as_number()),
+        static_cast<Coord>(view_opt.value().as_number()),
         type.value(),
         faction.value(),
         {}
@@ -129,19 +130,19 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         if (burn->type() != rts::data::JsonValue::Type::Number || !std::isfinite(burn->as_number()) || burn->as_number() < 0.0) {
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid fuel_per_km");
         }
-        prototype.fuel_per_km = static_cast<float>(burn->as_number());
+        prototype.fuel_per_km = static_cast<Coord>(burn->as_number());
     }
     if (const auto intel = obj.get("intel_range"); intel) {
         if (intel->type() != rts::data::JsonValue::Type::Number ||
             !std::isfinite(intel->as_number()) || intel->as_number() < 0.0 || intel->as_number() > 10000.0)
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid intel_range");
-        prototype.intel_range = static_cast<float>(intel->as_number());
+        prototype.intel_range = static_cast<Coord>(intel->as_number());
     }
     if (const auto footprint = obj.get("footprint_radius"); footprint) {
         if (footprint->type() != rts::data::JsonValue::Type::Number ||
             !std::isfinite(footprint->as_number()) || footprint->as_number() < 0.5 || footprint->as_number() > 50.0)
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid footprint_radius");
-        prototype.footprint_radius = static_cast<float>(footprint->as_number());
+        prototype.footprint_radius = static_cast<Coord>(footprint->as_number());
     }
     const auto weapon = obj.get("weapon");
     if (!weapon || weapon->type() != rts::data::JsonValue::Type::Object) {
@@ -153,7 +154,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
             !std::isfinite(value->as_number()) || value->as_number() < 0.0) {
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid weapon " + field);
         }
-        return static_cast<float>(value->as_number());
+        return static_cast<Coord>(value->as_number());
     };
     weapon_number("damage");   // checked here; kept as the exact decimal below
     prototype.weapon = {Amount::zero(), weapon_number("range"), weapon_number("fire_rate"),
@@ -226,14 +227,14 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
             if (loiter->type() != rts::data::JsonValue::Type::Number || !std::isfinite(loiter->as_number()) || loiter->as_number() <= 0.0) {
                 throw std::runtime_error("Invalid recon_loiter_seconds in unit prototype");
             }
-            prototype.recon_loiter_seconds = static_cast<float>(loiter->as_number());
+            prototype.recon_loiter_seconds = static_cast<Coord>(loiter->as_number());
         }
         prototype.flight_altitude = DEFAULT_FLIGHT_ALTITUDE_METERS;
         if (auto altitude = obj.get("flight_altitude_m"); altitude) {
             if (altitude->type() != rts::data::JsonValue::Type::Number || !std::isfinite(altitude->as_number()) || altitude->as_number() <= 0.0) {
                 throw std::runtime_error("Invalid flight_altitude_m in unit prototype");
             }
-            prototype.flight_altitude = static_cast<float>(altitude->as_number());
+            prototype.flight_altitude = static_cast<Coord>(altitude->as_number());
         }
         if (prototype.payload <= 0.0f || prototype.operational_range <= 0.0f || prototype.operational_energy <= 0.0f ||
             prototype.operational_material <= 0.0f || prototype.max_airborne_time_seconds <= 0.0f ||
@@ -260,7 +261,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
                 !std::isfinite(value->as_number()) || value->as_number() <= 0.0) {
                 throw std::runtime_error(std::string("Invalid ground steering field: ") + key);
             }
-            return static_cast<float>(value->as_number());
+            return static_cast<Coord>(value->as_number());
         };
         prototype.steering_acceleration = required_number("acceleration");
         prototype.steering_deceleration = required_number("deceleration");
@@ -275,7 +276,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
                 !std::isfinite(maneuver_turn_rate->as_number()) || maneuver_turn_rate->as_number() < 0.0) {
                 throw std::runtime_error("Invalid ground steering field: maneuver_turn_rate");
             }
-            prototype.steering_maneuver_turn_rate = static_cast<float>(maneuver_turn_rate->as_number());
+            prototype.steering_maneuver_turn_rate = static_cast<Coord>(maneuver_turn_rate->as_number());
         }
         auto pivot = steering->get("can_pivot_turn");
         if (!pivot || pivot->type() != rts::data::JsonValue::Type::Bool) {
@@ -411,17 +412,17 @@ static std::unordered_map<FactionId, FactionStartData> load_faction_start_data()
         FactionStartData start{};
         start.faction_id = *id;
         start.name = require("name").as_string();
-        start.start_material = static_cast<float>(require("start_material").as_number());
-        start.start_energy = static_cast<float>(require("start_energy").as_number());
+        start.start_material = static_cast<Coord>(require("start_material").as_number());
+        start.start_energy = static_cast<Coord>(require("start_energy").as_number());
         const auto start_units = require("start_units");
         for (const auto& unit : start_units.as_array()) {
             const auto type = unit_type_from_key(unit.as_string());
             if (!type) throw std::runtime_error("Unknown start unit: " + unit.as_string());
             start.start_units.push_back(*type);
         }
-        start.production_bonus_metal = static_cast<float>(require("production_bonus_metal").as_number());
-        start.production_bonus_energy = static_cast<float>(require("production_bonus_energy").as_number());
-        start.unit_cost_discount = static_cast<float>(require("unit_cost_discount").as_number());
+        start.production_bonus_metal = static_cast<Coord>(require("production_bonus_metal").as_number());
+        start.production_bonus_energy = static_cast<Coord>(require("production_bonus_energy").as_number());
+        start.unit_cost_discount = static_cast<Coord>(require("unit_cost_discount").as_number());
         result[*id] = start;
     }
     return result;

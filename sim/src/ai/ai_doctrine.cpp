@@ -1,3 +1,4 @@
+#include "simulation/coord.hpp"
 #include "ai/ai_doctrine.hpp"
 
 #include <cmath>
@@ -21,16 +22,16 @@ JsonValue require(const JsonValue& object, const char* field, JsonValue::Type ty
     return *value;
 }
 
-float number(const JsonValue& object, const char* field, const std::string& where, float min, float max) {
+Coord number(const JsonValue& object, const char* field, const std::string& where, Coord min, Coord max) {
     const double value = require(object, field, JsonValue::Type::Number, where).as_number();
     if (!std::isfinite(value) || value < min || value > max) {
         throw std::runtime_error("ai_doctrines.json: " + where + "." + field + " is out of range");
     }
-    return static_cast<float>(value);
+    return static_cast<Coord>(value);
 }
 
 int whole(const JsonValue& object, const char* field, const std::string& where, int min, int max) {
-    const float value = number(object, field, where, static_cast<float>(min), static_cast<float>(max));
+    const Coord value = number(object, field, where, static_cast<Coord>(min), static_cast<Coord>(max));
     if (std::floor(value) != value) throw std::runtime_error("ai_doctrines.json: " + where + "." + field + " must be whole");
     return static_cast<int>(value);
 }

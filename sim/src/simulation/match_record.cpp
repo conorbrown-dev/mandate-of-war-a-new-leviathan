@@ -1,3 +1,4 @@
+#include "simulation/coord.hpp"
 #include "simulation/match_record.hpp"
 
 #include <cinttypes>
@@ -47,7 +48,7 @@ void write_number(std::ostringstream& out, double value) {
 
 void MatchRecord::clear() { *this = MatchRecord{}; }
 
-void MatchRecord::begin(uint32_t tick, float command_position_scale) {
+void MatchRecord::begin(uint32_t tick, Coord command_position_scale) {
     clear();
     started_ = recording_ = true;
     start_tick_ = end_tick_ = tick;
@@ -62,7 +63,7 @@ void MatchRecord::note_first_contact(size_t faction, uint32_t tick) {
     if (recording_ && faction < first_contact_.size() && !first_contact_[faction]) first_contact_[faction] = tick;
 }
 
-void MatchRecord::finish(uint32_t tick, int result, float seconds) {
+void MatchRecord::finish(uint32_t tick, int result, Coord seconds) {
     if (!recording_) return;
     recording_ = false;
     end_tick_ = tick;

@@ -1,12 +1,13 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include "factions.hpp"
 
 namespace rts {
 
 struct OffRoadWear {
-    float accumulated = 0.0f;
-    float distance_traveled = 0.0f;
+    Coord accumulated = 0.0f;
+    Coord distance_traveled = 0.0f;
     UnitType unit_type = UnitType::ELITE_MAIN_BATTLE_TANK;
 };
 

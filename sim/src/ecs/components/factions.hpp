@@ -60,29 +60,29 @@ enum class UnitType : uint8_t {
 constexpr int MAX_UNITS_PER_PLAYER = 2000;
 
 // Aircraft fly here unless their unit data gives flight_altitude_m.
-constexpr float DEFAULT_FLIGHT_ALTITUDE_METERS = 1500.0f;
+constexpr Coord DEFAULT_FLIGHT_ALTITUDE_METERS = 1500.0f;
 
 struct WeaponProfile {
     Amount damage;
-    float range = 0.0f;
-    float fire_rate = 1.0f;
-    float projectile_speed = 1.0f;
-    float aoe_radius = 0.0f;
-    float lead_bias = 0.0f;
+    Coord range = 0.0f;
+    Coord fire_rate = 1.0f;
+    Coord projectile_speed = 1.0f;
+    Coord aoe_radius = 0.0f;
+    Coord lead_bias = 0.0f;
     bool hits_ground = true;
     bool hits_air = false;
     // Highest target altitude, in metres, this weapon can engage.
-    float max_target_altitude = 15000.0f;
+    Coord max_target_altitude = 15000.0f;
 };
 
 struct UnitPrototype {
     std::string name;
-    float material_cost;
-    float build_time_seconds;
-    float hp;
-    float speed;
-    float range;
-    float view_range;
+    Coord material_cost;
+    Coord build_time_seconds;
+    Coord hp;
+    Coord speed;
+    Coord range;
+    Coord view_range;
     UnitType type;
     FactionId faction;
     // Strategic authorization metadata. It is intentionally not evaluated by
@@ -91,20 +91,20 @@ struct UnitPrototype {
     bool is_naval = false;
     bool is_aircraft = false;
     bool requires_runway = false;
-    float payload = 0.0f;
-    float operational_range = 0.0f;
-    float operational_energy = 0.0f;
-    float operational_material = 0.0f;
-    float max_airborne_time_seconds = 0.0f;
+    Coord payload = 0.0f;
+    Coord operational_range = 0.0f;
+    Coord operational_energy = 0.0f;
+    Coord operational_material = 0.0f;
+    Coord max_airborne_time_seconds = 0.0f;
     // Above zero, this aircraft flies a flight plan: straight from off the map to
     // a point set when ordered, on station this long, then off the map. It uses
     // no airfield and takes no further orders.
-    float recon_loiter_seconds = 0.0f;
+    Coord recon_loiter_seconds = 0.0f;
     // Cruise altitude in metres. A weapon engages an aircraft in flight only when
     // its max_target_altitude reaches this high.
-    float flight_altitude = 0.0f;
-    float energy_consumption_rate = 0.0f;
-    float material_consumption_rate = 0.0f;
+    Coord flight_altitude = 0.0f;
+    Coord energy_consumption_rate = 0.0f;
+    Coord material_consumption_rate = 0.0f;
     // Presentation-only stable reference. Gameplay never derives behavior
     // from a donor model path, mesh name, or dimensions.
     std::string visual_id;
@@ -119,28 +119,28 @@ struct UnitPrototype {
     bool cargo_transport = false;
     // Fuel a ground vehicle draws from its side's store per kilometre driven,
     // when the scenario turns ground fuel burn on.
-    float fuel_per_km = 0.0f;
+    Coord fuel_per_km = 0.0f;
     WeaponProfile weapon = {};
     std::vector<SeizureCapability> capabilities = {};
     // Ground-motion tuning is content-owned so factions and chassis can diverge
     // without simulation type checks. These fields are ignored by air and naval
     // prototypes.
-    float steering_acceleration = 5.0f;
-    float steering_deceleration = 8.0f;
-    float steering_turn_rate = 1.8f;
-    float steering_turn_rate_at_speed = 1.0f;
-    float steering_minimum_turn_radius = 8.0f;
-    float steering_max_reverse_speed = 0.0f;
-    float steering_reverse_preference_threshold = 2.2f;
-    float steering_response = 1.0f;
+    Coord steering_acceleration = 5.0f;
+    Coord steering_deceleration = 8.0f;
+    Coord steering_turn_rate = 1.8f;
+    Coord steering_turn_rate_at_speed = 1.0f;
+    Coord steering_minimum_turn_radius = 8.0f;
+    Coord steering_max_reverse_speed = 0.0f;
+    Coord steering_reverse_preference_threshold = 2.2f;
+    Coord steering_response = 1.0f;
     // Radians/second available only while slowing below normal driving speed.
     // Zero preserves radius-only steering for legacy content.
-    float steering_maneuver_turn_rate = 0.0f;
+    Coord steering_maneuver_turn_rate = 0.0f;
     bool steering_can_pivot_turn = false;
-    float intel_range = 0.0f;
+    Coord intel_range = 0.0f;
     // Half the hull length in metres. Ground units are pushed apart until
     // their centres are at least the sum of their radii apart.
-    float footprint_radius = 4.0f;
+    Coord footprint_radius = 4.0f;
     // Infantry formations: the number of soldiers one unit stands for (a company,
     // brigade or division). Zero for everything else. A formation's strength is
     // its hit points, and its firepower falls with them (see CombatManager).
@@ -166,12 +166,12 @@ const std::unordered_map<UnitType, UnitPrototype>& get_unit_prototypes();
 struct FactionStartData {
     FactionId faction_id;
     std::string name;
-    float start_material;
-    float start_energy;
+    Coord start_material;
+    Coord start_energy;
     std::vector<UnitType> start_units;
-    float production_bonus_metal;  // % bonus to metal production
-    float production_bonus_energy; // % bonus to energy production
-    float unit_cost_discount;      // % discount on unit production
+    Coord production_bonus_metal;  // % bonus to metal production
+    Coord production_bonus_energy; // % bonus to energy production
+    Coord unit_cost_discount;      // % discount on unit production
 };
 
 // Faction data keyed by FactionId
@@ -188,9 +188,9 @@ struct ResearchProject {
     std::string id;
     std::string name;
     std::vector<std::string> prerequisites;
-    float cost_per_tick;
-    float total_cost;
-    float build_time_seconds;
+    Coord cost_per_tick;
+    Coord total_cost;
+    Coord build_time_seconds;
     bool completed;
     std::vector<UnitType> unlocks;
 };

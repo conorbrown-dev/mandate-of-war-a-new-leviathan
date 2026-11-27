@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <span>
 
+#include "simulation/coord.hpp"
+
 namespace rts {
 
 // One tick is these systems, in this order, every tick. The order is a gameplay
@@ -49,7 +51,7 @@ enum class SystemId : uint8_t {
 
 // The length of one tick. 20 ticks per second; changing it changes every
 // golden hash.
-inline constexpr float kTickMilliseconds = 50.0f;
+inline constexpr Coord kTickMilliseconds = 50.0f;
 
 struct ScheduledSystem {
     SystemId id;

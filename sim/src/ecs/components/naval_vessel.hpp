@@ -6,7 +6,7 @@
 namespace rts {
 
 struct NavalVessel {
-    float x, y;
+    Coord x, y;
     Amount fuel;
     Amount max_fuel;
     Amount fuel_consumption_rate;   // per second

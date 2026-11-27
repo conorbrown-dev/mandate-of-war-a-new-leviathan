@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 
+#include "simulation/coord.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/entity.hpp"
 
@@ -15,11 +16,11 @@ inline constexpr uint32_t kSightingMemoryTicks = 20 * 180;
 // A friendly unit this close that can see the spot has checked it. Watching it
 // from afar does not count: a unit that walks out of view was last seen on ground
 // still in view.
-inline constexpr float kSightingCheckedMeters = 200.0f;
+inline constexpr Coord kSightingCheckedMeters = 200.0f;
 
 struct Sighting {
-    float x = 0.0f;
-    float y = 0.0f;
+    Coord x = 0.0f;
+    Coord y = 0.0f;
     int unit_type = -1;
     uint32_t tick = 0;
     bool mobile = true;

@@ -1,4 +1,5 @@
 #include <map>
+#include "simulation/coord.hpp"
 #include "ai/ai_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/motion_math.hpp"
@@ -12,12 +13,12 @@ namespace rts {
 
 namespace {
 // Close enough that a scout driving between points misses nothing in between.
-constexpr float kSectorMeters = 1000.0f;
+constexpr Coord kSectorMeters = 1000.0f;
 // Ground not looked at for this long is worth another flight.
 constexpr uint32_t kSectorStaleTicks = 20 * 180;
 constexpr uint32_t kSweepLegTicks = 20 * 30;
 
-uint32_t seconds_to_ticks(float seconds) { return static_cast<uint32_t>(std::lround(seconds * 20.0f)); }
+uint32_t seconds_to_ticks(Coord seconds) { return static_cast<uint32_t>(std::lround(seconds * 20.0f)); }
 
 bool is_recon_plane(const UnitPrototype& prototype) { return prototype.recon_loiter_seconds > 0.0f; }
 
@@ -148,7 +149,7 @@ void AIManager::reset() {
     state_.enemy_sites.clear();
 }
 
-void AIManager::configure_assault(float min_x, float min_y, float max_x, float max_y, int first_wave, int wave_growth, int max_wave) {
+void AIManager::configure_assault(Coord min_x, Coord min_y, Coord max_x, Coord max_y, int first_wave, int wave_growth, int max_wave) {
     if (!std::isfinite(min_x) || !std::isfinite(min_y) || !std::isfinite(max_x) || !std::isfinite(max_y) ||
         max_x <= min_x || max_y <= min_y || first_wave <= 0 || wave_growth < 0 || max_wave < first_wave) return;
     set_objective((min_x + max_x) * 0.5f, (min_y + max_y) * 0.5f);
@@ -200,8 +201,8 @@ int AIManager::scout_count() const {
 void AIManager::update_sectors() {
     if (!state_.assault_active) return;
     if (state_.sectors.empty()) {
-        for (float y = state_.area_min_y + kSectorMeters * 0.5f; y < state_.area_max_y; y += kSectorMeters) {
-            for (float x = state_.area_min_x + kSectorMeters * 0.5f; x < state_.area_max_x; x += kSectorMeters) {
+        for (Coord y = state_.area_min_y + kSectorMeters * 0.5f; y < state_.area_max_y; y += kSectorMeters) {
+            for (Coord x = state_.area_min_x + kSectorMeters * 0.5f; x < state_.area_max_x; x += kSectorMeters) {
                 if (simulation_->is_land_position(x, y)) state_.sectors.push_back({x, y});
             }
         }
@@ -215,10 +216,10 @@ void AIManager::update_sectors() {
 
 // The patch nobody has looked at for longest, nearest first, leaving out any
 // another scout is already heading for.
-size_t AIManager::stalest_sector(float x, float y, EntityId scout, EntityId group) const {
+size_t AIManager::stalest_sector(Coord x, Coord y, EntityId scout, EntityId group) const {
     size_t best = 0;
     uint32_t best_age = std::numeric_limits<uint32_t>::max();
-    float best_distance = std::numeric_limits<float>::infinity();
+    Coord best_distance = std::numeric_limits<Coord>::infinity();
     for (size_t index = 0; index < state_.sectors.size(); ++index) {
         const bool taken = std::any_of(state_.scout_tasks.begin(), state_.scout_tasks.end(), [&](const auto& task) {
             return task.first != scout && task.second.sector == index;
@@ -228,8 +229,8 @@ size_t AIManager::stalest_sector(float x, float y, EntityId scout, EntityId grou
         if (taken && state_.sectors.size() > state_.scout_tasks.size() + state_.sweep_tasks.size()) continue;
         const auto& sector = state_.sectors[index];
         const uint32_t age = std::max(sector.last_seen_tick, sector.last_tasked_tick);
-        const float dx = sector.x - x, dy = sector.y - y;
-        const float distance = dx * dx + dy * dy;
+        const Coord dx = sector.x - x, dy = sector.y - y;
+        const Coord distance = dx * dx + dy * dy;
         if (age < best_age || (age == best_age && distance < best_distance)) {
             best = index;
             best_age = age;
@@ -242,7 +243,7 @@ size_t AIManager::stalest_sector(float x, float y, EntityId scout, EntityId grou
 // A plane sees everything along its route in from the west edge, not only its
 // destination, so a flight is scored on all the stale ground that route crosses.
 // Equal routes go to the one nearest home, which favours nothing about the enemy.
-size_t AIManager::plot_recon_flight(float view_range, float base_x, float base_y) {
+size_t AIManager::plot_recon_flight(Coord view_range, Coord base_x, Coord base_y) {
     const uint32_t tick = simulation_->simulation_tick();
     const auto stale = [&](const AiSector& sector) {
         const uint32_t looked = std::max(sector.last_seen_tick, sector.last_tasked_tick);
@@ -253,14 +254,14 @@ size_t AIManager::plot_recon_flight(float view_range, float base_x, float base_y
     };
     size_t best = 0;
     int best_score = -1;
-    float best_distance = std::numeric_limits<float>::infinity();
+    Coord best_distance = std::numeric_limits<Coord>::infinity();
     for (size_t index = 0; index < state_.sectors.size(); ++index) {
         int score = 0;
         for (const auto& sector : state_.sectors) {
             if (stale(sector) && on_route(state_.sectors[index], sector)) ++score;
         }
-        const float dx = state_.sectors[index].x - base_x, dy = state_.sectors[index].y - base_y;
-        const float distance = dx * dx + dy * dy;
+        const Coord dx = state_.sectors[index].x - base_x, dy = state_.sectors[index].y - base_y;
+        const Coord distance = dx * dx + dy * dy;
         if (score > best_score || (score == best_score && distance < best_distance)) {
             best = index;
             best_score = score;
@@ -301,7 +302,7 @@ void AIManager::update_scouts() {
 void AIManager::update_sweep() {
     if (!state_.assault_active || state_.sectors.empty() || state_.committed.empty()) return;
     const uint32_t tick = simulation_->simulation_tick();
-    struct Group { float x = 0.0f, y = 0.0f; int count = 0; };
+    struct Group { Coord x = 0.0f, y = 0.0f; int count = 0; };
     std::map<EntityId, Group> groups;
     for (EntityId unit : state_.visible_units) {
         if (!state_.committed.contains(unit) || is_recon_asset(unit)) continue;
@@ -322,7 +323,7 @@ void AIManager::update_sweep() {
     }
 }
 
-bool AIManager::sweep_target(EntityId unit, float& x, float& y) const {
+bool AIManager::sweep_target(EntityId unit, Coord& x, Coord& y) const {
     const auto task = state_.sweep_tasks.find(sweep_group(unit));
     if (task == state_.sweep_tasks.end() || task->second.sector >= state_.sectors.size()) return false;
     x = state_.sectors[task->second.sector].x;
@@ -330,12 +331,12 @@ bool AIManager::sweep_target(EntityId unit, float& x, float& y) const {
     return true;
 }
 
-bool AIManager::nearest_contact(float x, float y, float& contact_x, float& contact_y) const {
-    float best = std::numeric_limits<float>::infinity();
+bool AIManager::nearest_contact(Coord x, Coord y, Coord& contact_x, Coord& contact_y) const {
+    Coord best = std::numeric_limits<Coord>::infinity();
     for (const auto& [id, sighting] : simulation_->last_known(state_.faction_id)) {
         (void)id;
-        const float dx = sighting.x - x, dy = sighting.y - y;
-        const float distance = dx * dx + dy * dy;
+        const Coord dx = sighting.x - x, dy = sighting.y - y;
+        const Coord distance = dx * dx + dy * dy;
         if (distance < best) {
             best = distance;
             contact_x = sighting.x;
@@ -343,7 +344,7 @@ bool AIManager::nearest_contact(float x, float y, float& contact_x, float& conta
         }
     }
     for (const auto& contact : simulation_->radar_contacts(state_.faction_id)) {
-        const float dx = contact[0]-x, dy = contact[1]-y;
+        const Coord dx = contact[0]-x, dy = contact[1]-y;
         if (dx*dx+dy*dy < best) {
             best = dx*dx+dy*dy;
             contact_x = contact[0]; contact_y = contact[1];
@@ -367,8 +368,8 @@ void AIManager::update_port_repair() {
         }
     }
     if (engineer == INVALID_ENTITY) return;
-    const float ex = simulation_->get_unit_x(engineer), ey = simulation_->get_unit_y(engineer);
-    float best = std::numeric_limits<float>::infinity();
+    const Coord ex = simulation_->get_unit_x(engineer), ey = simulation_->get_unit_y(engineer);
+    Coord best = std::numeric_limits<Coord>::infinity();
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner != static_cast<int>(state_.faction_id)) continue;
         // A port that is merely scratched is left alone; a ruin or a battered one is worth the trip.
@@ -406,8 +407,8 @@ void AIManager::update_port_squad() {
         const bool lost = !std::binary_search(state_.visible_units.begin(), state_.visible_units.end(), *member);
         member = lost ? state_.port_squad.erase(member) : std::next(member);
     }
-    const float base_x = simulation_->get_unit_x(base), base_y = simulation_->get_unit_y(base);
-    float best_score = std::numeric_limits<float>::infinity();
+    const Coord base_x = simulation_->get_unit_x(base), base_y = simulation_->get_unit_y(base);
+    Coord best_score = std::numeric_limits<Coord>::infinity();
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner == static_cast<int>(state_.faction_id)) continue;
         // Neutral ports first: taking one costs nobody a fight.
@@ -442,7 +443,7 @@ void AIManager::update_port_squad() {
         }
     }
     for (EntityId unit : state_.port_squad) {
-        const float dx = simulation_->get_unit_x(unit) - target.x, dy = simulation_->get_unit_y(unit) - target.y;
+        const Coord dx = simulation_->get_unit_x(unit) - target.x, dy = simulation_->get_unit_y(unit) - target.y;
         if (dx * dx + dy * dy > 60.0f * 60.0f) {
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, target.x, target.y);
         }
@@ -475,12 +476,12 @@ void AIManager::update_waves() {
 }
 
 bool AIManager::home_threatened(EntityId base) const {
-    const float radius = state_.doctrine.defence_radius;
-    const float base_x = simulation_->get_unit_x(base);
-    const float base_y = simulation_->get_unit_y(base);
+    const Coord radius = state_.doctrine.defence_radius;
+    const Coord base_x = simulation_->get_unit_x(base);
+    const Coord base_y = simulation_->get_unit_y(base);
     return std::any_of(state_.enemy_units.begin(), state_.enemy_units.end(), [&](EntityId enemy) {
-        const float dx = simulation_->get_unit_x(enemy) - base_x;
-        const float dy = simulation_->get_unit_y(enemy) - base_y;
+        const Coord dx = simulation_->get_unit_x(enemy) - base_x;
+        const Coord dy = simulation_->get_unit_y(enemy) - base_y;
         return dx * dx + dy * dy <= radius * radius;
     });
 }
@@ -517,7 +518,7 @@ void AIManager::update_visibility() {
     // Per-faction current vision. Global remembered Intelligence records have
     // no observer faction, so they cannot authorize access to enemy state.
     struct Sensor {
-        float x, y, range_squared;
+        Coord x, y, range_squared;
     };
     std::vector<Sensor> sensors;
     sensors.reserve(state_.visible_units.size());
@@ -535,8 +536,8 @@ void AIManager::update_visibility() {
         const auto* position = components.get_component<Position>(candidate);
         if (!faction || faction->faction_id == state_.faction_id || !position || !alive(candidate)) continue;
         for (const auto& sensor : sensors) {
-            const float dx = position->x - sensor.x;
-            const float dy = position->y - sensor.y;
+            const Coord dx = position->x - sensor.x;
+            const Coord dy = position->y - sensor.y;
             if (dx * dx + dy * dy <= sensor.range_squared) {
                 state_.enemy_units.push_back(candidate);
                 break;
@@ -569,7 +570,7 @@ std::vector<EntityId> AIManager::get_enemy_units() const {
     return state_.enemy_units;
 }
 
-void AIManager::set_objective(float x, float y) {
+void AIManager::set_objective(Coord x, Coord y) {
     if (!std::isfinite(x) || !std::isfinite(y)) return;
     state_.objective_x = x; state_.objective_y = y; state_.objective_set = true;
 }
@@ -597,7 +598,7 @@ void AIManager::produce_units() {
             candidates.push_back(type);
     std::sort(candidates.begin(), candidates.end(), [](UnitType a, UnitType b) {
         const auto& prototypes = get_unit_prototypes();
-        const float ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
+        const Coord ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
         return ca != cb ? ca < cb : a < b;
     });
     if (!candidates.empty() && !holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, candidates.front())))
@@ -610,18 +611,18 @@ void AIManager::produce_units() {
 void AIManager::produce_for_assault(EntityId base) {
     auto& production = simulation_->production_manager();
     const uint32_t tick = simulation_->simulation_tick();
-    const float base_x = simulation_->get_unit_x(base);
-    const float base_y = simulation_->get_unit_y(base);
+    const Coord base_x = simulation_->get_unit_x(base);
+    const Coord base_y = simulation_->get_unit_y(base);
     std::vector<UnitType> fighters;
     std::optional<UnitType> scout, plane;
-    float flight_price = 0.0f;
-    float flight_view = 0.0f;
+    Coord flight_price = 0.0f;
+    Coord flight_view = 0.0f;
     // With several recon planes on the roster, fly the cheapest; ties go to the
     // lowest id so the choice never depends on map iteration order.
     std::optional<UnitType> cheapest_plane;
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         if (prototype.faction != state_.faction_id || !is_recon_plane(prototype)) continue;
-        const float price = prototype.material_cost + prototype.operational_material;
+        const Coord price = prototype.material_cost + prototype.operational_material;
         if (!cheapest_plane || price < flight_price ||
             (price == flight_price && static_cast<int>(type) < static_cast<int>(*cheapest_plane))) {
             cheapest_plane = type;
@@ -660,7 +661,7 @@ void AIManager::produce_for_assault(EntityId base) {
     }
     std::sort(fighters.begin(), fighters.end(), [](UnitType a, UnitType b) {
         const auto& prototypes = get_unit_prototypes();
-        const float ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
+        const Coord ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
         return ca != cb ? ca < cb : a < b;
     });
     // The line builds one job at a time, so a short queue loses no output and
@@ -717,11 +718,11 @@ void AIManager::order_paradrop(EntityId base) {
         if (prototype.faction == state_.faction_id && prototype.airdrop && is_scout(prototype) && (!scout || type < *scout)) scout = type;
     }
     if (!scout || holding_for_fuel(simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout))) return;
-    constexpr float kDropOffset = 350.0f;
-    constexpr float kMinimumAdvance = 1200.0f;
-    const float home_x = simulation_->get_unit_x(base), home_y = simulation_->get_unit_y(base);
+    constexpr Coord kDropOffset = 350.0f;
+    constexpr Coord kMinimumAdvance = 1200.0f;
+    const Coord home_x = simulation_->get_unit_x(base), home_y = simulation_->get_unit_y(base);
     for (EntityId enemy : state_.enemy_units) {
-        const float enemy_x = simulation_->get_unit_x(enemy), enemy_y = simulation_->get_unit_y(enemy);
+        const Coord enemy_x = simulation_->get_unit_x(enemy), enemy_y = simulation_->get_unit_y(enemy);
         if (motion::distance_between(home_x, home_y, enemy_x, enemy_y) < kMinimumAdvance) continue;
         for (int side = 0; side < 8; ++side) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(side), 8);
@@ -813,8 +814,8 @@ void AIManager::build_airfield(EntityId base) {
         }
     }
     if (engineer == INVALID_ENTITY) return;
-    float site_x = 0.0f;
-    float site_y = 0.0f;
+    Coord site_x = 0.0f;
+    Coord site_y = 0.0f;
     // Look again a little later if nothing fits or the order did not take,
     // for example because the site's earthworks cost more than is in store.
     state_.next_airfield_tick = tick + seconds_to_ticks(15.0f);
@@ -825,20 +826,20 @@ void AIManager::build_airfield(EntityId base) {
 // The nearest open ground to the command post that takes a runway, preferring
 // ground that needs no earthworks. Only terrain and the AI's own funds are
 // read, both of which the player knows too.
-bool AIManager::find_airfield_site(EntityId base, float& site_x, float& site_y) const {
+bool AIManager::find_airfield_site(EntityId base, Coord& site_x, Coord& site_y) const {
     constexpr uint8_t kAirfield = 2;
-    const float base_x = simulation_->get_unit_x(base);
-    const float base_y = simulation_->get_unit_y(base);
+    const Coord base_x = simulation_->get_unit_x(base);
+    const Coord base_y = simulation_->get_unit_y(base);
     const auto& production = simulation_->production_manager();
     const auto& navigation = simulation_->pathfinding();
     const StructureSiteRules rules = structure_site_rules(kAirfield);
-    const float half_x = rules.footprint_x * 0.5f;
-    const float half_y = rules.footprint_y * 0.5f;
+    const Coord half_x = rules.footprint_x * 0.5f;
+    const Coord half_y = rules.footprint_y * 0.5f;
     // Clear of the command post and the units parked around it.
     const auto minimum = to_coord(motion::length(to_fixed(half_x), to_fixed(half_y))) + 150.0f;
     bool found = false;
-    float best_cost = std::numeric_limits<float>::max();
-    for (float ring = minimum; ring <= 4000.0f && !found; ring += 250.0f) {
+    Coord best_cost = std::numeric_limits<Coord>::max();
+    for (Coord ring = minimum; ring <= 4000.0f && !found; ring += 250.0f) {
         const int steps = std::max(12, static_cast<int>(std::ceil(2.0f * 3.14159265f * ring / 250.0f)));
         for (int step = 0; step < steps; ++step) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(step), static_cast<std::uint32_t>(steps));
@@ -851,13 +852,13 @@ bool AIManager::find_airfield_site(EntityId base, float& site_x, float& site_y) 
             bool open = true;
             for (int row = 0; row < 5 && open; ++row) {
                 for (int column = 0; column < 5 && open; ++column) {
-                    const float sample_x = x - half_x + rules.footprint_x * 0.25f * static_cast<float>(column);
-                    const float sample_y = y - half_y + rules.footprint_y * 0.25f * static_cast<float>(row);
+                    const Coord sample_x = x - half_x + rules.footprint_x * 0.25f * static_cast<Coord>(column);
+                    const Coord sample_y = y - half_y + rules.footprint_y * 0.25f * static_cast<Coord>(row);
                     open = navigation.is_walkable(navigation.to_grid_x(sample_x), navigation.to_grid_y(sample_y));
                 }
             }
             if (!open) continue;
-            const float cost = site.earthworks ? site.material + site.fuel : 0.0f;
+            const Coord cost = site.earthworks ? site.material + site.fuel : 0.0f;
             if (cost < best_cost) {
                 best_cost = cost;
                 site_x = x;
@@ -865,7 +866,7 @@ bool AIManager::find_airfield_site(EntityId base, float& site_x, float& site_y) 
             }
         }
         // Take the nearest ring with any site; a level one there beats a nearer dig.
-        found = best_cost < std::numeric_limits<float>::max();
+        found = best_cost < std::numeric_limits<Coord>::max();
     }
     return found;
 }
@@ -966,10 +967,10 @@ void AIManager::attack_enemy() {
             continue;
         }
         if (state_.focus_target != INVALID_ENTITY) {
-            const float dx = simulation_->get_unit_x(state_.focus_target) - position->x;
-            const float dy = simulation_->get_unit_y(state_.focus_target) - position->y;
-            const float distance = dx * dx + dy * dy;
-            const float range = std::min(weapon->range, sensor->view_range) * 0.8f;
+            const Coord dx = simulation_->get_unit_x(state_.focus_target) - position->x;
+            const Coord dy = simulation_->get_unit_y(state_.focus_target) - position->y;
+            const Coord distance = dx * dx + dy * dy;
+            const Coord range = std::min(weapon->range, sensor->view_range) * 0.8f;
             if (distance > range * range) {
                 simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                                             simulation_->get_unit_x(state_.focus_target), simulation_->get_unit_y(state_.focus_target));
@@ -980,21 +981,21 @@ void AIManager::attack_enemy() {
             continue;
         }
         EntityId target = INVALID_ENTITY;
-        float best = std::numeric_limits<float>::infinity();
+        Coord best = std::numeric_limits<Coord>::infinity();
         bool defending = false;
-        const float base_x = simulation_->get_unit_x(base), base_y = simulation_->get_unit_y(base);
+        const Coord base_x = simulation_->get_unit_x(base), base_y = simulation_->get_unit_y(base);
         for (auto enemy : state_.enemy_units) {
-            const float dx = simulation_->get_unit_x(enemy) - position->x;
-            const float dy = simulation_->get_unit_y(enemy) - position->y;
-            const float distance = dx*dx + dy*dy;
-            const float bx=simulation_->get_unit_x(enemy)-base_x, by=simulation_->get_unit_y(enemy)-base_y;
+            const Coord dx = simulation_->get_unit_x(enemy) - position->x;
+            const Coord dy = simulation_->get_unit_y(enemy) - position->y;
+            const Coord distance = dx*dx + dy*dy;
+            const Coord bx=simulation_->get_unit_x(enemy)-base_x, by=simulation_->get_unit_y(enemy)-base_y;
             const bool threat=bx*bx+by*by <= 40*40;
             if ((threat && !defending) || (threat == defending && distance < best)) {
                 best = distance; target = enemy; defending = threat;
             }
         }
         if (target != INVALID_ENTITY) {
-            const float range = std::min(weapon->range, sensor->view_range) * 0.8f;
+            const Coord range = std::min(weapon->range, sensor->view_range) * 0.8f;
             if (best > range*range) simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                 simulation_->get_unit_x(target), simulation_->get_unit_y(target));
             else {
@@ -1004,7 +1005,7 @@ void AIManager::attack_enemy() {
         } else if (state_.assault_active) {
             // Nothing in sight: head for the last place the enemy was seen, or
             // keep searching. Never a hidden unit's real position.
-            float x = state_.sweep_x, y = state_.sweep_y;
+            Coord x = state_.sweep_x, y = state_.sweep_y;
             sweep_target(unit, x, y);
             nearest_contact(position->x, position->y, x, y);
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
@@ -1012,8 +1013,8 @@ void AIManager::attack_enemy() {
             // Search a public, bounded objective perimeter when no enemy is
             // currently visible. This does not read hidden unit coordinates.
             const auto corner = (simulation_->simulation_tick()/200 + unit%4)%4;
-            const float x = state_.objective_x + (corner<2 ? -15.0f : 15.0f);
-            const float y = state_.objective_y + (corner%2 ? -15.0f : 15.0f);
+            const Coord x = state_.objective_x + (corner<2 ? -15.0f : 15.0f);
+            const Coord y = state_.objective_y + (corner%2 ? -15.0f : 15.0f);
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
         }
     }
@@ -1022,13 +1023,13 @@ void AIManager::attack_enemy() {
 
 EntityId AIManager::select_focus_target(EntityId base) const {
     EntityId selected = INVALID_ENTITY;
-    float selected_distance = std::numeric_limits<float>::infinity();
+    Coord selected_distance = std::numeric_limits<Coord>::infinity();
     bool selected_is_base_threat = false;
-    const float base_x = simulation_->get_unit_x(base), base_y = simulation_->get_unit_y(base);
+    const Coord base_x = simulation_->get_unit_x(base), base_y = simulation_->get_unit_y(base);
     for (EntityId enemy : state_.enemy_units) {
-        const float dx = simulation_->get_unit_x(enemy) - base_x;
-        const float dy = simulation_->get_unit_y(enemy) - base_y;
-        const float distance = dx * dx + dy * dy;
+        const Coord dx = simulation_->get_unit_x(enemy) - base_x;
+        const Coord dy = simulation_->get_unit_y(enemy) - base_y;
+        const Coord distance = dx * dx + dy * dy;
         const bool is_base_threat = distance <= 40.0f * 40.0f;
         if ((is_base_threat && !selected_is_base_threat) ||
             (is_base_threat == selected_is_base_threat &&

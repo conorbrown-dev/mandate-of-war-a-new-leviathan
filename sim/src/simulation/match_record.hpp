@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "simulation/coord.hpp"
 #include "network/types.hpp"
 
 namespace rts {
@@ -17,9 +18,9 @@ namespace rts {
 struct FactionSummary {
     int units = 0;
     int fighters = 0;
-    float materials = 0.0f;
-    float army_x = 0.0f;
-    float army_y = 0.0f;
+    Coord materials = 0.0f;
+    Coord army_x = 0.0f;
+    Coord army_y = 0.0f;
 };
 
 struct MatchSample {
@@ -46,7 +47,7 @@ public:
     static constexpr uint32_t kSampleEveryTicks = 200;
 
     void clear();
-    void begin(uint32_t tick, float command_position_scale);
+    void begin(uint32_t tick, Coord command_position_scale);
     bool recording() const { return recording_; }
     bool started() const { return started_; }
 
@@ -56,7 +57,7 @@ public:
     void add_hash(uint32_t tick, uint64_t hash) { hashes_.emplace_back(tick, hash); }
     void add_sample(const MatchSample& sample) { samples_.push_back(sample); }
     void note_first_contact(size_t faction, uint32_t tick);
-    void finish(uint32_t tick, int result, float seconds);
+    void finish(uint32_t tick, int result, Coord seconds);
 
     const std::vector<InputCommand>& commands() const { return commands_; }
     const std::vector<RecordedAction>& actions() const { return actions_; }
@@ -79,8 +80,8 @@ private:
     uint32_t start_tick_ = 0;
     uint32_t end_tick_ = 0;
     int result_ = -1;
-    float seconds_ = 0.0f;
-    float command_position_scale_ = 100.0f;
+    Coord seconds_ = 0.0f;
+    Coord command_position_scale_ = 100.0f;
     std::map<std::string, std::string> info_;
     std::vector<InputCommand> commands_;
     std::vector<RecordedAction> actions_;

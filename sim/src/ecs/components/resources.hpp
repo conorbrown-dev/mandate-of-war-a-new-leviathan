@@ -19,10 +19,10 @@ struct Fuel {
 };
 
 struct Power {
-    float generation_mw = 0.0f;
-    float demand_mw = 0.0f;
+    Coord generation_mw = 0.0f;
+    Coord demand_mw = 0.0f;
 
-    float reserve_mw() const { return generation_mw - demand_mw; }
+    Coord reserve_mw() const { return generation_mw - demand_mw; }
     bool in_deficit() const { return reserve_mw() < 0.0f; }
 };
 

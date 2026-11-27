@@ -6,7 +6,7 @@
 namespace rts {
 
 bool ControlPointBattle::begin(const std::vector<ControlPointDefinition>& definitions,
-                               FactionId player, FactionId enemy, float hold_duration_ms) {
+                               FactionId player, FactionId enemy, Coord hold_duration_ms) {
     if (definitions.empty() || definitions.size() > 3 || player == enemy ||
         !is_finite(hold_duration_ms) || hold_duration_ms <= 0.0f) {
         return false;
@@ -48,10 +48,10 @@ void ControlPointBattle::update(const std::vector<ControlPointUnitPresence>& uni
     for (auto& point : points_) {
         point.friendly_units = 0;
         point.enemy_units = 0;
-        const float radius_squared = point.definition.radius * point.definition.radius;
+        const Coord radius_squared = point.definition.radius * point.definition.radius;
         for (const auto& unit : units) {
-            const float dx = unit.x - point.definition.x;
-            const float dy = unit.y - point.definition.y;
+            const Coord dx = unit.x - point.definition.x;
+            const Coord dy = unit.y - point.definition.y;
             if (dx * dx + dy * dy > radius_squared) continue;
             if (unit.faction == player_) ++point.friendly_units;
             else if (unit.faction == enemy_) ++point.enemy_units;
