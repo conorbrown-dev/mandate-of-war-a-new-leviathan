@@ -842,32 +842,34 @@ bool AIManager::find_airfield_site(EntityId base, Coord& site_x, Coord& site_y) 
     const auto& production = simulation_->production_manager();
     const auto& navigation = simulation_->pathfinding();
     const StructureSiteRules rules = structure_site_rules(kAirfield);
-    const Coord half_x = rules.footprint_x * 0.5f;
-    const Coord half_y = rules.footprint_y * 0.5f;
+    // The search is still in Coord.
+    const Coord footprint_x = to_coord(rules.footprint_x), footprint_y = to_coord(rules.footprint_y);
+    const Coord half_x = footprint_x * 0.5f;
+    const Coord half_y = footprint_y * 0.5f;
     // Clear of the command post and the units parked around it.
     const auto minimum = to_coord(motion::length(to_fixed(half_x), to_fixed(half_y))) + 150.0f;
     bool found = false;
-    Coord best_cost = std::numeric_limits<Coord>::max();
+    Amount best_cost = Amount::max();
     for (Coord ring = minimum; ring <= 4000.0f && !found; ring += 250.0f) {
         const int steps = std::max(12, static_cast<int>(std::ceil(2.0f * 3.14159265f * ring / 250.0f)));
         for (int step = 0; step < steps; ++step) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(step), static_cast<std::uint32_t>(steps));
             const Coord x = to_coord(to_fixed(base_x) + mow::sim::cos(bearing) * to_fixed(ring));
             const Coord y = to_coord(to_fixed(base_y) + mow::sim::sin(bearing) * to_fixed(ring));
-            const StructureSite site = simulation_->assess_structure_site(kAirfield, x, y);
+            const StructureSite site = simulation_->assess_structure_site(kAirfield, to_fixed(x), to_fixed(y));
             if (!site.buildable ||
-                !production.can_queue_structure(base, state_.faction_id, kAirfield, to_amount(site.material), to_amount(site.fuel), site.earthworks ? 1 : 0)) continue;
+                !production.can_queue_structure(base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
             // A runway cannot go over blocked ground: buildings, other structures.
             bool open = true;
             for (int row = 0; row < 5 && open; ++row) {
                 for (int column = 0; column < 5 && open; ++column) {
-                    const Coord sample_x = x - half_x + rules.footprint_x * 0.25f * static_cast<Coord>(column);
-                    const Coord sample_y = y - half_y + rules.footprint_y * 0.25f * static_cast<Coord>(row);
+                    const Coord sample_x = x - half_x + footprint_x * 0.25f * static_cast<Coord>(column);
+                    const Coord sample_y = y - half_y + footprint_y * 0.25f * static_cast<Coord>(row);
                     open = navigation.is_walkable(navigation.to_grid_x(sample_x), navigation.to_grid_y(sample_y));
                 }
             }
             if (!open) continue;
-            const Coord cost = site.earthworks ? site.material + site.fuel : 0.0f;
+            const Amount cost = site.earthworks ? site.material + site.fuel : Amount::zero();
             if (cost < best_cost) {
                 best_cost = cost;
                 site_x = x;
@@ -875,7 +877,7 @@ bool AIManager::find_airfield_site(EntityId base, Coord& site_x, Coord& site_y) 
             }
         }
         // Take the nearest ring with any site; a level one there beats a nearer dig.
-        found = best_cost < std::numeric_limits<Coord>::max();
+        found = best_cost < Amount::max();
     }
     return found;
 }

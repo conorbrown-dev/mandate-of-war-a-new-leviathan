@@ -18,7 +18,7 @@ struct CompletedConstruction {
     EntityId queue_entity_id;
     UnitType unit_type;
     FactionId faction_id;
-    Coord x, y;
+    Fixed x, y;   // the queued target; a site claim is matched to it exactly
     bool is_structure = false;
     uint8_t structure_type = 0;
     uint8_t graded_structure = 0;

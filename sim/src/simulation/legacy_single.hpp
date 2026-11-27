@@ -96,6 +96,16 @@ public:
         return rounded(product < 0, magnitude(product), a.exponent_ + b.exponent_, false);
     }
 
+    // There is no infinity here: dividing by zero gives zero, and no rule does it.
+    friend Single operator/(Single a, Single b) noexcept {
+        if (a.mantissa_ == 0 || b.mantissa_ == 0) return Single();
+        const std::int64_t top = b.mantissa_ < 0 ? -static_cast<std::int64_t>(a.mantissa_) : a.mantissa_;
+        // The quotient of the mantissas, rounded once; moving its power of two rounds nothing.
+        Single result = from_ratio(top, static_cast<std::int64_t>(magnitude(b.mantissa_)));
+        result.exponent_ += a.exponent_ - b.exponent_;
+        return result;
+    }
+
     constexpr bool operator==(const Single&) const noexcept = default;
     // Rounding never changes the sign of a difference, so its sign orders the two.
     friend std::strong_ordering operator<=>(Single a, Single b) noexcept { return (a - b).mantissa_ <=> 0; }

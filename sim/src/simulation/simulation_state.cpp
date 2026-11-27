@@ -78,9 +78,9 @@ void Simulation::write_full_state(ByteWriter& out) const {
     // Ground sites and supply.
     out.u32(static_cast<uint32_t>(site_claims_.size()));
     for (const SiteClaim& claim : site_claims_) {
-        put_f32(out, claim.x); put_f32(out, claim.y);
-        put_f32(out, claim.half_x); put_f32(out, claim.half_y);
-        put_f32(out, claim.pad_height);
+        put_fixed(out, claim.x); put_fixed(out, claim.y);
+        put_fixed(out, claim.half_x); put_fixed(out, claim.half_y);
+        put_fixed(out, claim.pad_height);
     }
     out.u32(static_cast<uint32_t>(fuel_captures_.size()));
     for (const FuelCapture& capture : fuel_captures_) {
@@ -377,12 +377,12 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // Ground sites and supply.
     stage = "sites and supply";
     const uint32_t claims = in.u32();
-    if (!plausible(in, claims, 20)) return fail();
+    if (!plausible(in, claims, 40)) return fail();
     for (uint32_t i = 0; i < claims; ++i) {
         SiteClaim claim{};
-        claim.x = get_f32(in); claim.y = get_f32(in);
-        claim.half_x = get_f32(in); claim.half_y = get_f32(in);
-        claim.pad_height = get_f32(in);
+        claim.x = get_fixed(in); claim.y = get_fixed(in);
+        claim.half_x = get_fixed(in); claim.half_y = get_fixed(in);
+        claim.pad_height = get_fixed(in);
         site_claims_.push_back(claim);
     }
     const uint32_t fuel_captures = in.u32();

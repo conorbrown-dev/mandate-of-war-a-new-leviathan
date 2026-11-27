@@ -39,7 +39,7 @@ public:
     Coord height_at(Coord x, Coord y) const { return to_coord(height_at(to_fixed(x), to_fixed(y))); }
     Fixed height_at(Fixed x, Fixed y) const;
     // Sets every height point touching the rectangle to one level.
-    bool flatten_rect(Coord x, Coord y, Coord half_x, Coord half_y, Coord level);
+    bool flatten_rect(Fixed x, Fixed y, Fixed half_x, Fixed half_y, Fixed level);
     uint32_t revision() const { return revision_; }
     const std::vector<Fixed>& data() const { return heights_; }
 private:

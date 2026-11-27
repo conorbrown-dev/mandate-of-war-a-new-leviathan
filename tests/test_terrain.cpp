@@ -103,7 +103,7 @@ TEST(terrain_flatten_rect_levels_touching_points_only) {
     terrain.load_from_file(path);
 
     const uint32_t before = terrain.revision();
-    verify(terrain.flatten_rect(0.0f, 0.0f, 30.0f, 30.0f, 500.0f), "loaded terrain can be levelled");
+    verify(terrain.flatten_rect(rts::to_fixed(0.0f), rts::to_fixed(0.0f), rts::to_fixed(30.0f), rts::to_fixed(30.0f), rts::to_fixed(500.0f)), "loaded terrain can be levelled");
     verify(terrain.revision() == before + 1, "levelling advances the terrain revision");
     for (float x : {-30.0f, 0.0f, 30.0f}) {
         for (float y : {-30.0f, 0.0f, 30.0f}) {
@@ -138,12 +138,13 @@ TEST(structure_sites_sort_ground_into_direct_earthworks_and_refused) {
     simulation.configure_world_size(40000.0f, 40000.0f);
     simulation.terrain().load_from_file(path);
 
-    const auto direct = simulation.assess_structure_site(0, -12000.0f, 0.0f);
+    const auto direct = simulation.assess_structure_site(0, rts::to_fixed(-12000.0f), rts::to_fixed(0.0f));
     verify(direct.buildable && !direct.earthworks, "gentle ground takes a structure directly");
-    const auto graded = simulation.assess_structure_site(0, 0.0f, 0.0f);
-    verify(graded.buildable && graded.earthworks && graded.material > 0.0f && graded.fuel > 0.0f && graded.seconds > 0.0f,
+    const auto graded = simulation.assess_structure_site(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f));
+    verify(graded.buildable && graded.earthworks && graded.material > Amount::zero() && graded.fuel > Amount::zero() &&
+           graded.seconds > legacy::Single(),
         "steep ground needs earthworks paid in Materials and fuel");
-    const auto cliff = simulation.assess_structure_site(0, 12000.0f, 0.0f);
+    const auto cliff = simulation.assess_structure_site(0, rts::to_fixed(12000.0f), rts::to_fixed(0.0f));
     verify(!cliff.buildable, "a cliff stays unbuildable");
     simulation.stop();
 }
@@ -157,18 +158,18 @@ TEST(structure_orders_reserve_direct_ground_before_construction) {
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "construction resources exist");
     funds->materials.current = Amount::from_int(5000);
-    verify(simulation.validate_structure_placement(0, 0.0f, 0.0f), "flat site starts clear");
-    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "first direct order is accepted");
+    verify(simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "flat site starts clear");
+    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "first direct order is accepted");
     const auto queue_size = simulation.production_manager().production_lines().at(line).queue.size();
     const Amount materials = funds->materials.current;
-    verify(!simulation.validate_structure_placement(0, 0.0f, 0.0f), "ghost rejects reserved direct site");
-    verify(simulation.structure_site_claimed(0, 0.0f, 0.0f), "placement reports a reserved native footprint");
-    verify(!simulation.validate_structure_placement(1, 10.0f, 0.0f), "different structure rejects partial overlap");
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 1, 10.0f, 0.0f), "overlapping order is refused");
+    verify(!simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "ghost rejects reserved direct site");
+    verify(simulation.structure_site_claimed(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "placement reports a reserved native footprint");
+    verify(!simulation.validate_structure_placement(1, rts::to_fixed(10.0f), rts::to_fixed(0.0f)), "different structure rejects partial overlap");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 1, rts::to_fixed(10.0f), rts::to_fixed(0.0f)), "overlapping order is refused");
     verify(simulation.production_manager().production_lines().at(line).queue.size() == queue_size &&
         funds->materials.current == materials, "refusal leaves queue and Materials unchanged");
-    verify(simulation.validate_structure_placement(0, 300.0f, 0.0f), "distant site remains available");
-    verify(!simulation.structure_site_claimed(0, 300.0f, 0.0f), "distant site is not claimed");
+    verify(simulation.validate_structure_placement(0, rts::to_fixed(300.0f), rts::to_fixed(0.0f)), "distant site remains available");
+    verify(!simulation.structure_site_claimed(0, rts::to_fixed(300.0f), rts::to_fixed(0.0f)), "distant site is not claimed");
 }
 
 TEST(command_post_footprint_refuses_overlapping_construction) {
@@ -181,15 +182,15 @@ TEST(command_post_footprint_refuses_overlapping_construction) {
     verify(funds != nullptr, "command post has construction resources");
     funds->materials.current = Amount::from_int(5000);
     const Amount materials = funds->materials.current;
-    verify(simulation.structure_site_claimed(0, 0.0f, 0.0f), "post centre is claimed");
-    verify(!simulation.validate_structure_placement(0, 0.0f, 0.0f), "outpost ghost rejects the post");
-    verify(!simulation.validate_structure_placement(2, 100.0f, 0.0f), "airfield ghost rejects partial post overlap");
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 2, 100.0f, 0.0f),
+    verify(simulation.structure_site_claimed(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "post centre is claimed");
+    verify(!simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "outpost ghost rejects the post");
+    verify(!simulation.validate_structure_placement(2, rts::to_fixed(100.0f), rts::to_fixed(0.0f)), "airfield ghost rejects partial post overlap");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 2, rts::to_fixed(100.0f), rts::to_fixed(0.0f)),
         "native airfield order cannot cover the command post");
     verify(funds->materials.current == materials &&
         simulation.production_manager().production_lines().at(line).queue.empty(),
         "rejected post overlap leaves resources and queue unchanged");
-    verify(simulation.validate_structure_placement(0, 200.0f, 0.0f), "clear ground beside post remains buildable");
+    verify(simulation.validate_structure_placement(0, rts::to_fixed(200.0f), rts::to_fixed(0.0f)), "clear ground beside post remains buildable");
 }
 
 TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
@@ -205,38 +206,38 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     funds->materials.current = Amount::from_int(5000);
     funds->fuel.current = Amount::from_int(5000);
 
-    const auto site = simulation.assess_structure_site(0, 0.0f, 0.0f);
+    const auto site = simulation.assess_structure_site(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f));
     verify(site.earthworks, "fixture site needs earthworks");
     const float low_edge = simulation.terrain().height_at(-30.0f, 0.0f);
     const float high_edge = simulation.terrain().height_at(30.0f, 0.0f);
     verify(high_edge - low_edge > 10.0f, "fixture site starts sloped");
 
-    funds->fuel.current = to_amount(site.fuel - 1.0f);
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "earthworks need enough fuel");
+    funds->fuel.current = site.fuel - Amount::one();
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "earthworks need enough fuel");
     funds->fuel.current = Amount::from_int(5000);
-    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "structure is accepted");
+    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "structure is accepted");
     const auto queue_size = simulation.production_manager().production_lines().at(line).queue.size();
-    verify(!simulation.validate_structure_placement(0, 0.0f, 0.0f), "claimed earthworks site is unavailable immediately");
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "duplicate structure order is refused");
+    verify(!simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "claimed earthworks site is unavailable immediately");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "duplicate structure order is refused");
     verify(simulation.production_manager().production_lines().at(line).queue.size() == queue_size,
         "refused overlapping order does not add a construction job");
     const auto& queue = simulation.production_manager().production_lines().at(line).queue;
     verify(queue.size() == 2 && queue.front().structure_type == EARTHWORKS_JOB, "earthworks run before the structure");
 
     const uint32_t revision = simulation.terrain().revision();
-    const int ticks = static_cast<int>(site.seconds * 20.0f) + 5;
+    const int ticks = static_cast<int>((site.seconds * legacy::Single::from_int(20)).to_fixed().floor_int()) + 5;
     for (int tick = 0; tick < ticks; ++tick) simulation.step();
     funds = simulation.production_manager().tactical_resources(line);
     verify(simulation.terrain().revision() == revision + 1, "earthworks change the terrain once");
     const float level = simulation.terrain().height_at(-30.0f, 0.0f);
     verify(std::abs(level - simulation.terrain().height_at(30.0f, 0.0f)) < 0.01f, "the site is level");
     verify(level > low_edge && level < high_edge, "the level sits between the old edges");
-    verify(funds->fuel.current == Amount::from_int(5000) - to_amount(site.fuel), "earthworks spend their fuel");
+    verify(funds->fuel.current == Amount::from_int(5000) - site.fuel, "earthworks spend their fuel");
     // All of the earthworks' price, plus the few ticks of the structure that started after them.
-    const Amount after_earthworks = Amount::from_int(5000) - to_amount(site.material);
+    const Amount after_earthworks = Amount::from_int(5000) - site.material;
     verify(funds->materials.current <= after_earthworks && funds->materials.current >= after_earthworks - Amount::from_int(5),
         "earthworks spend their Materials");
-    verify(!simulation.assess_structure_site(0, 40.0f, 0.0f).earthworks, "levelled ground needs no more earthworks beside it");
+    verify(!simulation.assess_structure_site(0, rts::to_fixed(40.0f), rts::to_fixed(0.0f)).earthworks, "levelled ground needs no more earthworks beside it");
 
     const auto ground = simulation.create_unit_with_type(0.0f, 20.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(ground > 0, "unit fixture is created on the pad");
@@ -316,7 +317,7 @@ TEST(terrain_state_round_trips_as_integers) {
     Terrain a;
     a.set_world_bounds(40000.0f, 30000.0f);
     a.load_from_file(path, 1.5f);
-    a.flatten_rect(100.0f, 200.0f, 300.0f, 300.0f, 42.0f);
+    a.flatten_rect(rts::to_fixed(100.0f), rts::to_fixed(200.0f), rts::to_fixed(300.0f), rts::to_fixed(300.0f), rts::to_fixed(42.0f));
     mow::sim::ByteWriter out;
     a.write(out);
     Terrain b;

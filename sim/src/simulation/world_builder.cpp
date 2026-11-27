@@ -63,7 +63,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                     x += static_cast<Coord>(kSearchDirections[step][0]) * distance;
                     y += static_cast<Coord>(kSearchDirections[step][1]) * distance;
                 }
-                if (!validate_engineer_placement(x, y)) continue;
+                if (!is_finite(x) || !is_finite(y) || !validate_engineer_placement(to_fixed(x), to_fixed(y))) continue;
                 const int engineer = create_unit_with_type(x, y, static_cast<UnitType>(side.engineer_type), faction);
                 if (engineer <= 0) return "an engineer could not be created";
                 world_summary_.engineer[index] = static_cast<uint32_t>(engineer);

@@ -315,13 +315,14 @@ public:
         Coord first_center_x, Coord first_center_y, Coord first_width, Coord first_height,
         Coord second_center_x, Coord second_center_y, Coord second_width, Coord second_height);
     bool is_land_position(Coord x, Coord y) const;
+    bool is_land_position(Fixed x, Fixed y) const;
     void block_civilian_area(Coord x, Coord y, Coord radius);
-    bool validate_structure_placement(uint8_t structure_type, Coord x, Coord y) const;
-    bool structure_site_claimed(uint8_t structure_type, Coord x, Coord y) const;
-    StructureSite assess_structure_site(uint8_t structure_type, Coord x, Coord y, bool check_command_post = true, bool check_site_claims = true) const;
+    bool validate_structure_placement(uint8_t structure_type, Fixed x, Fixed y) const;
+    bool structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y) const;
+    StructureSite assess_structure_site(uint8_t structure_type, Fixed x, Fixed y, bool check_command_post = true, bool check_site_claims = true) const;
     // Queues the structure, with an earthworks job first when the ground needs it.
-    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Coord x, Coord y);
-    bool validate_engineer_placement(Coord x, Coord y) const;
+    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x, Fixed y);
+    bool validate_engineer_placement(Fixed x, Fixed y) const;
     bool validate_road_placement(Coord start_x, Coord start_y, Coord end_x, Coord end_y) const;
     bool queue_road(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y);
     // A finished public road, drawn and driven on from the start. It must lie
@@ -676,11 +677,13 @@ private:
     bool trace_route_leg(EntityId entity, Coord from_x, Coord from_y, const MoveTarget& target,
                          std::vector<std::pair<Coord, Coord>>& route) const;
     Terrain terrain_;
+    // Ground a queued or finished structure stands on. x and y are exactly the queued job's target,
+    // which is how finished earthworks find the pad to level.
     struct SiteClaim {
-        Coord x, y, half_x, half_y, pad_height;
+        Fixed x, y, half_x, half_y, pad_height;
     };
-    bool site_claimed(Coord x, Coord y, Coord half_x, Coord half_y) const;
-    bool command_post_site_claimed(Coord x, Coord y, Coord half_x, Coord half_y) const;
+    bool site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
+    bool command_post_site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     std::vector<SiteClaim> site_claims_;
     void refresh_contact_grid();
     bool near_enemy(Coord x, Coord y, FactionId faction) const;
@@ -810,7 +813,7 @@ private:
     void apply_completed_road(const RoadSegment& segment);
     // Ground units caught inside a finished structure step out to the nearest
     // walkable ground beyond its footprint, so a builder is never sealed in.
-    void evict_ground_units(Coord x, Coord y, Coord half_x, Coord half_y);
+    void evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y);
 };
 
 Simulation* runtime_simulation();

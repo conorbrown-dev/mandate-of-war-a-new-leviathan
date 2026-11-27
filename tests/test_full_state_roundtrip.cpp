@@ -184,7 +184,7 @@ TEST(a_save_taken_between_a_terrain_change_and_the_next_vision_refresh_keeps_the
     Simulation s;
     start_match(s, false);
     for (int tick = 0; tick < 7; ++tick) s.step();   // just after a refresh, a few ticks before the next
-    check(s.terrain().flatten_rect(-12500.0f, 0.0f, 400.0f, 400.0f, 250.0f), "the ground changes");
+    check(s.terrain().flatten_rect(rts::to_fixed(-12500.0f), rts::to_fixed(0.0f), rts::to_fixed(400.0f), rts::to_fixed(400.0f), rts::to_fixed(250.0f)), "the ground changes");
     const auto saved = state_of(s);
     Simulation loaded;
     check(load_into(loaded, saved), "loads");

@@ -219,7 +219,7 @@ TEST(a_finished_radar_mast_keeps_watching_its_ground) {
     verify(!simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, far_y), "the ground starts unwatched");
     auto& production = simulation.production_manager();
     production.update_storage(front.player_post, Amount::from_int(2000), Amount::zero());
-    verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 1, 300.0f, -300.0f),
+    verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 1, rts::to_fixed(300.0f), rts::to_fixed(-300.0f)),
         "a radar mast is accepted");
     front.run(20 * 40);
     verify(simulation.can_see(FactionId::ELITE_PRECISION, 300.0f, far_y), "the mast watches ground kilometres away");
@@ -233,7 +233,7 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
     const float site_y = -4000.0f;
     auto& production = simulation.production_manager();
     production.update_storage(front.player_post, Amount::from_int(20000), Amount::from_int(20000));
-    verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 2, site_x, site_y),
+    verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 2, rts::to_fixed(site_x), rts::to_fixed(site_y)),
         "an airfield is accepted");
     const EntityId engineer = simulation.create_unit_with_type(site_x + 7.0f, site_y, UnitType::INDUSTRIAL_ENGINEERING, FactionId::ELITE_PRECISION);
     simulation.stop_unit(engineer);
@@ -246,7 +246,8 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
     const auto rules = structure_site_rules(2);
     const float x = simulation.get_unit_x(engineer);
     const float y = simulation.get_unit_y(engineer);
-    verify(std::abs(x - site_x) > rules.footprint_x * 0.5f || std::abs(y - site_y) > rules.footprint_y * 0.5f,
+    verify(std::abs(x - site_x) > rts::to_coord(rules.footprint_x) * 0.5f ||
+           std::abs(y - site_y) > rts::to_coord(rules.footprint_y) * 0.5f,
         "the engineer is no longer on the runway");
     auto& navigation = simulation.pathfinding();
     verify(navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y)), "the engineer stands on walkable ground");
@@ -365,7 +366,7 @@ struct RidgeField {
         simulation.terrain().set_world_bounds(40000.0f, 40000.0f);
         simulation.start();
         simulation.enable_ai(false);
-        simulation.terrain().flatten_rect(kRidgeX, kRidgeY, 3000.0f, 3000.0f, kFieldHeight);
+        simulation.terrain().flatten_rect(rts::to_fixed(kRidgeX), rts::to_fixed(kRidgeY), rts::to_fixed(3000.0f), rts::to_fixed(3000.0f), rts::to_fixed(kFieldHeight));
         player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, kRidgeX - 2500.0f, kRidgeY - 2500.0f);
         enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, kRidgeX + 2500.0f, kRidgeY + 2500.0f);
         simulation.begin_match(player_post, enemy_post);
@@ -373,8 +374,8 @@ struct RidgeField {
 
     ~RidgeField() { simulation.stop(); }
 
-    void raise_ridge() { simulation.terrain().flatten_rect(kRidgeX, kRidgeY + 250.0f, 1500.0f, 40.0f, kFieldHeight + 300.0f); }
-    void level_ridge() { simulation.terrain().flatten_rect(kRidgeX, kRidgeY + 250.0f, 1500.0f, 40.0f, kFieldHeight); }
+    void raise_ridge() { simulation.terrain().flatten_rect(rts::to_fixed(kRidgeX), rts::to_fixed(kRidgeY + 250.0f), rts::to_fixed(1500.0f), rts::to_fixed(40.0f), rts::to_fixed(kFieldHeight + 300.0f)); }
+    void level_ridge() { simulation.terrain().flatten_rect(rts::to_fixed(kRidgeX), rts::to_fixed(kRidgeY + 250.0f), rts::to_fixed(1500.0f), rts::to_fixed(40.0f), rts::to_fixed(kFieldHeight)); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
 };
 }

@@ -1,29 +1,32 @@
 #pragma once
 
-#include <algorithm>
+#include <array>
 #include <cstdint>
 
 #include "simulation/coord.hpp"
+#include "simulation/legacy_single.hpp"
 
 namespace rts {
 
 // Queue job that levels ground before the structure it serves is built.
 inline constexpr uint8_t EARTHWORKS_JOB = 4;
-inline constexpr Coord kCommandPostFootprintX = 56.0f;
-inline constexpr Coord kCommandPostFootprintY = 42.0f;
+inline constexpr Fixed kCommandPostFootprintX = Fixed::from_int(56);
+inline constexpr Fixed kCommandPostFootprintY = Fixed::from_int(42);
 
 struct StructureSiteRules {
-    Coord footprint_x = 0.0f;
-    Coord footprint_y = 0.0f;
-    // Ground inside these limits takes the structure as it stands.
-    Coord direct_slope = 0.0f;
-    Coord direct_height_variation = 0.0f;
+    Fixed footprint_x;
+    Fixed footprint_y;
+    // Ground inside these limits takes the structure as it stands. A slope is rise over run, held
+    // as exact millionths (0.45 has no exact binary fraction).
+    Amount direct_slope;
+    Fixed direct_height_variation;
     // Ground inside these limits can be levelled first. Beyond them it is a
     // cliff or mountainside and stays unbuildable.
-    Coord earthworks_slope = 0.0f;
-    Coord earthworks_height_variation = 0.0f;
-    Coord earthworks_material_per_meter = 0.0f;
-    Coord earthworks_fuel_per_meter = 0.0f;
+    Amount earthworks_slope;
+    Fixed earthworks_height_variation;
+    // For each metre of mean depth to be cut or filled.
+    Amount earthworks_material_per_meter;
+    Amount earthworks_fuel_per_meter;
 };
 
 constexpr StructureSiteRules structure_site_rules(uint8_t structure_type) {
@@ -31,15 +34,18 @@ constexpr StructureSiteRules structure_site_rules(uint8_t structure_type) {
         case 0: // outpost
         case 1: // radar
         case 3: // floodlight
-            return {60.0f, 60.0f, 0.45f, 80.0f, 0.70f, 200.0f, 6.0f, 4.0f};
+            return {Fixed::from_int(60), Fixed::from_int(60), Amount::from_raw(450000), Fixed::from_int(80),
+                    Amount::from_raw(700000), Fixed::from_int(200), Amount::from_int(6), Amount::from_int(4)};
         case 2: // airfield
-            return {250.0f, 750.0f, 0.40f, 180.0f, 0.70f, 300.0f, 12.0f, 8.0f};
+            return {Fixed::from_int(250), Fixed::from_int(750), Amount::from_raw(400000), Fixed::from_int(180),
+                    Amount::from_raw(700000), Fixed::from_int(300), Amount::from_int(12), Amount::from_int(8)};
         default:
             return {};
     }
 }
 
-// Sight from a finished structure, in metres. The Radar Mast is the long watch.
+// Sight from a finished structure, in metres. The Radar Mast is the long watch. (View ranges and eye
+// heights stay Coord until the vision interface changes.)
 constexpr Coord structure_view_range(uint8_t structure_type) {
     switch (structure_type) {
         case 0: return 400.0f;  // outpost
@@ -78,24 +84,39 @@ inline constexpr Coord structure_eye_height(uint8_t structure_type) {
     }
 }
 
-inline constexpr Coord kEarthworksBaseMaterial = 40.0f;
-inline constexpr Coord kEarthworksBaseFuel = 30.0f;
-inline constexpr Coord kEarthworksBaseSeconds = 6.0f;
-inline constexpr Coord kEarthworksSecondsPerMeter = 2.0f;
-inline constexpr Coord kEarthworksMaximumSeconds = 90.0f;
+inline constexpr Amount kEarthworksBaseMaterial = Amount::from_int(40);
+inline constexpr Amount kEarthworksBaseFuel = Amount::from_int(30);
 
-inline Coord earthworks_seconds(Coord mean_depth_meters) {
-    return std::min(kEarthworksMaximumSeconds,
-        kEarthworksBaseSeconds + mean_depth_meters * kEarthworksSecondsPerMeter);
+// The heights sampled over a footprint: five rows of five, row by row.
+using SiteHeights = std::array<Fixed, 25>;
+
+// How long levelling takes, in seconds: 6 s and 2 s for each metre of mean depth, at most 90 s.
+// The figure is the old single-precision one, step for step (the heights summed and divided as
+// singles), because the tick the earthworks finish on depends on its last bits. It is used for
+// that timer only; the pad and the price are worked out exactly.
+inline legacy::Single earthworks_seconds(const SiteHeights& heights) {
+    using legacy::Single;
+    const Single count = Single::from_int(25);
+    Single total;
+    for (const Fixed height : heights) total = total + Single::from_fixed(height);
+    const Single pad = total / count;
+    Single depth;
+    for (const Fixed height : heights) {
+        const Single off = Single::from_fixed(height) - pad;
+        depth = depth + (off < Single() ? -off : off);
+    }
+    const Single seconds = Single::from_int(6) + depth / count * Single::from_int(2);
+    const Single longest = Single::from_int(90);
+    return seconds < longest ? seconds : longest;
 }
 
 struct StructureSite {
     bool buildable = false;
     bool earthworks = false;
-    Coord pad_height = 0.0f;
-    Coord material = 0.0f;
-    Coord fuel = 0.0f;
-    Coord seconds = 0.0f;
+    Fixed pad_height;           // the mean of the sampled heights
+    Amount material;
+    Amount fuel;
+    legacy::Single seconds;     // how long the earthworks take
 };
 
 } // namespace rts

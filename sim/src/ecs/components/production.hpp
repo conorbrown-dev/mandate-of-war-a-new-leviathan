@@ -59,8 +59,8 @@ struct ConstructionQueueEntry {
     bool completed;
     uint8_t structure_type = 0;
     std::string display_name;
-    Coord target_x = 0.0f;
-    Coord target_y = 0.0f;
+    Fixed target_x;
+    Fixed target_y;
     uint8_t graded_structure = 0; // Valid for an earthworks job
     Amount total_cost_fuel;
     // A job paid for as it is built (a structure, earthworks) takes its price from the store a share

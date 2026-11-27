@@ -86,10 +86,8 @@ int clamp_index(std::int64_t value) {
 }
 }  // namespace
 
-bool Terrain::flatten_rect(Coord x, Coord y, Coord half_x, Coord half_y, Coord level) {
+bool Terrain::flatten_rect(Fixed cx, Fixed cy, Fixed hx, Fixed hy, Fixed height) {
     if (heights_.empty()) return false;
-    const Fixed cx = to_fixed(x), cy = to_fixed(y), hx = to_fixed(half_x), hy = to_fixed(half_y);
-    const Fixed height = to_fixed(level);
     const int first_x = clamp_index(grid_position(cx - hx, world_width_).floor_int());
     const int last_x = clamp_index(ceil_int(grid_position(cx + hx, world_width_)));
     const int first_y = clamp_index(grid_position(cy - hy, world_height_).floor_int());

@@ -9,6 +9,7 @@
 #include "ecs/components/factions.hpp"
 #include "production/production_state.hpp"
 #include "simulation/coord.hpp"
+#include "simulation/legacy_single.hpp"
 
 namespace rts {
 
@@ -71,14 +72,14 @@ public:
     void add_faction_production_line(FactionId faction_id, EntityId line_id);
     bool can_produce_unit(FactionId faction_id, UnitType unit_type);
     bool can_queue_unit(EntityId line, FactionId faction, UnitType type) const;
-    bool queue_unit(EntityId line, FactionId faction, UnitType type, Coord x = 0.0f, Coord y = 0.0f);
+    bool queue_unit(EntityId line, FactionId faction, UnitType type, Fixed x = Fixed(), Fixed y = Fixed());
     bool can_queue_structure(EntityId line, FactionId faction, uint8_t structure_type,
         Amount earthworks_material = Amount(), Amount earthworks_fuel = Amount(), int earthworks_jobs = 0) const;
-    void queue_earthworks(EntityId line, FactionId faction, uint8_t graded_structure, Coord x, Coord y,
-        Amount material, Amount fuel, Coord seconds);
-    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Coord x = 0.0f, Coord y = 0.0f);
-    bool can_queue_requisition(EntityId line, FactionId faction, UnitType type, Coord x, Coord y) const;
-    bool queue_requisition(EntityId line, FactionId faction, UnitType type, Coord x, Coord y);
+    void queue_earthworks(EntityId line, FactionId faction, uint8_t graded_structure, Fixed x, Fixed y,
+        Amount material, Amount fuel, legacy::Single seconds);
+    bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x = Fixed(), Fixed y = Fixed());
+    bool can_queue_requisition(EntityId line, FactionId faction, UnitType type, Fixed x, Fixed y) const;
+    bool queue_requisition(EntityId line, FactionId faction, UnitType type, Fixed x, Fixed y);
     EntityId faction_line(FactionId faction) const;
     // The store a faction spends from. It need not share its line's id.
     EntityId faction_storage(FactionId faction) const;

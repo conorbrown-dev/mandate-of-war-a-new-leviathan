@@ -70,7 +70,7 @@ void the_old_way(Simulation& s) {
         for (int radius = 1; radius < 9; ++radius)
             for (const auto& d : dirs) offsets.push_back({d[0] * radius * 500.0f, d[1] * radius * 500.0f});
         for (const auto& [ox, oy] : offsets) {
-            if (!s.validate_engineer_placement(sx + ox, sy + oy)) continue;
+            if (!s.validate_engineer_placement(rts::to_fixed(sx + ox), rts::to_fixed(sy + oy))) continue;
             summary.engineer[index] = static_cast<uint32_t>(s.create_unit_with_type(sx + ox, sy + oy, UnitType::INDUSTRIAL_ENGINEERING, faction));
             break;
         }

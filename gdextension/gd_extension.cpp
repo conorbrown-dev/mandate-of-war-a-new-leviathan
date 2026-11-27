@@ -29,6 +29,7 @@
 #include "bridge/arguments.hpp"
 #include "bridge/session.hpp"
 #include "edge/numbers.hpp"
+#include <bit>
 #include "content/skirmish.hpp"
 #include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
@@ -1064,24 +1065,31 @@ public:
     Dictionary get_structure_site(int64_t structure_type, double x, double y) const {
         Dictionary result;
         if (structure_type < 0 || structure_type > 3) return result;
-        const auto site = rts::runtime_simulation()->assess_structure_site(
-            static_cast<uint8_t>(structure_type), static_cast<float>(x), static_cast<float>(y));
+        // A place that is not a number is no site (it must not read as the middle of the map).
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        rts::StructureSite site{};
+        bool claimed = false;
+        if (at_x && at_y) {
+            site = rts::runtime_simulation()->assess_structure_site(static_cast<uint8_t>(structure_type), *at_x, *at_y);
+            claimed = rts::runtime_simulation()->structure_site_claimed(static_cast<uint8_t>(structure_type), *at_x, *at_y);
+        }
         result["buildable"] = site.buildable;
-        result["claimed"] = rts::runtime_simulation()->structure_site_claimed(
-            static_cast<uint8_t>(structure_type), static_cast<float>(x), static_cast<float>(y));
+        result["claimed"] = claimed;
         result["earthworks"] = site.earthworks;
-        result["material"] = site.material;
-        result["fuel"] = site.fuel;
-        result["seconds"] = site.seconds;
+        result["material"] = rts::edge::to_float(site.material);
+        result["fuel"] = rts::edge::to_float(site.fuel);
+        result["seconds"] = std::bit_cast<float>(site.seconds.bits());
         // Half-extents of ground that stays walkable around the finished
         // structure: its footprint, the navigation cells blocking rounds out
         // to, and one clear cell for the builder to stand on.
         const auto rules = rts::structure_site_rules(static_cast<uint8_t>(structure_type));
         const float cell = rts::runtime_simulation()->pathfinding().cell_size();
-        result["clearance_x"] = rules.footprint_x * 0.5f + cell * 1.5f;
-        result["clearance_y"] = rules.footprint_y * 0.5f + cell * 1.5f;
-        result["footprint_x"] = rules.footprint_x;
-        result["footprint_y"] = rules.footprint_y;
+        const float footprint_x = rts::edge::to_float(rules.footprint_x), footprint_y = rts::edge::to_float(rules.footprint_y);
+        result["clearance_x"] = footprint_x * 0.5f + cell * 1.5f;
+        result["clearance_y"] = footprint_y * 0.5f + cell * 1.5f;
+        result["footprint_x"] = footprint_x;
+        result["footprint_y"] = footprint_y;
         result["claim_margin"] = cell;
         return result;
     }
@@ -1241,13 +1249,16 @@ public:
 
     bool validate_structure_placement(int64_t structure_type, double x, double y) const {
         if (structure_type < 0 || structure_type > 3) return false;
-        return rts::runtime_simulation()->validate_structure_placement(
-            static_cast<uint8_t>(structure_type), static_cast<float>(x), static_cast<float>(y));
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        return at_x && at_y && rts::runtime_simulation()->validate_structure_placement(
+            static_cast<uint8_t>(structure_type), *at_x, *at_y);
     }
 
     bool validate_engineer_placement(double x, double y) const {
-        return rts::runtime_simulation()->validate_engineer_placement(
-            static_cast<float>(x), static_cast<float>(y));
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        return at_x && at_y && rts::runtime_simulation()->validate_engineer_placement(*at_x, *at_y);
     }
 
     bool validate_road_placement(double start_x, double start_y, double end_x, double end_y) const {
@@ -1303,8 +1314,8 @@ public:
             entry["remaining_seconds"] = std::max(0.0f, item.build_time_seconds * (1.0f - item.build_progress));
             entry["reserved_material"] = rts::to_coord(item.total_cost_metal);
             entry["reserved_fuel"] = rts::to_coord(item.total_cost_fuel);
-            entry["target_x"] = item.target_x;
-            entry["target_y"] = item.target_y;
+            entry["target_x"] = rts::edge::to_float(item.target_x);
+            entry["target_y"] = rts::edge::to_float(item.target_y);
             queue.append(entry);
             pending.pop();
         }
@@ -1473,7 +1484,7 @@ public:
         if (player_id < 0 || player_id > 2) return result;
         const auto player = static_cast<rts::FactionId>(player_id);
         const auto& simulation = *rts::runtime_simulation();
-        const float half_length = rts::structure_site_rules(2).footprint_y * 0.5f;
+        const float half_length = rts::edge::to_float(rts::structure_site_rules(2).footprint_y) * 0.5f;
         for (const auto& installation : rts::runtime_simulation()->territorial_control_manager().active_installations()) {
             if (installation.faction == player || installation.type != rts::InstallationType::AIRFIELD) continue;
             const float x = rts::edge::to_float(installation.x), y = rts::edge::to_float(installation.y);

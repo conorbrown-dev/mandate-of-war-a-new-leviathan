@@ -51,7 +51,7 @@ Single from_float(float value) {
 
 }  // namespace
 
-TEST(legacy_single_adds_subtracts_multiplies_and_orders_as_single_precision_does) {
+TEST(legacy_single_adds_subtracts_multiplies_divides_and_orders_as_single_precision_does) {
     Draws draws;
     for (int round = 0; round < 200000; ++round) {
         const float a = draws.value();
@@ -62,6 +62,8 @@ TEST(legacy_single_adds_subtracts_multiplies_and_orders_as_single_precision_does
         same(x + y, sum, "sum", round);
         same(x - y, difference, "difference", round);
         same(x * y, product, "product", round);
+        const float quotient = a / b;
+        same(x / y, quotient, "quotient", round);
         if ((x < y) != (a < b) || (x == y) != (a == b) || (x > y) != (a > b)) {
             throw std::runtime_error("order differs in round " + std::to_string(round));
         }

@@ -494,16 +494,16 @@ TEST(structure_placement_validates_land_footprint_and_boundaries) {
     s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
                                    12500.0f, 0.0f, 14000.0f, 38000.0f);
     s.start();
-    check(s.validate_structure_placement(0, -16500.0f, -1500.0f),
+    check(s.validate_structure_placement(0, rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)),
           "forward outpost accepts a clear land footprint");
-    check(!s.validate_structure_placement(0, 0.0f, 0.0f),
+    check(!s.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)),
           "structure footprint rejects the theater water channel");
-    check(!s.validate_structure_placement(0, -19950.0f, 0.0f),
+    check(!s.validate_structure_placement(0, rts::to_fixed(-19950.0f), rts::to_fixed(0.0f)),
           "structure footprint rejects a map-edge placement");
-    check(s.validate_structure_placement(0, -12500.0f, 0.0f),
+    check(s.validate_structure_placement(0, rts::to_fixed(-12500.0f), rts::to_fixed(0.0f)),
           "starting construction pad accepts an outpost footprint");
     s.pathfinding().block_world_area(-16500.0f, -1500.0f, 0.0f);
-    check(!s.validate_structure_placement(0, -16500.0f, -1500.0f),
+    check(!s.validate_structure_placement(0, rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)),
           "structure footprint rejects an occupied strategic cell");
 }
 
@@ -514,26 +514,26 @@ TEST(engineers_spawn_only_on_ground_suitable_for_construction) {
     s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
                                    12500.0f, 0.0f, 14000.0f, 38000.0f);
     s.start();
-    check(s.validate_engineer_placement(-16500.0f, -1500.0f),
+    check(s.validate_engineer_placement(rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)),
           "engineer accepts a clear, level construction site");
     check(s.create_unit_with_type(-16500.0f, -1500.0f,
                                   UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) >= 0,
           "engineer spawns on a valid construction site");
-    check(!s.validate_engineer_placement(0.0f, 0.0f) &&
+    check(!s.validate_engineer_placement(rts::to_fixed(0.0f), rts::to_fixed(0.0f)) &&
           s.create_unit_with_type(0.0f, 0.0f, UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) < 0,
           "engineer rejects a water spawn unsuitable for construction");
-    check(!s.validate_engineer_placement(-19950.0f, 0.0f) &&
+    check(!s.validate_engineer_placement(rts::to_fixed(-19950.0f), rts::to_fixed(0.0f)) &&
           s.create_unit_with_type(-19950.0f, 0.0f, UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) < 0,
           "engineer rejects a map-edge spawn without construction footprint");
-    check(s.validate_engineer_placement(-12500.0f, 0.0f) &&
+    check(s.validate_engineer_placement(rts::to_fixed(-12500.0f), rts::to_fixed(0.0f)) &&
           s.create_unit_with_type(-12500.0f, 0.0f, UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) >= 0,
           "engineer starts on the level construction pad");
     s.pathfinding().block_world_area(-16500.0f, -1500.0f, 0.0f);
-    check(!s.validate_engineer_placement(-16500.0f, -1500.0f) &&
+    check(!s.validate_engineer_placement(rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)) &&
           s.create_unit_with_type(-16500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) < 0,
           "engineer rejects an occupied construction site");
@@ -677,8 +677,8 @@ TEST(commands_owned_factory_build_and_destruction) {
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, -90, 12, 0) == 1, "owned factory accepts unit with a player-selected rally target");
     s.step();
     check(p.production_lines().at(base).queue.size() == 1, "build command creates real queue");
-    check(p.production_lines().at(base).queue.front().target_x == -90 &&
-          p.production_lines().at(base).queue.front().target_y == 12,
+    check(p.production_lines().at(base).queue.front().target_x == Fixed::from_int(-90) &&
+          p.production_lines().at(base).queue.front().target_y == Fixed::from_int(12),
           "build command preserves the selected rally target in the queue");
     check(p.storages().at(base).metal_storage < initial.metal_storage, "build reserves material");
     for (int i = 0; i < 310; ++i) s.step();

@@ -34,6 +34,8 @@ bool plausible_count(const ByteReader& in, uint32_t count, size_t min_bytes_each
 }
 
 void put_amount(ByteWriter& out, Amount value) { out.i64(value.raw()); }
+void put_fixed(ByteWriter& out, Fixed value) { out.i64(value.raw()); }
+Fixed get_fixed(ByteReader& in) { return Fixed::from_raw(in.i64()); }
 Amount get_amount(ByteReader& in) { return Amount::from_raw(in.i64()); }
 
 void put_resource_node(ByteWriter& out, const ResourceNode& n) {
@@ -113,8 +115,8 @@ void put_entry(ByteWriter& out, const ConstructionQueueEntry& e) {
     out.u8(e.structure_type);
     out.u32(static_cast<uint32_t>(e.display_name.size()));
     for (const char c : e.display_name) out.u8(static_cast<uint8_t>(c));
-    put_f32(out, e.target_x);
-    put_f32(out, e.target_y);
+    put_fixed(out, e.target_x);
+    put_fixed(out, e.target_y);
     out.u8(e.graded_structure);
     put_amount(out, e.total_cost_fuel);
     out.boolean(e.pays_as_built);
@@ -137,8 +139,8 @@ bool get_entry(ByteReader& in, ConstructionQueueEntry& e) {
     if (!plausible_count(in, name_size, 1)) return false;
     e.display_name.clear();
     for (uint32_t i = 0; i < name_size; ++i) e.display_name.push_back(static_cast<char>(in.u8()));
-    e.target_x = get_f32(in);
-    e.target_y = get_f32(in);
+    e.target_x = get_fixed(in);
+    e.target_y = get_fixed(in);
     e.graded_structure = in.u8();
     e.total_cost_fuel = get_amount(in);
     e.pays_as_built = in.boolean();
@@ -204,7 +206,7 @@ void put_completed(ByteWriter& out, const CompletedConstruction& c) {
     out.u32(c.queue_entity_id);
     out.u8(static_cast<uint8_t>(c.unit_type));
     out.u8(static_cast<uint8_t>(c.faction_id));
-    put_f32(out, c.x); put_f32(out, c.y);
+    put_fixed(out, c.x); put_fixed(out, c.y);
     out.boolean(c.is_structure);
     out.u8(c.structure_type);
     out.u8(c.graded_structure);
@@ -215,7 +217,7 @@ CompletedConstruction get_completed(ByteReader& in) {
     c.queue_entity_id = in.u32();
     c.unit_type = static_cast<UnitType>(in.u8());
     c.faction_id = static_cast<FactionId>(in.u8());
-    c.x = get_f32(in); c.y = get_f32(in);
+    c.x = get_fixed(in); c.y = get_fixed(in);
     c.is_structure = in.boolean();
     c.structure_type = in.u8();
     c.graded_structure = in.u8();

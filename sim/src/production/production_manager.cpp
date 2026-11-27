@@ -2,6 +2,7 @@
 #include "production/production_manager.hpp"
 #include "util/host_io.hpp"
 #include <algorithm>
+#include <bit>
 #include "ecs/components/factions.hpp"
 #include "simulation/structure_sites.hpp"
 #include "simulation/fuel_supply.hpp"
@@ -472,7 +473,7 @@ bool ProductionManager::can_queue_unit(EntityId line_id, FactionId faction, Unit
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= order_price(proto->second);
 }
-bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType type, Coord x, Coord y) {
+bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType type, Fixed x, Fixed y) {
     if (!can_queue_unit(line_id, faction, type)) return false;
     const auto& p = get_unit_prototypes().at(type);
     auto& line = state_.production_lines.at(line_id);
@@ -501,8 +502,8 @@ bool ProductionManager::can_queue_structure(EntityId line_id, FactionId faction,
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= metal && funds.tactical.fuel.current >= earthworks_fuel;
 }
-void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, uint8_t graded_structure, Coord x, Coord y,
-    Amount material, Amount fuel, Coord seconds) {
+void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, uint8_t graded_structure, Fixed x, Fixed y,
+    Amount material, Amount fuel, legacy::Single seconds) {
     auto& line = state_.production_lines.at(line_id);
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::BUILDING;
@@ -512,13 +513,13 @@ void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, ui
     entry.graded_structure = graded_structure;
     entry.display_name = "EARTHWORKS";
     entry.total_cost_metal = material;
-    entry.build_time_seconds = seconds;
+    entry.build_time_seconds = std::bit_cast<Coord>(seconds.bits());
     entry.total_cost_fuel = fuel;
     entry.pays_as_built = true;
     entry.target_x = x; entry.target_y = y;
     line.queue.push(std::move(entry));
 }
-bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type, Coord x, Coord y) {
+bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
     if (!can_queue_structure(line_id, faction, structure_type)) return false;
     auto& line = state_.production_lines.at(line_id);
     const Amount metal = structure_metal_cost(structure_type);
@@ -535,7 +536,7 @@ bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uin
     line.queue.push(std::move(entry));
     return true;
 }
-bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId faction, UnitType type, Coord x, Coord y) const {
+bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId faction, UnitType type, Fixed x, Fixed y) const {
     (void)x; (void)y;
     if (faction_line(faction) != line_id) return false;
     auto line = state_.production_lines.find(line_id);
@@ -547,7 +548,7 @@ bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId factio
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= order_price(proto->second);
 }
-bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, UnitType type, Coord x, Coord y) {
+bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, UnitType type, Fixed x, Fixed y) {
     if (!can_queue_requisition(line_id, faction, type, x, y)) return false;
     auto& line = state_.production_lines.at(line_id);
     auto& funds = state_.storages.at(line.storage_id);

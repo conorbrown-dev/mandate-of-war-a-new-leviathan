@@ -63,6 +63,16 @@ public:
     Coord cell_size() const { return to_coord(cell_size_); }
     int to_grid_x(Coord x) const;
     int to_grid_y(Coord y) const;
+    // The same for callers already in Fixed.
+    Fixed cell_extent() const { return cell_size_; }
+    int to_grid_x(Fixed x) const { return cell_of(x, origin_x_); }
+    int to_grid_y(Fixed y) const { return cell_of(y, origin_y_); }
+    // The centres of the first and last cells each way.
+    Fixed west_centre() const { return cell_centre(0, origin_x_); }
+    Fixed east_centre() const { return cell_centre(grid_width_ - 1, origin_x_); }
+    Fixed north_centre() const { return cell_centre(0, origin_y_); }
+    Fixed south_centre() const { return cell_centre(grid_height_ - 1, origin_y_); }
+    void block_world_rectangle(Fixed world_x, Fixed world_y, Fixed half_width, Fixed half_height);
     Coord to_world_x(int x) const;
     Coord to_world_y(int y) const;
     Coord min_world_x_center() const { return to_world_x(0); }

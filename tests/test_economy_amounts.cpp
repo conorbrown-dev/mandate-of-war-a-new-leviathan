@@ -82,7 +82,7 @@ TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
     // A large store, where floating point could no longer hold the small charges.
     store.materials.max = Amount::from_int(100000);
     store.materials.current = Amount::from_int(31000);
-    check(s.production_manager().queue_structure(post, side, 2, -15000.0f, -1500.0f), "an airfield is queued");   // 600 Materials, 36 s
+    check(s.production_manager().queue_structure(post, side, 2, rts::to_fixed(-15000.0f), rts::to_fixed(-1500.0f)), "an airfield is queued");   // 600 Materials, 36 s
     Amount previous = store.materials.current;
     for (int tick = 0; tick < 20 * 40; ++tick) {
         s.step();

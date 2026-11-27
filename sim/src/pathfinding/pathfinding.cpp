@@ -161,9 +161,13 @@ void Pathfinding::block_world_area(Coord world_x, Coord world_y, Coord radius) {
 void Pathfinding::block_world_rectangle(Coord world_x, Coord world_y, Coord half_width, Coord half_height) {
     if (!is_finite(world_x) || !is_finite(world_y) || !is_finite(half_width) || !is_finite(half_height) ||
         half_width < 0 || half_height < 0) return;
+    block_world_rectangle(to_fixed(world_x), to_fixed(world_y), to_fixed(half_width), to_fixed(half_height));
+}
+
+void Pathfinding::block_world_rectangle(Fixed x, Fixed y, Fixed half_width, Fixed half_height) {
+    if (half_width < Fixed::zero() || half_height < Fixed::zero()) return;
     const Fixed half_cell = cell_size_ / Fixed::from_int(2);
-    const Fixed x = to_fixed(world_x), y = to_fixed(world_y);
-    const Fixed reach_x = to_fixed(half_width) + half_cell, reach_y = to_fixed(half_height) + half_cell;
+    const Fixed reach_x = half_width + half_cell, reach_y = half_height + half_cell;
     // Clamped to the grid first, so a rectangle far outside costs nothing.
     const int min_x = std::max(cell_of(x - reach_x, origin_x_), 0);
     const int max_x = std::min(cell_of(x + reach_x, origin_x_), grid_width_ - 1);

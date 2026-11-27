@@ -545,7 +545,10 @@ void Simulation::build_structure(EntityId entity, Coord x, Coord y, UnitType uni
 bool Simulation::order_unit(FactionId faction, UnitType type, Coord x, Coord y) {
     if (needs_delivery(type)) return order_delivery(faction, type);
     const EntityId line = production_manager_.faction_line(faction);
-    return line != INVALID_ENTITY && production_manager_.queue_unit(line, faction, type, x, y);
+    // The order still comes in Coord. A place that is not a number takes no order (it must not
+    // turn into the middle of the map).
+    if (!is_finite(x) || !is_finite(y)) return false;
+    return line != INVALID_ENTITY && production_manager_.queue_unit(line, faction, type, to_fixed(x), to_fixed(y));
 }
 
 bool Simulation::needs_delivery(UnitType type) const {
@@ -1389,7 +1392,8 @@ void Simulation::requisition_unit(EntityId entity, Coord x, Coord y, UnitType un
     auto line_id = production_manager_.faction_line(faction->faction_id);
     if (line_id == INVALID_ENTITY) return;
     
-    production_manager_.queue_requisition(line_id, faction->faction_id, unit_type, x, y);
+    if (!is_finite(x) || !is_finite(y)) return;
+    production_manager_.queue_requisition(line_id, faction->faction_id, unit_type, to_fixed(x), to_fixed(y));
 }
 
 void Simulation::harvest_resource(EntityId entity, Coord x, Coord y) {
@@ -1872,9 +1876,11 @@ std::string Simulation::structure_order_refusal(FactionId faction, uint8_t struc
     if (structure_type > 3) return "UNKNOWN STRUCTURE";
     const EntityId line = production_manager_.faction_line(faction);
     if (line == INVALID_ENTITY) return "NO COMMAND POST";
-    const StructureSite site = assess_structure_site(structure_type, x, y);
+    // The order itself is still carried in Coord; a place that is not a number is no site.
+    const StructureSite site = is_finite(x) && is_finite(y)
+        ? assess_structure_site(structure_type, to_fixed(x), to_fixed(y)) : StructureSite{};
     if (!site.buildable) return "SITE NOT BUILDABLE";
-    if (!production_manager_.can_queue_structure(line, faction, structure_type, to_amount(site.material), to_amount(site.fuel), site.earthworks ? 1 : 0)) {
+    if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
         return "CANNOT AFFORD OR QUEUE THIS STRUCTURE";
     }
     return {};
@@ -2000,37 +2006,45 @@ size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId fac
 }
 
 namespace {
-constexpr Coord kUnitSiteStandoffMeters = 7.0f;       // from the centre of a unit's build site
-constexpr Coord kStructureStandoffMargin = 10.0f;     // beyond a structure's clearance edge
-constexpr Coord kBuildArrivalMeters = 4.0f;           // how close the engineer must be to place the order
+constexpr Fixed kUnitSiteStandoffMeters = Fixed::from_int(7);    // from the centre of a unit's build site
+constexpr Fixed kStructureStandoffMargin = Fixed::from_int(10);  // beyond a structure's clearance edge
+constexpr Fixed kBuildArrivalMeters = Fixed::from_int(4);        // how close the engineer must be to place the order
+// Nearer the site than this (the root of 0.001 m), the engineer has no side it comes from.
+constexpr Fixed kNoDirectionMeters = Fixed::from_raw(2072);
 }  // namespace
 
 bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     const auto* position = component_manager_.get_component<Position>(engineer);
-    if (!position) return false;
+    if (!position || !is_finite(build.target.x) || !is_finite(build.target.y)) return false;
     // The direction from the engineer to the site; due +x if it is standing on it.
+    const Fixed target_x = to_fixed(build.target.x), target_y = to_fixed(build.target.y);
     Fixed toward_x = to_fixed(build.target.x) - to_fixed(position->x);
     Fixed toward_y = to_fixed(build.target.y) - to_fixed(position->y);
     Fixed length = motion::length(toward_x, toward_y);
-    if (length < to_fixed(0.0316227766f)) { toward_x = Fixed::one(); toward_y = Fixed::zero(); length = Fixed::one(); }
-    const Coord dx = to_coord(toward_x / length);
-    const Coord dy = to_coord(toward_y / length);
-    Coord standoff = kUnitSiteStandoffMeters;
+    if (length < kNoDirectionMeters) { toward_x = Fixed::one(); toward_y = Fixed::zero(); length = Fixed::one(); }
+    Fixed standoff = kUnitSiteStandoffMeters;
     if (build.build_type >= 100) {
         // Stand just past the structure's clearance, on the side the engineer comes from.
         const StructureSiteRules rules = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
-        const Coord cell = pathfinding_.cell_size();
-        const Coord half_x = rules.footprint_x * 0.5f + cell * 1.5f;
-        const Coord half_y = rules.footprint_y * 0.5f + cell * 1.5f;
-        if (half_x > 0.0f && half_y > 0.0f) {
-            Coord edge = std::numeric_limits<Coord>::infinity();
-            if (std::abs(dx) > 0.0001f) edge = std::min(edge, half_x / std::abs(dx));
-            if (std::abs(dy) > 0.0001f) edge = std::min(edge, half_y / std::abs(dy));
+        const Fixed cell = pathfinding_.cell_extent();
+        const Fixed clearance = cell + cell / Fixed::from_int(2);
+        const Fixed half_x = rules.footprint_x / Fixed::from_int(2) + clearance;
+        const Fixed half_y = rules.footprint_y / Fixed::from_int(2) + clearance;
+        if (half_x > Fixed::zero() && half_y > Fixed::zero()) {
+            // How far along that direction the clearance box is left: by its nearer face.
+            Fixed edge = Fixed::max();
+            const auto leaves_at = [&](Fixed half, Fixed toward) {
+                if (toward != Fixed::zero())
+                    edge = mow::sim::min(edge, mow::sim::mul_div(half, length.raw(), mow::sim::abs(toward).raw()));
+            };
+            leaves_at(half_x, toward_x);
+            leaves_at(half_y, toward_y);
             standoff = edge + kStructureStandoffMargin;
         }
     }
-    build.approach = Position{build.target.x - dx * standoff, build.target.y - dy * standoff, 0.0f};
-    if (!std::isfinite(build.approach.x) || !std::isfinite(build.approach.y)) return false;
+    // `standoff` back from the site along that direction, multiplied before it is divided.
+    build.approach = Position{to_coord(target_x - mow::sim::mul_div(toward_x, standoff.raw(), length.raw())),
+                              to_coord(target_y - mow::sim::mul_div(toward_y, standoff.raw(), length.raw())), 0.0f};
     move_unit_with_route(engineer, build.approach.x, build.approach.y,
                          build.approach.x + movement::kMinimumFormationSpacingMeters, build.approach.y + movement::kMinimumFormationSpacingMeters);
     build.started = true;
@@ -2074,12 +2088,12 @@ void Simulation::update_engineer_builds() {
                 builds.pop_front();
                 continue;
             }
-            const Coord dx = position->x - build.approach.x, dy = position->y - build.approach.y;
-            if (dx * dx + dy * dy > kBuildArrivalMeters * kBuildArrivalMeters) break;
+            if (!motion::within(to_fixed(position->x) - to_fixed(build.approach.x),
+                                to_fixed(position->y) - to_fixed(build.approach.y), kBuildArrivalMeters)) break;
             // Arrived: hand the order to the production line, under its usual rules.
             const bool placed = build.build_type >= 100
                 ? queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
-                                  static_cast<uint8_t>(build.build_type - 100), build.target.x, build.target.y)
+                                  static_cast<uint8_t>(build.build_type - 100), to_fixed(build.target.x), to_fixed(build.target.y))
                 : order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
             if (placed) orders_.placed_builds.push_back({engineer, build.build_type, build.target});
             builds.pop_front();  // the next one, if any, starts on the next pass of this loop
@@ -3070,15 +3084,17 @@ void Simulation::economy_phase() {
 			// Block the same footprint placement claimed, then move out any ground
 			// unit standing on it: pathfinding cannot start from a blocked cell.
 			const StructureSiteRules rules = structure_site_rules(comp.structure_type);
-			const Coord half_width = rules.footprint_x > 0.0f ? rules.footprint_x * 0.5f : 30.0f;
-			const Coord half_height = rules.footprint_y > 0.0f ? rules.footprint_y * 0.5f : 30.0f;
+			constexpr Fixed kUnknownHalf = Fixed::from_int(30);
+			const Fixed half_width = rules.footprint_x > Fixed::zero() ? rules.footprint_x / Fixed::from_int(2) : kUnknownHalf;
+			const Fixed half_height = rules.footprint_y > Fixed::zero() ? rules.footprint_y / Fixed::from_int(2) : kUnknownHalf;
 			pathfinding_.block_world_rectangle(comp.x, comp.y, half_width, half_height);
 			evict_ground_units(comp.x, comp.y, half_width, half_height);
-			vision_sources_.push_back({comp.faction_id, comp.x, comp.y, structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
+			vision_sources_.push_back({comp.faction_id, to_coord(comp.x), to_coord(comp.y),
+			                           structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
 			if (power_grid_.active())
 				power_grid_.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
             if (comp.structure_type == 2)
-                territorial_control_.add_installation(to_fixed(comp.x), to_fixed(comp.y), InstallationType::AIRFIELD, comp.faction_id);
+                territorial_control_.add_installation(comp.x, comp.y, InstallationType::AIRFIELD, comp.faction_id);
             continue;
         }
         // Factories report their storage position, but a unit spawned at that
@@ -3088,8 +3104,9 @@ void Simulation::economy_phase() {
         const auto proto = get_unit_prototypes().find(comp.unit_type);
         const bool arriving_aircraft = proto != get_unit_prototypes().end() && proto->second.is_aircraft && proto->second.requires_runway;
         const bool naval_unit = proto != get_unit_prototypes().end() && proto->second.is_naval;
-        Coord spawn_x = comp.x;
-        Coord spawn_y = comp.y;
+        // Spawning is still in Coord.
+        Coord spawn_x = to_coord(comp.x);
+        Coord spawn_y = to_coord(comp.y);
         if (theater_water_rules_enabled_ && !arriving_aircraft && !naval_unit && !is_land_position(spawn_x, spawn_y)) {
             const auto line_id = production_manager_.faction_line(comp.faction_id);
             const auto line_it = production_manager_.production_lines().find(line_id);
@@ -3131,8 +3148,9 @@ void Simulation::economy_phase() {
                 }
             }
             const bool flight_plan = proto->second.recon_loiter_seconds > 0.0f;
-            Coord destination_x = flight_plan ? std::clamp(comp.x, pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center()) : comp.x;
-            Coord destination_y = flight_plan ? std::clamp(comp.y, pathfinding_.min_world_y_center(), pathfinding_.max_world_y_center()) : comp.y;
+            const Coord ordered_x = to_coord(comp.x), ordered_y = to_coord(comp.y);   // flights are still in Coord
+            Coord destination_x = flight_plan ? std::clamp(ordered_x, pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center()) : ordered_x;
+            Coord destination_y = flight_plan ? std::clamp(ordered_y, pathfinding_.min_world_y_center(), pathfinding_.max_world_y_center()) : ordered_y;
             if (!flight_plan) {
                 // A ferried aircraft flies to its own airfield and lands there. FerryFlight keeps
                 // the airfield as Coord and update_ferry_flights compares it for equality, so both
@@ -4471,134 +4489,142 @@ bool Simulation::is_land_position(Coord x, Coord y) const {
     return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
 }
 
+bool Simulation::is_land_position(Fixed x, Fixed y) const {
+    if (!theater_water_rules_enabled_) return true;
+    return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
+}
+
 void Simulation::block_civilian_area(Coord x, Coord y, Coord radius) {
     if (!is_land_position(x, y)) return;
     pathfinding_.block_world_area(x, y, radius);
 }
 
-bool Simulation::site_claimed(Coord x, Coord y, Coord half_x, Coord half_y) const {
+bool Simulation::site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const {
     // Levelling moves whole height cells, so keep one cell of clearance from
     // ground another structure already stands on.
-    const Coord margin = pathfinding_.cell_size();
+    const Fixed margin = pathfinding_.cell_extent();
     for (const auto& claim : site_claims_) {
-        if (std::abs(claim.x - x) < claim.half_x + half_x + margin &&
-            std::abs(claim.y - y) < claim.half_y + half_y + margin) {
+        if (mow::sim::abs(claim.x - x) < claim.half_x + half_x + margin &&
+            mow::sim::abs(claim.y - y) < claim.half_y + half_y + margin) {
             return true;
         }
     }
     return false;
 }
 
-bool Simulation::command_post_site_claimed(Coord x, Coord y, Coord half_x, Coord half_y) const {
+bool Simulation::command_post_site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const {
+    const Fixed two = Fixed::from_int(2);
     for (size_t index = 0; index < FACTION_COUNT; ++index) {
         const EntityId base = production_manager_.faction_line(static_cast<FactionId>(index));
         if (base == INVALID_ENTITY || !entity_manager_.is_alive(base)) continue;
-        if (std::abs(get_unit_x(base) - x) < kCommandPostFootprintX * 0.5f + half_x &&
-            std::abs(get_unit_y(base) - y) < kCommandPostFootprintY * 0.5f + half_y) {
+        if (mow::sim::abs(to_fixed(get_unit_x(base)) - x) < kCommandPostFootprintX / two + half_x &&
+            mow::sim::abs(to_fixed(get_unit_y(base)) - y) < kCommandPostFootprintY / two + half_y) {
             return true;
         }
     }
     return false;
 }
 
-StructureSite Simulation::assess_structure_site(uint8_t structure_type, Coord x, Coord y, bool check_command_post, bool check_site_claims) const {
+StructureSite Simulation::assess_structure_site(uint8_t structure_type, Fixed x, Fixed y, bool check_command_post, bool check_site_claims) const {
     StructureSite site{};
     const StructureSiteRules rules = structure_site_rules(structure_type);
-    if (rules.footprint_x <= 0.0f || !std::isfinite(x) || !std::isfinite(y)) return site;
+    if (rules.footprint_x <= Fixed::zero()) return site;
 
-    const Coord half_x = rules.footprint_x * 0.5f;
-    const Coord half_y = rules.footprint_y * 0.5f;
+    const Fixed half_x = rules.footprint_x / Fixed::from_int(2);
+    const Fixed half_y = rules.footprint_y / Fixed::from_int(2);
     if ((check_site_claims && site_claimed(x, y, half_x, half_y)) ||
         (check_command_post && command_post_site_claimed(x, y, half_x, half_y))) return site;
-    const Coord sample_x = rules.footprint_x / 4.0f;
-    const Coord sample_y = rules.footprint_y / 4.0f;
-    Coord heights[5][5]{};
-    Coord total_height = 0.0f;
+    const Fixed sample_x = rules.footprint_x / Fixed::from_int(4);
+    const Fixed sample_y = rules.footprint_y / Fixed::from_int(4);
+    const Fixed half_cell = pathfinding_.cell_extent() / Fixed::from_int(2);
+    const Fixed west = pathfinding_.west_centre() - half_cell;
+    const Fixed east = pathfinding_.east_centre() + half_cell;
+    const Fixed north = pathfinding_.north_centre() - half_cell;
+    const Fixed south = pathfinding_.south_centre() + half_cell;
+    SiteHeights heights{};
+    const auto at = [&heights](int row, int column) -> Fixed& { return heights[static_cast<size_t>(row * 5 + column)]; };
+    Fixed total_height;
     for (int row = 0; row < 5; ++row) {
         for (int column = 0; column < 5; ++column) {
-            const Coord sample_world_x = x - half_x + sample_x * static_cast<Coord>(column);
-            const Coord sample_world_y = y - half_y + sample_y * static_cast<Coord>(row);
-            const bool inside_world = sample_world_x >= pathfinding_.min_world_x_center() - pathfinding_.cell_size() * 0.5f &&
-                sample_world_x <= pathfinding_.max_world_x_center() + pathfinding_.cell_size() * 0.5f &&
-                sample_world_y >= pathfinding_.min_world_y_center() - pathfinding_.cell_size() * 0.5f &&
-                sample_world_y <= pathfinding_.max_world_y_center() + pathfinding_.cell_size() * 0.5f;
-            if (!inside_world) return site;
+            const Fixed sample_world_x = x - half_x + sample_x * Fixed::from_int(column);
+            const Fixed sample_world_y = y - half_y + sample_y * Fixed::from_int(row);
+            if (sample_world_x < west || sample_world_x > east || sample_world_y < north || sample_world_y > south) return site;
             if (!is_land_position(sample_world_x, sample_world_y)) return site;
-            heights[row][column] = terrain_.height_at(sample_world_x, sample_world_y);
-            total_height += heights[row][column];
+            at(row, column) = terrain_.height_at(sample_world_x, sample_world_y);
+            total_height += at(row, column);
         }
     }
 
-    Coord minimum_height = heights[0][0];
-    Coord maximum_height = heights[0][0];
-    Coord maximum_slope = 0.0f;
+    Fixed minimum_height = at(0, 0);
+    Fixed maximum_height = at(0, 0);
+    Fixed rise_x, rise_y;   // the largest step between neighbouring samples each way
     for (int row = 0; row < 5; ++row) {
         for (int column = 0; column < 5; ++column) {
-            minimum_height = std::min(minimum_height, heights[row][column]);
-            maximum_height = std::max(maximum_height, heights[row][column]);
-            if (column > 0) {
-                maximum_slope = std::max(maximum_slope,
-                    std::abs(heights[row][column] - heights[row][column - 1]) / sample_x);
-            }
-            if (row > 0) {
-                maximum_slope = std::max(maximum_slope,
-                    std::abs(heights[row][column] - heights[row - 1][column]) / sample_y);
-            }
+            minimum_height = mow::sim::min(minimum_height, at(row, column));
+            maximum_height = mow::sim::max(maximum_height, at(row, column));
+            if (column > 0) rise_x = mow::sim::max(rise_x, mow::sim::abs(at(row, column) - at(row, column - 1)));
+            if (row > 0) rise_y = mow::sim::max(rise_y, mow::sim::abs(at(row, column) - at(row - 1, column)));
         }
     }
-    const Coord height_variation = maximum_height - minimum_height;
-    site.pad_height = total_height / 25.0f;
-    if (maximum_slope <= rules.direct_slope && height_variation <= rules.direct_height_variation) {
+    // Whether a step is steeper than `slope`: the rise allowed over a sample spacing is exact.
+    const auto steeper = [&](Amount slope) {
+        return rise_x > mow::sim::mul_div(sample_x, slope.raw(), Amount::kOneRaw) ||
+               rise_y > mow::sim::mul_div(sample_y, slope.raw(), Amount::kOneRaw);
+    };
+    const Fixed height_variation = maximum_height - minimum_height;
+    site.pad_height = total_height / Fixed::from_int(25);
+    if (!steeper(rules.direct_slope) && height_variation <= rules.direct_height_variation) {
         site.buildable = true;
         return site;
     }
-    if (maximum_slope > rules.earthworks_slope || height_variation > rules.earthworks_height_variation) {
+    if (steeper(rules.earthworks_slope) || height_variation > rules.earthworks_height_variation) {
         return site;
     }
-    Coord total_depth = 0.0f;
-    for (int row = 0; row < 5; ++row) {
-        for (int column = 0; column < 5; ++column) {
-            total_depth += std::abs(heights[row][column] - site.pad_height);
-        }
-    }
-    const Coord mean_depth = total_depth / 25.0f;
+    Fixed total_depth;
+    for (const Fixed height : heights) total_depth += mow::sim::abs(height - site.pad_height);
+    // base + per metre * (total_depth / 25), rounded once. The variation limit above keeps the
+    // product far inside 64 bits.
+    const auto price = [&](Amount base, Amount per_meter) {
+        const std::int64_t divisor = 25 * Fixed::kOneRaw;
+        return base + Amount::from_raw((per_meter.raw() * total_depth.raw() + divisor / 2) / divisor);
+    };
     site.buildable = true;
     site.earthworks = true;
-    site.material = kEarthworksBaseMaterial + mean_depth * rules.earthworks_material_per_meter;
-    site.fuel = kEarthworksBaseFuel + mean_depth * rules.earthworks_fuel_per_meter;
-    site.seconds = earthworks_seconds(mean_depth);
+    site.material = price(kEarthworksBaseMaterial, rules.earthworks_material_per_meter);
+    site.fuel = price(kEarthworksBaseFuel, rules.earthworks_fuel_per_meter);
+    site.seconds = earthworks_seconds(heights);
     return site;
 }
 
-bool Simulation::validate_structure_placement(uint8_t structure_type, Coord x, Coord y) const {
+bool Simulation::validate_structure_placement(uint8_t structure_type, Fixed x, Fixed y) const {
     return assess_structure_site(structure_type, x, y).buildable;
 }
 
-bool Simulation::structure_site_claimed(uint8_t structure_type, Coord x, Coord y) const {
+bool Simulation::structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y) const {
     const StructureSiteRules rules = structure_site_rules(structure_type);
-    if (rules.footprint_x <= 0.0f || !std::isfinite(x) || !std::isfinite(y)) return false;
-    const Coord half_x = rules.footprint_x * 0.5f;
-    const Coord half_y = rules.footprint_y * 0.5f;
+    if (rules.footprint_x <= Fixed::zero()) return false;
+    const Fixed half_x = rules.footprint_x / Fixed::from_int(2);
+    const Fixed half_y = rules.footprint_y / Fixed::from_int(2);
     return site_claimed(x, y, half_x, half_y) || command_post_site_claimed(x, y, half_x, half_y);
 }
 
-bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Coord x, Coord y) {
+bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
     const StructureSite site = assess_structure_site(structure_type, x, y);
     if (!site.buildable) return false;
-    if (!production_manager_.can_queue_structure(line, faction, structure_type, to_amount(site.material), to_amount(site.fuel), site.earthworks ? 1 : 0)) {
+    if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
         return false;
     }
     if (site.earthworks) {
-        production_manager_.queue_earthworks(line, faction, structure_type, x, y, to_amount(site.material), to_amount(site.fuel), site.seconds);
+        production_manager_.queue_earthworks(line, faction, structure_type, x, y, site.material, site.fuel, site.seconds);
     }
     production_manager_.queue_structure(line, faction, structure_type, x, y);
     const StructureSiteRules rules = structure_site_rules(structure_type);
-    site_claims_.push_back({x, y, rules.footprint_x * 0.5f, rules.footprint_y * 0.5f, site.pad_height});
+    site_claims_.push_back({x, y, rules.footprint_x / Fixed::from_int(2), rules.footprint_y / Fixed::from_int(2), site.pad_height});
     return true;
 }
 
-bool Simulation::validate_engineer_placement(Coord x, Coord y) const {
-    if (!std::isfinite(x) || !std::isfinite(y) || !is_land_position(x, y) ||
+bool Simulation::validate_engineer_placement(Fixed x, Fixed y) const {
+    if (!is_land_position(x, y) ||
         !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) {
         return false;
     }
@@ -4662,33 +4688,40 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, Coord start_x, C
         to_coord(road_settings.construction_time_base_seconds) + length * to_coord(road_settings.construction_time_per_meter));
 }
 
-void Simulation::evict_ground_units(Coord x, Coord y, Coord half_x, Coord half_y) {
+void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
     // block_world_rectangle also takes half a cell beyond the footprint.
-    const Coord cell = pathfinding_.cell_size();
-    const Coord reach_x = half_x + cell;
-    const Coord reach_y = half_y + cell;
+    const Fixed cell = pathfinding_.cell_extent();
+    const Fixed reach_x = half_x + cell;
+    const Fixed reach_y = half_y + cell;
     const auto entities = component_manager_.entities_with<Position, GroundSteering>(entity_manager_.get_entities());
     for (const auto entity : entities) {
         if (component_manager_.get_component<Aircraft>(entity) || component_manager_.get_component<NavalVessel>(entity)) continue;
         auto* position = component_manager_.get_component<Position>(entity);
-        if (!position || std::abs(position->x - x) > reach_x || std::abs(position->y - y) > reach_y) continue;
+        if (!position) continue;
+        // Positions are still Coord.
+        const Fixed at_x = to_fixed(position->x), at_y = to_fixed(position->y);
+        if (mow::sim::abs(at_x - x) > reach_x || mow::sim::abs(at_y - y) > reach_y) continue;
         if (pathfinding_.is_walkable(pathfinding_.to_grid_x(position->x), pathfinding_.to_grid_y(position->y))) continue;
         // Try the closest side first, then the others, stepping a little further
         // out each ring in case the edge itself is water or another building.
-        struct Exit { Coord distance; Coord exit_x; Coord exit_y; };
-        Exit exits[4] = {
-            {x + reach_x - position->x, x + reach_x + cell, position->y},
-            {position->x - (x - reach_x), x - reach_x - cell, position->y},
-            {y + reach_y - position->y, position->x, y + reach_y + cell},
-            {position->y - (y - reach_y), position->x, y - reach_y - cell},
+        struct Way { Fixed distance, exit_x, exit_y; int side_x, side_y; };
+        Way ways[4] = {
+            {x + reach_x - at_x, x + reach_x + cell, at_y, 1, 0},
+            {at_x - (x - reach_x), x - reach_x - cell, at_y, -1, 0},
+            {y + reach_y - at_y, at_x, y + reach_y + cell, 0, 1},
+            {at_y - (y - reach_y), at_x, y - reach_y - cell, 0, -1},
         };
-        std::sort(std::begin(exits), std::end(exits), [](const Exit& a, const Exit& b) { return a.distance < b.distance; });
+        // Stable: of two sides equally near, the one listed first.
+        std::stable_sort(std::begin(ways), std::end(ways), [](const Way& a, const Way& b) { return a.distance < b.distance; });
         bool moved = false;
         for (int ring = 0; ring < 8 && !moved; ++ring) {
-            for (const auto& exit : exits) {
-                const Coord push = cell * static_cast<Coord>(ring);
-                const Coord out_x = exit.exit_x + (exit.exit_x > x + reach_x ? push : exit.exit_x < x - reach_x ? -push : 0.0f);
-                const Coord out_y = exit.exit_y + (exit.exit_y > y + reach_y ? push : exit.exit_y < y - reach_y ? -push : 0.0f);
+            for (const auto& way : ways) {
+                const Fixed push = cell * Fixed::from_int(ring);
+                // The axis along the side is left exactly as it was.
+                const Coord out_x = way.side_x == 0 ? position->x
+                    : to_coord(way.side_x > 0 ? way.exit_x + push : way.exit_x - push);
+                const Coord out_y = way.side_y == 0 ? position->y
+                    : to_coord(way.side_y > 0 ? way.exit_y + push : way.exit_y - push);
                 if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(out_x), pathfinding_.to_grid_y(out_y))) continue;
                 position->x = out_x;
                 position->y = out_y;
@@ -4804,7 +4837,7 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
     }
 
     const auto& proto = proto_it->second;
-    if (proto.construction_unit && !validate_engineer_placement(x, y)) {
+    if (proto.construction_unit && !validate_engineer_placement(to_fixed(x), to_fixed(y))) {
         return -1;
     }
     const auto& navigation = proto.is_naval ? naval_pathfinding_ : pathfinding_;
@@ -5067,7 +5100,7 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
                 const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id);
                 if (owner) {
                     queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
-                                    static_cast<uint8_t>(cmd.extra & 0xFFu), build_x, build_y);
+                                    static_cast<uint8_t>(cmd.extra & 0xFFu), to_fixed(build_x), to_fixed(build_y));
                 }
                 break;
             }
