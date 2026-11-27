@@ -195,7 +195,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         }
 
         const auto tick_start = Clock::now();
-        simulation.logistics_manager().update_all(50.0f);
+        simulation.logistics_manager().update_all();
         simulation.logistics_manager().batch_safe_return_check(
             aircraft_ids, simulation.navigation_for(aircraft_ids.front())
         );

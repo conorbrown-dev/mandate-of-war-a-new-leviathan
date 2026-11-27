@@ -22,12 +22,12 @@ TEST(a_road_takes_exactly_the_ticks_its_build_time_says) {
     RoadNetwork roads;
     check(roads.queue(7, FactionId::ELITE_PRECISION, 0, 0, 500, 0, 10.0f), "queued");   // 10 s is 200 ticks
     for (int tick = 1; tick < 200; ++tick) {
-        check(roads.update(50.0f).empty(), "not finished before its time");
+        check(roads.update().empty(), "not finished before its time");
     }
     check(!roads.segments()[0].completed && roads.segments()[0].build_progress < Fixed::one(), "199 ticks: still building");
-    const auto done = roads.update(50.0f);
+    const auto done = roads.update();
     check(done.size() == 1 && done[0].completed && roads.segments()[0].build_progress == Fixed::one(), "tick 200 finishes it");
-    check(roads.update(50.0f).empty(), "and it is reported once");
+    check(roads.update().empty(), "and it is reported once");
 }
 
 TEST(roads_whose_ends_meet_are_connected_and_others_are_not) {
@@ -57,7 +57,6 @@ TEST(roads_refuse_what_cannot_be_built) {
     check(roads.add_completed(0, 0, 100, 0, 9.0f) && roads.segments()[0].completed &&
               roads.segments()[0].engineer == INVALID_ENTITY && roads.segments()[0].width == Fixed::from_int(9),
           "scenery is finished, owned by nobody, and keeps its own width");
-    check(roads.update(kNaN).empty() && roads.update(-50.0f).empty() && roads.update(0.0f).empty(), "bad time passes nothing");
 }
 
 TEST(a_road_network_round_trips_as_integers) {
@@ -65,7 +64,7 @@ TEST(a_road_network_round_trips_as_integers) {
     a.queue(3, FactionId::MASS_WARFARE, -100.25f, 20.5f, 400.125f, 90.0f, 12.0f);
     a.queue(4, FactionId::ELITE_PRECISION, 400.0f, 90.0f, 800.0f, 90.0f, 3.0f);
     a.add_completed(0, 0, 50, 50, 7.0f);
-    for (int i = 0; i < 30; ++i) a.update(50.0f);
+    for (int i = 0; i < 30; ++i) a.update();
     mow::sim::ByteWriter out;
     a.write(out);
     RoadNetwork b;
@@ -75,8 +74,8 @@ TEST(a_road_network_round_trips_as_integers) {
     b.write(again);
     check(again.data() == out.data(), "and writes it back byte for byte");
     check(b.segments().size() == 3 && b.segments()[0].build_progress == a.segments()[0].build_progress, "same progress");
-    b.update(50.0f);
-    a.update(50.0f);
+    b.update();
+    a.update();
     check(b.segments()[0].build_progress == a.segments()[0].build_progress, "and keeps building the same way");
 }
 

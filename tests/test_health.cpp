@@ -130,7 +130,7 @@ TEST(tactical_extraction_routes_legacy_energy_to_fuel) {
     production.add_storage(1, storage);
     production.add_resource_node(2, ResourceNode{0, 0, 50, 50, ResourceNode::Type::ENERGY, false});
     production.extractors()[3] = Extractor{0, 0, 2, 10.0f, 0.0f, true, 1};
-    production.extract_resource(3, 50.0f);
+    production.extract_resource(3);
     if (production.tactical_resources(1)->fuel.current != 10.0f)
         throw std::runtime_error("Tactical energy-node migration did not fill Fuel");
 }

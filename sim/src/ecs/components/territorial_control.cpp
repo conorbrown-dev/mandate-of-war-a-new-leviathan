@@ -510,11 +510,7 @@ void TerritorialControlManager::reset() {
     unit_capabilities_.clear();
 }
 
-void TerritorialControlManager::update(float delta_ms) {
-    if (!is_finite(delta_ms) || delta_ms <= 0.0f) {
-        return;
-    }
-
+void TerritorialControlManager::update() {
     // FOB assembly is deliberately manager-owned and deterministic: ten
     // seconds of simulation time completes a paid construction. The
     // installation remains queryable while constructing, but contributes no
@@ -526,7 +522,7 @@ void TerritorialControlManager::update(float delta_ms) {
         }
         installation.construction_progress = std::min(
             1.0f,
-            installation.construction_progress + delta_ms / FOB_BUILD_TIME_MS);
+            installation.construction_progress + kTickMs / FOB_BUILD_TIME_MS);
         if (installation.construction_progress >= 1.0f) {
             installation.constructing = false;
             installation.built_tick = 1;

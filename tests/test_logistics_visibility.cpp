@@ -18,7 +18,7 @@ extern "C" {
     bool logistics_is_intelligence_stale(int entity_id);
     void logistics_add_carrier(int carrier_id, float x, float y, int deck_capacity);
     void logistics_add_aircraft(int aircraft_id, float x, float y, float fuel);
-    void logistics_update_all(float delta_ms);
+    void logistics_update_all();
 }
 
 TEST(logistics_visibility_carrier_occupancy) {

@@ -52,7 +52,7 @@ Dependencies point inward only. mow_sim never includes Godot headers, and the bu
 
 ## Determinism rules (NON-NEGOTIABLE in mow_sim)
 Why: in lockstep multiplayer, all machines run the same simulation and only exchange commands. One tiny difference snowballs into a desync.
-- No float or double in game rules. Use `mow::sim::Fixed` for positions, speeds, distances and angles; `mow::sim::Amount` (whole millionths) for materials, fuel, supplies, costs, use rates, health and damage; and whole ticks for timers and progress. No <cmath>. (Legacy code moves to these in S23b and S24.)
+- No float or double in game rules. Use `mow::sim::Fixed` for positions, speeds, distances and angles; `mow::sim::Amount` (whole millionths) for materials, fuel, supplies, costs, use rates, health and damage; and whole ticks for timers and progress. No <cmath>. Systems take no time delta: one call is one tick. (Legacy code moves to the number types in S24.)
 - No rand() and no <random> (distributions differ between standard libraries). Use the project's own seeded RNG; its state is part of the saved state.
 - No <chrono>, time(), or frame delta time. Time is measured in ticks.
 - No iteration over unordered containers or pointer-keyed containers where order can affect results. Never use addresses for ordering, hashing, or identity.

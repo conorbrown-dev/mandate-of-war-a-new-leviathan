@@ -135,7 +135,7 @@ template<> struct Codec<Aircraft> {
         put_f32(out, c.fuel); put_f32(out, c.max_fuel); put_f32(out, c.fuel_consumption_rate);
         put_f32(out, c.material); put_f32(out, c.max_material); put_f32(out, c.material_consumption_rate);
         put_f32(out, c.ammunition); put_f32(out, c.max_ammunition);
-        put_f32(out, c.cruise_speed); put_f32(out, c.airborne_time_ms); put_f32(out, c.max_airborne_time_ms);
+        put_f32(out, c.cruise_speed); out.u32(c.airborne_ticks); out.u32(c.max_airborne_ticks);
         put_f32(out, c.range);
         out.u8(static_cast<uint8_t>(c.status)); out.u8(static_cast<uint8_t>(c.mission)); out.u8(static_cast<uint8_t>(c.type));
         out.u32(c.target_base); out.u32(c.closest_recovery_facility);
@@ -149,7 +149,7 @@ template<> struct Codec<Aircraft> {
         c.fuel = get_f32(in); c.max_fuel = get_f32(in); c.fuel_consumption_rate = get_f32(in);
         c.material = get_f32(in); c.max_material = get_f32(in); c.material_consumption_rate = get_f32(in);
         c.ammunition = get_f32(in); c.max_ammunition = get_f32(in);
-        c.cruise_speed = get_f32(in); c.airborne_time_ms = get_f32(in); c.max_airborne_time_ms = get_f32(in);
+        c.cruise_speed = get_f32(in); c.airborne_ticks = in.u32(); c.max_airborne_ticks = in.u32();
         c.range = get_f32(in);
         if (!read_enum(in, c.status, 9) || !read_enum(in, c.mission, 4) || !read_enum(in, c.type, 2)) return false;
         c.target_base = in.u32(); c.closest_recovery_facility = in.u32();

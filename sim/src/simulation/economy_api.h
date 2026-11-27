@@ -14,7 +14,7 @@ void economy_add_tactical_storage(int storage_id, float x, float y,
                                   float power_generation_mw, float power_demand_mw);
 void economy_add_production_line(int line_id, int storage_id, float build_speed_metal, float build_speed_energy, int max_jobs);
 void economy_enqueue_construction(int line_id, int entity_id, int type, float metal_cost, float energy_cost, float metal_per_tick, float energy_per_tick);
-void economy_update_all(float delta_ms);
+void economy_update_all();
 int economy_get_resource_node_count();
 bool economy_get_resource_node_info(int node_id, float* out_x, float* out_y, float* out_amount, int* out_type);
 bool economy_get_storage_info(int storage_id, float* out_metal_storage, float* out_energy_storage,

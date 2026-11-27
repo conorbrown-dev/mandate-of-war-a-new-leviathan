@@ -85,10 +85,9 @@ bool RoadNetwork::add_completed(Coord start_x, Coord start_y, Coord end_x, Coord
     return true;
 }
 
-std::vector<RoadSegment> RoadNetwork::update(Coord delta_ms) {
+std::vector<RoadSegment> RoadNetwork::update() {
     std::vector<RoadSegment> completed;
-    if (!is_finite(delta_ms) || delta_ms <= 0) return completed;
-    const Fixed delta = to_fixed(delta_ms);
+    const Fixed delta = to_fixed(kTickMs);
     const Fixed thousand = Fixed::from_int(1000);
     for (auto& segment : segments_) {
         if (segment.completed) continue;

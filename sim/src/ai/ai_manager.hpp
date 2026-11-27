@@ -26,7 +26,7 @@ public:
     void set_simulation(Simulation* sim);
     void set_faction_id(FactionId faction_id);
     
-    void update(float delta_ms);
+    void update();   // one tick; decides when its interval comes round
     void reset();
 
     std::vector<EntityId> get_visible_units() const;
@@ -119,7 +119,7 @@ private:
 extern "C" {
 
 void ai_init();
-void ai_update(float delta_ms);
+void ai_update();
 void ai_reset();
 void ai_set_faction_id(int faction_id);
 int ai_get_visible_unit_count();

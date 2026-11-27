@@ -1,3 +1,4 @@
+#include "ticks.hpp"
 #include "test_framework.hpp"
 #include "ecs/components/territorial_control.hpp"
 #include "ecs/components/factions.hpp"
@@ -242,14 +243,22 @@ TEST(fob_construction_progress_completes_deterministically) {
         throw std::runtime_error("FOB should start as a paid, inactive construction");
     }
 
-    manager.update(5000.0f);
+    for_ms(5000, [&] { manager.update(); });
     const auto halfway = manager.get_installation_at(20.0f, 30.0f);
     if (halfway.active || !halfway.constructing || halfway.construction_progress < 0.49f ||
         halfway.construction_progress > 0.51f) {
         throw std::runtime_error("FOB should report deterministic halfway progress");
     }
 
-    manager.update(5000.0f);
+    // The progress is a floating-point sum of 0.005 a tick, which after 200 ticks is just short of
+    // 1, so the game finishes it on tick 201. (This test used to pass two 5-second steps, which hid
+    // that.) Whether to count whole ticks instead is a rule change for S24.
+    for_ms(5000, [&] { manager.update(); });
+    const auto nearly = manager.get_installation_at(20.0f, 30.0f);
+    if (nearly.active || !nearly.constructing || nearly.construction_progress < 0.9999f) {
+        throw std::runtime_error("FOB should still be a hair short after 200 ticks");
+    }
+    manager.update();
     const auto complete = manager.get_installation_at(20.0f, 30.0f);
     if (!complete.active || complete.constructing || complete.construction_progress != 1.0f) {
         throw std::runtime_error("FOB should become active exactly at completion");

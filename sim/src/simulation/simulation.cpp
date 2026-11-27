@@ -172,34 +172,33 @@ void Simulation::step() {
 // The code behind each id in the schedule (schedule.cpp). Listing the ids here
 // with no default means the compiler flags a system that has no code.
 void Simulation::run_system(SystemId id) {
-    constexpr float delta_ms = kTickMilliseconds;
     switch (id) {
         case SystemId::AdvanceTick: tick_++; break;
         case SystemId::ReceivePackets: if (network_) network_->receive_packets(); break;
         case SystemId::FeedPlayback: feed_playback(); break;
         case SystemId::ProcessNetworkCommands: process_network_commands(); break;
         case SystemId::ProcessCommands: process_commands(); break;
-        case SystemId::Prediction: prediction_phase(delta_ms); break;
+        case SystemId::Prediction: prediction_phase(); break;
         case SystemId::EngineerBuilds: update_engineer_builds(); break;
-        case SystemId::Combat: combat_phase(delta_ms); break;
-        case SystemId::Roads: update_roads(delta_ms); break;
-        case SystemId::Territory: territorial_control_.update(delta_ms); break;
-        case SystemId::ControlPoints: update_control_points(delta_ms); break;
-        case SystemId::Reinforcements: update_reinforcements(delta_ms); break;
-        case SystemId::FuelSupply: update_fuel_supply(delta_ms); break;
-        case SystemId::PowerGrid: update_power_grid(delta_ms); break;
-        case SystemId::Ports: update_ports(delta_ms); break;
-        case SystemId::ReconFlights: update_recon_flights(delta_ms); break;
-        case SystemId::FerryFlights: update_ferry_flights(delta_ms); break;
+        case SystemId::Combat: combat_phase(); break;
+        case SystemId::Roads: update_roads(); break;
+        case SystemId::Territory: territorial_control_.update(); break;
+        case SystemId::ControlPoints: update_control_points(); break;
+        case SystemId::Reinforcements: update_reinforcements(); break;
+        case SystemId::FuelSupply: update_fuel_supply(); break;
+        case SystemId::PowerGrid: update_power_grid(); break;
+        case SystemId::Ports: update_ports(); break;
+        case SystemId::ReconFlights: update_recon_flights(); break;
+        case SystemId::FerryFlights: update_ferry_flights(); break;
         case SystemId::AirDiscipline: update_air_discipline(); break;
         case SystemId::MatchResult: update_match_result(); break;
         case SystemId::VisionRefresh: refresh_vision_when_due(); break;
         case SystemId::PlayerIntelligence: update_player_intelligence(); break;
-        case SystemId::Logistics: logistics_phase(delta_ms); break;
-        case SystemId::Economy: economy_phase(delta_ms); break;
-        case SystemId::Ai: if (ai_enabled_) ai_manager_->update(delta_ms); break;
+        case SystemId::Logistics: logistics_phase(); break;
+        case SystemId::Economy: economy_phase(); break;
+        case SystemId::Ai: if (ai_enabled_) ai_manager_->update(); break;
         case SystemId::MatchRecord: record_match_tick(); break;
-        case SystemId::NetworkUpdate: if (network_) network_->update(delta_ms); break;
+        case SystemId::NetworkUpdate: if (network_) network_->update(kTickMs); break;
     }
 }
 
@@ -964,7 +963,7 @@ std::vector<EntityId> Simulation::get_entity_list() const {
     return entities;
 }
 
-void Simulation::update_ports(float delta_ms) {
+void Simulation::update_ports() {
     if (!port_network_.active()) return;
     std::vector<PortPresence> presence;
     const auto entities = component_manager_.entities_with<Position, Faction, GroundSteering>(entity_manager_.get_entities());
@@ -977,15 +976,14 @@ void Simulation::update_ports(float delta_ms) {
             presence.push_back({static_cast<int>(faction->faction_id), position->x, position->y});
         }
     }
-    port_network_.update(delta_ms, presence);
-    repair_ports(delta_ms);
+    port_network_.update(presence);
+    repair_ports();
     sync_port_facilities();
 }
 
 // Engineers of the side that holds a port rebuild it, at a price in Materials.
 // Rubble comes back into service once repair passes kPortServiceFraction.
-void Simulation::repair_ports(float delta_ms) {
-    const float seconds = delta_ms / 1000.0f;
+void Simulation::repair_ports() {
     for (const auto& [id, held] : port_network_.ports()) {
         if (held.owner < 0 || held.hp >= kPortMaxHealth) continue;
         int engineers = 0;
@@ -999,7 +997,7 @@ void Simulation::repair_ports(float delta_ms) {
         }
         if (engineers == 0) continue;
         Port* port = port_network_.mutable_port(id);
-        const float repaired = std::min(kPortMaxHealth - port->hp, kPortRepairRate * static_cast<float>(engineers) * seconds);
+        const float repaired = std::min(kPortMaxHealth - port->hp, kPortRepairRate * static_cast<float>(engineers) * kTickSeconds);
         if (repaired <= 0.0f || !production_manager_.deduct_faction_resources(static_cast<FactionId>(port->owner), repaired * kPortRepairCostPerHealth, 0.0f)) continue;
         port->hp = std::min(kPortMaxHealth, port->hp + repaired);
         // A standing port's hit points live on its facility; repair mends that.
@@ -1117,7 +1115,7 @@ EntityId Simulation::launch_cargo_aircraft(FactionId faction, float x, float y) 
     if (auto* aircraft = component_manager_.get_component<Aircraft>(transport)) {
         aircraft->status = Aircraft::Status::AIRBORNE;
         aircraft->mission = Aircraft::Mission::RECON;
-        aircraft->max_airborne_time_ms = 0.0f;
+        aircraft->max_airborne_ticks = 0;
         aircraft->fuel_consumption_rate = 0.0f;
         aircraft->material_consumption_rate = 0.0f;
     }
@@ -2174,8 +2172,7 @@ void Simulation::refresh_vision_when_due() {
     if (vision_active_ && tick_ % kVisionRefreshTicks == 0) refresh_vision();
 }
 
-void Simulation::prediction_phase(float delta_ms) {
-    const float dt = delta_ms / 1000.0f;
+void Simulation::prediction_phase() {
     if (tick_ % movement::kContactRefreshTicks == 1) refresh_contact_grid();
     const auto entities = component_manager_.entities_with<Position, Velocity>(entity_manager_.get_entities());
     // Each side's fuel store and each ground unit type's burn, looked up once a tick.
@@ -2978,7 +2975,7 @@ void Simulation::update_air_threat_reports() {
     }
 }
 
-void Simulation::combat_phase(float delta_ms) {
+void Simulation::combat_phase() {
     if (!vision_active_) {
         for (auto& observers : combat_observers_) observers.clear();
         for (const auto id : entity_manager_.get_entities()) {
@@ -2994,7 +2991,7 @@ void Simulation::combat_phase(float delta_ms) {
         }
         combat_observers_active_ = true;
     }
-    combat_manager_.update(delta_ms, spatial_grid_, component_manager_);
+    combat_manager_.update(spatial_grid_, component_manager_);
     combat_observers_active_ = false;
     const auto entities = entity_manager_.get_entities();
     for (auto id : entities) {
@@ -3003,7 +3000,7 @@ void Simulation::combat_phase(float delta_ms) {
     }
 }
 
-void Simulation::logistics_phase(float delta_ms) {
+void Simulation::logistics_phase() {
     const auto aircraft = component_manager_.entities_with<Aircraft>(entity_manager_.get_entities());
     // Return orders transfer motion to recovery guidance until touchdown.
     for (auto id : aircraft) {
@@ -3013,11 +3010,11 @@ void Simulation::logistics_phase(float delta_ms) {
         if (!facility || get_unit_is_dead(plane->target_base)) continue;
         const float dx=facility->x-plane->x, dy=facility->y-plane->y;
         const auto distance=motion::distance_between(plane->x,plane->y,facility->x,facility->y);
-        const auto step=std::min(distance,plane->cruise_speed*delta_ms/1000.0f);
+        const auto step=std::min(distance,plane->cruise_speed*kTickMs/1000.0f);
         if (distance>0 && step>0) { plane->x+=dx/distance*step; plane->y+=dy/distance*step; }
         logistics_manager_.queue_aircraft_for_landing(id,plane->target_base);
     }
-    logistics_manager_.update_all(delta_ms);
+    logistics_manager_.update_all();
     logistics_manager_.batch_safe_return_check(aircraft, pathfinding_);
     for (auto id : aircraft) {
         auto* plane = component_manager_.get_component<Aircraft>(id);
@@ -3040,7 +3037,7 @@ void Simulation::logistics_phase(float delta_ms) {
     }
 }
 
-void Simulation::economy_phase(float delta_ms) {
+void Simulation::economy_phase() {
      refresh_unit_counts();
      for (size_t index = 0; index < FACTION_COUNT; ++index) {
          const auto faction = static_cast<FactionId>(index);
@@ -3049,9 +3046,9 @@ void Simulation::economy_phase(float delta_ms) {
              reinforcement_delivery_.owner() == faction ? 1 : 0) + inbound_unit_count(faction);
          production_manager_.set_unit_slots(faction, unit_cap_per_player_ - unit_counts_[index] - reserved);
      }
-     production_manager_.update_all(delta_ms);
-     requisition_manager_.update(delta_ms, production_manager_, *this);
-     update_harvesters(delta_ms);
+     production_manager_.update_all();
+     requisition_manager_.update(production_manager_, *this);
+     update_harvesters();
     
     // Spawn units for completed constructions
     auto& completed = production_manager_.get_completed_constructions();
@@ -3123,7 +3120,7 @@ void Simulation::economy_phase(float delta_ms) {
                     // The flight plan covers the whole trip, so there is no base
                     // to return to and no airborne limit to crash against.
                     aircraft->mission = Aircraft::Mission::RECON;
-                    aircraft->max_airborne_time_ms = 0.0f;
+                    aircraft->max_airborne_ticks = 0;
                     aircraft->fuel_consumption_rate = 0.0f;
                     aircraft->material_consumption_rate = 0.0f;
                 }
@@ -3142,7 +3139,7 @@ void Simulation::economy_phase(float delta_ms) {
                                         destination_x, destination_y, proto->second.speed);
             }
             if (flight_plan) {
-                orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_seconds * 1000.0f};
+                orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, ticks_covering(proto->second.recon_loiter_seconds * 1000.0f)};
             }
             move_unit(static_cast<EntityId>(spawned_id), destination_x, destination_y);
         }
@@ -3151,24 +3148,24 @@ void Simulation::economy_phase(float delta_ms) {
     deliver_inbound_forces();
 }
 
-void Simulation::update_harvesters(float delta_ms) {
+void Simulation::update_harvesters() {
     auto harvesters = component_manager_.entities_with<Harvester>(entity_manager_.get_entities());
     
     for (auto entity_id : harvesters) {
         auto* harvester = component_manager_.get_component<Harvester>(entity_id);
         if (!harvester) continue;
         
-        production_manager_.extract_resource(harvester->node_id, delta_ms);
+        production_manager_.extract_resource(harvester->node_id);
     }
 }
 
-void Simulation::update_roads(float delta_ms) {
-    for (const auto& completed_road : road_network_.update(delta_ms)) {
+void Simulation::update_roads() {
+    for (const auto& completed_road : road_network_.update()) {
         apply_completed_road(completed_road);
     }
 }
 
-void Simulation::update_control_points(float delta_ms) {
+void Simulation::update_control_points() {
     if (control_point_battle_.active()) {
         std::vector<ControlPointUnitPresence> unit_presence;
         const auto entities = component_manager_.entities_with<Position, Faction, GroundSteering>(entity_manager_.get_entities());
@@ -3181,11 +3178,11 @@ void Simulation::update_control_points(float delta_ms) {
                 unit_presence.push_back({faction->faction_id, position->x, position->y});
             }
         }
-        control_point_battle_.update(delta_ms, unit_presence);
+        control_point_battle_.update(unit_presence);
     }
 }
 
-void Simulation::update_reinforcements(float delta_ms) {
+void Simulation::update_reinforcements() {
     // The delivery opens by itself when its side has a completed airfield. Until then each tick
     // leaves it saying an airfield is required. Once it is open it is left alone, since
     // configuring it again would cancel a delivery under way.
@@ -3196,7 +3193,7 @@ void Simulation::update_reinforcements(float delta_ms) {
                                              static_cast<FactionId>(delivery_rule_.faction));
         }
     }
-    if (reinforcement_delivery_.update(delta_ms)) {
+    if (reinforcement_delivery_.update()) {
         const auto& package = reinforcement_delivery_.package();
         // Aircraft land at the selected airfield. Ground cargo deploys at a
         // deterministic egress point just beyond its runway footprint.
@@ -3291,7 +3288,7 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
     return flights;
 }
 
-void Simulation::update_recon_flights(float delta_ms) {
+void Simulation::update_recon_flights() {
     constexpr float kStationRadius = 500.0f;
     constexpr uint32_t kLegTicks = 20 * 8;
     const float map_edge = pathfinding_.min_world_x_center();
@@ -3314,8 +3311,8 @@ void Simulation::update_recon_flights(float delta_ms) {
             flight.on_station = true;
             flight.next_leg_tick = tick_;
         }
-        flight.loiter_ms -= delta_ms;
-        if (flight.loiter_ms <= 0.0f) {
+        if (flight.loiter_ticks_left > 0) --flight.loiter_ticks_left;
+        if (flight.loiter_ticks_left == 0) {
             flight.leaving = true;
             move_unit(plane, map_edge, position->y);
         } else if (tick_ >= flight.next_leg_tick) {
@@ -3338,8 +3335,8 @@ void Simulation::release_recon_flight(EntityId entity) {
     // The flight plan waived the plane's limits. Under orders it has its own:
     // a fresh airborne clock and the fuel rates from its unit data.
     aircraft->mission = Aircraft::Mission::PATROL;
-    aircraft->airborne_time_ms = 0.0f;
-    aircraft->max_airborne_time_ms = prototype->second.max_airborne_time_seconds * 1000.0f;
+    aircraft->airborne_ticks = 0;
+    aircraft->max_airborne_ticks = ticks_covering(prototype->second.max_airborne_time_seconds * 1000.0f);
     aircraft->fuel_consumption_rate = prototype->second.energy_consumption_rate;
     aircraft->material_consumption_rate = prototype->second.material_consumption_rate;
 }
@@ -3394,13 +3391,13 @@ void Simulation::update_air_discipline() {
         const bool low_fuel = aircraft->fuel <= (seconds * kReserveFraction + kReserveSeconds) * aircraft->fuel_consumption_rate;
         const bool low_material = aircraft->material_consumption_rate > 0.0f &&
             aircraft->material <= (seconds * kReserveFraction + kReserveSeconds) * aircraft->material_consumption_rate;
-        const bool low_time = aircraft->max_airborne_time_ms > 0.0f &&
-            aircraft->max_airborne_time_ms - aircraft->airborne_time_ms <= (seconds * kReserveFraction + kReserveSeconds) * 1000.0f;
+        const bool low_time = aircraft->max_airborne_ticks > 0 &&
+            ms_of_ticks(aircraft->max_airborne_ticks) - ms_of_ticks(aircraft->airborne_ticks) <= (seconds * kReserveFraction + kReserveSeconds) * 1000.0f;
         if (low_fuel || low_material || low_time) begin_airfield_return(plane);
     }
 }
 
-void Simulation::update_ferry_flights(float delta_ms) {
+void Simulation::update_ferry_flights() {
     std::vector<EntityId> departed;
     const float map_edge = pathfinding_.min_world_x_center();
     std::vector<EntityId> finished;
@@ -3422,7 +3419,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
                 {flight.airfield_x + 12.0f, slot_y},
                 {slot_x, slot_y}
             }};
-            float remaining = 8.0f * delta_ms / 1000.0f;
+            float remaining = 8.0f * kTickMs / 1000.0f;
             while (remaining > 0.0f && flight.taxi_leg < route.size()) {
                 const auto [tx, ty] = route[flight.taxi_leg];
                 const float dx = tx - position->x, dy = ty - position->y;
@@ -3456,7 +3453,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
                 aircraft->fuel = aircraft->max_fuel;
                 aircraft->material = aircraft->max_material;
                 aircraft->ammunition = aircraft->max_ammunition;
-                aircraft->airborne_time_ms = 0.0f;
+                aircraft->airborne_ticks = 0;
             }
             continue;
         }
@@ -3496,7 +3493,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
             orders_.move_targets.erase(plane);
             orders_.queued_moves.erase(plane);
         }
-        flight.approach->advance(delta_ms / 1000.0f);
+        flight.approach->advance(kTickSeconds);
         const auto& pose = flight.approach->pose;
         position->x = pose.x;
         position->y = pose.y;
@@ -3527,7 +3524,7 @@ void Simulation::update_ferry_flights(float delta_ms) {
             aircraft->fuel = aircraft->max_fuel;
             aircraft->material = aircraft->max_material;
             aircraft->ammunition = aircraft->max_ammunition;
-            aircraft->airborne_time_ms = 0.0f;
+            aircraft->airborne_ticks = 0;
         }
     }
     for (const auto plane : finished) orders_.ferry_flights.erase(plane);
@@ -3676,7 +3673,7 @@ uint64_t Simulation::state_hash() const {
         mix(&id, sizeof(id));
         mix(&line.owner, sizeof(line.owner));
         mix(&line.intact, sizeof(line.intact));
-        mix(&line.repair_remaining_ms, sizeof(line.repair_remaining_ms));
+        mix(&line.repair_ticks_left, sizeof(line.repair_ticks_left));
     }
     mix(&match_result_, sizeof(match_result_));
     mix(&match_victory_reason_, sizeof(match_victory_reason_));
@@ -3763,7 +3760,7 @@ void Simulation::update_match_result() {
     }
 }
 
-void Simulation::update_fuel_supply(float delta_ms) {
+void Simulation::update_fuel_supply() {
     update_site_captures();
     std::erase_if(fuel_captures_, [this](const FuelCapture& capture) {
         const auto depot = production_manager_.resource_nodes().find(capture.depot);
@@ -3794,7 +3791,6 @@ void Simulation::update_fuel_supply(float delta_ms) {
             !motion::in_reach(target->second.arrival.x, target->second.arrival.y, depot_x, depot_y, kFuelDepotCaptureRadius);
     });
 
-    (void)delta_ms;
     std::erase_if(fuel_shipments_, [this](FuelShipment& shipment) {
         auto& reason = fuel_supply_reasons_[static_cast<size_t>(shipment.faction)];
         const auto* position = component_manager_.get_component<Position>(shipment.transport);
@@ -4031,7 +4027,7 @@ std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uin
                 break;
             case PowerOrder::REPAIR_LINE: {
                 if (line->intact) return "POWER LINE IS INTACT";
-                if (line->repair_remaining_ms > 0.0f) return "POWER LINE REPAIR UNDER WAY";
+                if (line->repair_ticks_left > 0) return "POWER LINE REPAIR UNDER WAY";
                 if (!is_construction_unit(unit)) return "ENGINEER REQUIRED TO REPAIR POWER LINES";
                 const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(faction->faction_id));
                 if (!funds || funds->materials.current < power_grid_.repair_cost(target)) return "INSUFFICIENT MATERIALS";
@@ -4066,7 +4062,7 @@ void Simulation::order_power_work(EntityId unit, uint32_t extra) {
     move_unit(unit, x, y);
 }
 
-void Simulation::update_power_grid(float delta_ms) {
+void Simulation::update_power_grid() {
     if (!power_grid_.active()) return;
     std::erase_if(power_tasks_, [this](const PowerTask& task) {
         const auto* position = component_manager_.get_component<Position>(task.unit);
@@ -4088,7 +4084,7 @@ void Simulation::update_power_grid(float delta_ms) {
                 case PowerOrder::SEVER_LINE: power_grid_.sever_line(task.target, position->x, position->y); break;
                 case PowerOrder::REPAIR_LINE: {
                     const PowerLine* line = power_grid_.line(task.target);
-                    if (!line || line->intact || line->repair_remaining_ms > 0.0f) break;
+                    if (!line || line->intact || line->repair_ticks_left > 0) break;
                     // Paid when the work starts, like any construction.
                     if (!production_manager_.deduct_faction_resources(faction->faction_id, power_grid_.repair_cost(task.target), 0.0f)) {
                         power_notices_[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
@@ -4106,7 +4102,7 @@ void Simulation::update_power_grid(float delta_ms) {
         return target == orders_.move_targets.end() ||
             !motion::in_reach(target->second.arrival.x, target->second.arrival.y, task.x, task.y, kPowerWorkRadius);
     });
-    power_grid_.update(delta_ms);
+    power_grid_.update();
     for (size_t side = 0; side < FACTION_COUNT; ++side) {
         const EntityId storage = production_manager_.faction_storage(static_cast<FactionId>(side));
         if (storage == INVALID_ENTITY) continue;
@@ -4579,8 +4575,8 @@ extern "C" {
         get_simulation()->logistics_manager().update_intelligence(entity_id, x, y, tick);
     }
 
-    void simulation_logistics_update_all(float delta_ms) {
-        get_simulation()->logistics_manager().update_all(delta_ms);
+    void simulation_logistics_update_all() {
+        get_simulation()->logistics_manager().update_all();
     }
 
     void simulation_logistics_add_aircraft(int aircraft_id, float x, float y, float fuel) {
@@ -4638,8 +4634,8 @@ extern "C" {
         simulation_logistics_update_intelligence(entity_id, x, y, tick);
     }
 
-    void logistics_update_all(float delta_ms) {
-        simulation_logistics_update_all(delta_ms);
+    void logistics_update_all() {
+        simulation_logistics_update_all();
     }
 
     void logistics_add_aircraft(int aircraft_id, float x, float y, float fuel) {
@@ -4747,8 +4743,8 @@ extern "C" {
         get_simulation()->production_manager().add_to_queue(static_cast<EntityId>(line_id), entry);
     }
 
-    void economy_update_all(float delta_ms) {
-        get_simulation()->update_economy(delta_ms);
+    void economy_update_all() {
+        get_simulation()->update_economy();
     }
 }
 
@@ -5382,8 +5378,8 @@ int rts::Simulation::create_unit_with_type(float x, float y, rts::UnitType unit_
         aircraft.ammunition = proto.payload;
         aircraft.max_ammunition = proto.payload;
         aircraft.cruise_speed = proto.speed;
-        aircraft.airborne_time_ms = 0.0f;
-        aircraft.max_airborne_time_ms = proto.max_airborne_time_seconds * 1000.0f;
+        aircraft.airborne_ticks = 0;
+        aircraft.max_airborne_ticks = ticks_covering(proto.max_airborne_time_seconds * 1000.0f);
         aircraft.range = proto.operational_range;
         aircraft.status = Aircraft::Status::ON_GROUND;
         aircraft.mission = Aircraft::Mission::REFUEL;
@@ -5663,7 +5659,7 @@ using namespace rts;
 extern "C" {
     // AI bindings share the same owner as fixed-tick simulation updates.
     void ai_init() { get_simulation()->ai_manager().reset(); }
-    void ai_update(float delta_ms) { get_simulation()->ai_manager().update(delta_ms); }
+    void ai_update() { get_simulation()->ai_manager().update(); }
     void ai_reset() { get_simulation()->ai_manager().reset(); }
     void ai_set_faction_id(int faction_id) {
         if (faction_id < 0 || faction_id > static_cast<int>(FactionId::INDUSTRIAL_EXPERIMENTAL)) return;

@@ -51,7 +51,7 @@ void AIManager::set_doctrine(const AIDoctrine& doctrine) {
 
 void AIManager::set_difficulty(const AIDifficulty& difficulty) {
     state_.difficulty = difficulty;
-    state_.decision_interval = difficulty.decision_seconds * 1000.0f;
+    state_.decision_interval_ticks = std::max(seconds_to_ticks(difficulty.decision_seconds), 1u);
 }
 
 // A style with its own wave numbers replaces the briefing's. Waves already
@@ -79,15 +79,15 @@ void AIManager::set_faction_id(FactionId faction_id) {
     state_.faction_id = faction_id;
 }
 
-void AIManager::update(float delta_ms) {
-    if (!simulation_ || !std::isfinite(delta_ms) || delta_ms <= 0.0f) {
+void AIManager::update() {
+    if (!simulation_) {
         return;
     }
     
-    state_.time_since_last_decision += delta_ms;
+    ++state_.ticks_since_decision;
     
-    if (state_.time_since_last_decision >= state_.decision_interval) {
-        state_.time_since_last_decision = std::fmod(state_.time_since_last_decision, state_.decision_interval);
+    if (state_.ticks_since_decision >= state_.decision_interval_ticks) {
+        state_.ticks_since_decision %= state_.decision_interval_ticks;
         update_visibility();
         update_sectors();
         gather_resources();
@@ -115,7 +115,7 @@ void AIManager::reset() {
     state_.focus_target = INVALID_ENTITY;
     state_.expansion_target = INVALID_ENTITY;
     state_.front_x = state_.front_y = state_.staging_x = state_.staging_y = 0.0f;
-    state_.time_since_last_decision = 0.0f;
+    state_.ticks_since_decision = 0;
     state_.objective_set = false;
     state_.assault_active = false;
     state_.next_wave_size = state_.wave_growth = state_.max_wave = state_.waves_launched = 0;

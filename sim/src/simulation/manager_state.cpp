@@ -77,7 +77,7 @@ void PowerGrid::write(ByteWriter& out) const {
         for (const auto& point : line.path) { put_f32(out, point[0]); put_f32(out, point[1]); }
         put_f32(out, line.length);
         put_f32(out, line.cut_x); put_f32(out, line.cut_y);
-        put_f32(out, line.repair_remaining_ms);
+        out.u32(line.repair_ticks_left);
         out.i32(line.repair_faction);
     }
     for (const float demand : structure_demand_) put_f32(out, demand);
@@ -93,7 +93,7 @@ void PortNetwork::write(ByteWriter& out) const {
         put_f32(out, port.entry_x); put_f32(out, port.entry_y);
         out.i32(port.owner);
         out.i32(port.claimant);
-        put_f32(out, port.hold_ms);
+        out.u32(port.hold_ticks);
         put_f32(out, port.hp);
         out.boolean(port.destroyed);
         out.u32(port.entity);
@@ -104,8 +104,8 @@ void ControlPointBattle::write(ByteWriter& out) const {
     out.u8(static_cast<uint8_t>(player_));
     out.u8(static_cast<uint8_t>(enemy_));
     out.u8(static_cast<uint8_t>(result_));
-    put_f32(out, hold_elapsed_ms_);
-    put_f32(out, hold_duration_ms_);
+    out.i32(hold_elapsed_ticks_);
+    out.i32(hold_duration_ticks_);
     out.boolean(player_has_held_all_points_);
     out.u32(static_cast<uint32_t>(points_.size()));
     for (const ControlPointSnapshot& point : points_) {
@@ -123,12 +123,12 @@ void ReinforcementDelivery::write(ByteWriter& out) const {
     out.u8(static_cast<uint8_t>(owner_));
     put_f32(out, zone_x_); put_f32(out, zone_y_); put_f32(out, zone_radius_);
     put_f32(out, selected_x_); put_f32(out, selected_y_);
-    put_f32(out, elapsed_ms_);
+    out.u32(elapsed_ticks_);
     out.boolean(delivery_completed_);
     put_string(out, reason_);
     out.u8(static_cast<uint8_t>(package_.unit_type));
     put_f32(out, package_.material_cost);
-    put_f32(out, package_.delivery_duration_ms);
+    out.u32(package_.delivery_ticks);
 }
 
 void RequisitionManager::write(ByteWriter& out) const {
@@ -222,7 +222,7 @@ void LogisticsManager::write(ByteWriter& out) const {
         for (const RunwayOperation& operation : operations.active) {
             out.u32(operation.aircraft_id);
             out.u8(static_cast<uint8_t>(operation.type));
-            put_f32(out, operation.remaining_ms);
+            out.u32(operation.remaining_ticks);
         }
         state_io::put_ids(out, operations.recovering);
         state_io::put_ids(out, operations.stored_aircraft);
@@ -370,7 +370,7 @@ bool PowerGrid::read(ByteReader& in) {
         }
         line.length = get_f32(in);
         line.cut_x = get_f32(in); line.cut_y = get_f32(in);
-        line.repair_remaining_ms = get_f32(in);
+        line.repair_ticks_left = in.u32();
         line.repair_faction = in.i32();
         if (!in.ok() || key != line.id || !lines_.emplace(key, std::move(line)).second) return false;
     }
@@ -391,7 +391,7 @@ bool PortNetwork::read(ByteReader& in) {
         port.entry_x = get_f32(in); port.entry_y = get_f32(in);
         port.owner = in.i32();
         port.claimant = in.i32();
-        port.hold_ms = get_f32(in);
+        port.hold_ticks = in.u32();
         port.hp = get_f32(in);
         port.destroyed = in.boolean();
         port.entity = in.u32();
@@ -403,8 +403,8 @@ bool PortNetwork::read(ByteReader& in) {
 bool ControlPointBattle::read(ByteReader& in) {
     points_.clear();
     if (!get_enum(in, player_, kFactionValues) || !get_enum(in, enemy_, kFactionValues) || !get_enum(in, result_, 4)) return false;
-    hold_elapsed_ms_ = get_f32(in);
-    hold_duration_ms_ = get_f32(in);
+    hold_elapsed_ticks_ = in.i32();
+    hold_duration_ticks_ = in.i32();
     player_has_held_all_points_ = in.boolean();
     const uint32_t count = in.u32();
     if (!plausible(in, count, 25)) return false;
@@ -425,12 +425,12 @@ bool ReinforcementDelivery::read(ByteReader& in) {
     if (!get_enum(in, state_, 6) || !get_enum(in, owner_, kFactionValues)) return false;
     zone_x_ = get_f32(in); zone_y_ = get_f32(in); zone_radius_ = get_f32(in);
     selected_x_ = get_f32(in); selected_y_ = get_f32(in);
-    elapsed_ms_ = get_f32(in);
+    elapsed_ticks_ = in.u32();
     delivery_completed_ = in.boolean();
     if (!get_string(in, reason_)) return false;
     package_.unit_type = static_cast<UnitType>(in.u8());   // unit types are data-driven
     package_.material_cost = get_f32(in);
-    package_.delivery_duration_ms = get_f32(in);
+    package_.delivery_ticks = in.u32();
     return in.ok();
 }
 
@@ -568,7 +568,7 @@ bool LogisticsManager::read(ByteReader& in) {
             RunwayOperation operation;
             operation.aircraft_id = in.u32();
             if (!get_enum(in, operation.type, 2)) return false;
-            operation.remaining_ms = get_f32(in);
+            operation.remaining_ticks = in.u32();
             operations.active.push_back(operation);
         }
         if (!get_ids(in, operations.recovering) || !get_ids(in, operations.stored_aircraft)) return false;

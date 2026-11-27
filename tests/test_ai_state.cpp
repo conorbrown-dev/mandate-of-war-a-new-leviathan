@@ -52,7 +52,7 @@ AiState sample() {
     s.order_cursor = 5; s.mixed_cursor = 6;
     s.expansion_unit = 9;
     s.committed = {3, 9};
-    s.time_since_last_decision = 250.0f; s.decision_interval = 500.0f;
+    s.ticks_since_decision = 5; s.decision_interval_ticks = 10;
     s.objective_set = true; s.objective_x = 13.0f; s.objective_y = 14.0f;
     return s;
 }
@@ -82,6 +82,27 @@ TEST(ai_state_refuses_short_and_hostile_buffers) {
     AiState state;
     mow::sim::ByteReader reader(hostile);
     check(!read_ai_state(reader, state), "an absurd element count is refused");
+}
+
+TEST(the_ai_decides_every_whole_number_of_ticks_and_never_every_none) {
+    AIManager manager;
+    AIDifficulty difficulty;
+    const auto interval = [&](float seconds) {
+        difficulty.decision_seconds = seconds;
+        manager.set_difficulty(difficulty);
+        return manager.state().decision_interval_ticks;
+    };
+    check(interval(0.5f) == 10 && interval(1.0f) == 20 && interval(3.0f) == 60, "the shipped difficulties are exact");
+    check(interval(0.12f) == 2, "anything else is the nearest tick");
+    check(interval(0.001f) == 1, "and at least one");
+
+    // A save naming an interval of no ticks would divide by zero, so it is refused.
+    AiState broken = sample();
+    broken.decision_interval_ticks = 0;
+    const auto written = bytes_of(broken);
+    AiState restored;
+    mow::sim::ByteReader reader(written);
+    check(!read_ai_state(reader, restored), "refused");
 }
 
 TEST(ai_state_does_not_depend_on_insertion_order) {
@@ -162,8 +183,8 @@ TEST(every_ai_field_is_covered_by_the_bytes) {
     check(changed([](AiState& s) { s.mixed_cursor += 1; }), "mixed cursor");
     check(changed([](AiState& s) { s.expansion_unit = 1; }), "expansion unit");
     check(changed([](AiState& s) { s.committed.erase(3); }), "committed units");
-    check(changed([](AiState& s) { s.time_since_last_decision += 1; }), "decision timer");
-    check(changed([](AiState& s) { s.decision_interval += 1; }), "decision interval");
+    check(changed([](AiState& s) { s.ticks_since_decision += 1; }), "decision timer");
+    check(changed([](AiState& s) { s.decision_interval_ticks += 1; }), "decision interval");
     check(changed([](AiState& s) { s.objective_set = false; }), "objective flag");
     check(changed([](AiState& s) { s.objective_y += 1; }), "objective");
     check(checked > 50, "the check really covered the whole struct");

@@ -57,16 +57,15 @@ void ProjectileManager::spawn(Coord x, Coord y, Coord vel_x, Coord vel_y,
     ++state_.total_spawned;
 }
 
-void ProjectileManager::update(Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager) {
-    const Fixed elapsed_ms = to_fixed(delta_ms);
-    const uint32_t ticks_passed = delta_ms > 0 ? static_cast<uint32_t>(delta_ms) / mow::sim::kTickMilliseconds : 0;
+void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager) {
+    const Fixed tick_ms = to_fixed(kTickMs);
     const Fixed zero = Fixed::zero(), one = Fixed::one(), two = Fixed::from_int(2);
     const Fixed smallest_radius = Fixed::from_ratio(1, 2);
 
     for (auto& p : state_.projectiles) {
         if (!p.active) continue;
 
-        p.age_ticks += ticks_passed;
+        ++p.age_ticks;
 
         if (p.age_ticks >= p.lifetime_ticks) {
             p.active = false;
@@ -76,7 +75,7 @@ void ProjectileManager::update(Coord delta_ms, SpatialGrid& spatial_grid, Compon
         const Fixed old_x = to_fixed(p.x), old_y = to_fixed(p.y);
         // Worked from milliseconds: 200 m/s for 50 ms is exactly 10 m.
         const Fixed thousand = Fixed::from_int(1000);
-        const Fixed dx = to_fixed(p.vel_x) * elapsed_ms / thousand, dy = to_fixed(p.vel_y) * elapsed_ms / thousand;
+        const Fixed dx = to_fixed(p.vel_x) * tick_ms / thousand, dy = to_fixed(p.vel_y) * tick_ms / thousand;
         const Fixed length_sq = dx * dx + dy * dy;
         const Fixed radius = mow::sim::max(smallest_radius, to_fixed(p.aoe_radius));
         const auto candidates = spatial_grid.query_in_region(

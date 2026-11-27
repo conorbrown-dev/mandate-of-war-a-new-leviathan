@@ -100,8 +100,8 @@ template<> bool same(const GroundSteering& a, const GroundSteering& b) {
 template<> void fill(Aircraft& c, int k) {
     c.x = n(k); c.y = n(k + 1); c.fuel = n(k + 2); c.max_fuel = n(k + 3); c.fuel_consumption_rate = n(k + 4);
     c.material = n(k + 5); c.max_material = n(k + 6); c.material_consumption_rate = n(k + 7);
-    c.ammunition = n(k + 8); c.max_ammunition = n(k + 9); c.cruise_speed = n(k + 10); c.airborne_time_ms = n(k + 11);
-    c.max_airborne_time_ms = n(k + 12); c.range = n(k + 13);
+    c.ammunition = n(k + 8); c.max_ammunition = n(k + 9); c.cruise_speed = n(k + 10); c.airborne_ticks = static_cast<uint32_t>(n(k + 11));
+    c.max_airborne_ticks = static_cast<uint32_t>(n(k + 12)); c.range = n(k + 13);
     c.status = Aircraft::Status::LANDING; c.mission = Aircraft::Mission::RECON; c.type = Aircraft::Type::VTOL;
     c.target_base = 41; c.closest_recovery_facility = 42;
     c.predicted_return_energy = n(k + 14); c.predicted_return_material = n(k + 15); c.predicted_return_time_ms = n(k + 16);
@@ -110,7 +110,7 @@ template<> void fill(Aircraft& c, int k) {
 template<> bool same(const Aircraft& a, const Aircraft& b) {
     return SAME(x) && SAME(y) && SAME(fuel) && SAME(max_fuel) && SAME(fuel_consumption_rate) && SAME(material) &&
            SAME(max_material) && SAME(material_consumption_rate) && SAME(ammunition) && SAME(max_ammunition) &&
-           SAME(cruise_speed) && SAME(airborne_time_ms) && SAME(max_airborne_time_ms) && SAME(range) && SAME(status) &&
+           SAME(cruise_speed) && SAME(airborne_ticks) && SAME(max_airborne_ticks) && SAME(range) && SAME(status) &&
            SAME(mission) && SAME(type) && SAME(target_base) && SAME(closest_recovery_facility) &&
            SAME(predicted_return_energy) && SAME(predicted_return_material) && SAME(predicted_return_time_ms) &&
            SAME(safe_return) && SAME(queue_slot);

@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ecs/components/factions.hpp"
+#include "mow/sim/ticks.hpp"
 
 namespace mow::sim { class ByteWriter; }
 namespace mow::sim { class ByteReader; }
@@ -15,7 +16,7 @@ enum class ReinforcementDeliveryState : uint8_t { INACTIVE = 0, READY = 1, SELEC
 struct ReinforcementPackage {
     UnitType unit_type = UnitType::INDUSTRIAL_MBT;
     float material_cost = 260.0f;
-    float delivery_duration_ms = 4000.0f;
+    uint32_t delivery_ticks = 4 * mow::sim::kTicksPerSecond;
 };
 
 class ReinforcementDelivery {
@@ -35,7 +36,7 @@ public:
     std::string request_refusal(bool has_resources, bool has_unit_slot = true) const;
     // Whether an airfield can be selected in this state.
     bool can_select_airfield() const { return state_ == ReinforcementDeliveryState::READY || state_ == ReinforcementDeliveryState::SELECTED; }
-    bool update(float delta_ms);
+    bool update();   // one tick; true on the tick the delivery arrives
     void reset();
     void reject(const std::string& reason);
 
@@ -48,7 +49,7 @@ public:
     float selected_y() const { return selected_y_; }
     FactionId owner() const { return owner_; }
     const ReinforcementPackage& package() const { return package_; }
-    float elapsed_ms() const { return elapsed_ms_; }
+    uint32_t elapsed_ticks() const { return elapsed_ticks_; }
     bool delivery_completed() const { return delivery_completed_; }
 
 private:
@@ -56,7 +57,7 @@ private:
     FactionId owner_ = FactionId::ELITE_PRECISION;
     float zone_x_ = 0.0f, zone_y_ = 0.0f, zone_radius_ = 0.0f;
     float selected_x_ = 0.0f, selected_y_ = 0.0f;
-    float elapsed_ms_ = 0.0f;
+    uint32_t elapsed_ticks_ = 0;
     bool delivery_completed_ = false;
     std::string reason_;
     ReinforcementPackage package_;

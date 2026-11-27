@@ -220,8 +220,8 @@ void write_ai_state(ByteWriter& out, const AiState& s) {
     out.u32(s.expansion_unit);
     put_set(out, s.committed);
 
-    put_f32(out, s.time_since_last_decision);
-    put_f32(out, s.decision_interval);
+    out.u32(s.ticks_since_decision);
+    out.u32(s.decision_interval_ticks);
     out.boolean(s.objective_set);
     put_f32(out, s.objective_x);
     put_f32(out, s.objective_y);
@@ -301,8 +301,9 @@ bool read_ai_state(ByteReader& in, AiState& s) {
     s.expansion_unit = in.u32();
     if (!get_set(in, s.committed)) return false;
 
-    s.time_since_last_decision = get_f32(in);
-    s.decision_interval = get_f32(in);
+    s.ticks_since_decision = in.u32();
+    s.decision_interval_ticks = in.u32();
+    if (s.decision_interval_ticks == 0) return false;   // it divides
     s.objective_set = in.boolean();
     s.objective_x = get_f32(in);
     s.objective_y = get_f32(in);

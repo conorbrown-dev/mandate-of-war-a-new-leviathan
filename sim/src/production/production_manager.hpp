@@ -19,7 +19,7 @@ public:
     ProductionManager() = default;
     
     void add_resource_node(EntityId node_id, const ResourceNode& node);
-    void extract_resource(EntityId extractor_id, float delta_ms);
+    void extract_resource(EntityId extractor_id);   // one tick
     
     void add_storage(EntityId storage_id, const Storage& storage);
     // Phase-1 canonical resource access.  This is the authoritative API for
@@ -42,9 +42,9 @@ public:
     void set_unit_slots(FactionId faction_id, int slots) { state_.unit_slots[faction_id] = slots; }
     
     void add_transport(EntityId transport_id, const Transport& transport);
-    void update_transports(float delta_ms);
+    void update_transports();
     
-    void update_all(float delta_ms);
+    void update_all();   // one tick
     void reset();
 
     std::map<EntityId, ResourceNode>& resource_nodes() { return state_.resource_nodes; }
@@ -110,8 +110,8 @@ private:
     // The manager is a system: it keeps no state of its own. All of it is here.
     ProductionState state_;
 
-    void update_extractors(float delta_ms);
-    void update_construction_queues(float delta_ms);
+    void update_extractors();
+    void update_construction_queues();
 };
 
 } // namespace rts

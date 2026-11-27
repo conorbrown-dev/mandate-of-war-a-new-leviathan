@@ -40,8 +40,7 @@ public:
     using SightCheck = std::function<bool(FactionId, EntityId)>;
     // Set during a match so nothing fires at a target its side cannot see.
     void set_sight_check(SightCheck check) { sight_check_ = std::move(check); }
-    void update(Coord delta_ms);
-    void update(Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager);
+    void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
     
     void register_entity(EntityId entity);
     void unregister_entity(EntityId entity);
@@ -108,7 +107,7 @@ public:
     );
     
     void resolve_fire(
-        Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager
+        SpatialGrid& spatial_grid, ComponentManager& component_manager
     );
 };
 

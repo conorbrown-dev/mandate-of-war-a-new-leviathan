@@ -101,8 +101,8 @@ struct AiState {
     EntityId expansion_unit = INVALID_ENTITY;
     std::set<EntityId> committed;
 
-    float time_since_last_decision = 0.0f;
-    float decision_interval = 1000.0f;
+    uint32_t ticks_since_decision = 0;
+    uint32_t decision_interval_ticks = 20;   // never 0
     bool objective_set = false;
     float objective_x = 0.0f, objective_y = 0.0f;
 };

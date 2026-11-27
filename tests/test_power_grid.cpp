@@ -131,7 +131,7 @@ TEST(only_an_engineer_repairs_a_power_line_and_it_costs_materials) {
         "the engineer is sent to repair it");
     theater.run(2);
     verify(theater.materials(theater.player_base) == kStartMaterials, "nothing is paid before the engineer arrives");
-    verify(theater.run_until([&] { return theater.line(kPlayerFeed).repair_remaining_ms > 0.0f; }), "the repair starts on arrival");
+    verify(theater.run_until([&] { return theater.line(kPlayerFeed).repair_ticks_left > 0; }), "the repair starts on arrival");
     verify(std::hypot(theater.simulation.get_unit_x(theater.engineer) - theater.line(kPlayerFeed).cut_x,
                       theater.simulation.get_unit_y(theater.engineer) - theater.line(kPlayerFeed).cut_y) <= kPowerWorkRadius + 20.0f,
         "the engineer works at the break, not anywhere along the line");

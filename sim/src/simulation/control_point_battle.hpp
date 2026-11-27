@@ -63,20 +63,21 @@ public:
     bool begin(const std::vector<ControlPointDefinition>& points, FactionId player,
                FactionId enemy, float hold_duration_ms);
     void reset();
-    void update(float delta_ms, const std::vector<ControlPointUnitPresence>& units);
+    void update(const std::vector<ControlPointUnitPresence>& units);   // one tick
 
     bool active() const { return result_ == ControlPointBattleResult::ACTIVE; }
     ControlPointBattleResult result() const { return result_; }
-    float hold_elapsed_ms() const { return hold_elapsed_ms_; }
-    float hold_duration_ms() const { return hold_duration_ms_; }
+    // How long all points have been held (negative while the enemy takes it back), and how long wins.
+    int32_t hold_elapsed_ticks() const { return hold_elapsed_ticks_; }
+    int32_t hold_duration_ticks() const { return hold_duration_ticks_; }
     const std::vector<ControlPointSnapshot>& points() const { return points_; }
 
 private:
     FactionId player_ = FactionId::ELITE_PRECISION;
     FactionId enemy_ = FactionId::MASS_WARFARE;
     ControlPointBattleResult result_ = ControlPointBattleResult::INACTIVE;
-    float hold_elapsed_ms_ = 0.0f;
-    float hold_duration_ms_ = 0.0f;
+    int32_t hold_elapsed_ticks_ = 0;
+    int32_t hold_duration_ticks_ = 0;
     bool player_has_held_all_points_ = false;
     std::vector<ControlPointSnapshot> points_;
 };

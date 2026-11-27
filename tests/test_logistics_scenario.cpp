@@ -74,7 +74,7 @@ TEST(scenario_normal_fighter_cannot_safely_cross_alone) {
     fighter_aircraft->max_material = 10.0f;
     fighter_aircraft->material_consumption_rate = 0.5f;
     fighter_aircraft->cruise_speed = 100.0f;
-    fighter_aircraft->max_airborne_time_ms = 5000.0f;
+    fighter_aircraft->max_airborne_ticks = 100;
     fighter_aircraft->status = Aircraft::Status::AIRBORNE;
     fighter_aircraft->type = Aircraft::Type::CONVENTIONAL;
     fighter_aircraft->x = mid_ocean;
@@ -341,7 +341,7 @@ TEST(scenario_overextended_conventional_aircraft_crashes) {
     aircraft_ptr->max_material = 10.0f;
     aircraft_ptr->material_consumption_rate = 0.5f;
     aircraft_ptr->cruise_speed = 100.0f;
-    aircraft_ptr->max_airborne_time_ms = 25.0f;
+    aircraft_ptr->max_airborne_ticks = 1;
     aircraft_ptr->status = Aircraft::Status::AIRBORNE;
     aircraft_ptr->type = Aircraft::Type::CONVENTIONAL;
     aircraft_ptr->closest_recovery_facility = INVALID_ENTITY;

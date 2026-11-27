@@ -34,8 +34,8 @@ bool LogisticsManager::has_safe_return_reserves(
         return false;
     }
 
-    const bool has_time = aircraft.max_airborne_time_ms <= 0.0f ||
-        aircraft.airborne_time_ms + estimate.flight_time_ms <= aircraft.max_airborne_time_ms;
+    const bool has_time = aircraft.max_airborne_ticks == 0 ||
+        ms_of_ticks(aircraft.airborne_ticks) + estimate.flight_time_ms <= ms_of_ticks(aircraft.max_airborne_ticks);
     return aircraft.fuel >= estimate.energy_cost &&
            aircraft.material >= estimate.material_cost &&
            has_time;
@@ -79,8 +79,8 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
         estimate.flight_time_ms = 0.0f;
         estimate.safe = aircraft->fuel > 0.0f &&
             (aircraft->material_consumption_rate <= 0.0f || aircraft->material > 0.0f) &&
-            (aircraft->max_airborne_time_ms <= 0.0f ||
-             aircraft->airborne_time_ms < aircraft->max_airborne_time_ms);
+            (aircraft->max_airborne_ticks == 0 ||
+             aircraft->airborne_ticks < aircraft->max_airborne_ticks);
         apply_safe_return_diagnostics(*aircraft, estimate);
         return estimate;
     }
@@ -461,8 +461,8 @@ std::vector<EntityId> LogisticsManager::get_stale_intelligence(uint32_t current_
 }
 
 // Endurance updates
-void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id, float delta_ms) {
-    if (!component_manager_ || !is_finite(delta_ms) || delta_ms <= 0.0f) {
+void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id) {
+    if (!component_manager_) {
         return;
     }
 
@@ -475,16 +475,15 @@ void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id, float del
         return;
     }
 
-    const float seconds = delta_ms / 1000.0f;
-    aircraft->fuel -= aircraft->fuel_consumption_rate * seconds;
-    aircraft->material -= aircraft->material_consumption_rate * seconds;
-    aircraft->airborne_time_ms += delta_ms;
+    aircraft->fuel -= aircraft->fuel_consumption_rate * kTickSeconds;
+    aircraft->material -= aircraft->material_consumption_rate * kTickSeconds;
+    ++aircraft->airborne_ticks;
 
     const bool energy_exhausted = aircraft->fuel <= 0.0f;
     const bool material_exhausted = aircraft->material_consumption_rate > 0.0f &&
                                     aircraft->material <= 0.0f;
-    const bool time_exhausted = aircraft->max_airborne_time_ms > 0.0f &&
-                                aircraft->airborne_time_ms >= aircraft->max_airborne_time_ms;
+    const bool time_exhausted = aircraft->max_airborne_ticks > 0 &&
+                                aircraft->airborne_ticks >= aircraft->max_airborne_ticks;
     aircraft->fuel = std::max(0.0f, aircraft->fuel);
     aircraft->material = std::max(0.0f, aircraft->material);
     if (energy_exhausted || material_exhausted || time_exhausted) {
@@ -494,8 +493,8 @@ void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id, float del
     }
 }
 
-void LogisticsManager::update_naval_endurance(EntityId vessel_id, float delta_ms) {
-    if (!component_manager_ || !is_finite(delta_ms) || delta_ms <= 0.0f) {
+void LogisticsManager::update_naval_endurance(EntityId vessel_id) {
+    if (!component_manager_) {
         return;
     }
 
@@ -504,7 +503,7 @@ void LogisticsManager::update_naval_endurance(EntityId vessel_id, float delta_ms
         return;
     }
 
-    float tick_consumption = vessel->fuel_consumption_rate * (delta_ms / 1000.0f);
+    const auto tick_consumption = vessel->fuel_consumption_rate * kTickSeconds;
     vessel->fuel -= tick_consumption;
 
     if (vessel->fuel <= 0) {
@@ -846,14 +845,12 @@ void LogisticsManager::update_queue_slots(FlightDeckOperations& operations) {
 
 void LogisticsManager::update_recovering_aircraft(
     EntityId facility_id,
-    FlightDeckOperations& operations,
-    float delta_ms) {
+    FlightDeckOperations& operations) {
     auto* flight_deck = get_flight_deck(facility_id);
     if (!flight_deck) {
         return;
     }
 
-    const float seconds = delta_ms / 1000.0f;
     auto recovered_end = std::remove_if(
         operations.recovering.begin(),
         operations.recovering.end(),
@@ -866,13 +863,13 @@ void LogisticsManager::update_recovering_aircraft(
             const float fuel_needed = std::max(0.0f, aircraft->max_fuel - aircraft->fuel);
             const float fuel_transfer = std::min({
                 fuel_needed,
-                static_cast<float>(std::max(0, flight_deck->refuel_rate)) * seconds,
+                static_cast<float>(std::max(0, flight_deck->refuel_rate)) * kTickSeconds,
                 std::max(0.0f, flight_deck->current_fuel)
             });
             aircraft->fuel += fuel_transfer;
             flight_deck->current_fuel -= fuel_transfer;
 
-            float rearm_budget = static_cast<float>(std::max(0, flight_deck->rearm_rate)) * seconds;
+            float rearm_budget = static_cast<float>(std::max(0, flight_deck->rearm_rate)) * kTickSeconds;
             const float material_needed = std::max(0.0f, aircraft->max_material - aircraft->material);
             const float material_transfer = std::min({
                 material_needed,
@@ -907,7 +904,7 @@ void LogisticsManager::update_recovering_aircraft(
     operations.recovering.erase(recovered_end, operations.recovering.end());
 }
 
-void LogisticsManager::update_flight_deck_operations(float delta_ms) {
+void LogisticsManager::update_flight_deck_operations() {
     for (auto& [facility_id, operations] : flight_deck_operations_) {
         auto* flight_deck = get_flight_deck(facility_id);
         const bool is_carrier = component_manager_->get_component<Carrier>(facility_id) != nullptr;
@@ -915,17 +912,17 @@ void LogisticsManager::update_flight_deck_operations(float delta_ms) {
             continue;
         }
 
-        update_recovering_aircraft(facility_id, operations, delta_ms);
+        update_recovering_aircraft(facility_id, operations);
 
         for (auto& operation : operations.active) {
-            operation.remaining_ms -= delta_ms;
+            if (operation.remaining_ticks > 0) --operation.remaining_ticks;
         }
         
         auto completed_end = std::remove_if(
             operations.active.begin(),
             operations.active.end(),
             [&](const RunwayOperation& operation) {
-                if (operation.remaining_ms > 0.0f) {
+                if (operation.remaining_ticks > 0) {
                     return false;
                 }
                  auto* aircraft = component_manager_->get_component<Aircraft>(operation.aircraft_id);
@@ -991,7 +988,7 @@ void LogisticsManager::update_flight_deck_operations(float delta_ms) {
                 ? Aircraft::Status::TAKING_OFF
                 : Aircraft::Status::LANDING;
             aircraft->queue_slot = -1;
-            operations.active.push_back({aircraft_id, type, RUNWAY_OPERATION_MS});
+            operations.active.push_back({aircraft_id, type, RUNWAY_OPERATION_TICKS});
         }
         update_queue_slots(operations);
         sync_carrier_diagnostics(facility_id, operations);
@@ -1058,8 +1055,8 @@ void LogisticsManager::add_aircraft(EntityId aircraft_id, float x, float y, floa
     aircraft.ammunition = 10.0f;
     aircraft.max_ammunition = 10.0f;
     aircraft.cruise_speed = 100.0f;
-    aircraft.airborne_time_ms = 0.0f;
-    aircraft.max_airborne_time_ms = 240000.0f;
+    aircraft.airborne_ticks = 0;
+    aircraft.max_airborne_ticks = 240 * mow::sim::kTicksPerSecond;
     aircraft.range = 200.0f;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.mission = Aircraft::Mission::PATROL;
@@ -1113,27 +1110,27 @@ void LogisticsManager::batch_safe_return_check(const std::vector<EntityId>& airc
     }
 }
 
-void LogisticsManager::update_all(float delta_ms) {
-    if (!component_manager_ || !is_finite(delta_ms) || delta_ms <= 0.0f) {
+void LogisticsManager::update_all() {
+    if (!component_manager_) {
         return;
     }
     
     // Update endurance for all aircraft
     auto aircraft_entities = component_manager_->entities_with<Aircraft>();
     for (auto entity_id : aircraft_entities) {
-        update_aircraft_endurance(entity_id, delta_ms);
+        update_aircraft_endurance(entity_id);
     }
 
-    update_flight_deck_operations(delta_ms);
+    update_flight_deck_operations();
     
     // Update endurance for all naval vessels
     auto naval_entities = component_manager_->entities_with<NavalVessel>();
     for (auto entity_id : naval_entities) {
-        update_naval_endurance(entity_id, delta_ms);
+        update_naval_endurance(entity_id);
     }
     
     // Update intelligence staleness (10% decay per tick)
-    float staleness_rate = 0.1f * (delta_ms / 1000.0f);
+    const auto staleness_rate = 0.1f * kTickSeconds;
     auto intel_entities = component_manager_->entities_with<Intelligence>();
     for (auto entity_id : intel_entities) {
         auto* intel = component_manager_->get_component<Intelligence>(entity_id);

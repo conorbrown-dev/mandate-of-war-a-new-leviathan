@@ -12,6 +12,30 @@
 
 using namespace rts;
 
+TEST(a_timer_in_ticks_ends_on_the_tick_the_millisecond_countdown_did) {
+    // The countdown this replaced (S23b): take 50 ms a tick until nothing is left.
+    const auto countdown = [](float left) {
+        std::uint32_t ticks = 0;
+        while (left > 0.0f) { left -= 50.0f; ++ticks; }
+        return ticks;
+    };
+    for (std::uint32_t whole = 0; whole <= 3000; ++whole) {
+        const float exact = static_cast<float>(whole) * 50.0f;
+        if (ticks_covering(exact) != whole) throw std::runtime_error("an exact number of ticks");
+        // A hair under and a hair over, where a division could round the wrong way.
+        for (const float near : {std::nextafter(exact, 0.0f), std::nextafter(exact, 1.0e9f)}) {
+            if (ticks_covering(near) != countdown(near)) throw std::runtime_error("beside a whole tick");
+        }
+    }
+    mow::sim::Pcg32 rng(23, 1);
+    for (int i = 0; i < 20000; ++i) {
+        const float ms = static_cast<float>(rng.bounded(4000000)) / 37.0f;
+        if (ticks_covering(ms) != countdown(ms)) throw std::runtime_error("any other span");
+    }
+    if (ticks_covering(-5.0f) != 0 || ticks_covering(std::nanf("")) != 0 || ticks_covering(1.0e20f) != 1000000000u)
+        throw std::runtime_error("nothing for a bad span, and a ceiling for an absurd one");
+}
+
 namespace {
 
 void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }

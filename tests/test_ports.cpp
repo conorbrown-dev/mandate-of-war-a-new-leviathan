@@ -63,17 +63,17 @@ TEST(an_enemy_at_the_port_stops_it_being_taken) {
     port.y = 0.0f;
     verify(network.add(port), "the port is added");
     const std::vector<PortPresence> both{{0, 10.0f, 0.0f}, {1, -10.0f, 0.0f}};
-    for (int step = 0; step < 400; ++step) network.update(50.0f, both);
+    for (int step = 0; step < 400; ++step) network.update(both);
     verify(network.port(7)->owner == -1, "a contested port is taken by neither side");
     const std::vector<PortPresence> alone{{0, 10.0f, 0.0f}};
-    for (int step = 0; step < 100; ++step) network.update(50.0f, alone);
+    for (int step = 0; step < 100; ++step) network.update(alone);
     verify(network.port(7)->owner == -1, "5 seconds alone is not enough");
     // A claim fades while nobody holds on, so a drive-by does not add up.
     const std::vector<PortPresence> nobody;
-    for (int step = 0; step < 200; ++step) network.update(50.0f, nobody);
-    for (int step = 0; step < 100; ++step) network.update(50.0f, alone);
+    for (int step = 0; step < 200; ++step) network.update(nobody);
+    for (int step = 0; step < 100; ++step) network.update(alone);
     verify(network.port(7)->owner == -1, "a claim fades when the unit leaves");
-    for (int step = 0; step < 200; ++step) network.update(50.0f, alone);
+    for (int step = 0; step < 200; ++step) network.update(alone);
     verify(network.port(7)->owner == 0, "holding on takes it");
 }
 

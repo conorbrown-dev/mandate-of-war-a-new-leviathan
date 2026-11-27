@@ -290,8 +290,8 @@ public:
      TerritorialControlManager& territorial_control() { return territorial_control_; }
      const TerritorialControlManager& territorial_control() const { return territorial_control_; }
 
-    void update_logistics(float delta_ms) { logistics_manager_.update_all(delta_ms); }
-    void update_economy(float delta_ms) { production_manager_.update_all(delta_ms); }
+    void update_logistics() { logistics_manager_.update_all(); }
+    void update_economy() { production_manager_.update_all(); }
 
     void process_commands();
     void process_network_commands();
@@ -695,11 +695,11 @@ private:
     bool is_airborne(EntityId entity) const;
     bool is_watched(FactionId faction, EntityId entity, float x, float y) const;
     bool has_unit_near(FactionId faction, float x, float y, float radius) const;
-    void update_recon_flights(float delta_ms);
+    void update_recon_flights();
     // A player order takes a recon plane off its flight plan and under normal
     // aircraft rules (endurance, return to an airfield, orbiting when idle).
     void release_recon_flight(EntityId entity);
-    void update_ferry_flights(float delta_ms);
+    void update_ferry_flights();
     void update_air_discipline();
     bool orbit_eligible(EntityId entity) const;
     bool nearest_friendly_airfield(FactionId faction, float x, float y, float& ax, float& ay) const;
@@ -740,7 +740,7 @@ private:
     std::array<int, FACTION_COUNT> key_sites_held_{};
     std::array<uint32_t, FACTION_COUNT> key_site_hold_ticks_{};
     uint32_t match_start_tick_ = 0;
-    void update_fuel_supply(float delta_ms);
+    void update_fuel_supply();
     std::vector<FuelCapture> fuel_captures_;
     std::vector<SiteCapture> site_captures_;
     void update_site_captures();
@@ -752,7 +752,7 @@ private:
     std::array<std::string, FACTION_COUNT> power_notices_{};
     bool power_work_point(EntityId unit, PowerOrder order, uint32_t target, float& x, float& y) const;
     void order_power_work(EntityId unit, uint32_t extra);
-    void update_power_grid(float delta_ms);
+    void update_power_grid();
     TerritorialControlManager territorial_control_;
      ControlPointBattle control_point_battle_;
      ReinforcementDelivery reinforcement_delivery_;
@@ -769,9 +769,9 @@ private:
     std::array<int, FACTION_COUNT> ships_lost_{};
     EntityId launch_cargo_ship(FactionId faction, const Port& port);
     bool unload_at_port(const InboundForce& force, const Port& port);
-    void update_ports(float delta_ms);
+    void update_ports();
     void sync_port_facilities();
-    void repair_ports(float delta_ms);
+    void repair_ports();
      std::array<int, FACTION_COUNT> paradrops_lost_{};
      // Puts a side's cargo aircraft in the air at the west map edge, level with
      // its destination, flying straight there. INVALID_ENTITY if it cannot.
@@ -785,16 +785,16 @@ private:
     // One system of the tick schedule (schedule.hpp). step() walks the schedule.
     void run_system(SystemId id);
     std::function<void(SystemId)> system_observer_;
-    void prediction_phase(float delta_ms);
+    void prediction_phase();
     // Stops a unit at the end of its current leg and starts its next queued leg.
     void complete_move(EntityId entity);
     // Pushes overlapping ground units apart and ends moves whose destination
     // is already occupied. Runs at the end of prediction_phase.
     void separate_ground_units();
-    void combat_phase(float delta_ms);
-    void update_roads(float delta_ms);
-    void update_control_points(float delta_ms);
-    void update_reinforcements(float delta_ms);
+    void combat_phase();
+    void update_roads();
+    void update_control_points();
+    void update_reinforcements();
     void refresh_vision_when_due();
     void update_engineer_builds();
     // An engineer given a move, stop, attack or similar order gives up its builds.
@@ -805,9 +805,9 @@ private:
     bool start_engineer_build(EntityId engineer, PendingBuild& build);
     void update_player_intelligence();
     void generate_layout(const ScenarioDefinition& scenario);
-    void logistics_phase(float delta_ms);
-    void economy_phase(float delta_ms);
-    void update_harvesters(float delta_ms);
+    void logistics_phase();
+    void economy_phase();
+    void update_harvesters();
     void apply_completed_road(const RoadSegment& segment);
     // Ground units caught inside a finished structure step out to the nearest
     // walkable ground beyond its footprint, so a builder is never sealed in.

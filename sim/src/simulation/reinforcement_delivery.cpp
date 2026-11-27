@@ -46,17 +46,16 @@ bool ReinforcementDelivery::request(bool has_resources, bool has_unit_slot) {
         return false;
     }
     state_ = ReinforcementDeliveryState::INCOMING;
-    elapsed_ms_ = 0.0f;
+    elapsed_ticks_ = 0;
     delivery_completed_ = false;
     reason_ = "TRANSPORT INBOUND";
     return true;
 }
 
-bool ReinforcementDelivery::update(float delta_ms) {
-    if (state_ != ReinforcementDeliveryState::INCOMING || !is_finite(delta_ms) || delta_ms <= 0.0f) return false;
-    elapsed_ms_ += delta_ms;
-    if (elapsed_ms_ < package_.delivery_duration_ms) return false;
-    elapsed_ms_ = package_.delivery_duration_ms;
+bool ReinforcementDelivery::update() {
+    if (state_ != ReinforcementDeliveryState::INCOMING) return false;
+    if (++elapsed_ticks_ < package_.delivery_ticks) return false;
+    elapsed_ticks_ = package_.delivery_ticks;
     state_ = ReinforcementDeliveryState::COMPLETED;
     reason_ = "REINFORCEMENT DELIVERED";
     delivery_completed_ = true;
@@ -65,7 +64,7 @@ bool ReinforcementDelivery::update(float delta_ms) {
 
 void ReinforcementDelivery::reset() {
     state_ = ReinforcementDeliveryState::INACTIVE;
-    elapsed_ms_ = 0.0f;
+    elapsed_ticks_ = 0;
     delivery_completed_ = false;
     reason_.clear();
 }

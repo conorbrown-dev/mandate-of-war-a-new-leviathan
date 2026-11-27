@@ -87,7 +87,7 @@ bool PowerGrid::sever_line(uint32_t id, float x, float y) {
     PowerLine& line = found->second;
     distance_to_line(id, x, y, &line.cut_x, &line.cut_y);
     line.intact = false;
-    line.repair_remaining_ms = 0.0f;
+    line.repair_ticks_left = 0;
     line.repair_faction = -1;
     return true;
 }
@@ -95,19 +95,17 @@ bool PowerGrid::sever_line(uint32_t id, float x, float y) {
 bool PowerGrid::begin_repair(uint32_t id, int faction) {
     const auto found = lines_.find(id);
     if (found == lines_.end() || !valid_faction(faction) || found->second.intact ||
-        found->second.repair_remaining_ms > 0.0f) return false;
-    found->second.repair_remaining_ms = repair_seconds(id) * 1000.0f;
+        found->second.repair_ticks_left > 0) return false;
+    found->second.repair_ticks_left = ticks_covering(repair_seconds(id) * 1000.0f);
     found->second.repair_faction = faction;
     return true;
 }
 
-std::vector<uint32_t> PowerGrid::update(float delta_ms) {
+std::vector<uint32_t> PowerGrid::update() {
     std::vector<uint32_t> repaired;
     for (auto& [id, line] : lines_) {
-        if (line.intact || line.repair_remaining_ms <= 0.0f) continue;
-        line.repair_remaining_ms -= delta_ms;
-        if (line.repair_remaining_ms > 0.0f) continue;
-        line.repair_remaining_ms = 0.0f;
+        if (line.intact || line.repair_ticks_left == 0) continue;
+        if (--line.repair_ticks_left > 0) continue;
         line.intact = true;
         // Whoever rebuilt it runs it.
         line.owner = line.repair_faction;

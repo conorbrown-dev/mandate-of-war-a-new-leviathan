@@ -1,3 +1,4 @@
+#include "ticks.hpp"
 #include "test_framework.hpp"
 #include "ecs/components/resources.hpp"
 #include "ecs/components/factions.hpp"
@@ -29,7 +30,7 @@ TEST(projectile_manager_updates_trajectory) {
     
     pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, 25.0f, 10.0f, 0.5f, FactionId::ELITE_PRECISION);
     
-    pm.update(1000.0f, grid, cm);
+    for_ms(1000, [&] { pm.update(grid, cm); });
     
     if (pm.active_count() != 0) {
         throw std::runtime_error("Projectile should expire after 0.5 second lifetime");
@@ -53,7 +54,7 @@ TEST(projectile_manager_apply_damage) {
     
     pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, 25.0f, 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
-    pm.update(50.0f, grid, cm);
+    pm.update(grid, cm);
     
     auto entities_after = grid.query_in_region(100.0f, 100.0f, 15.0f);
     size_t projectile_count = pm.active_count();
@@ -96,7 +97,7 @@ TEST(projectile_manager_aoe_damage) {
     
     pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, 25.0f, 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
-    pm.update(50.0f, grid, cm);
+    pm.update(grid, cm);
     
     auto* h1 = cm.get_component<Health>(e1.id);
     auto* h2 = cm.get_component<Health>(e2.id);
@@ -139,13 +140,13 @@ TEST(projectile_manager_expires_lifetime) {
     
     pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, 25.0f, 10.0f, 0.1f, FactionId::ELITE_PRECISION);
     
-    pm.update(50.0f, grid, cm);
+    pm.update(grid, cm);
     
     if (pm.active_count() != 1) {
         throw std::runtime_error("Projectile should still be active after 50ms (lifetime=100ms)");
     }
     
-    pm.update(50.0f, grid, cm);
+    pm.update(grid, cm);
     
     if (pm.active_count() != 0) {
         throw std::runtime_error("Projectile should expire after 100ms");
@@ -161,7 +162,7 @@ TEST(combat_manager_integration) {
     Entity e1 = sim.create_unit(100.0f, 100.0f);
     Entity e2 = sim.create_unit(200.0f, 200.0f);
     
-    sim.combat_manager().update(50.0f, sim.spatial_grid(), sim.component_manager());
+    sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
     
     size_t entity_count = sim.entity_count();
     if (entity_count != 2) {
@@ -193,7 +194,7 @@ TEST(combat_manager_opposing_units_fire_automatically) {
     cm.add_component<Health>(e1.id, Health{100.0f, 100.0f, false});
     cm.add_component<Health>(e2.id, Health{100.0f, 100.0f, false});
     
-    sim.combat_manager().update(50.0f, sim.spatial_grid(), cm);
+    sim.combat_manager().update(sim.spatial_grid(), cm);
     
     size_t projectile_count = sim.combat_manager().projectile_manager().active_count();
     
@@ -230,11 +231,11 @@ TEST(airborne_fighter_fires_at_ground_and_air_targets) {
         }
         auto* health = sim.component_manager().get_component<Health>(target);
         const float before = health->current;
-        sim.combat_manager().update(50.0f, sim.spatial_grid(), sim.component_manager());
+        sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
         if (sim.combat_manager().projectile_manager().total_spawned() == 0)
             throw std::runtime_error(airborne_target ? "Fighter did not fire at an aircraft" : "Fighter did not fire at a ground unit");
         for (int tick = 0; tick < 20 && health->current == before; ++tick)
-            sim.combat_manager().projectile_manager().update(50.0f, sim.spatial_grid(), sim.component_manager());
+            sim.combat_manager().projectile_manager().update(sim.spatial_grid(), sim.component_manager());
         if (health->current >= before)
             throw std::runtime_error(airborne_target ? "Fighter did not damage an aircraft" : "Fighter did not damage a ground unit");
         sim.stop();
@@ -249,7 +250,7 @@ TEST(combat_manager_empty_after_update) {
     
     Entity e1 = sim.create_unit(100.0f, 100.0f);
     
-    sim.combat_manager().update(50.0f, sim.spatial_grid(), sim.component_manager());
+    sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
     
     size_t projectile_count = sim.combat_manager().projectile_manager().active_count();
     
@@ -271,7 +272,7 @@ TEST(projectile_manager_health_death) {
     grid.insert(entity.id, 100.0f, 100.0f);
     
     pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, 25.0f, 15.0f, 2.0f, FactionId::ELITE_PRECISION);
-    pm.update(50.0f, grid, cm);
+    pm.update(grid, cm);
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health || !health->is_dead) {
@@ -337,7 +338,7 @@ TEST(projectile_manager_source_filtering) {
     
     printf("After spawn: projectile count = %zu\n", pm.active_count());
     
-    pm.update(1000.0f, grid, cm);
+    for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* shooter_health = cm.get_component<Health>(shooter.id);
     auto* target_health = cm.get_component<Health>(target.id);
@@ -393,7 +394,7 @@ TEST(projectile_manager_faction_filtering) {
     grid.insert(e3.id, 135.0f, 135.0f);
     
     pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, 25.0f, 20.0f, 2.0f, FactionId::ELITE_PRECISION);
-    pm.update(1000.0f, grid, cm);
+    for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* h1 = cm.get_component<Health>(e1.id);
     auto* h2 = cm.get_component<Health>(e2.id);
@@ -424,7 +425,7 @@ TEST(combat_manager_updates_projectiles) {
     Simulation sim;
     sim.start();
     
-    sim.combat_manager().update(50.0f, sim.spatial_grid(), sim.component_manager());
+    sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
     
     size_t count = sim.combat_manager().projectile_manager().active_count();
     
@@ -505,7 +506,7 @@ TEST(projectile_manager_friendly_fire_disabled) {
     grid.insert(ally.id, 110.0f, 110.0f);
     
     pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, 25.0f, 20.0f, 2.0f, FactionId::ELITE_PRECISION);
-    pm.update(1000.0f, grid, cm);
+    for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* shooter_health = cm.get_component<Health>(shooter.id);
     auto* ally_health = cm.get_component<Health>(ally.id);

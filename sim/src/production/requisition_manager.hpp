@@ -45,7 +45,7 @@ public:
     void complete_requisition(EntityId order_id, EntityId produced_unit_id);
     void cancel_requisition(EntityId order_id);
     
-    void update(float delta_ms, ProductionManager& production_manager, Simulation& simulation);
+    void update(ProductionManager& production_manager, Simulation& simulation);
     
     std::vector<RequisitionOrder>& orders() { return orders_; }
     const std::vector<RequisitionOrder>& orders() const { return orders_; }

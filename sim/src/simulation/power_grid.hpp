@@ -62,7 +62,7 @@ struct PowerLine {
     float cut_x = 0.0f;
     float cut_y = 0.0f;
     // Above zero while a paid repair is under way.
-    float repair_remaining_ms = 0.0f;
+    uint32_t repair_ticks_left = 0;
     int repair_faction = -1;
 };
 
@@ -103,7 +103,7 @@ public:
     bool sever_line(uint32_t id, float x, float y);
     bool begin_repair(uint32_t id, int faction);
     // Advances repairs. Returns the lines that came back into service.
-    std::vector<uint32_t> update(float delta_ms);
+    std::vector<uint32_t> update();   // one tick
 
     float repair_cost(uint32_t id) const;
     float repair_seconds(uint32_t id) const;

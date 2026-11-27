@@ -15,8 +15,8 @@ struct Aircraft {
     float ammunition;
     float max_ammunition;
     float cruise_speed;
-    float airborne_time_ms;
-    float max_airborne_time_ms;
+    uint32_t airborne_ticks;
+    uint32_t max_airborne_ticks;   // 0: no limit
     float range;
     enum class Status {
         ON_GROUND,

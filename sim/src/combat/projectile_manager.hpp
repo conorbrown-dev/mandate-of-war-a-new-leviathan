@@ -23,8 +23,7 @@ public:
                bool hits_ground = true, bool hits_air = false,
                Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS);
     
-    void update(Coord delta_ms);
-    void update(Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager);
+    void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
     
     void clear();
     void set_event_sink(CombatEventSink sink) { event_sink_ = std::move(sink); }

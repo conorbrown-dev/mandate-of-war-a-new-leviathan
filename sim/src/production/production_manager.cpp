@@ -74,8 +74,7 @@ void ProductionManager::add_resource_node(EntityId node_id, const ResourceNode& 
     state_.resource_nodes[node_id] = node;
 }
 
-void ProductionManager::extract_resource(EntityId extractor_id, float delta_ms) {
-    if (!is_finite(delta_ms) || delta_ms <= 0) return;
+void ProductionManager::extract_resource(EntityId extractor_id) {
     auto found = state_.extractors.find(extractor_id);
     if (found == state_.extractors.end()) return;
     auto& extractor = found->second;
@@ -84,7 +83,7 @@ void ProductionManager::extract_resource(EntityId extractor_id, float delta_ms) 
         !is_finite(extractor.extraction_rate) || extractor.extraction_rate <= 0) return;
     auto& node = node_it->second;
     if (node.depleted) return;
-    float amount = std::min(node.amount, extractor.extraction_rate * delta_ms / 50.0f);
+    float amount = std::min(node.amount, extractor.extraction_rate * kTickMs / 50.0f);
     auto storage = state_.storages.find(extractor.storage_id);
     float* balance = nullptr;
     if (storage != state_.storages.end()) {
@@ -170,25 +169,22 @@ void ProductionManager::add_transport(EntityId transport_id, const Transport& tr
     state_.transports[transport_id] = transport;
 }
 
-void ProductionManager::update_transports(float delta_ms) {
-    float dt = delta_ms / 1000.0f;
+void ProductionManager::update_transports() {
     
     for (auto& [id, transport] : state_.transports) {
         (void)id;
-        (void)dt;
         state_.transport_count++;
     }
 }
 
-void ProductionManager::update_extractors(float delta_ms) {
+void ProductionManager::update_extractors() {
     std::vector<EntityId> ids;
     for (const auto& [id, extractor] : state_.extractors) ids.push_back(id);
     std::sort(ids.begin(), ids.end());   // total-order: ids are unique
-    for (auto id : ids) extract_resource(id, delta_ms);
+    for (auto id : ids) extract_resource(id);
 }
 
-void ProductionManager::update_construction_queues(float delta_ms) {
-    const float dt = delta_ms / 1000.0f;
+void ProductionManager::update_construction_queues() {
     std::vector<EntityId> ids;
     for (const auto& [id, line] : state_.production_lines) ids.push_back(id);
     std::sort(ids.begin(), ids.end());   // total-order: ids are unique
@@ -202,7 +198,7 @@ void ProductionManager::update_construction_queues(float delta_ms) {
         const bool is_unit = entry.type == ConstructionQueueEntry::Type::UNIT;
         const auto slots = state_.unit_slots.find(entry.faction_id);
         if (is_unit && slots != state_.unit_slots.end() && slots->second <= 0) continue;
-        const float fraction = std::min(dt / entry.build_time_seconds, 1.0f - entry.build_progress);
+        const float fraction = std::min(kTickSeconds / entry.build_time_seconds, 1.0f - entry.build_progress);
         const float ticks = fraction * entry.build_time_seconds * 20.0f;
         float metal = entry.metal_per_tick * ticks;
         auto& funds = storage->second;
@@ -226,11 +222,10 @@ void ProductionManager::update_construction_queues(float delta_ms) {
     }
 }
 
-void ProductionManager::update_all(float delta_ms) {
-    if (!is_finite(delta_ms) || delta_ms <= 0) return;
-    update_extractors(delta_ms);
-    update_construction_queues(delta_ms);
-    update_transports(delta_ms);
+void ProductionManager::update_all() {
+    update_extractors();
+    update_construction_queues();
+    update_transports();
 }
 
 bool ProductionManager::verify_extraction_rate(EntityId extractor_id, float expected_rate, float tolerance) {

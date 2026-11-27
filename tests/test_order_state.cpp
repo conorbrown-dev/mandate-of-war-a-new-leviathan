@@ -25,7 +25,7 @@ OrderState sample() {
     s.queued_moves[7] = {move(1.0f, 2.0f), move(3.0f, 4.0f), move(5.0f, 6.0f)};
     s.patrol_orders[9] = PatrolOrder{Position{0, 0, 0}, Position{100, 50, 0}, true};
     ReconFlight recon;
-    recon.x = 3.0f; recon.y = 4.0f; recon.loiter_ms = 250.0f; recon.on_station = true; recon.next_leg_tick = 99; recon.leg = 2;
+    recon.x = 3.0f; recon.y = 4.0f; recon.loiter_ticks_left = 5; recon.on_station = true; recon.next_leg_tick = 99; recon.leg = 2;
     s.recon_flights[31] = recon;
     FerryFlight ferry;
     ferry.sortie = true; ferry.taxiing = true; ferry.parking_slot = 3; ferry.taxi_leg = 2;
@@ -108,7 +108,7 @@ TEST(every_order_field_is_covered_by_the_bytes) {
     check(changed([](OrderState& s) { std::swap(s.queued_moves.at(7)[0], s.queued_moves.at(7)[1]); }), "waypoint order");
     check(changed([](OrderState& s) { s.patrol_orders.at(9).returning = false; }), "patrol direction");
     check(changed([](OrderState& s) { s.patrol_orders.at(9).destination.x += 1; }), "patrol destination");
-    check(changed([](OrderState& s) { s.recon_flights.at(31).loiter_ms += 1; }), "recon loiter");
+    check(changed([](OrderState& s) { s.recon_flights.at(31).loiter_ticks_left += 1; }), "recon loiter");
     check(changed([](OrderState& s) { s.recon_flights.at(31).leaving = true; }), "recon leaving");
     check(changed([](OrderState& s) { s.recon_flights.at(31).leg += 1; }), "recon leg");
     check(changed([](OrderState& s) { s.recon_flights.at(31).next_leg_tick += 1; }), "recon next leg");

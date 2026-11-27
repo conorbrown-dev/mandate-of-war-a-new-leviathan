@@ -76,7 +76,7 @@ TEST(a_weapon_fires_on_the_same_ticks_it_always_did) {
     std::vector<int> shots;
     size_t before = 0;
     for (int tick = 1; tick <= 140; ++tick) {
-        field.combat.update(50.0f, field.grid, field.components);
+        field.combat.update(field.grid, field.components);
         const size_t now = field.combat.projectile_manager().total_spawned();
         if (now != before) shots.push_back(tick);
         before = now;
@@ -90,11 +90,11 @@ TEST(a_shell_flies_sixty_ticks_of_ten_metres_and_expires_on_the_next) {
     ProjectileManager shells;
     shells.spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, 1.0f, 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
     for (int tick = 1; tick <= 60; ++tick) {
-        shells.update(50.0f, grid, components);
+        shells.update(grid, components);
         check(shells.active_count() == 1, "still flying");
     }
     check(shells.projectiles()[0].x == 600.0f, "200 m/s for 60 ticks is exactly 600 m");
-    shells.update(50.0f, grid, components);
+    shells.update(grid, components);
     check(shells.active_count() == 0, "gone on the 61st");
 }
 
@@ -106,7 +106,7 @@ TEST(a_shell_hits_what_its_path_passes_within_reach_of_and_nothing_else) {
         field.unit(7, 5.0f, offset, FactionId::MASS_WARFARE, 50.0f);
         field.combat.projectile_manager().spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, 10.0f, 1.0f, 3.0f,
                                                 FactionId::ELITE_PRECISION, true, false, 15000.0f);
-        field.combat.projectile_manager().update(50.0f, field.grid, field.components);
+        field.combat.projectile_manager().update(field.grid, field.components);
         const float left = field.components.get_component<Health>(7)->current;
         check(left == (std::abs(offset) <= 1.0f ? 40.0f : 50.0f), ("offset " + std::to_string(offset)).c_str());
     }
@@ -129,7 +129,7 @@ TEST(fire_control_picks_the_nearest_enemy_it_may_shoot_with_ties_to_the_lower_id
             const long long squared = static_cast<long long>(qx) * qx + static_cast<long long>(qy) * qy;
             if (squared <= 2000LL * 2000LL && squared < best) { best = squared; expected = id; }
         }
-        field.combat.update(50.0f, field.grid, field.components);
+        field.combat.update(field.grid, field.components);
         const auto& shots = field.combat.projectile_manager().projectiles();
         if (expected == 0) {
             check(shots.empty(), "nothing in range, nothing fired");

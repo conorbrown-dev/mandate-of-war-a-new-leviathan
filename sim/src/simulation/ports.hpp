@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "ecs/entity.hpp"
+#include "mow/sim/ticks.hpp"
 
 namespace mow::sim { class ByteWriter; }
 namespace mow::sim { class ByteReader; }
@@ -16,7 +17,7 @@ namespace rts {
 // sea lanes. Capture works like the power stations and depots: a ground unit
 // that stays at the port, with no enemy ground unit there, takes it.
 inline constexpr float kPortCaptureRadius = 140.0f;
-inline constexpr float kPortHoldSeconds = 8.0f;
+inline constexpr uint32_t kPortHoldTicks = 8 * mow::sim::kTicksPerSecond;
 // A cargo ship has reached its port when it is this close to the berth.
 inline constexpr float kPortBerthRadius = 80.0f;
 // A port held by a side is a target: it has hit points, can be shot to rubble
@@ -45,7 +46,7 @@ struct Port {
     int owner = -1;
     // The side currently taking it and how long it has held on.
     int claimant = -1;
-    float hold_ms = 0.0f;
+    uint32_t hold_ticks = 0;
     float hp = kPortMaxHealth;
     // Rubble: out of service until repaired past kPortServiceFraction.
     bool destroyed = false;
@@ -89,7 +90,7 @@ public:
 
     // Advances captures from the ground units now at the ports. Returns the
     // ports that changed hands this step.
-    std::vector<uint32_t> update(float delta_ms, const std::vector<PortPresence>& ground_units);
+    std::vector<uint32_t> update(const std::vector<PortPresence>& ground_units);   // one tick
 
 private:
     std::map<uint32_t, Port> ports_;

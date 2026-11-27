@@ -1,3 +1,4 @@
+#include "ticks.hpp"
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
@@ -33,20 +34,20 @@ TEST(ai_visibility_is_faction_scoped_and_sensor_limited) {
     spawn(sim, 1, FactionId::MASS_WARFARE);
     const auto boundary = spawn(sim, 20, FactionId::ELITE_PRECISION);
     spawn(sim, 100, FactionId::ELITE_PRECISION);
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_visible_units().size() == 2, "Only own units are controllable");
     require(sim.ai_manager().get_enemy_units() == std::vector<EntityId>{boundary}, "Hidden enemies must not enter AI perception; sensor boundary is inclusive");
     sim.destroy_unit(observer);
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units() == std::vector<EntityId>{boundary}, "Overlapping friendly sensor retains detection");
     sim.component_manager().get_component<Position>(boundary)->x = 100;
     sim.spatial_grid().update(boundary, 100, 0);
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Enemy moving out of sensor range is no longer observed");
     sim.component_manager().get_component<Position>(boundary)->x = 20;
     sim.spatial_grid().update(boundary, 20, 0);
     sim.component_manager().get_component<UnitData>(sim.ai_manager().get_visible_units()[0])->view_range = 0;
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Loss of final sensor removes current enemy visibility");
 }
 
@@ -57,38 +58,36 @@ TEST(ai_visibility_rejects_dead_and_invalid_sensors) {
     const auto enemy = spawn(sim, 10, FactionId::ELITE_PRECISION);
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
     sim.component_manager().get_component<UnitData>(observer)->view_range = std::numeric_limits<float>::quiet_NaN();
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Non-finite sensor range must fail closed");
     sim.component_manager().get_component<UnitData>(observer)->view_range = 20;
     sim.component_manager().get_component<Health>(enemy)->is_dead = true;
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Dead enemy must not be perceived as active");
     sim.component_manager().get_component<Health>(enemy)->is_dead = false;
     sim.component_manager().get_component<Health>(observer)->current = 0;
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_visible_units().empty(), "Dead observer must not remain controllable");
     require(sim.ai_manager().get_enemy_units().empty(), "Dead observer must not reveal enemies");
 }
 
-TEST(ai_visibility_reset_faction_and_invalid_delta) {
+TEST(ai_visibility_reset_faction_and_decision_interval) {
     Simulation sim;
     sim.start();
     spawn(sim, 0, FactionId::MASS_WARFARE);
     spawn(sim, 10, FactionId::ELITE_PRECISION);
-    sim.ai_manager().update(std::numeric_limits<float>::quiet_NaN());
-    sim.ai_manager().update(std::numeric_limits<float>::infinity());
-    sim.ai_manager().update(-1000);
-    sim.ai_manager().update(500);
-    require(sim.ai_manager().get_visible_units().empty(), "Invalid delta must not advance decision clock");
-    sim.ai_manager().update(500);
-    require(sim.ai_manager().get_visible_units().size() == 1, "Valid deltas after NaN must still drive decisions");
+    const auto think = [&sim] { sim.ai_manager().update(); };
+    for (int tick = 0; tick < 19; ++tick) think();
+    require(sim.ai_manager().get_visible_units().empty(), "No decision before the interval is up");
+    think();
+    require(sim.ai_manager().get_visible_units().size() == 1, "The twentieth tick decides");
     sim.ai_manager().set_faction_id(FactionId::ELITE_PRECISION);
     require(sim.ai_manager().get_visible_units().empty() && sim.ai_manager().get_enemy_units().empty(), "Faction change invalidates old observations immediately");
-    sim.ai_manager().update(1000);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     sim.reset();
     require(sim.ai_manager().get_visible_units().empty() && sim.ai_manager().get_enemy_units().empty(), "Rematch clears AI observations");
     spawn(sim, 0, FactionId::MASS_WARFARE);
-    sim.ai_manager().update(999);
+    for_ms(950, [&sim] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_visible_units().empty(), "Rematch resets decision timer");
 }
 
@@ -105,8 +104,8 @@ TEST(ai_visibility_instances_and_order_are_deterministic) {
     // Reverse spatial insertion order without changing the state.
     first.spatial_grid().insert(b, -10, 0);
     first.spatial_grid().insert(a, 10, 0);
-    first.ai_manager().update(1000);
-    second.ai_manager().update(1000);
+    for_ms(1000, [&] { first.ai_manager().update(); });
+    for_ms(1000, [&] { second.ai_manager().update(); });
     require(first.ai_manager().get_enemy_units() == std::vector<EntityId>({a, b}), "Perception must be sorted and deduplicated");
     require(first.ai_manager().get_enemy_units() == second.ai_manager().get_enemy_units(), "Equal worlds produce identical perceptions");
     first.ai_manager().reset();
@@ -122,7 +121,7 @@ TEST(ai_c_api_uses_simulation_owned_manager) {
     require(simulation_create_unit_with_type(0, 0, 4, 1) >= 0, "AI typed unit spawns");
     require(simulation_create_unit_with_type(1, 0, 0, 0) >= 0, "Nearby enemy spawns");
     require(simulation_create_unit_with_type(300, 0, 0, 0) >= 0, "Hidden enemy spawns");
-    ai_update(1000);
+    for_ms(1000, [] { ai_update(); });
     require(ai_get_visible_unit_count() == 1, "C API observes simulation-owned faction units");
     require(ai_get_enemy_unit_count() == 1, "Typed units use prototype vision, not global enemy access");
     ai_set_faction_id(257);
@@ -146,7 +145,7 @@ TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
     health->current = health->max * 0.25f;
 
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-    sim.ai_manager().update(1000.0f);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().focus_target() == enemy, "AI must choose one visible focus-fire target");
     require(sim.ai_manager().army_groups().size() == 1 &&
             sim.ai_manager().army_groups().front() == std::vector<EntityId>({
@@ -175,7 +174,7 @@ TEST(ai_equal_worlds_generate_identical_commands_and_plans) {
         sim.create_unit_with_type(7, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         sim.create_unit_with_type(15, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-        sim.ai_manager().update(1000.0f);
+        for_ms(1000, [&] { sim.ai_manager().update(); });
     };
     Simulation first, second;
     setup(first); setup(second);
@@ -202,7 +201,7 @@ TEST(ai_strategic_production_uses_authoritative_commands) {
     sim.start();
     const auto base = sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-    sim.ai_manager().update(1000.0f);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     bool production = false;
     for (const auto& command : sim.command_manager().get_local_commands()) {
         production |= command.entity_id == base && command.cmd_type == static_cast<uint8_t>(CommandType::BUILD);
@@ -221,7 +220,7 @@ TEST(ai_strategic_expansion_claims_best_unclaimed_resource_with_authoritative_co
     sim.production_manager().add_resource_node(42, ResourceNode{30, 0, 100, 100, ResourceNode::Type::METAL, false});
     sim.production_manager().add_resource_node(43, ResourceNode{40, 0, 200, 200, ResourceNode::Type::METAL, false});
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-    sim.ai_manager().update(1000.0f);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().expansion_target() == 43, "Strategic expansion chooses the richest unclaimed resource with stable tie-breaking");
     bool harvest = false;
     for (const auto& command : sim.command_manager().get_local_commands()) {
@@ -247,7 +246,7 @@ TEST(ai_decision_latency_is_bounded_for_active_force) {
     }
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
     const auto start = std::chrono::steady_clock::now();
-    sim.ai_manager().update(1000.0f);
+    for_ms(1000, [&] { sim.ai_manager().update(); });
     const auto elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     require(elapsed_ms < 50.0, "128-unit AI decision must fit within the fixed 50 ms simulation tick budget");
     require(sim.ai_manager().army_groups().size() == 16, "Operational grouping must remain bounded and complete for active force");

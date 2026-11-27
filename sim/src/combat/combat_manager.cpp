@@ -75,9 +75,9 @@ InterceptSolution InterceptCalculator::calculate_intercept(
 
 CombatManager::CombatManager() {}
 
-void CombatManager::update(Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager) {
-    resolve_fire(delta_ms, spatial_grid, component_manager);
-    projectile_manager_.update(delta_ms, spatial_grid, component_manager);
+void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager) {
+    resolve_fire(spatial_grid, component_manager);
+    projectile_manager_.update(spatial_grid, component_manager);
 }
 
 void CombatManager::register_entity(EntityId entity) {
@@ -276,10 +276,9 @@ FireSolution CombatManager::calculate_fire_solution(
 }
 
 void CombatManager::resolve_fire(
-    Coord delta_ms, SpatialGrid& spatial_grid, ComponentManager& component_manager
+    SpatialGrid& spatial_grid, ComponentManager& component_manager
 ) {
     auto entities = spatial_grid.query_all();
-    const uint32_t ticks_passed = delta_ms > 0 ? static_cast<uint32_t>(delta_ms) / mow::sim::kTickMilliseconds : 0;
     
     bool have_live_faction = false;
     bool have_opposing_factions = false;
@@ -307,7 +306,7 @@ void CombatManager::resolve_fire(
         }
 
         auto* weapon = component_manager.get_component<Weapon>(entity_id);
-        if (weapon) weapon->cooldown_ticks -= std::min(weapon->cooldown_ticks, ticks_passed);
+        if (weapon && weapon->cooldown_ticks > 0) --weapon->cooldown_ticks;
     }
 
     if (!have_opposing_factions) {

@@ -76,7 +76,7 @@ void write_order_state(ByteWriter& out, const OrderState& s) {
     for (const auto& [id, flight] : s.recon_flights) {
         out.u32(id);
         put_f32(out, flight.x); put_f32(out, flight.y);
-        put_f32(out, flight.loiter_ms);
+        out.u32(flight.loiter_ticks_left);
         out.boolean(flight.on_station);
         out.boolean(flight.leaving);
         out.u32(flight.next_leg_tick);
@@ -153,7 +153,7 @@ bool read_order_state(ByteReader& in, OrderState& s) {
         const EntityId id = in.u32();
         ReconFlight flight;
         flight.x = get_f32(in); flight.y = get_f32(in);
-        flight.loiter_ms = get_f32(in);
+        flight.loiter_ticks_left = in.u32();
         flight.on_station = in.boolean();
         flight.leaving = in.boolean();
         flight.next_leg_tick = in.u32();

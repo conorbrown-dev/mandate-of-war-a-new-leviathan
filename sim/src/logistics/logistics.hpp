@@ -5,6 +5,7 @@
 #include <map>
 #include <tuple>
 
+#include "mow/sim/ticks.hpp"
 #include "ecs/entity.hpp"
 #include "pathfinding/pathfinding.hpp"
 #include "ecs/components/airbase.hpp"
@@ -63,8 +64,8 @@ public:
     void clear_intelligence_memory(EntityId entity_id);
 
     // Endurance updates
-    void update_aircraft_endurance(EntityId aircraft_id, float delta_ms);
-    void update_naval_endurance(EntityId vessel_id, float delta_ms);
+    void update_aircraft_endurance(EntityId aircraft_id);   // one tick
+    void update_naval_endurance(EntityId vessel_id);       // one tick
 
     // Resupply
     void resupply_naval_vessel(EntityId vessel_id, float amount);
@@ -99,7 +100,7 @@ public:
 
     // Batch recovery for performance
     void batch_safe_return_check(const std::vector<EntityId>& aircraft_ids, const Pathfinding& pathfinding);
-    void update_all(float delta_ms);
+    void update_all();   // one tick
     void reset();
 
     // Counters for state verification
@@ -124,7 +125,7 @@ private:
     struct RunwayOperation {
         EntityId aircraft_id = INVALID_ENTITY;
         RunwayOperationType type = RunwayOperationType::TAKEOFF;
-        float remaining_ms = 0.0f;
+        uint32_t remaining_ticks = 0;
     };
 
     struct FlightDeckOperations {
@@ -178,8 +179,8 @@ private:
     size_t facility_lookup_cache_hits_ = 0;
     size_t facility_lookup_cache_misses_ = 0;
 
-    void update_flight_deck_operations(float delta_ms);
-    void update_recovering_aircraft(EntityId facility_id, FlightDeckOperations& operations, float delta_ms);
+    void update_flight_deck_operations();
+    void update_recovering_aircraft(EntityId facility_id, FlightDeckOperations& operations);
     void update_queue_slots(FlightDeckOperations& operations);
     Airbase* get_flight_deck(EntityId facility_id) const;
     bool carrier_has_available_recovery_slot(EntityId carrier_id) const;
@@ -193,7 +194,7 @@ private:
     static bool has_safe_return_reserves(const Aircraft& aircraft, const SafeReturnEstimate& estimate);
     void apply_safe_return_diagnostics(Aircraft& aircraft, const SafeReturnEstimate& estimate) const;
 
-    static constexpr float RUNWAY_OPERATION_MS = 1000.0f;
+    static constexpr uint32_t RUNWAY_OPERATION_TICKS = mow::sim::kTicksPerSecond;
     static constexpr float FACILITY_LOOKUP_CELL_SIZE = 128.0f;
     static constexpr float SAFE_RETURN_CACHE_DISTANCE = 25.0f;
     static constexpr float SAFE_RETURN_DISTANCE_RESERVE = 25.0f;

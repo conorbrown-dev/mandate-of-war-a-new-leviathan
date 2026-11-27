@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "ticks.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/components/territorial_control.hpp"
 #include "logistics/logistics.hpp"
@@ -80,7 +81,7 @@ TEST(port_network_state_is_fully_written) {
     check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->hp -= 1.0f; }), "port hit points");
     check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->destroyed = true; }), "ruins");
     check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->claimant = 2; }), "claimant");
-    check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->hold_ms = 99.0f; }), "capture progress");
+    check(change_is_visible<Net>(setup, [](Net& n) { n.mutable_port(4)->hold_ticks = 99; }), "capture progress");
 }
 
 TEST(control_point_reinforcement_and_requisition_state_are_fully_written) {
@@ -90,7 +91,7 @@ TEST(control_point_reinforcement_and_requisition_state_are_fully_written) {
     };
     check(!change_is_visible<Battle>(battle_setup, [](Battle&) {}), "battle: untouched matches");
     check(change_is_visible<Battle>(battle_setup, [](Battle& b) {
-        b.update(1000.0f, {ControlPointUnitPresence{FactionId::ELITE_PRECISION, 1.0f, 1.0f}});
+        for_ms(1000, [&b] { b.update({ControlPointUnitPresence{FactionId::ELITE_PRECISION, 1.0f, 1.0f}}); });
     }), "a point being captured");
     check(change_is_visible<Battle>(battle_setup, [](Battle& b) { b.reset(); }), "a reset battle");
 
@@ -113,7 +114,7 @@ TEST(road_terrain_and_territory_state_are_fully_written) {
     const auto none_roads = [](Roads&) {};
     check(change_is_visible<Roads>(none_roads, [](Roads& r) { r.add_completed(0.0f, 0.0f, 100.0f, 0.0f, 18.0f); }), "a road");
     check(change_is_visible<Roads>([](Roads& r) { r.queue(7, FactionId::MASS_WARFARE, 0.0f, 0.0f, 100.0f, 0.0f, 10.0f); },
-                                   [](Roads& r) { r.update(1000.0f); }), "road build progress");
+                                   [](Roads& r) { for_ms(1000, [&r] { r.update(); }); }), "road build progress");
 
     using Ground = Terrain;
     const auto none_terrain = [](Ground&) {};

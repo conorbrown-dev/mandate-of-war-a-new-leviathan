@@ -1,3 +1,4 @@
+#include "ticks.hpp"
 #include "test_framework.hpp"
 #include "drive.hpp"
 #include <cmath>
@@ -167,10 +168,10 @@ TEST(aircraft_endurance_update) {
     
     auto* aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
     
-    manager.update_aircraft_endurance(aircraft_id, 1000.0f);
+    for_ms(1000, [&] { manager.update_aircraft_endurance(aircraft_id); });
     
     aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
-    if (aircraft_ptr->fuel != 49.5f)
+    if (std::abs(aircraft_ptr->fuel - 49.5f) > 0.001f)
         throw std::runtime_error("aircraft_endurance_update");
 }
 
@@ -192,7 +193,7 @@ TEST(aircraft_endurance_crash) {
     
     auto* aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
     
-    manager.update_aircraft_endurance(aircraft_id, 1000.0f);
+    for_ms(1000, [&] { manager.update_aircraft_endurance(aircraft_id); });
     
     aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
     if (aircraft_ptr->status != Aircraft::Status::CRASHED)
@@ -215,7 +216,7 @@ TEST(naval_vessel_endurance_stranded) {
     
     auto* vessel_ptr = component_manager.get_component<NavalVessel>(naval_vessel_id);
     
-    manager.update_naval_endurance(naval_vessel_id, 1000.0f);
+    for_ms(1000, [&] { manager.update_naval_endurance(naval_vessel_id); });
     
     vessel_ptr = component_manager.get_component<NavalVessel>(naval_vessel_id);
     if (!vessel_ptr->is_stranded)
@@ -388,7 +389,7 @@ TEST(fixed_wing_airbase_lifecycle) {
 
     if (!manager.queue_aircraft_for_takeoff(aircraft_id, airbase_id))
         throw std::runtime_error("fixed_wing_takeoff_queue_rejected");
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     auto* aircraft_ptr = component_manager.get_component<Aircraft>(aircraft_id);
     if (!aircraft_ptr || aircraft_ptr->status != Aircraft::Status::QUEUED_FOR_TAKEOFF ||
         manager.takeoff_queue_size(airbase_id) != 1 || manager.active_runway_operations(airbase_id) != 0 ||
@@ -397,11 +398,11 @@ TEST(fixed_wing_airbase_lifecycle) {
 
     if (!manager.set_airbase_runway_usable(airbase_id, true))
         throw std::runtime_error("runway_repair_update_failed");
-    manager.update_all(50.0f);
+    manager.update_all();
     if (aircraft_ptr->status != Aircraft::Status::TAKING_OFF ||
         manager.active_runway_operations(airbase_id) != 1)
         throw std::runtime_error("takeoff_did_not_start");
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     if (aircraft_ptr->status != Aircraft::Status::AIRBORNE ||
         aircraft_ptr->mission != Aircraft::Mission::PATROL)
         throw std::runtime_error("takeoff_did_not_reach_mission_state");
@@ -423,16 +424,16 @@ TEST(fixed_wing_airbase_lifecycle) {
         aircraft_ptr->status != Aircraft::Status::QUEUED_FOR_LANDING)
         throw std::runtime_error("aircraft_landing_queue_failed");
 
-    manager.update_all(50.0f);
+    manager.update_all();
     if (aircraft_ptr->status != Aircraft::Status::LANDING)
         throw std::runtime_error("landing_did_not_start");
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     if (aircraft_ptr->status != Aircraft::Status::RECOVERING ||
         aircraft_ptr->x != airbase.x || aircraft_ptr->y != airbase.y)
         throw std::runtime_error("landing_did_not_enter_recovery");
 
     const float fuel_before_service = aircraft_ptr->fuel;
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     auto* airbase_ptr = component_manager.get_component<Airbase>(airbase_id);
     if (aircraft_ptr->status != Aircraft::Status::ON_GROUND ||
         aircraft_ptr->fuel != aircraft_ptr->max_fuel ||
@@ -468,14 +469,14 @@ TEST(airbase_runway_capacity_is_fifo) {
             throw std::runtime_error("fifo_aircraft_queue_failed");
     }
 
-    manager.update_all(50.0f);
+    manager.update_all();
     auto* first = component_manager.get_component<Aircraft>(31);
     auto* second = component_manager.get_component<Aircraft>(32);
     if (first->status != Aircraft::Status::TAKING_OFF ||
         second->status != Aircraft::Status::QUEUED_FOR_TAKEOFF || second->queue_slot != 0)
         throw std::runtime_error("runway_queue_not_fifo");
 
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     if (first->status != Aircraft::Status::AIRBORNE ||
         second->status != Aircraft::Status::TAKING_OFF ||
         manager.active_runway_operations(airbase_id) != 1)
@@ -510,7 +511,7 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     aircraft.max_material = 2.0f;
     aircraft.material_consumption_rate = 0.5f;
     aircraft.cruise_speed = 100.0f;
-    aircraft.max_airborne_time_ms = 5000.0f;
+    aircraft.max_airborne_ticks = 100;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     component_manager.add_component<Aircraft>(42, aircraft);
@@ -571,7 +572,7 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     aircraft.max_material = 10.0f;
     aircraft.material_consumption_rate = 1.0f;
     aircraft.cruise_speed = 100.0f;
-    aircraft.max_airborne_time_ms = 10000.0f;
+    aircraft.max_airborne_ticks = 200;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
@@ -580,18 +581,18 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft_entity.id);
     if (!aircraft_ptr || std::abs(aircraft_ptr->fuel - 19.5f) > 0.001f ||
         std::abs(aircraft_ptr->material - 9.75f) > 0.001f ||
-        std::abs(aircraft_ptr->airborne_time_ms - 250.0f) > 0.001f ||
+        aircraft_ptr->airborne_ticks != 5 ||
         aircraft_ptr->closest_recovery_facility != 50 || !aircraft_ptr->safe_return ||
         simulation.logistics_manager().safe_return_cache_hits() == 0)
         throw std::runtime_error("simulation_aircraft_range_update_failed");
 
     const float airborne_fuel = aircraft_ptr->fuel;
     const float airborne_material = aircraft_ptr->material;
-    const float airborne_time = aircraft_ptr->airborne_time_ms;
+    const uint32_t airborne_ticks = aircraft_ptr->airborne_ticks;
     aircraft_ptr->status = Aircraft::Status::ON_GROUND;
     simulation.step();
     if (aircraft_ptr->fuel != airborne_fuel || aircraft_ptr->material != airborne_material ||
-        aircraft_ptr->airborne_time_ms != airborne_time)
+        aircraft_ptr->airborne_ticks != airborne_ticks)
         throw std::runtime_error("grounded_aircraft_consumed_endurance");
 }
 
@@ -695,7 +696,7 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
     aircraft.material = 100.0f;
     aircraft.max_material = 100.0f;
     aircraft.cruise_speed = 100.0f;
-    aircraft.max_airborne_time_ms = 100.0f;
+    aircraft.max_airborne_ticks = 2;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
@@ -807,7 +808,7 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     first.ammunition = 10.0f;
     first.max_ammunition = 10.0f;
     first.cruise_speed = 100.0f;
-    first.max_airborne_time_ms = 10000.0f;
+    first.max_airborne_ticks = 200;
     first.status = Aircraft::Status::ON_GROUND;
     first.mission = Aircraft::Mission::REFUEL;
     first.type = Aircraft::Type::CONVENTIONAL;
@@ -845,11 +846,11 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     if (!manager.queue_aircraft_for_takeoff(first_aircraft_id, carrier_id) ||
         manager.takeoff_queue_size(carrier_id) != 1 || carrier_ptr->launch_queue_size != 1)
         throw std::runtime_error("carrier_launch_queue_failed");
-    manager.update_all(50.0f);
+    manager.update_all();
     if (first_ptr->status != Aircraft::Status::TAKING_OFF ||
         manager.active_runway_operations(carrier_id) != 1 || carrier_ptr->deck_occupancy != 1)
         throw std::runtime_error("carrier_launch_did_not_start");
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     if (first_ptr->status != Aircraft::Status::AIRBORNE ||
         manager.carrier_deck_occupancy(carrier_id) != 0 || carrier_ptr->deck_occupancy != 0)
         throw std::runtime_error("carrier_launch_did_not_free_capacity");
@@ -879,17 +880,17 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
         manager.queue_aircraft_for_landing(second_aircraft_id, carrier_id))
         throw std::runtime_error("carrier_recovery_overbooked");
 
-    manager.update_all(50.0f);
+    manager.update_all();
     if (first_ptr->status != Aircraft::Status::LANDING)
         throw std::runtime_error("carrier_recovery_did_not_start");
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     if (first_ptr->status != Aircraft::Status::RECOVERING ||
         manager.carrier_deck_occupancy(carrier_id) != 1 ||
         manager.carrier_recovery_reservations(carrier_id) != 0)
         throw std::runtime_error("carrier_recovery_did_not_store_aircraft");
 
     const float fuel_before_service = first_ptr->fuel;
-    manager.update_all(1000.0f);
+    for_ms(1000, [&] { manager.update_all(); });
     if (first_ptr->status != Aircraft::Status::ON_GROUND ||
         first_ptr->fuel != first_ptr->max_fuel ||
         first_ptr->material != first_ptr->max_material ||

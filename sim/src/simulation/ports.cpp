@@ -15,7 +15,7 @@ bool PortNetwork::add(const Port& port) {
         !is_finite(port.berth_y) || !is_finite(port.entry_x) || !is_finite(port.entry_y)) return false;
     Port stored = port;
     stored.claimant = -1;
-    stored.hold_ms = 0.0f;
+    stored.hold_ticks = 0;
     ports_[stored.id] = stored;
     return true;
 }
@@ -30,7 +30,7 @@ bool PortNetwork::set_owner(uint32_t id, int owner) {
     if (found == ports_.end() || !valid_owner(owner)) return false;
     found->second.owner = owner;
     found->second.claimant = -1;
-    found->second.hold_ms = 0.0f;
+    found->second.hold_ticks = 0;
     return true;
 }
 
@@ -55,9 +55,8 @@ std::vector<uint32_t> PortNetwork::owned_by(int faction) const {
     return owned;
 }
 
-std::vector<uint32_t> PortNetwork::update(float delta_ms, const std::vector<PortPresence>& ground_units) {
+std::vector<uint32_t> PortNetwork::update(const std::vector<PortPresence>& ground_units) {
     std::vector<uint32_t> changed;
-    if (!is_finite(delta_ms) || delta_ms <= 0.0f) return changed;
     for (auto& [id, port] : ports_) {
         unsigned present = 0;
         for (const auto& unit : ground_units) {
@@ -73,19 +72,18 @@ std::vector<uint32_t> PortNetwork::update(float delta_ms, const std::vector<Port
         if (sole >= 0 && sole != port.owner) {
             if (port.claimant != sole) {
                 port.claimant = sole;
-                port.hold_ms = 0.0f;
+                port.hold_ticks = 0;
             }
-            port.hold_ms += delta_ms;
-            if (port.hold_ms >= kPortHoldSeconds * 1000.0f) {
+            if (++port.hold_ticks >= kPortHoldTicks) {
                 port.owner = sole;
                 port.claimant = -1;
-                port.hold_ms = 0.0f;
+                port.hold_ticks = 0;
                 changed.push_back(id);
             }
         } else {
             // Nobody there, the owner is there, or both sides are: the claim fades.
-            port.hold_ms = std::max(0.0f, port.hold_ms - delta_ms);
-            if (port.hold_ms <= 0.0f) port.claimant = -1;
+            if (port.hold_ticks > 0) --port.hold_ticks;
+            if (port.hold_ticks == 0) port.claimant = -1;
         }
     }
     return changed;

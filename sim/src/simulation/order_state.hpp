@@ -28,7 +28,7 @@ struct PatrolOrder {
 struct ReconFlight {
     float x = 0.0f;
     float y = 0.0f;
-    float loiter_ms = 0.0f;
+    uint32_t loiter_ticks_left = 0;
     bool on_station = false;
     bool leaving = false;
     uint32_t next_leg_tick = 0;

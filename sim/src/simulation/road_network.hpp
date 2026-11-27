@@ -48,8 +48,8 @@ public:
                Coord end_x, Coord end_y, Coord build_time_seconds);
     // A finished road that belongs to nobody (scenery the map starts with).
     bool add_completed(Coord start_x, Coord start_y, Coord end_x, Coord end_y, Coord width);
-    // Advances every road under construction by delta_ms of build time (one tick is 50).
-    std::vector<RoadSegment> update(Coord delta_ms);
+    // Advances every road under construction by one tick of build time.
+    std::vector<RoadSegment> update();
     void reset();
 
     const std::vector<RoadSegment>& segments() const { return segments_; }

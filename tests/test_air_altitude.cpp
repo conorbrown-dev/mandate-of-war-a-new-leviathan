@@ -43,7 +43,7 @@ Duel duel(UnitType target_type, UnitType shooter_type) {
     size_t shots = 0;
     for (int step = 0; step < 100; ++step) {
         const size_t before = combat.projectile_manager().total_spawned();
-        combat.update(50.0f, s.spatial_grid(), s.component_manager());
+        combat.update(s.spatial_grid(), s.component_manager());
         shots += combat.projectile_manager().total_spawned() - before;
     }
     const auto* health = s.component_manager().get_component<Health>(target);
@@ -129,11 +129,11 @@ TEST(stray_ground_fire_passes_under_strategic_recon) {
     auto& cm = s.component_manager();
     auto& projectiles = s.combat_manager().projectile_manager();
     projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 50.0f, 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
-    projectiles.update(50.0f, s.spatial_grid(), cm);
+    projectiles.update(s.spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current == cm.get_component<Health>(recon)->max,
             "an anti-air burst with the default ceiling does not hit strategic recon overhead");
     projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 50.0f, 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true, 30000.0f);
-    projectiles.update(50.0f, s.spatial_grid(), cm);
+    projectiles.update(s.spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current < cm.get_component<Health>(recon)->max,
             "a burst from advanced anti-air does hit it");
 }

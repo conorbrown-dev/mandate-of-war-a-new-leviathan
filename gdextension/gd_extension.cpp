@@ -178,7 +178,7 @@ void economy_add_tactical_storage(int storage_id, float x, float y, float materi
                                   float power_generation_mw, float power_demand_mw);
 void economy_add_production_line(int line_id, int storage_id, float build_speed_metal, float build_speed_energy, int max_jobs);
 void economy_enqueue_construction(int line_id, int entity_id, int type, float metal_cost, float energy_cost, float metal_per_tick, float energy_per_tick);
-void economy_update_all(float delta_ms);
+void economy_update_all();
 int economy_get_resource_node_count();
 bool economy_get_resource_node_info(int node_id, float* out_x, float* out_y, float* out_amount, int* out_type);
 bool economy_get_tactical_resources(int storage_id, float* out_materials, float* out_materials_capacity,
@@ -200,7 +200,7 @@ int simulation_get_unit_is_dead(int entity_id);
     int combat_get_unit_faction_id(int entity_id);
 
 void ai_init();
-void ai_update(float delta_ms);
+void ai_update();
 void ai_reset();
 void ai_set_faction_id(int faction_id);
 int ai_get_visible_unit_count();
@@ -406,8 +406,8 @@ protected:
         const auto& battle = rts::runtime_simulation()->control_point_battle();
         Dictionary state;
         state["result"] = static_cast<int>(battle.result());
-        state["hold_elapsed_ms"] = battle.hold_elapsed_ms();
-        state["hold_duration_ms"] = battle.hold_duration_ms();
+        state["hold_elapsed_ms"] = battle.hold_elapsed_ticks() * static_cast<int>(mow::sim::kTickMilliseconds);
+        state["hold_duration_ms"] = battle.hold_duration_ticks() * static_cast<int>(mow::sim::kTickMilliseconds);
         Array points;
         for (const auto& point : battle.points()) {
             Dictionary value;
@@ -722,8 +722,8 @@ protected:
             entry["length"] = line.length;
             entry["cut_x"] = line.cut_x;
             entry["cut_y"] = line.cut_y;
-            entry["repairing"] = line.repair_remaining_ms > 0.0f;
-            entry["repair_remaining_ms"] = line.repair_remaining_ms;
+            entry["repairing"] = line.repair_ticks_left > 0;
+            entry["repair_remaining_ms"] = static_cast<double>(line.repair_ticks_left) * mow::sim::kTickMilliseconds;
             entry["repair_cost"] = grid.repair_cost(id);
             entry["repair_seconds"] = grid.repair_seconds(id);
             // Only this side's own errands: the enemy's moves are not shown.
@@ -783,7 +783,8 @@ protected:
         state["reason"] = delivery_refusal_.is_empty() ? String(delivery.reason().c_str()) : delivery_refusal_;
         state["x"] = delivery.zone_x(); state["y"] = delivery.zone_y(); state["radius"] = delivery.zone_radius();
         state["delivery_x"] = delivery.selected_x(); state["delivery_y"] = delivery.selected_y();
-        state["elapsed_ms"] = delivery.elapsed_ms(); state["duration_ms"] = delivery.package().delivery_duration_ms;
+        state["elapsed_ms"] = static_cast<double>(delivery.elapsed_ticks()) * mow::sim::kTickMilliseconds;
+        state["duration_ms"] = static_cast<double>(delivery.package().delivery_ticks) * mow::sim::kTickMilliseconds;
         state["material_cost"] = delivery.package().material_cost;
         state["unit_type"] = static_cast<int>(delivery.package().unit_type);
         return state;
@@ -1524,7 +1525,7 @@ public:
             entry["entry"] = Vector2(port.entry_x, port.entry_y);
             entry["owner"] = port.owner;
             entry["claimant"] = port.claimant;
-            entry["hold"] = std::clamp(static_cast<double>(port.hold_ms) / (rts::kPortHoldSeconds * 1000.0), 0.0, 1.0);
+            entry["hold"] = std::clamp(static_cast<double>(port.hold_ticks) / rts::kPortHoldTicks, 0.0, 1.0);
             entry["hp"] = port.hp;
             entry["max_hp"] = rts::kPortMaxHealth;
             entry["destroyed"] = port.destroyed;
@@ -1958,8 +1959,8 @@ public:
         );
     }
 
-    void economy_update_all(double delta_ms) {
-        ::economy_update_all(static_cast<float>(delta_ms));
+    void economy_update_all() {
+        ::economy_update_all();
     }
 
     void destroy_unit(int64_t entity_id) const {
@@ -2208,8 +2209,8 @@ public:
         ::ai_init();
     }
 
-    void ai_update(double delta_ms) {
-        ::ai_update(static_cast<float>(delta_ms));
+    void ai_update() {
+        ::ai_update();
     }
 
     void ai_reset() {

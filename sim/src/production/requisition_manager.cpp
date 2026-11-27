@@ -62,7 +62,7 @@ bool RequisitionManager::validate_destination(Simulation& simulation, FactionId 
     return true;
 }
 
-void RequisitionManager::update(float delta_ms, ProductionManager& production_manager, Simulation& simulation) {
+void RequisitionManager::update(ProductionManager& production_manager, Simulation& simulation) {
     for (auto& order : orders_) {
         if (!order.in_progress && !order.completed && !order.cancelled) {
             if (!validate_destination(simulation, order.faction_id, order.unit_type, order.destination_x, order.destination_y)) {

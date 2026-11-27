@@ -24,8 +24,8 @@ bool ControlPointBattle::begin(const std::vector<ControlPointDefinition>& defini
     }
     player_ = player;
     enemy_ = enemy;
-    hold_duration_ms_ = hold_duration_ms;
-    hold_elapsed_ms_ = 0.0f;
+    hold_duration_ticks_ = static_cast<int32_t>(ticks_covering(hold_duration_ms));
+    hold_elapsed_ticks_ = 0;
     player_has_held_all_points_ = false;
     result_ = ControlPointBattleResult::ACTIVE;
     return true;
@@ -33,16 +33,16 @@ bool ControlPointBattle::begin(const std::vector<ControlPointDefinition>& defini
 
 void ControlPointBattle::reset() {
     points_.clear();
-    hold_elapsed_ms_ = 0.0f;
-    hold_duration_ms_ = 0.0f;
+    hold_elapsed_ticks_ = 0;
+    hold_duration_ticks_ = 0;
     player_has_held_all_points_ = false;
     result_ = ControlPointBattleResult::INACTIVE;
 }
 
-void ControlPointBattle::update(float delta_ms, const std::vector<ControlPointUnitPresence>& units) {
-    if (result_ != ControlPointBattleResult::ACTIVE || !is_finite(delta_ms) || delta_ms <= 0.0f) return;
+void ControlPointBattle::update(const std::vector<ControlPointUnitPresence>& units) {
+    if (result_ != ControlPointBattleResult::ACTIVE) return;
 
-    const float delta_progress = kCaptureRatePerUnitPerSecond * (delta_ms / 1000.0f);
+    const auto delta_progress = kCaptureRatePerUnitPerSecond * kTickSeconds;
     bool player_holding_all = true;
     bool enemy_holding_all = true;
     for (auto& point : points_) {
@@ -80,15 +80,15 @@ void ControlPointBattle::update(float delta_ms, const std::vector<ControlPointUn
 
     if (player_holding_all) {
         player_has_held_all_points_ = true;
-        hold_elapsed_ms_ += delta_ms;
+        ++hold_elapsed_ticks_;
     } else if (enemy_holding_all && player_has_held_all_points_) {
-        hold_elapsed_ms_ -= delta_ms;
+        --hold_elapsed_ticks_;
     } else {
-        hold_elapsed_ms_ = 0.0f;
+        hold_elapsed_ticks_ = 0;
     }
 
-    if (hold_elapsed_ms_ >= hold_duration_ms_) result_ = ControlPointBattleResult::VICTORY;
-    if (hold_elapsed_ms_ <= -hold_duration_ms_) result_ = ControlPointBattleResult::DEFEAT;
+    if (hold_elapsed_ticks_ >= hold_duration_ticks_) result_ = ControlPointBattleResult::VICTORY;
+    if (hold_elapsed_ticks_ <= -hold_duration_ticks_) result_ = ControlPointBattleResult::DEFEAT;
 }
 
 } // namespace rts

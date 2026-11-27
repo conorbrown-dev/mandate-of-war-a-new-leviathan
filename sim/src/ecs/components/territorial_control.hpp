@@ -153,7 +153,7 @@ public:
     
     // Lifecycle
     void reset();
-    void update(float delta_ms);
+    void update();   // one tick
     
 private:
     struct InstallationData {
