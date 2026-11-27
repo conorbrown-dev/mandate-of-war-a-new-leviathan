@@ -4,6 +4,12 @@
 #include "ecs/components/factions.hpp"
 #include "simulation/simulation.hpp"
 
+namespace {
+// Whole metres and eighths of a metre, which every number in these tests is.
+constexpr mow::sim::Fixed metres(int whole) { return mow::sim::Fixed::from_int(whole); }
+constexpr mow::sim::Fixed eighths(int count) { return mow::sim::Fixed::from_raw(count * (mow::sim::Fixed::kOneRaw / 8)); }
+}  // namespace
+
 TEST(territorial_control_state_transitions) {
     using namespace rts;
     
@@ -164,7 +170,7 @@ TEST(zone_progression_methods) {
     TerritorialControlManager manager;
     
     // Add test zones
-    manager.assign_zone(0.0f, 0.0f, 50.0f, ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
+    manager.assign_zone(metres(0), metres(0), metres(50), ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
     
     bool can_progress = manager.can_progress_to(ZoneType::RECONZONE, ZoneType::SEIZUREZONE);
     if (!can_progress) {
@@ -181,18 +187,18 @@ TEST(zone_progression_methods) {
         throw std::runtime_error("Should not be able to regress to earlier zone");
     }
     
-    float rate = manager.calculate_progress_rate(ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
-    if (rate <= 0.0f) {
+    Amount rate = manager.calculate_progress_rate(ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
+    if (rate != Amount::from_ratio(15, 10)) {
         throw std::runtime_error("Progress rate should be positive");
     }
     
     rate = manager.calculate_progress_rate(ZoneType::SEIZUREZONE, FactionId::MASS_WARFARE);
-    if (rate <= 0.0f) {
+    if (rate != Amount::from_ratio(8, 10)) {
         throw std::runtime_error("Progress rate should be positive");
     }
     
     rate = manager.calculate_progress_rate(ZoneType::ESTABLISHMENTZONE, FactionId::INDUSTRIAL_EXPERIMENTAL);
-    if (rate <= 0.0f) {
+    if (rate != Amount::from_ratio(5, 10)) {
         throw std::runtime_error("Progress rate should be positive");
     }
 }
@@ -234,33 +240,33 @@ TEST(fob_construction_progress_completes_deterministically) {
     using namespace rts;
 
     TerritorialControlManager manager;
-    manager.add_installation(20.0f, 30.0f, InstallationType::FORWARD_OPERATING_BASE,
+    manager.add_installation(metres(20), metres(30), InstallationType::FORWARD_OPERATING_BASE,
                               FactionId::INDUSTRIAL_EXPERIMENTAL);
 
-    const auto initial = manager.get_installation_at(20.0f, 30.0f);
-    if (initial.active || !initial.constructing || initial.construction_progress != 0.0f ||
-        initial.construction_cost != 500.0f) {
+    const auto initial = manager.get_installation_at(metres(20), metres(30));
+    if (initial.active || !initial.constructing || initial.construction_progress != mow::sim::Fixed::zero() ||
+        initial.construction_cost != Amount::from_int(500)) {
         throw std::runtime_error("FOB should start as a paid, inactive construction");
     }
 
     for_ms(5000, [&] { manager.update(); });
-    const auto halfway = manager.get_installation_at(20.0f, 30.0f);
-    if (halfway.active || !halfway.constructing || halfway.construction_progress < 0.49f ||
-        halfway.construction_progress > 0.51f) {
+    const auto halfway = manager.get_installation_at(metres(20), metres(30));
+    if (halfway.active || !halfway.constructing ||
+        halfway.construction_progress != mow::sim::Fixed::from_ratio(1, 2)) {
         throw std::runtime_error("FOB should report deterministic halfway progress");
     }
 
-    // The progress is a floating-point sum of 0.005 a tick, which after 200 ticks is just short of
-    // 1, so the game finishes it on tick 201. (This test used to pass two 5-second steps, which hid
-    // that.) Whether to count whole ticks instead is a rule change for S24.
+    // Assembly takes one tick more than the nominal ten seconds, as the old float sum of 0.005 a
+    // tick did (kFobBuildTicks). (This test used to pass two 5-second steps, which hid that.)
     for_ms(5000, [&] { manager.update(); });
-    const auto nearly = manager.get_installation_at(20.0f, 30.0f);
-    if (nearly.active || !nearly.constructing || nearly.construction_progress < 0.9999f) {
+    const auto nearly = manager.get_installation_at(metres(20), metres(30));
+    if (nearly.active || !nearly.constructing ||
+        nearly.construction_progress != mow::sim::Fixed::from_raw(mow::sim::Fixed::kOneRaw - 1)) {
         throw std::runtime_error("FOB should still be a hair short after 200 ticks");
     }
     manager.update();
-    const auto complete = manager.get_installation_at(20.0f, 30.0f);
-    if (!complete.active || complete.constructing || complete.construction_progress != 1.0f) {
+    const auto complete = manager.get_installation_at(metres(20), metres(30));
+    if (!complete.active || complete.constructing || complete.construction_progress != mow::sim::Fixed::one()) {
         throw std::runtime_error("FOB should become active exactly at completion");
     }
 }
@@ -283,4 +289,63 @@ TEST(fob_install_command_requires_construction_capability) {
                                            InstallationType::FORWARD_OPERATING_BASE) != 1) {
         throw std::runtime_error("engineering unit with CONSTRUCT_FOB should be accepted");
     }
+}
+
+// Pins when a forward operating base ordered in play becomes usable: 10 s nominal, one tick late
+// (the old float progress sum fell just short on tick 200).
+TEST(fob_ordered_in_play_is_usable_on_the_201st_tick_of_construction) {
+    using namespace rts;
+
+    Simulation simulation;
+    simulation.start();
+    simulation.initialize_faction(FactionId::INDUSTRIAL_EXPERIMENTAL, 0.0f, 0.0f);
+    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(
+        5.0f, 0.0f, UnitType::INDUSTRIAL_ENGINEERING, FactionId::INDUSTRIAL_EXPERIMENTAL));
+    if (simulation.issue_install_commands({engineer}, FactionId::INDUSTRIAL_EXPERIMENTAL, 20.0f, 30.0f,
+                                          InstallationType::FORWARD_OPERATING_BASE) != 1) {
+        throw std::runtime_error("the install order should be accepted");
+    }
+    const auto active = [&] {
+        return simulation.territorial_control_manager().has_active_installation(
+            FactionId::INDUSTRIAL_EXPERIMENTAL, InstallationType::FORWARD_OPERATING_BASE);
+    };
+    int ticks = 0;
+    while (!active() && ticks < 400) {
+        simulation.step();
+        ++ticks;
+    }
+    if (ticks != 201) throw std::runtime_error("FOB usable after " + std::to_string(ticks) + " steps");
+}
+
+// The edges of the installation queries: how far counts as "at" an installation, and which of two
+// equally near ones a "nearest" question names (the one added later).
+TEST(installation_query_boundaries_and_ties) {
+    using namespace rts;
+    const auto require = [](bool ok, const char* what) {
+        if (!ok) throw std::runtime_error(what);
+    };
+    const FactionId side = FactionId::ELITE_PRECISION;
+    TerritorialControlManager manager;
+    manager.add_installation(metres(-300), metres(400), InstallationType::AIRFIELD, side);
+    manager.add_installation(metres(300), metres(-400), InstallationType::AIRFIELD, side);   // as near the middle
+
+    mow::sim::Fixed x, y;
+    require(manager.get_active_installation_position_near(side, InstallationType::AIRFIELD, metres(0), metres(0), metres(500), x, y) &&
+            x == metres(300) && y == metres(-400), "of two equally near, the later one, and the limit itself counts");
+    require(!manager.get_active_installation_position_near(side, InstallationType::AIRFIELD, metres(0), metres(0), eighths(499 * 8 + 4), x, y),
+            "beyond the limit there is none");
+    require(!manager.get_active_installation_position_near(side, InstallationType::AIRFIELD, metres(0), metres(0), metres(-1), x, y),
+            "a negative limit finds nothing");
+    require(manager.get_active_installation_position_near(side, InstallationType::AIRFIELD, metres(-250), metres(400), std::nullopt, x, y) &&
+            x == metres(-300) && y == metres(400), "with no limit, the nearer one");
+    require(manager.get_active_installation_position(side, InstallationType::AIRFIELD, x, y) && x == metres(-300) && y == metres(400),
+            "without a place, the first one added");
+
+    require(manager.get_installation_at(metres(-300), eighths(401 * 8 + 4)).active, "1.5 m away is at it");
+    require(!manager.get_installation_at(metres(-300), eighths(401 * 8 + 5)).active, "further is not");
+
+    manager.remove_installation(metres(-300), metres(401), InstallationType::AIRFIELD);
+    require(manager.active_installation_count(side, InstallationType::AIRFIELD) == 2, "removing needs less than 1 m");
+    manager.remove_installation(metres(-300), eighths(400 * 8 + 7), InstallationType::AIRFIELD);
+    require(manager.active_installation_count(side, InstallationType::AIRFIELD) == 1, "within 1 m it goes");
 }

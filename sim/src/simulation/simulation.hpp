@@ -163,7 +163,7 @@ public:
     void patrol_unit(EntityId entity, Coord x, Coord y);
     void return_unit(EntityId entity);
     void build_structure(EntityId entity, Coord x, Coord y, UnitType unit_type);
-    void install_fob(EntityId entity, Coord x, Coord y, InstallationType installation_type);
+    void install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type);
     void requisition_unit(EntityId entity, Coord x, Coord y, UnitType unit_type);
     void harvest_resource(EntityId entity, Coord x, Coord y);
     bool destroy_resource_site(EntityId entity, Coord x, Coord y);
@@ -696,7 +696,7 @@ private:
     void update_ferry_flights();
     void update_air_discipline();
     bool orbit_eligible(EntityId entity) const;
-    bool nearest_friendly_airfield(FactionId faction, Coord x, Coord y, Coord& ax, Coord& ay) const;
+    bool nearest_friendly_airfield(FactionId faction, Fixed x, Fixed y, Fixed& ax, Fixed& ay) const;
     bool begin_airfield_return(EntityId entity);
     struct VisionSource { FactionId faction; Coord x, y, radius, eye_height; };
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).

@@ -73,7 +73,7 @@ TEST(unit_cap_pauses_production_without_spending_then_resumes) {
 TEST(unit_cap_rejects_reinforcement_without_charging) {
     Simulation s; s.start();
     s.create_faction_base(FactionId::ELITE_PRECISION, -100, 0);
-    s.territorial_control_manager().add_installation(-1000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.territorial_control_manager().add_installation(to_fixed(-1000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     s.set_reinforcement_resources(FactionId::ELITE_PRECISION, 600.0f, 400.0f);
     require(s.configure_reinforcement_delivery(-999.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configures");
     s.step();

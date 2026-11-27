@@ -792,9 +792,9 @@ TEST(the_ai_builds_its_own_airfield_and_its_forces_land_there) {
     float site_x = 0.0f;
     float site_y = 0.0f;
     verify(simulation.landing_site(FactionId::MASS_WARFARE, site_x, site_y), "the airfield is a landing site");
-    float field_x = 0.0f;
-    float field_y = 0.0f;
-    simulation.territorial_control_manager().get_active_installation_position(FactionId::MASS_WARFARE, InstallationType::AIRFIELD, field_x, field_y);
+    Fixed airfield_x, airfield_y;
+    simulation.territorial_control_manager().get_active_installation_position(FactionId::MASS_WARFARE, InstallationType::AIRFIELD, airfield_x, airfield_y);
+    const float field_x = to_coord(airfield_x), field_y = to_coord(airfield_y);
     verify(std::hypot(field_x - simulation.get_unit_x(match.front.enemy_post), field_y - simulation.get_unit_y(match.front.enemy_post)) < 4000.0f,
            "near its command post");
     for (int tick = 0; tick < 20 * 120 && match.ground_forces() == 0; ++tick) simulation.step();
@@ -1126,7 +1126,7 @@ struct AIFuelFront {
     explicit AIFuelFront(float fuel) {
         simulation.set_ground_fuel_burn(true);
         simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, 5000.0f, fuel);
-        simulation.territorial_control_manager().add_installation(-2000.0f, kFrontDistance, InstallationType::AIRFIELD, FactionId::MASS_WARFARE);
+        simulation.territorial_control_manager().add_installation(to_fixed(-2000.0f), to_fixed(kFrontDistance), InstallationType::AIRFIELD, FactionId::MASS_WARFARE);
         front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
     }
     float fuel() {

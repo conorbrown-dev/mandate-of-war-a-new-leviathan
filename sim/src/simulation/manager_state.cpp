@@ -39,6 +39,8 @@ namespace {
 using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
 using state_io::get_f32;
+using state_io::get_fixed;
+using state_io::put_fixed;
 using state_io::get_ids;
 using state_io::get_string;
 using state_io::plausible;
@@ -180,13 +182,13 @@ void Terrain::write(ByteWriter& out) const {
 void TerritorialControlManager::write(ByteWriter& out) const {
     out.u32(static_cast<uint32_t>(installations_.size()));
     for (const InstallationData& item : installations_) {
-        put_f32(out, item.x); put_f32(out, item.y);
+        put_fixed(out, item.x); put_fixed(out, item.y);
         out.u8(static_cast<uint8_t>(item.type));
         out.u8(static_cast<uint8_t>(item.faction));
         out.u32(item.built_tick);
         out.boolean(item.constructing);
-        put_f32(out, item.construction_progress);
-        put_f32(out, item.construction_cost);
+        out.u32(item.construction_ticks);
+        put_amount(out, item.construction_cost);
         out.u32(item.construction_started_tick);
     }
     out.u32(static_cast<uint32_t>(unit_capabilities_.size()));
@@ -197,15 +199,15 @@ void TerritorialControlManager::write(ByteWriter& out) const {
     }
     out.u32(static_cast<uint32_t>(zones_.size()));
     for (const ZoneData& zone : zones_) {
-        put_f32(out, zone.center_x); put_f32(out, zone.center_y);
-        put_f32(out, zone.radius);
+        put_fixed(out, zone.center_x); put_fixed(out, zone.center_y);
+        put_fixed(out, zone.radius);
         out.u8(static_cast<uint8_t>(zone.type));
         out.u8(static_cast<uint8_t>(zone.state));
         out.u8(static_cast<uint8_t>(zone.controlling_faction));
         out.u32(zone.entry_tick);
         out.u32(zone.last_update_tick);
-        put_f32(out, zone.security_score);
-        put_f32(out, zone.progress_value);
+        put_fixed(out, zone.security_score);
+        put_fixed(out, zone.progress_value);
         out.u32(zone.state_entry_tick);
         state_io::put_ids(out, zone.assigned_units);
     }
@@ -499,15 +501,15 @@ bool TerritorialControlManager::read(ByteReader& in) {
     unit_capabilities_.clear();
     zones_.clear();
     const uint32_t installations = in.u32();
-    if (!plausible(in, installations, 27)) return false;
+    if (!plausible(in, installations, 39)) return false;
     for (uint32_t i = 0; i < installations; ++i) {
         InstallationData item{};
-        item.x = get_f32(in); item.y = get_f32(in);
+        item.x = get_fixed(in); item.y = get_fixed(in);
         if (!get_enum(in, item.type, 7) || !get_enum(in, item.faction, kFactionValues)) return false;
         item.built_tick = in.u32();
         item.constructing = in.boolean();
-        item.construction_progress = get_f32(in);
-        item.construction_cost = get_f32(in);
+        item.construction_ticks = in.u32();
+        item.construction_cost = get_amount(in);
         item.construction_started_tick = in.u32();
         installations_.push_back(item);
     }
@@ -526,17 +528,17 @@ bool TerritorialControlManager::read(ByteReader& in) {
         if (!unit_capabilities_.emplace(unit, std::move(capabilities)).second) return false;
     }
     const uint32_t zones = in.u32();
-    if (!plausible(in, zones, 35)) return false;
+    if (!plausible(in, zones, 55)) return false;
     for (uint32_t i = 0; i < zones; ++i) {
         ZoneData zone{};
-        zone.center_x = get_f32(in); zone.center_y = get_f32(in);
-        zone.radius = get_f32(in);
+        zone.center_x = get_fixed(in); zone.center_y = get_fixed(in);
+        zone.radius = get_fixed(in);
         if (!get_enum(in, zone.type, 8) || !get_enum(in, zone.state, 6) ||
             !get_enum(in, zone.controlling_faction, kFactionValues)) return false;
         zone.entry_tick = in.u32();
         zone.last_update_tick = in.u32();
-        zone.security_score = get_f32(in);
-        zone.progress_value = get_f32(in);
+        zone.security_score = get_fixed(in);
+        zone.progress_value = get_fixed(in);
         zone.state_entry_tick = in.u32();
         if (!get_ids(in, zone.assigned_units)) return false;
         zones_.push_back(std::move(zone));

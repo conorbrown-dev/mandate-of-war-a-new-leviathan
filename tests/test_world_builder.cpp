@@ -226,7 +226,7 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::REJECTED &&
               s.reinforcement_delivery().reason() == "AIRFIELD REQUIRED FOR REINFORCEMENTS",
           "without an airfield the delivery says one is required");
-    s.territorial_control_manager().add_installation(-12500.0f, 0.0f, InstallationType::AIRFIELD, static_cast<FactionId>(0));
+    s.territorial_control_manager().add_installation(to_fixed(-12500.0f), to_fixed(0.0f), InstallationType::AIRFIELD, static_cast<FactionId>(0));
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED &&
               s.reinforcement_delivery().zone_radius() == 1200.0f && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),

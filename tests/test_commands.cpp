@@ -407,14 +407,14 @@ TEST(reinforcement_delivery_deducts_once_rejects_invalid_and_spawns_on_completio
     s.set_reinforcement_resources(FactionId::ELITE_PRECISION, 600.0f, 400.0f);
     check(!s.configure_reinforcement_delivery(20.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery rejects configuration before an airfield is active");
     s.territorial_control_manager().add_installation(
-        20.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+        to_fixed(20.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     check(s.configure_reinforcement_delivery(-999.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configures against the active airfield");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED,
           "a single airfield is selected automatically without a terrain click");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
     const Amount material_before = s.production_manager().storages().at(line).metal_storage;
     s.territorial_control_manager().add_installation(
-        2000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+        to_fixed(2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery accepts multiple active airfields");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY,
           "multiple airfields require an explicit airfield selection");
@@ -709,7 +709,7 @@ TEST(commands_runway_aircraft_ferries_in_airborne_from_outside_theater) {
                                  static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 0,
           "runway fighter remains unavailable before an airfield is active");
     s.territorial_control_manager().add_installation(
-        -15500.0f, 1000.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+        to_fixed(-15500.0f), to_fixed(1000.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 0.0f, 0.0f,
                                  static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 1,
           "active airfield accepts the paid fighter ferry request");
@@ -735,7 +735,7 @@ TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
     const float airfield_x = -15500.0f, airfield_y = 1000.0f;
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, airfield_x, airfield_y);
     s.territorial_control_manager().add_installation(
-        airfield_x, airfield_y, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+        to_fixed(airfield_x), to_fixed(airfield_y), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 12000.0f, 0.0f,
                                  static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 1,
           "fighter ferry request with a far-away destination is accepted");
@@ -767,7 +767,7 @@ static EntityId landed_ferry_fighter(Simulation& s, float airfield_x, float airf
     s.start();
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, airfield_x, airfield_y);
     s.territorial_control_manager().add_installation(
-        airfield_x, airfield_y, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+        to_fixed(airfield_x), to_fixed(airfield_y), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     s.issue_build_commands({base}, FactionId::ELITE_PRECISION, 0.0f, 0.0f,
                            static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER));
     for (int tick = 0; tick < 20 * 600; ++tick) {
@@ -1055,7 +1055,7 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
         s.start();
         const float ax = -15500.0f, ay = sign * 1000.0f;
         const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, ax, ay);
-        s.territorial_control_manager().add_installation(ax, ay, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+        s.territorial_control_manager().add_installation(to_fixed(ax), to_fixed(ay), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
         check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, ax, ay,
               static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 1, "real fighter order accepted");
         EntityId fighter = INVALID_ENTITY;
@@ -1116,7 +1116,7 @@ TEST(commands_multiple_fighters_taxi_to_distinct_apron_slots) {
     s.enable_ai(false);
     const float ax = -15500.0f, ay = 1000.0f;
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, ax, ay);
-    s.territorial_control_manager().add_installation(ax, ay, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.territorial_control_manager().add_installation(to_fixed(ax), to_fixed(ay), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     for (int i = 0; i < 2; ++i)
         check(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, ax, ay,
               static_cast<uint8_t>(UnitType::ELITE_T1_FIGHTER)) == 1, "both fighters are ordered");

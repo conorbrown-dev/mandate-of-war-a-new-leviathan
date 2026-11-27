@@ -122,8 +122,8 @@ TEST(road_terrain_and_territory_state_are_fully_written) {
 
     using Territory = TerritorialControlManager;
     const auto none_territory = [](Territory&) {};
-    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.assign_zone(0.0f, 0.0f, 50.0f, ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }), "a zone");
-    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.add_installation(5.0f, 5.0f, InstallationType::AIRFIELD, FactionId::MASS_WARFARE); }), "an installation");
+    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.assign_zone(to_fixed(0.0f), to_fixed(0.0f), to_fixed(50.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }), "a zone");
+    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.add_installation(to_fixed(5.0f), to_fixed(5.0f), InstallationType::AIRFIELD, FactionId::MASS_WARFARE); }), "an installation");
     check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.assign_capability(Entity{12}, SeizureCapability::SEIZURE); }), "a unit capability");
 
     // Capability tables are unordered maps; the bytes must not depend on their order.
@@ -192,7 +192,7 @@ TEST(sub_manager_state_is_in_the_full_simulation_hash) {
     check(hash_after([](Simulation& s) { Port p; p.id = 1; s.port_network().add(p); }) != reference, "ports");
     check(hash_after([](Simulation& s) { s.pathfinding().set_cell(5, 5, false); }) != reference, "ground pathfinding grid");
     check(hash_after([](Simulation& s) { s.naval_pathfinding().set_cell(5, 5, false); }) != reference, "naval pathfinding grid");
-    check(hash_after([](Simulation& s) { s.territorial_control().assign_zone(0.0f, 0.0f, 40.0f, ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
+    check(hash_after([](Simulation& s) { s.territorial_control().assign_zone(to_fixed(0.0f), to_fixed(0.0f), to_fixed(40.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
     check(hash_after([](Simulation& s) { s.logistics_manager().update_intelligence(8, 1.0f, 1.0f, 1); s.logistics_manager().archive_intelligence(8); }) != reference, "logistics");
     check(hash_after([](Simulation& s) { s.requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 1.0f, 1.0f, INVALID_ENTITY); }) != reference, "requisition");
     check(hash_after([](Simulation& s) { s.spatial_grid().insert(777, 1.0f, 1.0f); }) != reference, "spatial index");

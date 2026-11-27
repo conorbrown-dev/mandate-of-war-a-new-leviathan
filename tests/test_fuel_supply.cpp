@@ -47,7 +47,7 @@ struct FuelTheater {
         for (int tick = 0; tick < 4000 && owner() != 0; ++tick) simulation.step();
     }
     void add_airfield() {
-        simulation.territorial_control_manager().add_installation(-1000.0f, 0.0f,
+        simulation.territorial_control_manager().add_installation(to_fixed(-1000.0f), to_fixed(0.0f),
             InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     }
 };
@@ -169,7 +169,7 @@ TEST(fuel_shipment_is_lost_without_a_surviving_airfield) {
     FuelTheater theater;
     theater.add_airfield();
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "airfield accepts a shipment");
-    theater.simulation.territorial_control_manager().remove_installation(-1000.0f, 0.0f, InstallationType::AIRFIELD);
+    theater.simulation.territorial_control_manager().remove_installation(to_fixed(-1000.0f), to_fixed(0.0f), InstallationType::AIRFIELD);
     for (int tick = 0; tick < 20 * 400 && theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION); ++tick) theater.run(1);
     verify(theater.fuel(theater.player_base) == 0.0f, "no airfield means no delivery");
     verify(theater.simulation.fuel_supply_reason(FactionId::ELITE_PRECISION).find("LOST") != std::string::npos,

@@ -28,6 +28,7 @@
 #include "content/scenario_loader.hpp"
 #include "bridge/arguments.hpp"
 #include "bridge/session.hpp"
+#include "edge/numbers.hpp"
 #include "content/skirmish.hpp"
 #include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
@@ -232,25 +233,28 @@ protected:
         if (index < 0 || index >= static_cast<int>(zones.size())) return Array();
         const auto& zone = zones[static_cast<size_t>(index)];
         Array info;
-        info.append(zone.center_x);
-        info.append(zone.center_y);
+        info.append(rts::edge::to_float(zone.center_x));
+        info.append(rts::edge::to_float(zone.center_y));
         info.append(static_cast<int>(zone.state));
         info.append(static_cast<int>(zone.type));
-        info.append(static_cast<int>(zone.security_score));
+        info.append(static_cast<int>(zone.security_score.floor_int()));
         return info;
     }
 
     Array territory_get_installation_info(double x, double y) const {
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        if (!at_x || !at_y) return Array();
         const auto installation = rts::runtime_simulation()->territorial_control_manager()
-            .get_installation_at(static_cast<float>(x), static_cast<float>(y));
+            .get_installation_at(*at_x, *at_y);
         if (!installation.active && !installation.constructing) return Array();
         Array info;
         info.append(static_cast<int>(installation.type));
         info.append(static_cast<int>(installation.faction));
         info.append(installation.active ? 1 : 0);
         info.append(installation.constructing ? 1 : 0);
-        info.append(installation.construction_progress);
-        info.append(installation.construction_cost);
+        info.append(rts::edge::to_float(installation.construction_progress));
+        info.append(rts::edge::to_float(installation.construction_cost));
         return info;
     }
 
@@ -1458,13 +1462,14 @@ public:
         const float half_length = rts::structure_site_rules(2).footprint_y * 0.5f;
         for (const auto& installation : rts::runtime_simulation()->territorial_control_manager().active_installations()) {
             if (installation.faction == player || installation.type != rts::InstallationType::AIRFIELD) continue;
+            const float x = rts::edge::to_float(installation.x), y = rts::edge::to_float(installation.y);
             bool seen = false;
             for (const float along : {0.0f, -half_length, half_length}) {
-                seen = seen || simulation.can_see(player, installation.x, installation.y + along);
+                seen = seen || simulation.can_see(player, x, y + along);
             }
             if (!seen) continue;
-            result.append(installation.x);
-            result.append(installation.y);
+            result.append(x);
+            result.append(y);
         }
         return result;
     }

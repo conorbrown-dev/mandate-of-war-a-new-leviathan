@@ -391,9 +391,9 @@ bool Simulation::assign_move_target(EntityId entity, Coord x, Coord y, Coord rou
         aircraft && aircraft->status == Aircraft::Status::ON_GROUND && aircraft->type == Aircraft::Type::CONVENTIONAL) {
         // Parked on a strategic airfield: take off straight away.
         const auto* owner = component_manager_.get_component<Faction>(entity);
-        Coord ax = 0.0f, ay = 0.0f;
-        if (owner && nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay) &&
-            motion::within(to_fixed(ax) - to_fixed(position->x), to_fixed(ay) - to_fixed(position->y), Fixed::from_int(300)) &&
+        Fixed ax, ay;
+        if (owner && nearest_friendly_airfield(owner->faction_id, to_fixed(position->x), to_fixed(position->y), ax, ay) &&
+            motion::within(ax - to_fixed(position->x), ay - to_fixed(position->y), Fixed::from_int(300)) &&
             aircraft->fuel > Amount::zero()) {
             aircraft->status = Aircraft::Status::AIRBORNE;
             aircraft->mission = Aircraft::Mission::PATROL;
@@ -578,9 +578,9 @@ bool Simulation::set_landing_zone(FactionId faction, Coord x, Coord y) {
 }
 
 bool Simulation::landing_site(FactionId faction, Coord& x, Coord& y) const {
-    Coord airfield_x = 0.0f;
-    Coord airfield_y = 0.0f;
-    if (territorial_control_.get_active_installation_position(faction, InstallationType::AIRFIELD, airfield_x, airfield_y)) {
+    Fixed field_x, field_y;
+    if (territorial_control_.get_active_installation_position(faction, InstallationType::AIRFIELD, field_x, field_y)) {
+        const Coord airfield_x = to_coord(field_x), airfield_y = to_coord(field_y);
         // Land just clear of the airfield's runway: beyond either end of its
         // 750 m site first, then beside it, taking the nearest ground that a
         // unit can actually stand on.
@@ -1364,7 +1364,7 @@ bool Simulation::land_paradrop(const InboundForce& force) {
     return create_unit_with_type(force.drop_x, force.drop_y, force.type, force.faction) >= 0;
 }
 
-void Simulation::install_fob(EntityId entity, Coord x, Coord y, InstallationType installation_type) {
+void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {
     auto* faction = component_manager_.get_component<Faction>(entity);
     if (!faction) return;
     
@@ -1945,12 +1945,20 @@ size_t Simulation::issue_destroy_site_command(EntityId entity, FactionId faction
     return issue_commands({entity}, faction, CommandType::DESTROY_SITE, x, y);
 }
 
+namespace {
+// How near a picked place must be to a friendly airfield for reinforcements to go there.
+constexpr Fixed kAirfieldPickReach = Fixed::from_int(1000);
+}  // namespace
+
 std::string Simulation::reinforcement_zone_refusal(FactionId player, Coord x, Coord y) const {
     if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
     if (!reinforcement_delivery_.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
-    Coord airfield_x = 0.0f, airfield_y = 0.0f;
-    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y, 1000.0f,
-                                                                    airfield_x, airfield_y)) return "SELECT A FRIENDLY AIRFIELD";
+    Fixed airfield_x, airfield_y;
+    if (!is_finite(x) || !is_finite(y) ||
+        !territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, to_fixed(x), to_fixed(y),
+                                                                    kAirfieldPickReach, airfield_x, airfield_y)) {
+        return "SELECT A FRIENDLY AIRFIELD";
+    }
     return {};
 }
 
@@ -3068,7 +3076,7 @@ void Simulation::economy_phase() {
 			if (power_grid_.active())
 				power_grid_.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
             if (comp.structure_type == 2)
-                territorial_control_.add_installation(comp.x, comp.y, InstallationType::AIRFIELD, comp.faction_id);
+                territorial_control_.add_installation(to_fixed(comp.x), to_fixed(comp.y), InstallationType::AIRFIELD, comp.faction_id);
             continue;
         }
         // Factories report their storage position, but a unit spawned at that
@@ -3096,9 +3104,11 @@ void Simulation::economy_phase() {
         // already flying east. Recon flights retain their existing ingress.
         const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_seconds <= 0.0f;
         if (runway_ferry) {
-            Coord ax = comp.x, ay = comp.y;
-            if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, ax, ay))
+            Fixed field_x, field_y;
+            if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
+                const Coord ay = to_coord(field_y);
                 spawn_y = ay + (ay >= 0.0f ? 4500.0f : -4500.0f);
+            }
         }
         const auto spawned_id = create_unit_with_type(rally_x, spawn_y, comp.unit_type, comp.faction_id);
         if (arriving_aircraft && spawned_id >= 0) {
@@ -3122,8 +3132,14 @@ void Simulation::economy_phase() {
             Coord destination_x = flight_plan ? std::clamp(comp.x, pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center()) : comp.x;
             Coord destination_y = flight_plan ? std::clamp(comp.y, pathfinding_.min_world_y_center(), pathfinding_.max_world_y_center()) : comp.y;
             if (!flight_plan) {
-                // A ferried aircraft flies to its own airfield and lands there.
-                territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, destination_x, destination_y);
+                // A ferried aircraft flies to its own airfield and lands there. FerryFlight keeps
+                // the airfield as Coord and update_ferry_flights compares it for equality, so both
+                // take the territory's Fixed position through the same to_coord.
+                Fixed field_x, field_y;
+                if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
+                    destination_x = to_coord(field_x);
+                    destination_y = to_coord(field_y);
+                }
                 auto& flight = orders_.ferry_flights[static_cast<EntityId>(spawned_id)];
                 flight = {};
                 flight.airfield_x = destination_x;
@@ -3334,9 +3350,9 @@ void Simulation::release_recon_flight(EntityId entity) {
     aircraft->material_consumption_rate = to_amount(prototype->second.material_consumption_rate);
 }
 
-bool Simulation::nearest_friendly_airfield(FactionId faction, Coord x, Coord y, Coord& ax, Coord& ay) const {
+bool Simulation::nearest_friendly_airfield(FactionId faction, Fixed x, Fixed y, Fixed& ax, Fixed& ay) const {
     return territorial_control_.get_active_installation_position_near(
-        faction, InstallationType::AIRFIELD, x, y, std::numeric_limits<Coord>::max(), ax, ay);
+        faction, InstallationType::AIRFIELD, x, y, std::nullopt, ax, ay);
 }
 
 bool Simulation::orbit_eligible(EntityId entity) const {
@@ -3351,14 +3367,14 @@ bool Simulation::begin_airfield_return(EntityId entity) {
     const auto* aircraft = component_manager_.get_component<Aircraft>(entity);
     const auto* owner = component_manager_.get_component<Faction>(entity);
     const auto* position = component_manager_.get_component<Position>(entity);
-    Coord ax = 0.0f, ay = 0.0f;
+    Fixed ax, ay;
     if (!aircraft || !owner || !position || aircraft->status != Aircraft::Status::AIRBORNE ||
         aircraft->type != Aircraft::Type::CONVENTIONAL ||
-        !nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay)) return false;
+        !nearest_friendly_airfield(owner->faction_id, to_fixed(position->x), to_fixed(position->y), ax, ay)) return false;
     orders_.patrol_orders.erase(entity);
     orders_.queued_moves.erase(entity);
     orders_.ferry_flights[entity] = {false, true};
-    move_unit(entity, ax, ay);
+    move_unit(entity, to_coord(ax), to_coord(ay));
     return true;
 }
 
@@ -3375,11 +3391,11 @@ void Simulation::update_air_discipline() {
         if (!aircraft || !position || !owner || aircraft->status != Aircraft::Status::AIRBORNE ||
             aircraft->type != Aircraft::Type::CONVENTIONAL || aircraft->mission == Aircraft::Mission::RECON ||
             orders_.ferry_flights.contains(plane) || aircraft->cruise_speed <= 0.0f) continue;
-        Coord ax = 0.0f, ay = 0.0f;
-        if (!nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay)) continue;
+        Fixed ax, ay;
+        if (!nearest_friendly_airfield(owner->faction_id, to_fixed(position->x), to_fixed(position->y), ax, ay)) continue;
         // Reserve for the curved approach, straight final and rollout too.
         // A straight-line estimate sent fighters home too late to fly a circuit.
-        const auto seconds = (motion::distance_between(position->x, position->y, ax, ay) + kReserveDistance) /
+        const auto seconds = (motion::distance_between(position->x, position->y, to_coord(ax), to_coord(ay)) + kReserveDistance) /
             std::min(aircraft->cruise_speed, 120.0f) + 65.0f;
         const Fixed reserve = to_fixed(seconds * kReserveFraction + kReserveSeconds);
         const bool low_fuel = aircraft->fuel <= mow::sim::times(aircraft->fuel_consumption_rate, reserve);
@@ -3456,10 +3472,10 @@ void Simulation::update_ferry_flights() {
             finished.push_back(plane);
             continue;
         }
-        Coord airfield_x = 0.0f;
-        Coord airfield_y = 0.0f;
+        Fixed field_x, field_y;
         const bool have_airfield = !flight.leaving &&
-            nearest_friendly_airfield(owner->faction_id, position->x, position->y, airfield_x, airfield_y);
+            nearest_friendly_airfield(owner->faction_id, to_fixed(position->x), to_fixed(position->y), field_x, field_y);
+        const Coord airfield_x = to_coord(field_x), airfield_y = to_coord(field_y);
         if (!have_airfield && flight.sortie) {
             finished.push_back(plane);  // nowhere to land: back to orbiting
             continue;
@@ -3827,7 +3843,7 @@ void Simulation::update_fuel_supply() {
 
 std::string Simulation::fuel_shipment_refusal(FactionId player, bool by_sea) const {
     if (fuel_shipment(player)) return "FUEL SHIPMENT ALREADY INBOUND";
-    Coord x = 0.0f, y = 0.0f;
+    Fixed x, y;
     if (!by_sea && !territorial_control_.get_active_installation_position(player, InstallationType::AIRFIELD, x, y)) {
         return "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
     }
@@ -3853,9 +3869,8 @@ bool Simulation::request_fuel_shipment(FactionId player) {
         reason = "FUEL SHIPMENT ALREADY INBOUND";
         return false;
     }
-    Coord x = 0.0f;
-    Coord y = 0.0f;
-    if (!territorial_control_.get_active_installation_position(player, InstallationType::AIRFIELD, x, y)) {
+    Fixed field_x, field_y;
+    if (!territorial_control_.get_active_installation_position(player, InstallationType::AIRFIELD, field_x, field_y)) {
         reason = "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
         return false;
     }
@@ -3882,6 +3897,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     }
     // The cargo aircraft enters at the west map edge level with its airfield and
     // flies straight there, so anything under its path can shoot at it.
+    const Coord x = to_coord(field_x), y = to_coord(field_y);
     const EntityId transport = launch_cargo_aircraft(player, x, y);
     if (transport == INVALID_ENTITY) {
         production_manager_.update_storage(production_manager_.faction_storage(player), kFuelShipmentMaterialCost, Amount::zero());
@@ -4162,13 +4178,13 @@ bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefini
 }
 
 bool Simulation::configure_reinforcement_delivery(Coord x, Coord y, Coord radius, FactionId owner) {
-    Coord airfield_x = 0.0f;
-    Coord airfield_y = 0.0f;
+    Fixed field_x, field_y;
     const size_t airfield_count = territorial_control_.active_installation_count(owner, InstallationType::AIRFIELD);
-    if (airfield_count == 0 || !territorial_control_.get_active_installation_position(owner, InstallationType::AIRFIELD, airfield_x, airfield_y)) {
+    if (airfield_count == 0 || !territorial_control_.get_active_installation_position(owner, InstallationType::AIRFIELD, field_x, field_y)) {
         reinforcement_delivery_.reject("AIRFIELD REQUIRED FOR REINFORCEMENTS");
         return false;
     }
+    const Coord airfield_x = to_coord(field_x), airfield_y = to_coord(field_y);
     if (!reinforcement_delivery_.configure(airfield_x, airfield_y, radius, owner)) return false;
     if (airfield_count == 1) return reinforcement_delivery_.select_airfield(airfield_x, airfield_y);
     reinforcement_delivery_.require_airfield_selection();
@@ -4177,14 +4193,14 @@ bool Simulation::configure_reinforcement_delivery(Coord x, Coord y, Coord radius
 
 bool Simulation::select_reinforcement_delivery_zone(FactionId player, Coord x, Coord y) {
     if (player != reinforcement_delivery_.owner()) return false;
-    Coord airfield_x = 0.0f;
-    Coord airfield_y = 0.0f;
-    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD,
-                                                                     x, y, 1000.0f, airfield_x, airfield_y)) {
+    Fixed airfield_x, airfield_y;
+    if (!is_finite(x) || !is_finite(y) ||
+        !territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, to_fixed(x), to_fixed(y),
+                                                                    kAirfieldPickReach, airfield_x, airfield_y)) {
         reinforcement_delivery_.require_airfield_selection();
         return false;
     }
-    return reinforcement_delivery_.select_airfield(airfield_x, airfield_y);
+    return reinforcement_delivery_.select_airfield(to_coord(airfield_x), to_coord(airfield_y));
 }
 
 bool Simulation::request_reinforcement_delivery(FactionId player) {
@@ -5056,7 +5072,7 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             const Coord install_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
             const Coord install_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
             const InstallationType installation_type = static_cast<InstallationType>(cmd.extra);
-            install_fob(static_cast<EntityId>(cmd.entity_id), install_x, install_y, installation_type);
+            install_fob(static_cast<EntityId>(cmd.entity_id), to_fixed(install_x), to_fixed(install_y), installation_type);
             break;
         }
         case static_cast<uint8_t>(CommandType::REQUISITION): {

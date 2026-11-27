@@ -107,8 +107,8 @@ TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
     s.start();
     s.enable_ai(false);
     s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
-    s.territorial_control_manager().add_installation(2000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    s.territorial_control_manager().add_installation(-2000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.territorial_control_manager().add_installation(to_fixed(2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.territorial_control_manager().add_installation(to_fixed(-2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configured");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "two airfields need a choice");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);

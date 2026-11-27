@@ -3,10 +3,18 @@
 
 #include "territorial_control.hpp"
 #include "simulation/coord.hpp"
+#include "simulation/motion_math.hpp"
 
 namespace rts {
 
-void TerritorialControlManager::assign_zone(Coord x, Coord y, Coord radius, ZoneType zone_type, FactionId faction) {
+namespace {
+// Within `reach` of the zone's or query's middle, the edge included. Compared exactly, by squares.
+bool in_circle(Fixed dx, Fixed dy, Fixed reach) { return motion::within(dx, dy, mow::sim::abs(reach)); }
+// How near an installation must be to a place to bear on its security or its zone.
+constexpr Fixed kZoneInstallationReach = Fixed::from_int(10);
+}  // namespace
+
+void TerritorialControlManager::assign_zone(Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction) {
     ZoneData zone;
     zone.center_x = x;
     zone.center_y = y;
@@ -18,11 +26,9 @@ void TerritorialControlManager::assign_zone(Coord x, Coord y, Coord radius, Zone
     zones_.push_back(zone);
 }
 
-void TerritorialControlManager::update_zone_state(Coord x, Coord y, Coord radius, TerritorialControlState state) {
+void TerritorialControlManager::update_zone_state(Fixed x, Fixed y, Fixed radius, TerritorialControlState state) {
     for (auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= radius * radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, radius)) {
             zone.state = state;
             if (state == TerritorialControlState::CLAIMED && zone.entry_tick == 0) {
                 zone.entry_tick = 0;
@@ -31,33 +37,27 @@ void TerritorialControlManager::update_zone_state(Coord x, Coord y, Coord radius
     }
 }
 
-ZoneType TerritorialControlManager::get_zone_at(Coord x, Coord y) const {
+ZoneType TerritorialControlManager::get_zone_at(Fixed x, Fixed y) const {
     for (const auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             return zone.type;
         }
     }
     return ZoneType::RECONZONE;
 }
 
-TerritorialControlState TerritorialControlManager::get_control_state(Coord x, Coord y) const {
+TerritorialControlState TerritorialControlManager::get_control_state(Fixed x, Fixed y) const {
     for (const auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             return zone.state;
         }
     }
     return TerritorialControlState::NEUTRAL;
 }
 
-FactionId TerritorialControlManager::get_controlling_faction(Coord x, Coord y) const {
+FactionId TerritorialControlManager::get_controlling_faction(Fixed x, Fixed y) const {
     for (const auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             return zone.controlling_faction;
         }
     }
@@ -87,39 +87,28 @@ bool TerritorialControlManager::can_progress_to(ZoneType from, ZoneType to) cons
     return to_idx == from_idx + 1;
 }
 
-Coord TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionId faction) const {
-    // Base progress rate
-    Coord rate = 1.0f;
-    
+Amount TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionId faction) const {
     // Faction-specific modifiers
     // TODO: Implement faction-specific progress rates
-    
-    // Zone-specific modifiers
+
+    // Zone-specific rates
     switch (zone) {
         case ZoneType::RECONZONE:
-            rate *= 1.5f;  // Recon is fast
-            break;
+            return Amount::from_ratio(15, 10);   // Recon is fast
         case ZoneType::SEIZUREZONE:
-            rate *= 0.8f;  // Seizure is slow (combat required)
-            break;
+            return Amount::from_ratio(8, 10);    // Seizure is slow (combat required)
         case ZoneType::SECUREZONE:
-            rate *= 1.2f;  // Securing is moderately fast
-            break;
+            return Amount::from_ratio(12, 10);   // Securing is moderately fast
         case ZoneType::CONSOLIDATIONZONE:
-            rate *= 0.6f;  // Consolidation requires infrastructure
-            break;
+            return Amount::from_ratio(6, 10);    // Consolidation requires infrastructure
         case ZoneType::ESTABLISHMENTZONE:
-            rate *= 0.5f;  // Establishment is slowest
-            break;
+            return Amount::from_ratio(5, 10);    // Establishment is slowest
         default:
-            rate *= 1.0f;
-            break;
+            return Amount::one();
     }
-    
-    return rate;
 }
 
-void TerritorialControlManager::add_installation(Coord x, Coord y, InstallationType type, FactionId faction) {
+void TerritorialControlManager::add_installation(Fixed x, Fixed y, InstallationType type, FactionId faction) {
     InstallationData installation;
     installation.x = x;
     installation.y = y;
@@ -127,56 +116,53 @@ void TerritorialControlManager::add_installation(Coord x, Coord y, InstallationT
     installation.faction = faction;
     installation.built_tick = 0; // TODO: Replace with actual tick count
     installation.constructing = type == InstallationType::FORWARD_OPERATING_BASE;
-    installation.construction_progress = installation.constructing ? 0.0f : 1.0f;
-    installation.construction_cost = installation.constructing ? 500.0f : 0.0f;
+    installation.construction_cost = installation.constructing ? Amount::from_int(500) : Amount::zero();
     installations_.push_back(installation);
 }
 
-void TerritorialControlManager::remove_installation(Coord x, Coord y, InstallationType type) {
+void TerritorialControlManager::remove_installation(Fixed x, Fixed y, InstallationType type) {
     installations_.erase(
         std::remove_if(installations_.begin(), installations_.end(),
             [x, y, type](const InstallationData& inst) {
-                Coord dx = inst.x - x;
-                Coord dy = inst.y - y;
-                return dx * dx + dy * dy < 1.0f && inst.type == type;
+                return motion::closer_than(inst.x - x, inst.y - y, Fixed::one()) && inst.type == type;
             }),
         installations_.end()
     );
 }
 
-InstallationState TerritorialControlManager::get_installation_at(Coord x, Coord y) const {
-    constexpr Coord INSTALLATION_RADIUS_SQ = 2.25f; // 1.5^2
-    
+InstallationState TerritorialControlManager::get_installation_at(Fixed x, Fixed y) const {
+    constexpr Fixed kInstallationRadius = mow::sim::fixed_ratio(3, 2);
+
     for (const auto& inst : installations_) {
-        Coord dx = inst.x - x;
-        Coord dy = inst.y - y;
-        if (dx * dx + dy * dy <= INSTALLATION_RADIUS_SQ) {
+        if (motion::within(inst.x - x, inst.y - y, kInstallationRadius)) {
             InstallationState state;
             state.type = inst.type;
             state.active = !inst.constructing;
             state.constructing = inst.constructing;
             state.faction = inst.faction;
-            state.construction_progress = inst.construction_progress;
+            state.construction_progress = !inst.constructing ? Fixed::one()
+                : mow::sim::min(Fixed::from_ratio(inst.construction_ticks, kFobNominalBuildTicks),
+                                Fixed::from_raw(Fixed::kOneRaw - 1));
             state.construction_cost = inst.construction_cost;
-            
+
             // Setup bonuses based on installation type
             switch (inst.type) {
                 case InstallationType::COMMAND_POST:
-                    state.production_bonus = 0.2f;
-                    state.defense_bonus = 0.3f;
-                    state.view_range_bonus = 50.0f;
+                    state.production_bonus = Amount::from_ratio(2, 10);
+                    state.defense_bonus = Amount::from_ratio(3, 10);
+                    state.view_range_bonus = Fixed::from_int(50);
                     break;
                 case InstallationType::FORWARD_OPERATING_BASE:
-                    state.production_bonus = 0.1f;
-                    state.defense_bonus = 0.2f;
+                    state.production_bonus = Amount::from_ratio(1, 10);
+                    state.defense_bonus = Amount::from_ratio(2, 10);
                     state.provides_logsitics = true;
                     break;
                 case InstallationType::LOGISTICS_HUB:
-                    state.production_bonus = 0.15f;
+                    state.production_bonus = Amount::from_ratio(15, 100);
                     state.provides_logsitics = true;
                     break;
                 case InstallationType::DEFENSIVE_BATTERY:
-                    state.defense_bonus = 0.4f;
+                    state.defense_bonus = Amount::from_ratio(4, 10);
                     break;
                 case InstallationType::AIRFIELD:
                     state.supports_air_operations = true;
@@ -210,7 +196,7 @@ bool TerritorialControlManager::has_active_installation(FactionId faction, Insta
     return false;
 }
 
-bool TerritorialControlManager::get_active_installation_position(FactionId faction, InstallationType type, Coord& x, Coord& y) const {
+bool TerritorialControlManager::get_active_installation_position(FactionId faction, InstallationType type, Fixed& x, Fixed& y) const {
     for (const auto& inst : installations_) {
         if (inst.faction == faction && inst.type == type && !inst.constructing) {
             x = inst.x;
@@ -230,23 +216,22 @@ size_t TerritorialControlManager::active_installation_count(FactionId faction, I
 }
 
 bool TerritorialControlManager::get_active_installation_position_near(FactionId faction, InstallationType type,
-                                                                        Coord query_x, Coord query_y, Coord max_distance,
-                                                                        Coord& x, Coord& y) const {
-    if (!is_finite(query_x) || !is_finite(query_y) || !is_finite(max_distance) || max_distance < 0.0f) return false;
-    const Coord max_distance_sq = max_distance * max_distance;
-    Coord best_distance_sq = max_distance_sq;
+                                                                        Fixed query_x, Fixed query_y,
+                                                                        std::optional<Fixed> max_distance,
+                                                                        Fixed& x, Fixed& y) const {
+    Fixed best_dx, best_dy;
     bool found = false;
     for (const auto& inst : installations_) {
         if (inst.faction != faction || inst.type != type || inst.constructing) continue;
-        const Coord dx = inst.x - query_x;
-        const Coord dy = inst.y - query_y;
-        const Coord distance_sq = dx * dx + dy * dy;
-        if (distance_sq <= best_distance_sq) {
-            best_distance_sq = distance_sq;
-            x = inst.x;
-            y = inst.y;
-            found = true;
-        }
+        const Fixed dx = inst.x - query_x;
+        const Fixed dy = inst.y - query_y;
+        if (max_distance && !motion::within(dx, dy, *max_distance)) continue;
+        if (found && motion::squared_less(best_dx, best_dy, dx, dy)) continue;   // strictly further than the best
+        best_dx = dx;
+        best_dy = dy;
+        x = inst.x;
+        y = inst.y;
+        found = true;
     }
     return found;
 }
@@ -286,49 +271,47 @@ void TerritorialControlManager::remove_capability(Entity entity, SeizureCapabili
     }
 }
 
-void TerritorialControlManager::add_combat_presence(Coord x, Coord y, Coord radius, FactionId faction) {
+void TerritorialControlManager::add_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction) {
     // Zone management already handles this via update_zone_state
     // This method is for explicit combat presence tracking
     update_zone_state(x, y, radius, TerritorialControlState::SECURED);
 }
 
-void TerritorialControlManager::remove_combat_presence(Coord x, Coord y, Coord radius, FactionId faction) {
+void TerritorialControlManager::remove_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction) {
     // When combat presence is removed, zone may become contested or neutral
     update_zone_state(x, y, radius, TerritorialControlState::CONTESTED);
 }
 
-Coord TerritorialControlManager::get_security_score(Coord x, Coord y, FactionId faction) const {
-    Coord score = 0.0f;
+Amount TerritorialControlManager::get_security_score(Fixed x, Fixed y, FactionId faction) const {
+    Amount score;
     
     // Check zone state bonuses
     for (const auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             switch (zone.state) {
                 case TerritorialControlState::NEUTRAL:
-                    score += 0.1f;
+                    score += Amount::from_ratio(1, 10);
                     break;
                 case TerritorialControlState::CLAIMED:
-                    score += 0.3f;
+                    score += Amount::from_ratio(3, 10);
                     break;
                 case TerritorialControlState::SECURED:
-                    score += 0.5f;
+                    score += Amount::from_ratio(5, 10);
                     break;
                 case TerritorialControlState::CONSOLIDATED:
-                    score += 0.7f;
+                    score += Amount::from_ratio(7, 10);
                     break;
                 case TerritorialControlState::ESTABLISHED:
-                    score += 1.0f;
+                    score += Amount::one();
                     break;
                 case TerritorialControlState::CONTESTED:
-                    score -= 0.5f;
+                    score -= Amount::from_ratio(5, 10);
                     break;
             }
             
             // Friendly faction bonus
             if (zone.controlling_faction == faction) {
-                score *= 1.5f;
+                score = mow::sim::product(score, Amount::from_ratio(15, 10));
             }
         }
     }
@@ -338,15 +321,13 @@ Coord TerritorialControlManager::get_security_score(Coord x, Coord y, FactionId 
         if (inst.constructing) {
             continue;
         }
-        Coord dx = inst.x - x;
-        Coord dy = inst.y - y;
-        if (dx * dx + dy * dy <= 100.0f) { // 10x10 cell radius
+        if (motion::within(inst.x - x, inst.y - y, kZoneInstallationReach)) {
             if (inst.faction == faction) {
                 switch (inst.type) {
                     case InstallationType::FORWARD_OPERATING_BASE:
                     case InstallationType::LOGISTICS_HUB:
                     case InstallationType::DEFENSIVE_BATTERY:
-                        score += 0.3f;
+                        score += Amount::from_ratio(3, 10);
                         break;
                     default:
                         break;
@@ -355,15 +336,13 @@ Coord TerritorialControlManager::get_security_score(Coord x, Coord y, FactionId 
         }
     }
     
-     return std::max(0.0f, score);
+     return mow::sim::max(Amount::zero(), score);
 }
 
-void TerritorialControlManager::assign_unit_to_zone(Entity entity, Coord x, Coord y) {
+void TerritorialControlManager::assign_unit_to_zone(Entity entity, Fixed x, Fixed y) {
     // Find the zone that contains this position
     for (auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             // Check if already assigned
             bool already_assigned = false;
             for (auto assigned : zone.assigned_units) {
@@ -380,12 +359,10 @@ void TerritorialControlManager::assign_unit_to_zone(Entity entity, Coord x, Coor
     }
 }
 
-void TerritorialControlManager::remove_unit_from_zone(Entity entity, Coord x, Coord y) {
+void TerritorialControlManager::remove_unit_from_zone(Entity entity, Fixed x, Fixed y) {
     // Find all zones that contain this position and remove the unit
     for (auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             auto it = std::find(zone.assigned_units.begin(), zone.assigned_units.end(), entity.id);
             if (it != zone.assigned_units.end()) {
                 zone.assigned_units.erase(it);
@@ -394,7 +371,7 @@ void TerritorialControlManager::remove_unit_from_zone(Entity entity, Coord x, Co
     }
 }
 
-void TerritorialControlManager::update_unit_zone_assignment(Entity entity, Coord x, Coord y) {
+void TerritorialControlManager::update_unit_zone_assignment(Entity entity, Fixed x, Fixed y) {
     // Remove from all zones first
     remove_unit_from_zone(entity, x, y);
     
@@ -402,21 +379,15 @@ void TerritorialControlManager::update_unit_zone_assignment(Entity entity, Coord
     assign_unit_to_zone(entity, x, y);
 }
 
-void TerritorialControlManager::update_zone_progression(Coord x, Coord y, Coord radius) {
+void TerritorialControlManager::update_zone_progression(Fixed x, Fixed y, Fixed radius) {
     // Update zones that contain this position
     for (auto& zone : zones_) {
-        Coord dx = zone.center_x - x;
-        Coord dy = zone.center_y - y;
-        if (dx * dx + dy * dy <= zone.radius * zone.radius) {
+        if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {
             zone.last_update_tick++;
             
             // Recalculate security score based on assigned units
-            Coord score = 0.0f;
-            for (auto unit_id : zone.assigned_units) {
-                // TODO: Query unit component for combat strength
-                score += 1.0f; // Placeholder: each unit adds 1.0
-            }
-            zone.security_score = score;
+            // TODO: Query unit component for combat strength. Placeholder: each unit adds 1.
+            zone.security_score = Fixed::from_int(static_cast<int64_t>(zone.assigned_units.size()));
         }
     }
 }
@@ -433,20 +404,20 @@ void TerritorialControlManager::process_zone_progression() {
         // Simple progression based on state
         switch (zone.state) {
             case TerritorialControlState::NEUTRAL:
-                if (zone.security_score > 10.0f) {
+                if (zone.security_score > Fixed::from_int(10)) {
                     zone.state = TerritorialControlState::CLAIMED;
                     zone.state_entry_tick = zone.last_update_tick;
                 }
                 break;
             case TerritorialControlState::CLAIMED:
-                if (zone.security_score > 20.0f && 
+                if (zone.security_score > Fixed::from_int(20) && 
                     zone.last_update_tick - zone.state_entry_tick > 100) {
                     zone.state = TerritorialControlState::SECURED;
                     zone.state_entry_tick = zone.last_update_tick;
                 }
                 break;
             case TerritorialControlState::SECURED:
-                if (zone.security_score > 30.0f && 
+                if (zone.security_score > Fixed::from_int(30) && 
                     zone.last_update_tick - zone.state_entry_tick > 200) {
                     zone.state = TerritorialControlState::CONSOLIDATED;
                     zone.state_entry_tick = zone.last_update_tick;
@@ -456,16 +427,14 @@ void TerritorialControlManager::process_zone_progression() {
                 // Check for FOB installation
                 bool has_fob = false;
                 for (const auto& inst : installations_) {
-                    Coord dx = inst.x - zone.center_x;
-                    Coord dy = inst.y - zone.center_y;
-                    if (dx * dx + dy * dy <= 100.0f && 
+                    if (motion::within(inst.x - zone.center_x, inst.y - zone.center_y, kZoneInstallationReach) &&
                         inst.type == InstallationType::FORWARD_OPERATING_BASE &&
                         !inst.constructing) {
                         has_fob = true;
                         break;
                     }
                 }
-                if (has_fob && zone.security_score > 40.0f) {
+                if (has_fob && zone.security_score > Fixed::from_int(40)) {
                     zone.state = TerritorialControlState::ESTABLISHED;
                     zone.state_entry_tick = zone.last_update_tick;
                 }
@@ -478,9 +447,8 @@ void TerritorialControlManager::process_zone_progression() {
                     if (inst.constructing) {
                         continue;
                     }
-                    Coord dx = inst.x - zone.center_x;
-                    Coord dy = inst.y - zone.center_y;
-                    if (dx * dx + dy * dy <= 100.0f && inst.faction == zone.controlling_faction) {
+                    if (motion::within(inst.x - zone.center_x, inst.y - zone.center_y, kZoneInstallationReach) &&
+                        inst.faction == zone.controlling_faction) {
                         installed_count++;
                     }
                 }
@@ -490,7 +458,7 @@ void TerritorialControlManager::process_zone_progression() {
                 break;
             }
             case TerritorialControlState::CONTESTED:
-                if (zone.security_score > 15.0f) {
+                if (zone.security_score > Fixed::from_int(15)) {
                     zone.state = TerritorialControlState::SECURED;
                     zone.state_entry_tick = zone.last_update_tick;
                 }
@@ -511,19 +479,14 @@ void TerritorialControlManager::reset() {
 }
 
 void TerritorialControlManager::update() {
-    // FOB assembly is deliberately manager-owned and deterministic: ten
-    // seconds of simulation time completes a paid construction. The
-    // installation remains queryable while constructing, but contributes no
-    // active installation bonuses until completion.
-    constexpr Coord FOB_BUILD_TIME_MS = 10000.0f;
+    // FOB assembly is deliberately manager-owned and deterministic: it counts whole ticks (see
+    // kFobBuildTicks) to complete a paid construction. The installation remains queryable while
+    // constructing, but contributes no active installation bonuses until completion.
     for (auto& installation : installations_) {
         if (!installation.constructing) {
             continue;
         }
-        installation.construction_progress = std::min(
-            1.0f,
-            installation.construction_progress + kTickMs / FOB_BUILD_TIME_MS);
-        if (installation.construction_progress >= 1.0f) {
+        if (++installation.construction_ticks >= kFobBuildTicks) {
             installation.constructing = false;
             installation.built_tick = 1;
         }

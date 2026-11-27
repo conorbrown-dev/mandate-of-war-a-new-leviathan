@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,15 +58,15 @@ class ZoneGrid;
 
 // Zone data for territorial control
 struct ZoneData {
-    Coord center_x, center_y;
-    Coord radius;
+    Fixed center_x, center_y;
+    Fixed radius;
     ZoneType type = ZoneType::RECONZONE;
     TerritorialControlState state = TerritorialControlState::NEUTRAL;
     FactionId controlling_faction;
     uint32_t entry_tick = 0;
     uint32_t last_update_tick = 0;
-    Coord security_score = 0.0f;
-    Coord progress_value = 0.0f;
+    Fixed security_score;
+    Fixed progress_value;
     uint32_t state_entry_tick = 0;
     std::vector<EntityId> assigned_units;
 };
@@ -73,17 +74,24 @@ struct ZoneData {
 // Zone grid forward declaration
 class ZoneGrid;
 
+// A forward operating base takes ten seconds to assemble and is usable one tick after that: the
+// progress used to be a float sum of 0.005 a tick, which after 200 ticks was still just short of 1.
+// The user chose to keep that timing; it is counted in whole ticks.
+inline constexpr uint32_t kFobNominalBuildTicks = 10 * mow::sim::kTicksPerSecond;
+inline constexpr uint32_t kFobBuildTicks = kFobNominalBuildTicks + 1;
+
 // Installation state for territorial control
 struct InstallationState {
     InstallationType type;
     bool active = false;
     bool constructing = false;
     FactionId faction;
-    Coord construction_progress = 0.0f;
-    Coord construction_cost = 0.0f;
-    Coord production_bonus = 0.0f;
-    Coord defense_bonus = 0.0f;
-    Coord view_range_bonus = 0.0f;
+    // For views: 0 to 1 over the nominal ten seconds, short of 1 until the installation is active.
+    Fixed construction_progress;
+    Amount construction_cost;
+    Amount production_bonus;
+    Amount defense_bonus;
+    Fixed view_range_bonus;
     bool provides_logsitics = false;
     bool supports_air_operations = false;
     bool supports_naval_operations = false;
@@ -100,28 +108,31 @@ public:
     bool read(mow::sim::ByteReader& in);
 
     // Zone management
-    void assign_zone(Coord x, Coord y, Coord radius, ZoneType zone_type, FactionId faction);
-    void update_zone_state(Coord x, Coord y, Coord radius, TerritorialControlState state);
+    void assign_zone(Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction);
+    void update_zone_state(Fixed x, Fixed y, Fixed radius, TerritorialControlState state);
     
     // Get zone information
-    ZoneType get_zone_at(Coord x, Coord y) const;
-    TerritorialControlState get_control_state(Coord x, Coord y) const;
-    FactionId get_controlling_faction(Coord x, Coord y) const;
+    ZoneType get_zone_at(Fixed x, Fixed y) const;
+    TerritorialControlState get_control_state(Fixed x, Fixed y) const;
+    FactionId get_controlling_faction(Fixed x, Fixed y) const;
     
     // Progression
     bool can_progress_to(ZoneType from, ZoneType to) const;
-    Coord calculate_progress_rate(ZoneType zone, FactionId faction) const;
+    Amount calculate_progress_rate(ZoneType zone, FactionId faction) const;
     
     // Installations
-    void add_installation(Coord x, Coord y, InstallationType type, FactionId faction);
-    void remove_installation(Coord x, Coord y, InstallationType type);
-    InstallationState get_installation_at(Coord x, Coord y) const;
+    void add_installation(Fixed x, Fixed y, InstallationType type, FactionId faction);
+    void remove_installation(Fixed x, Fixed y, InstallationType type);
+    InstallationState get_installation_at(Fixed x, Fixed y) const;
     bool has_active_installation(FactionId faction, InstallationType type) const;
-    bool get_active_installation_position(FactionId faction, InstallationType type, Coord& x, Coord& y) const;
+    bool get_active_installation_position(FactionId faction, InstallationType type, Fixed& x, Fixed& y) const;
     size_t active_installation_count(FactionId faction, InstallationType type) const;
-    bool get_active_installation_position_near(FactionId faction, InstallationType type, Coord query_x, Coord query_y, Coord max_distance, Coord& x, Coord& y) const;
+    // The nearest finished one, no further than `max_distance` if there is one (it counts as
+    // reached; a negative one finds nothing). Of two equally near, the one added later.
+    bool get_active_installation_position_near(FactionId faction, InstallationType type, Fixed query_x, Fixed query_y,
+                                               std::optional<Fixed> max_distance, Fixed& x, Fixed& y) const;
     struct ActiveInstallation {
-        Coord x, y;
+        Fixed x, y;
         InstallationType type;
         FactionId faction;
     };
@@ -134,23 +145,23 @@ public:
     void remove_capability(Entity entity, SeizureCapability capability);
     
     // Unit-to-zone assignment
-    void assign_unit_to_zone(Entity entity, Coord x, Coord y);
-    void remove_unit_from_zone(Entity entity, Coord x, Coord y);
-    void update_unit_zone_assignment(Entity entity, Coord x, Coord y);
+    void assign_unit_to_zone(Entity entity, Fixed x, Fixed y);
+    void remove_unit_from_zone(Entity entity, Fixed x, Fixed y);
+    void update_unit_zone_assignment(Entity entity, Fixed x, Fixed y);
     
     // Zone progression
-    void update_zone_progression(Coord x, Coord y, Coord radius);
+    void update_zone_progression(Fixed x, Fixed y, Fixed radius);
     void process_zone_progression();
     
     // Combat presence and security
-    void add_combat_presence(Coord x, Coord y, Coord radius, FactionId faction);
-    void remove_combat_presence(Coord x, Coord y, Coord radius, FactionId faction);
+    void add_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction);
+    void remove_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction);
     // Zone queries
     size_t zone_count() const { return zones_.size(); }
     const std::vector<ZoneData>& get_zones() const { return zones_; }
     
 
-    Coord get_security_score(Coord x, Coord y, FactionId faction) const;
+    Amount get_security_score(Fixed x, Fixed y, FactionId faction) const;
     
     // Lifecycle
     void reset();
@@ -158,13 +169,13 @@ public:
     
 private:
     struct InstallationData {
-        Coord x, y;
+        Fixed x, y;
         InstallationType type;
         FactionId faction;
         uint32_t built_tick = 0;
         bool constructing = false;
-        Coord construction_progress = 0.0f;
-        Coord construction_cost = 0.0f;
+        uint32_t construction_ticks = 0;   // ticks of assembly done, while constructing
+        Amount construction_cost;
         uint32_t construction_started_tick = 0;
     };
     
