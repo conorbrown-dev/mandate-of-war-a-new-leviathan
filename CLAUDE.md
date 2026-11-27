@@ -30,7 +30,7 @@ Everything that decides what happens in the game lives in mow_sim. Godot only (a
 - mow_content: loads data files into definition structs for mow_sim.
 - mow_bridge: the GDExtension layer, the only code that includes godot-cpp. Owns a sim instance, accepts commands, advances ticks, exposes snapshots. Everything that is not a Godot type lives in `src/bridge/` (`rts_bridge_core`: `Session`, `FrameClock`, `SnapshotHistory`), which tests and tools drive without the engine; `gdextension/gd_extension.cpp` only converts arguments.
 - Godot project: scenes, UI, camera, effects, input-to-command translation. No game rules in GDScript.
-- mow_net: transport for commands and state hashes only.
+- mow_net: transport for commands and state hashes only. It is `net/` (`mow::net`: wire format, the `Transport` interface, the in-memory `LoopbackLink`, `LockstepSession`); it depends on the simulation, never the reverse, and the `net_purity` CTest holds it to the banned-token list. The TCP adapter, `TcpLink`, is with the socket code in `src/network/`. The bridge does not drive a `LockstepSession` yet; it still has the older `NetworkManager` path.
 - tools/tests: headless runner, replay runner, tests. None require Godot.
 
 Dependencies point inward only. mow_sim never includes Godot headers, and the build is set up so it cannot. Reason: this is what lets us test and replay without the engine and what makes peer-to-peer lockstep multiplayer possible.
