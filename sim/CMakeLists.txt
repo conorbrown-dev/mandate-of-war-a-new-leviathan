@@ -27,6 +27,7 @@ function(mow_sim_apply_strict_flags target)
 endfunction()
 
 add_library(mow_sim STATIC
+    src/amount.cpp
     src/fixed.cpp
     src/sha256.cpp
     src/trig.cpp
@@ -102,6 +103,7 @@ endif()
 
 add_executable(mow_sim_tests
     tests/main.cpp
+    tests/test_amount.cpp
     tests/test_core.cpp
     tests/test_fixed.cpp
     tests/test_trig.cpp)
