@@ -85,6 +85,9 @@ constexpr Amount clamp(Amount v, Amount lo, Amount hi) noexcept { return v < lo 
 // An amount times a Fixed factor: a per-metre burn times the metres driven.
 Amount times(Amount amount, Fixed factor) noexcept;
 
+// An amount times an amount: a price times a discount rate.
+Amount product(Amount a, Amount b) noexcept;
+
 // part/whole of a total, rounded toward zero. All of it once part reaches whole (or whole is 0).
 // Charging share(price, done + 1, ticks) - share(price, done, ticks) on each tick of work adds
 // up to exactly the price.

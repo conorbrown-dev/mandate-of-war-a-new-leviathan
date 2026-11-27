@@ -1,5 +1,6 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include <string>
 
 #include "ecs/components/factions.hpp"
@@ -10,10 +11,10 @@ namespace rts {
 // Fuel is never produced in a match. It is shipped in through an airfield or
 // taken from a depot, whose stock is finite and does not refill.
 inline constexpr float kFuelDepotCaptureRadius = 40.0f;
-inline constexpr float kFuelDepotDrawPerTick = 0.5f;
+inline constexpr Amount kFuelDepotDrawPerTick = Amount::from_raw(500000);   // 0.5
 
-inline constexpr float kFuelShipmentLoad = 2000.0f;
-inline constexpr float kFuelShipmentMaterialCost = 300.0f;
+inline constexpr Amount kFuelShipmentLoad = Amount::from_int(2000);
+inline constexpr Amount kFuelShipmentMaterialCost = Amount::from_int(300);
 // Shipments fly in on the side's cargo aircraft from the west map edge and can
 // be shot down on the way; this is only the HUD's fallback estimate.
 inline constexpr float kFuelShipmentDurationMs = 45000.0f;

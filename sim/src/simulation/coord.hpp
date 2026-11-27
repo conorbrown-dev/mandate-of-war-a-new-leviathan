@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "mow/sim/amount.hpp"
 #include "mow/sim/fixed.hpp"
 #include "mow/sim/ticks.hpp"
 #include "mow/sim/trig.hpp"
@@ -20,6 +21,7 @@ namespace rts {
 using Coord = float;
 
 using Fixed = mow::sim::Fixed;
+using Amount = mow::sim::Amount;
 
 // One tick as the legacy arithmetic writes it: 50 ms and 0.05 s. Rules take no time delta; a call
 // is one tick. (S24 replaces these with per-tick amounts.)
@@ -71,6 +73,22 @@ inline Fixed to_fixed_ceil(Coord value) { return -to_fixed_floor(-value); }
 // Fixed to Coord: the nearest representable value (a conversion and an exact division by 2^16).
 inline Coord to_coord(Fixed value) {
     return static_cast<Coord>(value.raw()) / static_cast<Coord>(65536);
+}
+
+// A float quantity at the edge of the converted economy (a map value, an earthworks estimate, unit
+// data still read as float), as the nearest millionth. Exact for whole numbers and for today's
+// short decimals. Scaling in the wider type and rounding by integer addition is the same everywhere.
+inline Amount to_amount(Coord value) {
+    if (!(value == value)) return Amount::zero();
+    const auto scaled = value * 1.0e6;
+    if (scaled >= 9.0e18) return Amount::max();
+    if (scaled <= -9.0e18) return Amount::min();
+    return Amount::from_raw(scaled >= 0 ? static_cast<std::int64_t>(scaled + 0.5)
+                                        : -static_cast<std::int64_t>(-scaled + 0.5));
+}
+// For views and the code still in float: the nearest representable value.
+inline Coord to_coord(Amount value) {
+    return static_cast<Coord>(static_cast<decltype(1.0e6)>(value.raw()) / 1.0e6);
 }
 
 // Radians (a heading, as the legacy code keeps it) to the binary angle the trig tables use: 2^32 is

@@ -127,7 +127,7 @@ void ReinforcementDelivery::write(ByteWriter& out) const {
     out.boolean(delivery_completed_);
     put_string(out, reason_);
     out.u8(static_cast<uint8_t>(package_.unit_type));
-    put_f32(out, package_.material_cost);
+    out.i64(package_.material_cost.raw());
     out.u32(package_.delivery_ticks);
 }
 
@@ -429,7 +429,7 @@ bool ReinforcementDelivery::read(ByteReader& in) {
     delivery_completed_ = in.boolean();
     if (!get_string(in, reason_)) return false;
     package_.unit_type = static_cast<UnitType>(in.u8());   // unit types are data-driven
-    package_.material_cost = get_f32(in);
+    package_.material_cost = Amount::from_raw(in.i64());
     package_.delivery_ticks = in.u32();
     return in.ok();
 }

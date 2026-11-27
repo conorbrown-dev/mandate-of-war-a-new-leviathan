@@ -59,7 +59,7 @@ struct PowerTheater {
     ~PowerTheater() { simulation.stop(); }
 
     const Power& power(EntityId base) { return simulation.production_manager().tactical_resources(base)->power; }
-    float materials(EntityId base) { return simulation.production_manager().tactical_resources(base)->materials.current; }
+    float materials(EntityId base) { return to_coord(simulation.production_manager().tactical_resources(base)->materials.current); }
     const PowerLine& line(uint32_t id) { return *simulation.power_grid().line(id); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order(EntityId unit, FactionId side, Simulation::PowerOrder work, uint32_t target) {

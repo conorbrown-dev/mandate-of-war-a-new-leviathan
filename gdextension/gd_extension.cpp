@@ -748,8 +748,8 @@ protected:
         const auto* simulation = rts::runtime_simulation();
         const auto faction = static_cast<rts::FactionId>(faction_id);
         state["reason"] = String(simulation->fuel_supply_reason(faction).c_str());
-        state["shipment_load"] = rts::kFuelShipmentLoad;
-        state["shipment_material_cost"] = rts::kFuelShipmentMaterialCost;
+        state["shipment_load"] = rts::to_coord(rts::kFuelShipmentLoad);
+        state["shipment_material_cost"] = rts::to_coord(rts::kFuelShipmentMaterialCost);
         state["shipment_duration_ms"] = simulation->fuel_shipment(faction) ? simulation->fuel_shipment(faction)->total_ms : rts::kFuelShipmentDurationMs;
         state["ground_fuel_burn"] = simulation->ground_fuel_burn();
         state["starved_units"] = simulation->fuel_starved_units(faction);
@@ -785,7 +785,7 @@ protected:
         state["delivery_x"] = delivery.selected_x(); state["delivery_y"] = delivery.selected_y();
         state["elapsed_ms"] = static_cast<double>(delivery.elapsed_ticks()) * mow::sim::kTickMilliseconds;
         state["duration_ms"] = static_cast<double>(delivery.package().delivery_ticks) * mow::sim::kTickMilliseconds;
-        state["material_cost"] = delivery.package().material_cost;
+        state["material_cost"] = rts::to_coord(delivery.package().material_cost);
         state["unit_type"] = static_cast<int>(delivery.package().unit_type);
         return state;
     }
@@ -999,10 +999,10 @@ public:
         const auto funds=production.storages().find(base);
         if(funds!=production.storages().end()) {
             const auto& tactical = funds->second.tactical;
-            state["materials"] = tactical.materials.current;
-            state["materials_capacity"] = tactical.materials.max;
-            state["fuel"] = tactical.fuel.current;
-            state["fuel_capacity"] = tactical.fuel.capacity;
+            state["materials"] = rts::to_coord(tactical.materials.current);
+            state["materials_capacity"] = rts::to_coord(tactical.materials.max);
+            state["fuel"] = rts::to_coord(tactical.fuel.current);
+            state["fuel_capacity"] = rts::to_coord(tactical.fuel.capacity);
             state["power_generation_mw"] = tactical.power.generation_mw;
             state["power_demand_mw"] = tactical.power.demand_mw;
             state["power_reserve_mw"] = tactical.power.reserve_mw();
@@ -1011,7 +1011,7 @@ public:
             for (const auto& [id, extractor] : production.extractors()) {
                 const auto node=production.resource_nodes().find(extractor.resource_node_id);
                 if(extractor.storage_id==base && extractor.active && node!=production.resource_nodes().end() && !node->second.depleted)
-                    rates[static_cast<int>(node->second.type)] += extractor.extraction_rate * 20;
+                    rates[static_cast<int>(node->second.type)] += rts::to_coord(extractor.extraction_rate) * 20;
             }
             state["material_income"] = rates[0]; state["fuel_income"] = rates[1];
         }
@@ -1031,7 +1031,7 @@ public:
             resource["id"] = id;
             resource["x"] = node.x;
             resource["y"] = node.y;
-            resource["amount"] = node.amount;
+            resource["amount"] = rts::to_coord(node.amount);
             resource["type"] = static_cast<int>(node.type);
             resource["depleted"] = node.depleted;
             resources.append(resource);
@@ -1127,7 +1127,7 @@ public:
             Dictionary entry;
             entry["type"] = static_cast<int>(type);
             entry["name"] = String(prototype.name.c_str());
-            entry["material"] = production.get_unit_metal_cost(faction, type);
+            entry["material"] = rts::to_coord(production.get_unit_metal_cost(faction, type));
             entry["build_seconds"] = prototype.build_time_seconds;
             entry["is_aircraft"] = prototype.is_aircraft;
             // A flight-plan plane is ordered with a map click, not a plain order.
@@ -1414,8 +1414,8 @@ public:
             entry["name"] = item.display_name.empty() ? String(rts::get_unit_prototypes().at(item.unit_type).name.c_str()) : String(item.display_name.c_str());
             entry["progress"] = item.build_progress;
             entry["remaining_seconds"] = std::max(0.0f, item.build_time_seconds * (1.0f - item.build_progress));
-            entry["reserved_material"] = item.total_cost_metal;
-            entry["reserved_fuel"] = item.total_cost_fuel;
+            entry["reserved_material"] = rts::to_coord(item.total_cost_metal);
+            entry["reserved_fuel"] = rts::to_coord(item.total_cost_fuel);
             entry["target_x"] = item.target_x;
             entry["target_y"] = item.target_y;
             queue.append(entry);

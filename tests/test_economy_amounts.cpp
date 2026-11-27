@@ -1,0 +1,82 @@
+// Resource amounts in whole millionths (S24a). The old floating-point stores had two faults, and
+// the first two scenarios fail on them: what a vehicle paid for fuel depended on how full the store
+// was (21.76 or 20.82 for the same drive), and a structure paid for as it was built did not cost
+// its price (this airfield cost 600.46 of 600).
+
+#include <cstdint>
+#include <stdexcept>
+
+#include "simulation/coord.hpp"
+#include "simulation/simulation.hpp"
+#include "test_framework.hpp"
+
+using namespace rts;
+
+namespace {
+void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
+
+struct Drive {
+    Amount taken;
+    float x = 0.0f;
+};
+
+// One engineering vehicle drives for ten minutes with this much fuel in its side's store.
+Drive drive_with(int fuel_in_store) {
+    Simulation s;
+    s.configure_world_size(40000.0f, 40000.0f);
+    s.start();
+    s.enable_ai(false);
+    s.set_ground_fuel_burn(true);
+    const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
+    const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
+    s.set_reinforcement_resources(side, 5000.0f, static_cast<float>(fuel_in_store));
+    const auto unit = static_cast<EntityId>(s.create_unit_with_type(-17000.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, side));
+    check(s.issue_move_commands({unit}, side, -9000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");
+    for (int tick = 0; tick < 20 * 600; ++tick) s.step();
+    return {Amount::from_int(fuel_in_store) - s.production_manager().storages().at(post).tactical.fuel.current, s.get_unit_x(unit)};
+}
+}  // namespace
+
+TEST(driving_costs_the_same_fuel_however_full_the_store_is) {
+    const Drive low = drive_with(3000), middle = drive_with(5000), full = drive_with(9000);
+    check(low.x == middle.x && low.x == full.x && low.x > -13000.0f, "the same long trip each time");
+    check(low.taken == middle.taken && low.taken == full.taken, "the same fuel, to the millionth");
+    // 4 units of fuel a kilometre.
+    const Amount due = to_amount((low.x + 17000.0f) / 250.0f);
+    check(mow::sim::abs(low.taken - due) < Amount::from_ratio(1, 100), "and it is the fuel_per_km rate");
+}
+
+TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
+    Simulation s;
+    s.configure_world_size(40000.0f, 40000.0f);
+    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.start();
+    s.enable_ai(false);
+    const auto side = FactionId::ELITE_PRECISION;
+    const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
+    auto& store = s.production_manager().storages().at(post).tactical;
+    // A large store, where floating point could no longer hold the small charges.
+    store.materials.max = Amount::from_int(100000);
+    store.materials.current = Amount::from_int(31000);
+    check(s.production_manager().queue_structure(post, side, 2, -15000.0f, -1500.0f), "an airfield is queued");   // 600 Materials, 36 s
+    Amount previous = store.materials.current;
+    for (int tick = 0; tick < 20 * 40; ++tick) {
+        s.step();
+        const Amount now = s.production_manager().storages().at(post).tactical.materials.current;
+        check(now <= previous, "never a refund part way");
+        previous = now;
+    }
+    check(s.production_manager().production_lines().at(post).queue.empty(), "it is built");
+    check(previous == Amount::from_int(31000 - 600), "and has cost 600 Materials exactly");
+}
+
+TEST(todays_unit_data_and_map_values_become_exact_amounts) {
+    for (const int whole : {0, 1, 260, 300, 7800, 10000, 50000}) check(to_amount(static_cast<float>(whole)) == Amount::from_int(whole), "whole numbers");
+    check(to_amount(0.1f) == Amount::from_ratio(1, 10) && to_amount(0.5f) == Amount::from_ratio(1, 2), "the short decimals");
+    check(to_amount(-12.25f) == Amount::from_ratio(-1225, 100), "negative too");
+    for (const auto& [type, prototype] : get_unit_prototypes()) {
+        const Amount list = to_amount(prototype.material_cost);
+        check(list == Amount::from_int(list.round_int()), "every list price is a whole number");
+        check(to_coord(list) == prototype.material_cost, "and survives the trip back");
+    }
+}

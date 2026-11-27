@@ -156,11 +156,11 @@ TEST(structure_orders_reserve_direct_ground_before_construction) {
     verify(line != INVALID_ENTITY, "construction line exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "construction resources exist");
-    funds->materials.current = 5000.0f;
+    funds->materials.current = Amount::from_int(5000);
     verify(simulation.validate_structure_placement(0, 0.0f, 0.0f), "flat site starts clear");
     verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "first direct order is accepted");
     const auto queue_size = simulation.production_manager().production_lines().at(line).queue.size();
-    const float materials = funds->materials.current;
+    const Amount materials = funds->materials.current;
     verify(!simulation.validate_structure_placement(0, 0.0f, 0.0f), "ghost rejects reserved direct site");
     verify(simulation.structure_site_claimed(0, 0.0f, 0.0f), "placement reports a reserved native footprint");
     verify(!simulation.validate_structure_placement(1, 10.0f, 0.0f), "different structure rejects partial overlap");
@@ -179,8 +179,8 @@ TEST(command_post_footprint_refuses_overlapping_construction) {
     verify(line != INVALID_ENTITY, "command post exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "command post has construction resources");
-    funds->materials.current = 5000.0f;
-    const float materials = funds->materials.current;
+    funds->materials.current = Amount::from_int(5000);
+    const Amount materials = funds->materials.current;
     verify(simulation.structure_site_claimed(0, 0.0f, 0.0f), "post centre is claimed");
     verify(!simulation.validate_structure_placement(0, 0.0f, 0.0f), "outpost ghost rejects the post");
     verify(!simulation.validate_structure_placement(2, 100.0f, 0.0f), "airfield ghost rejects partial post overlap");
@@ -202,8 +202,8 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     verify(line != INVALID_ENTITY, "faction base exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "faction has resources");
-    funds->materials.current = 5000.0f;
-    funds->fuel.current = 5000.0f;
+    funds->materials.current = Amount::from_int(5000);
+    funds->fuel.current = Amount::from_int(5000);
 
     const auto site = simulation.assess_structure_site(0, 0.0f, 0.0f);
     verify(site.earthworks, "fixture site needs earthworks");
@@ -211,9 +211,9 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     const float high_edge = simulation.terrain().height_at(30.0f, 0.0f);
     verify(high_edge - low_edge > 10.0f, "fixture site starts sloped");
 
-    funds->fuel.current = site.fuel - 1.0f;
+    funds->fuel.current = to_amount(site.fuel - 1.0f);
     verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "earthworks need enough fuel");
-    funds->fuel.current = 5000.0f;
+    funds->fuel.current = Amount::from_int(5000);
     verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, 0.0f, 0.0f), "structure is accepted");
     const auto queue_size = simulation.production_manager().production_lines().at(line).queue.size();
     verify(!simulation.validate_structure_placement(0, 0.0f, 0.0f), "claimed earthworks site is unavailable immediately");
@@ -231,8 +231,11 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     const float level = simulation.terrain().height_at(-30.0f, 0.0f);
     verify(std::abs(level - simulation.terrain().height_at(30.0f, 0.0f)) < 0.01f, "the site is level");
     verify(level > low_edge && level < high_edge, "the level sits between the old edges");
-    verify(std::abs(funds->fuel.current - (5000.0f - site.fuel)) < 1.0f, "earthworks spend their fuel");
-    verify(funds->materials.current < 5000.0f - site.material * 0.99f, "earthworks spend their Materials");
+    verify(funds->fuel.current == Amount::from_int(5000) - to_amount(site.fuel), "earthworks spend their fuel");
+    // All of the earthworks' price, plus the few ticks of the structure that started after them.
+    const Amount after_earthworks = Amount::from_int(5000) - to_amount(site.material);
+    verify(funds->materials.current <= after_earthworks && funds->materials.current >= after_earthworks - Amount::from_int(5),
+        "earthworks spend their Materials");
     verify(!simulation.assess_structure_site(0, 40.0f, 0.0f).earthworks, "levelled ground needs no more earthworks beside it");
 
     const auto ground = simulation.create_unit_with_type(0.0f, 20.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);

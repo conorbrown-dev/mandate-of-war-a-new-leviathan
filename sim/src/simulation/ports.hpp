@@ -1,5 +1,6 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -29,7 +30,7 @@ inline constexpr float kPortServiceFraction = 0.2f;
 // Repair: hit points per second for each of the owner's engineers at the quay,
 // and the Materials each hit point costs.
 inline constexpr float kPortRepairRate = 60.0f;
-inline constexpr float kPortRepairCostPerHealth = 0.1f;
+inline constexpr Amount kPortRepairCostPerHealth = Amount::from_raw(100000);   // 0.1
 
 struct Port {
     uint32_t id = 0;

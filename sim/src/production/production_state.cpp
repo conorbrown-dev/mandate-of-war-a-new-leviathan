@@ -33,9 +33,12 @@ bool plausible_count(const ByteReader& in, uint32_t count, size_t min_bytes_each
     return in.ok() && static_cast<uint64_t>(count) * min_bytes_each <= in.remaining();
 }
 
+void put_amount(ByteWriter& out, Amount value) { out.i64(value.raw()); }
+Amount get_amount(ByteReader& in) { return Amount::from_raw(in.i64()); }
+
 void put_resource_node(ByteWriter& out, const ResourceNode& n) {
     put_f32(out, n.x); put_f32(out, n.y);
-    put_f32(out, n.amount); put_f32(out, n.max_amount);
+    put_amount(out, n.amount); put_amount(out, n.max_amount);
     out.u8(static_cast<uint8_t>(n.type));
     out.boolean(n.depleted);
 }
@@ -43,7 +46,7 @@ void put_resource_node(ByteWriter& out, const ResourceNode& n) {
 ResourceNode get_resource_node(ByteReader& in) {
     ResourceNode n{};
     n.x = get_f32(in); n.y = get_f32(in);
-    n.amount = get_f32(in); n.max_amount = get_f32(in);
+    n.amount = get_amount(in); n.max_amount = get_amount(in);
     n.type = static_cast<ResourceNode::Type>(in.u8());
     n.depleted = in.boolean();
     return n;
@@ -52,7 +55,7 @@ ResourceNode get_resource_node(ByteReader& in) {
 void put_extractor(ByteWriter& out, const Extractor& e) {
     put_f32(out, e.x); put_f32(out, e.y);
     out.u32(e.resource_node_id);
-    put_f32(out, e.extraction_rate);
+    put_amount(out, e.extraction_rate);
     put_f32(out, e.last_extraction_tick);
     out.boolean(e.active);
     out.u32(e.storage_id);
@@ -62,7 +65,7 @@ Extractor get_extractor(ByteReader& in) {
     Extractor e{};
     e.x = get_f32(in); e.y = get_f32(in);
     e.resource_node_id = in.u32();
-    e.extraction_rate = get_f32(in);
+    e.extraction_rate = get_amount(in);
     e.last_extraction_tick = get_f32(in);
     e.active = in.boolean();
     e.storage_id = in.u32();
@@ -71,13 +74,13 @@ Extractor get_extractor(ByteReader& in) {
 
 void put_storage(ByteWriter& out, const Storage& s) {
     put_f32(out, s.x); put_f32(out, s.y);
-    put_f32(out, s.metal_storage); put_f32(out, s.energy_storage);
-    put_f32(out, s.metal_capacity); put_f32(out, s.energy_capacity);
-    put_f32(out, s.tactical.materials.current);
-    put_f32(out, s.tactical.materials.max);
-    put_f32(out, s.tactical.materials.generation_rate);
-    put_f32(out, s.tactical.fuel.current);
-    put_f32(out, s.tactical.fuel.capacity);
+    put_amount(out, s.metal_storage); put_amount(out, s.energy_storage);
+    put_amount(out, s.metal_capacity); put_amount(out, s.energy_capacity);
+    put_amount(out, s.tactical.materials.current);
+    put_amount(out, s.tactical.materials.max);
+    put_amount(out, s.tactical.materials.generation_rate);
+    put_amount(out, s.tactical.fuel.current);
+    put_amount(out, s.tactical.fuel.capacity);
     put_f32(out, s.tactical.power.generation_mw);
     put_f32(out, s.tactical.power.demand_mw);
 }
@@ -85,13 +88,13 @@ void put_storage(ByteWriter& out, const Storage& s) {
 Storage get_storage(ByteReader& in) {
     Storage s{};
     s.x = get_f32(in); s.y = get_f32(in);
-    s.metal_storage = get_f32(in); s.energy_storage = get_f32(in);
-    s.metal_capacity = get_f32(in); s.energy_capacity = get_f32(in);
-    s.tactical.materials.current = get_f32(in);
-    s.tactical.materials.max = get_f32(in);
-    s.tactical.materials.generation_rate = get_f32(in);
-    s.tactical.fuel.current = get_f32(in);
-    s.tactical.fuel.capacity = get_f32(in);
+    s.metal_storage = get_amount(in); s.energy_storage = get_amount(in);
+    s.metal_capacity = get_amount(in); s.energy_capacity = get_amount(in);
+    s.tactical.materials.current = get_amount(in);
+    s.tactical.materials.max = get_amount(in);
+    s.tactical.materials.generation_rate = get_amount(in);
+    s.tactical.fuel.current = get_amount(in);
+    s.tactical.fuel.capacity = get_amount(in);
     s.tactical.power.generation_mw = get_f32(in);
     s.tactical.power.demand_mw = get_f32(in);
     return s;
@@ -103,10 +106,8 @@ void put_entry(ByteWriter& out, const ConstructionQueueEntry& e) {
     out.u8(static_cast<uint8_t>(e.unit_type));
     out.u8(static_cast<uint8_t>(e.faction_id));
     put_f32(out, e.build_progress);
-    put_f32(out, e.total_cost_metal);
-    put_f32(out, e.total_cost_energy);
-    put_f32(out, e.metal_per_tick);
-    put_f32(out, e.energy_per_tick);
+    put_amount(out, e.total_cost_metal);
+    put_amount(out, e.total_cost_energy);
     put_f32(out, e.build_time_seconds);
     out.boolean(e.completed);
     out.u8(e.structure_type);
@@ -115,8 +116,10 @@ void put_entry(ByteWriter& out, const ConstructionQueueEntry& e) {
     put_f32(out, e.target_x);
     put_f32(out, e.target_y);
     out.u8(e.graded_structure);
-    put_f32(out, e.total_cost_fuel);
-    put_f32(out, e.fuel_per_tick);
+    put_amount(out, e.total_cost_fuel);
+    out.boolean(e.pays_as_built);
+    put_amount(out, e.paid_metal);
+    put_amount(out, e.paid_fuel);
 }
 
 bool get_entry(ByteReader& in, ConstructionQueueEntry& e) {
@@ -125,10 +128,8 @@ bool get_entry(ByteReader& in, ConstructionQueueEntry& e) {
     e.unit_type = static_cast<UnitType>(in.u8());
     e.faction_id = static_cast<FactionId>(in.u8());
     e.build_progress = get_f32(in);
-    e.total_cost_metal = get_f32(in);
-    e.total_cost_energy = get_f32(in);
-    e.metal_per_tick = get_f32(in);
-    e.energy_per_tick = get_f32(in);
+    e.total_cost_metal = get_amount(in);
+    e.total_cost_energy = get_amount(in);
     e.build_time_seconds = get_f32(in);
     e.completed = in.boolean();
     e.structure_type = in.u8();
@@ -139,8 +140,10 @@ bool get_entry(ByteReader& in, ConstructionQueueEntry& e) {
     e.target_x = get_f32(in);
     e.target_y = get_f32(in);
     e.graded_structure = in.u8();
-    e.total_cost_fuel = get_f32(in);
-    e.fuel_per_tick = get_f32(in);
+    e.total_cost_fuel = get_amount(in);
+    e.pays_as_built = in.boolean();
+    e.paid_metal = get_amount(in);
+    e.paid_fuel = get_amount(in);
     return in.ok();
 }
 

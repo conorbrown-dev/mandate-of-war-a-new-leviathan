@@ -218,7 +218,7 @@ TEST(a_finished_radar_mast_keeps_watching_its_ground) {
     const float far_y = -2500.0f;
     verify(!simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, far_y), "the ground starts unwatched");
     auto& production = simulation.production_manager();
-    production.update_storage(front.player_post, 2000.0f, 0.0f);
+    production.update_storage(front.player_post, Amount::from_int(2000), Amount::zero());
     verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 1, 300.0f, -300.0f),
         "a radar mast is accepted");
     front.run(20 * 40);
@@ -232,7 +232,7 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
     const float site_x = -4000.0f;
     const float site_y = -4000.0f;
     auto& production = simulation.production_manager();
-    production.update_storage(front.player_post, 20000.0f, 20000.0f);
+    production.update_storage(front.player_post, Amount::from_int(20000), Amount::from_int(20000));
     verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 2, site_x, site_y),
         "an airfield is accepted");
     const EntityId engineer = simulation.create_unit_with_type(site_x + 7.0f, site_y, UnitType::INDUSTRIAL_ENGINEERING, FactionId::ELITE_PRECISION);
@@ -523,7 +523,7 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
     front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
     const auto materials = [&] {
         const auto storage = simulation.production_manager().faction_storage(FactionId::MASS_WARFARE);
-        return simulation.production_manager().storages().at(storage).tactical.materials.current;
+        return to_coord(simulation.production_manager().storages().at(storage).tactical.materials.current);
     };
     const float before = materials();
     front.run(20 * 20);
@@ -531,7 +531,7 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
     verify(materials() < before, "they are paid for");
     verify(materials() >= 260.0f, "the price of a recon flight is kept back while the enemy is unknown");
     auto& production = simulation.production_manager();
-    production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = 3000.0f;
+    production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = Amount::from_int(3000);
     std::vector<std::pair<float, float>> first;
     std::vector<EntityId> scouts;
     for (const EntityId unit : simulation.get_entity_list()) {
@@ -598,7 +598,7 @@ struct TransportFront {
     float materials() {
         const auto line = simulation.production_manager().faction_line(FactionId::ELITE_PRECISION);
         const auto& lines = simulation.production_manager().production_lines();
-        return simulation.production_manager().storages().at(lines.at(line).storage_id).tactical.materials.current;
+        return to_coord(simulation.production_manager().storages().at(lines.at(line).storage_id).tactical.materials.current);
     }
     int tanks() { return simulation.unit_count(FactionId::ELITE_PRECISION); }
 };
@@ -750,7 +750,7 @@ TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
     const auto road = simulation.inbound_forces()[0], rail = simulation.inbound_forces()[1];
     verify(road.route_mode == 1 && rail.route_mode == 2 && rail.arrive_tick < road.arrive_tick,
            "rail uses its faster route travel time");
-    verify(simulation.production_manager().tactical_resources(post)->materials.current < 5000.0f,
+    verify(simulation.production_manager().tactical_resources(post)->materials.current < Amount::from_int(5000),
            "both orders deduct Materials when accepted");
     while (simulation.simulation_tick() < rail.arrive_tick) simulation.step();
     if (simulation.unit_count(FactionId::ELITE_PRECISION) != starting_units + 1 || simulation.inbound_forces().size() != 1)
@@ -843,7 +843,7 @@ struct DropFront {
     float materials() {
         const auto& production = simulation.production_manager();
         const auto line = production.faction_line(FactionId::ELITE_PRECISION);
-        return production.storages().at(production.production_lines().at(line).storage_id).tactical.materials.current;
+        return to_coord(production.storages().at(production.production_lines().at(line).storage_id).tactical.materials.current);
     }
     std::vector<EntityId> scout_cars() {
         std::vector<EntityId> found;
@@ -886,7 +886,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
            simulation.issue_paradrop_command(FactionId::ELITE_PRECISION, kScoutCar, DropFront::kDropX, DropFront::kDropY) == 1,
            "three drops are ordered");
     simulation.step();
-    const float price = simulation.production_manager().get_unit_metal_cost(FactionId::ELITE_PRECISION, kScoutCar);
+    const float price = to_coord(simulation.production_manager().get_unit_metal_cost(FactionId::ELITE_PRECISION, kScoutCar));
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 3, "all three are in the air");
     verify(std::all_of(simulation.inbound_forces().begin(), simulation.inbound_forces().end(),
            [](const Simulation::InboundForce& force) { return force.airdrop; }), "as paratroop drops");
@@ -962,7 +962,7 @@ TEST(a_paradrop_stick_is_validated_priced_per_unit_and_holds_a_cap_slot_each) {
     verify(simulation.paradrop_refusal(elite, kScoutCar, x, y, Simulation::kMaxParadropStick).empty(), "a full stick is allowed");
     verify(simulation.issue_paradrop_command(elite, kScoutCar, x, y, 0) == 0 &&
            simulation.issue_paradrop_command(elite, kScoutCar, x, y, Simulation::kMaxParadropStick + 1) == 0, "and an absurd stick never becomes an order");
-    const float price = simulation.production_manager().get_unit_metal_cost(elite, kScoutCar);
+    const float price = to_coord(simulation.production_manager().get_unit_metal_cost(elite, kScoutCar));
 
     // The price is per unit, and a stick the side cannot pay for is refused whole.
     simulation.set_reinforcement_resources(elite, price * 2.5f, 3000.0f);
@@ -987,7 +987,7 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
     const FactionId elite = FactionId::ELITE_PRECISION;
     const int units_before = simulation.unit_count(elite);
     const float before = drop.materials();
-    const float price = simulation.production_manager().get_unit_metal_cost(elite, kScoutCar);
+    const float price = to_coord(simulation.production_manager().get_unit_metal_cost(elite, kScoutCar));
     verify(simulation.issue_paradrop_command(elite, kScoutCar, DropFront::kDropX, DropFront::kDropY, 4) == 1, "a stick of four is one recorded order");
     simulation.step();
     const auto& commands = simulation.command_log();
@@ -1070,7 +1070,7 @@ struct FuelFront {
     }
     float fuel() {
         const auto& production = simulation.production_manager();
-        return production.storages().at(production.faction_storage(FactionId::ELITE_PRECISION)).tactical.fuel.current;
+        return to_coord(production.storages().at(production.faction_storage(FactionId::ELITE_PRECISION)).tactical.fuel.current);
     }
     // Drives east and returns the path length actually covered.
     float drive(int ticks) {
@@ -1131,7 +1131,7 @@ struct AIFuelFront {
     }
     float fuel() {
         const auto& production = simulation.production_manager();
-        return production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.fuel.current;
+        return to_coord(production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.fuel.current);
     }
 };
 }
@@ -1158,11 +1158,11 @@ TEST(the_ai_takes_a_fuel_depot_before_a_materials_site_when_short_of_fuel) {
         AIFuelFront front(fuel);
         auto& production = front.simulation.production_manager();
         // Both an equal drive from the AI's engineer; the Materials site holds far more.
-        production.add_resource_node(920, ResourceNode{600.0f, kFrontDistance + 60.0f, 1500.0f, 1500.0f, ResourceNode::Type::ENERGY, false});
-        production.add_resource_node(921, ResourceNode{-520.0f, kFrontDistance + 60.0f, 50000.0f, 50000.0f, ResourceNode::Type::METAL, false});
+        production.add_resource_node(920, ResourceNode{600.0f, kFrontDistance + 60.0f, Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
+        production.add_resource_node(921, ResourceNode{-520.0f, kFrontDistance + 60.0f, Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false});
         front.front.run(20 * 5);
         const EntityId target = front.front.ai().expansion_target();
-        if (fuel < AIManager::kLowFuel) verify(target == 920, "short of fuel, the AI goes for the depot");
+        if (fuel < to_coord(AIManager::kLowFuel)) verify(target == 920, "short of fuel, the AI goes for the depot");
         else verify(target == 921, "with fuel to spare it goes for the bigger Materials site");
     }
 }
@@ -1177,8 +1177,8 @@ TEST(the_ai_keeps_the_price_of_a_fuel_shipment_when_short_of_fuel) {
         front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
         front.run(20 * 60);
         const auto& production = simulation.production_manager();
-        const float materials = production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current;
-        if (fuel < AIManager::kLowFuel) verify(materials >= kFuelShipmentMaterialCost, "short of fuel, the AI keeps a shipment's price");
+        const Amount materials = production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current;
+        if (fuel < to_coord(AIManager::kLowFuel)) verify(materials >= kFuelShipmentMaterialCost, "short of fuel, the AI keeps a shipment's price");
         else verify(materials < kFuelShipmentMaterialCost, "with fuel to spare it spends that money on forces");
     }
 }

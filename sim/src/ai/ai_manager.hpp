@@ -1,5 +1,6 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include <map>
 #include <set>
 #include <vector>
@@ -58,7 +59,7 @@ public:
     int airfield_orders() const { return state_.airfield_orders; }
     // Fuel runs the army once ground vehicles burn it. Below this the AI asks
     // for a shipment and looks to depots before Materials sites.
-    static constexpr float kLowFuel = 1500.0f;
+    static constexpr Amount kLowFuel = Amount::from_int(1500);
     int fuel_shipments_ordered() const { return state_.fuel_shipments_ordered; }
     int paradrops_ordered() const { return state_.paradrops_ordered; }
 
@@ -92,12 +93,12 @@ private:
     void build_airfield(EntityId base);
     void order_fuel(EntityId base);
     void order_paradrop(EntityId base);
-    float own_fuel() const;
-    bool holding_for_fuel(float price) const;
+    Amount own_fuel() const;
+    bool holding_for_fuel(Amount price) const;
     bool find_airfield_site(EntityId base, float& site_x, float& site_y) const;
     // False when the transport rule would refuse this unit now.
     bool can_receive(UnitType type) const;
-    bool holding_for_repair(float price) const;
+    bool holding_for_repair(Amount price) const;
     bool airfield_expected() const;
     size_t stalest_sector(float x, float y, EntityId scout = INVALID_ENTITY, EntityId group = INVALID_ENTITY) const;
     static EntityId sweep_group(EntityId unit) { return unit / 3; }

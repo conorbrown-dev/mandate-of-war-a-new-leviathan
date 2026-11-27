@@ -60,6 +60,11 @@ Amount times(Amount amount, Fixed factor) noexcept {
                                   Rounding::Nearest));
 }
 
+Amount product(Amount a, Amount b) noexcept {
+    return Amount::from_raw(scale(magnitude_of(a.raw()), magnitude_of(b.raw()), static_cast<std::uint64_t>(Amount::kOneRaw),
+                                  (a.raw() < 0) != (b.raw() < 0), Rounding::Nearest));
+}
+
 Amount share(Amount total, std::uint32_t part, std::uint32_t whole) noexcept {
     if (part >= whole) return total;
     return Amount::from_raw(scale(magnitude_of(total.raw()), part, whole, total.raw() < 0, Rounding::TowardZero));

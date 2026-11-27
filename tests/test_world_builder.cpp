@@ -45,8 +45,8 @@ void the_old_way(Simulation& s) {
     s.start();
     // _setup_economy_for_player_1: overwritten again when the first base takes entity id 1.
     Storage early{};
-    early.tactical.materials = {0.0f, 5000.0f, 0.0f};
-    early.tactical.fuel = {0.0f, 5000.0f};
+    early.tactical.materials = {Amount::zero(), Amount::from_int(5000), Amount::zero()};
+    early.tactical.fuel = {Amount::zero(), Amount::from_int(5000)};
     s.production_manager().add_storage(1, early);
     ProductionLine early_line{};
     early_line.storage_id = 1; early_line.build_speed_metal = 100.0f; early_line.build_speed_energy = 100.0f; early_line.max_jobs = 5;
@@ -81,7 +81,7 @@ void the_old_way(Simulation& s) {
     // _spawn_material_sites
     struct Site { uint32_t id; float x, y; int owner; };
     for (const Site& site : {Site{900, -10500, -3500, -1}, Site{901, -15500, 4000, -1}, Site{902, -17500, -8500, 1}, Site{903, -12500, -9500, 1}}) {
-        ResourceNode node{site.x, site.y, 50000.0f, 50000.0f, ResourceNode::Type::METAL, false};
+        ResourceNode node{site.x, site.y, Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false};
         s.production_manager().add_resource_node(site.id, node);
         if (site.owner >= 0) s.assign_material_site(site.id, static_cast<FactionId>(site.owner));
     }
@@ -90,7 +90,7 @@ void the_old_way(Simulation& s) {
         const auto position = *d.get("position");
         const float stock = f(*d.get("stock"));
         const auto id = static_cast<uint32_t>(d.get("id")->as_number());
-        s.production_manager().add_resource_node(id, ResourceNode{pt(position, 0), pt(position, 1), stock, stock, ResourceNode::Type::ENERGY, false});
+        s.production_manager().add_resource_node(id, ResourceNode{pt(position, 0), pt(position, 1), to_amount(stock), to_amount(stock), ResourceNode::Type::ENERGY, false});
         const int owner = d.get("owner") ? static_cast<int>(d.get("owner")->as_number()) : -1;
         if (owner >= 0) s.assign_fuel_depot(id, static_cast<FactionId>(owner));
     }

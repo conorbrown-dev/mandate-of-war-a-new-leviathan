@@ -17,7 +17,7 @@ std::vector<uint8_t> bytes_of(const ProductionState& state) {
 }
 
 ResourceNode node(float x, float y, ResourceNode::Type type = ResourceNode::Type::METAL) {
-    return ResourceNode{x, y, 1000.0f, 1000.0f, type, false};
+    return ResourceNode{x, y, Amount::from_int(1000), Amount::from_int(1000), type, false};
 }
 
 // A manager with something in every table, so a round trip has work to do.
@@ -25,9 +25,9 @@ void populate(ProductionManager& manager) {
     manager.add_resource_node(70, node(10.0f, 20.0f));
     manager.add_resource_node(5, node(-4.0f, 9.5f, ResourceNode::Type::ENERGY));
     Storage storage{};
-    storage.metal_capacity = 500.0f;
-    storage.tactical.materials = {120.0f, 500.0f, 1.5f};
-    storage.tactical.fuel = {30.0f, 90.0f};
+    storage.metal_capacity = Amount::from_int(500);
+    storage.tactical.materials = {Amount::from_int(120), Amount::from_int(500), Amount::from_ratio(3, 2)};
+    storage.tactical.fuel = {Amount::from_int(30), Amount::from_int(90)};
     manager.add_storage(900, storage);
     manager.add_production_line(901, ProductionLine{900, {}, 1.0f, 1.0f, 0, 2});
     manager.add_faction_production_line(FactionId::MASS_WARFARE, 901);
@@ -92,11 +92,11 @@ TEST(every_production_field_is_covered_by_the_hash) {
         return hash_production_state(copy.state()) != reference;
     };
     check(!changed([](ProductionState&) {}), "an untouched copy hashes the same");
-    check(changed([](ProductionState& s) { s.resource_nodes.at(70).amount -= 1.0f; }), "node amount");
+    check(changed([](ProductionState& s) { s.resource_nodes.at(70).amount -= Amount::one(); }), "node amount");
     check(changed([](ProductionState& s) { s.resource_nodes.erase(5); }), "a node being gone");
     check(changed([](ProductionState& s) { s.extractors.begin()->second.active = false; }), "extractor flag");
     check(changed([](ProductionState& s) { s.next_extractor_id += 1; }), "the extractor id counter");
-    check(changed([](ProductionState& s) { s.storages.at(900).tactical.fuel.current += 1.0f; }), "stored fuel");
+    check(changed([](ProductionState& s) { s.storages.at(900).tactical.fuel.current += Amount::one(); }), "stored fuel");
     check(changed([](ProductionState& s) { s.storages.at(900).tactical.power.demand_mw = 4.0f; }), "power demand");
     check(changed([](ProductionState& s) { s.production_lines.at(901).queue.front().build_progress = 0.5f; }), "build progress");
     check(changed([](ProductionState& s) { s.production_lines.at(901).queue.pop(); }), "a queue entry");

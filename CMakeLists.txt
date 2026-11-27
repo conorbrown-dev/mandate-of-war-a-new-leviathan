@@ -249,6 +249,7 @@ add_executable(rts_integration_tests
     tests/test_fixed_modules.cpp
     tests/test_airfield_approach_fixed.cpp
     tests/test_pathfinding_fixed.cpp
+    tests/test_economy_amounts.cpp
     tests/test_motion_math.cpp
     tests/test_combat_fixed.cpp
     tests/test_vision_fixed.cpp

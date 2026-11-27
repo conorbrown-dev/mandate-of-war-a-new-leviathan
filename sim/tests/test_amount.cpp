@@ -109,6 +109,21 @@ MOW_TEST(amount_large_products_use_the_whole_128_bits) {
     MOW_CHECK(mow::sim::times(Amount::min(), Fixed::min()) == Amount::max());
 }
 
+MOW_TEST(amount_times_an_amount_applies_a_rate_to_a_price) {
+    MOW_CHECK(mow::sim::product(units(715), decimal(1, 10)) == decimal(715, 10));   // a tenth of 715
+    MOW_CHECK(mow::sim::product(units(260), Amount::zero()) == Amount::zero());
+    MOW_CHECK(mow::sim::product(millionths(5), decimal(1, 10)) == millionths(1));   // half a millionth rounds away
+    MOW_CHECK(mow::sim::product(millionths(-5), decimal(1, 10)) == millionths(-1));
+    MOW_CHECK(mow::sim::product(Amount::max(), units(2)) == Amount::max() && mow::sim::product(Amount::max(), units(-2)) == Amount::min());
+    Pcg32 rng(31, 6);
+    for (int i = 0; i < 20000; ++i) {
+        const std::int64_t a = draw(rng, 31), b = draw(rng, 31);
+        MOW_CHECK(mow::sim::product(millionths(a), millionths(b)).raw() == reference(a, b, 1000000));
+        const Amount big = millionths(draw(rng, 62));
+        MOW_CHECK(mow::sim::product(big, Amount::one()) == big);
+    }
+}
+
 MOW_TEST(amount_shares_of_a_price_add_up_to_exactly_the_price) {
     MOW_CHECK(mow::sim::share(units(260), 1, 3) == millionths(86666666));
     MOW_CHECK(mow::sim::share(units(-260), 1, 3) == millionths(-86666666));

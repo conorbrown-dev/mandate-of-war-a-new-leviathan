@@ -30,7 +30,7 @@ TEST(a_road_order_is_a_command_that_runs_on_the_next_tick) {
     const auto engineer = static_cast<EntityId>(s.create_unit_with_type(-17500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
     check(base != INVALID_ENTITY && engineer != INVALID_ENTITY, "base and engineer exist");
     const auto line = s.production_manager().faction_line(kSide);
-    const float before = s.production_manager().storages().at(line).metal_storage;
+    const Amount before = s.production_manager().storages().at(line).metal_storage;
 
     check(s.road_order_refusal(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(), "a clear route is accepted");
     check(s.issue_queue_road_command(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f) == 1, "the order is queued");
@@ -39,7 +39,7 @@ TEST(a_road_order_is_a_command_that_runs_on_the_next_tick) {
     check(s.command_log().empty(), "(it is waiting in the queue, not in the log)");
     s.step();
     check(s.road_network().segments().size() == 1, "the next tick queues the road");
-    check(s.production_manager().storages().at(line).metal_storage == before - to_coord(get_road_settings().material_cost), "and pays for it once");
+    check(s.production_manager().storages().at(line).metal_storage == before - mow::sim::amount_of(get_road_settings().material_cost), "and pays for it once");
     check(s.command_log().size() == 1 && s.command_log()[0].cmd_type == static_cast<uint8_t>(CommandType::QUEUE_ROAD),
           "the order is in the command log, so a replay contains it");
 }
@@ -56,7 +56,7 @@ TEST(a_road_order_is_refused_for_water_a_stranger_or_an_empty_purse) {
           "another side cannot use this engineer");
     check(!s.road_order_refusal(999999, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(), "a missing unit is refused");
     const auto storage = s.production_manager().faction_storage(kSide);
-    s.production_manager().update_storage(storage, -s.production_manager().storages().at(storage).metal_storage, 0.0f);
+    s.production_manager().update_storage(storage, -s.production_manager().storages().at(storage).metal_storage, Amount::zero());
     check(!s.road_order_refusal(engineer, kSide, -17500.0f, -1500.0f, -15000.0f, -1500.0f).empty(), "no Materials, no road");
 }
 
@@ -91,7 +91,7 @@ TEST(a_site_order_destroys_only_a_site_in_reach) {
     s.enable_ai(false);
     s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
     const auto unit = static_cast<EntityId>(s.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    s.production_manager().add_resource_node(900001, ResourceNode{100.0f, 100.0f, 500.0f, 500.0f, ResourceNode::Type::METAL, false});
+    s.production_manager().add_resource_node(900001, ResourceNode{100.0f, 100.0f, Amount::from_int(500), Amount::from_int(500), ResourceNode::Type::METAL, false});
     check(!s.destroy_site_refusal(unit, 500.0f, 500.0f).empty(), "no site there");
     check(s.issue_destroy_site_command(unit, FactionId::ELITE_PRECISION, 500.0f, 500.0f) == 0, "nothing to order");
     check(s.destroy_site_refusal(unit, 100.0f, 100.0f).empty(), "a site is accepted");
@@ -112,7 +112,7 @@ TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
     check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configured");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "two airfields need a choice");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
-    const float before = s.production_manager().storages().at(line).metal_storage;
+    const Amount before = s.production_manager().storages().at(line).metal_storage;
 
     check(!s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "no airfield chosen, no request");
     check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 0, "so it is not queued");
@@ -126,7 +126,7 @@ TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
     check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 1, "and queued");
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INCOMING, "the transport is on its way");
-    check(s.production_manager().storages().at(line).metal_storage == before - 260.0f, "paid exactly once");
+    check(s.production_manager().storages().at(line).metal_storage == before - Amount::from_int(260), "paid exactly once");
     check(!s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "a second request is refused while it is inbound");
     check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 0, "and not queued");
 }
@@ -173,7 +173,7 @@ TEST(a_unit_ordered_by_transport_is_paid_for_and_inbound_after_the_next_tick) {
     const std::string refusal = s.unit_order_refusal(kSide, type);
     check(refusal.empty(), refusal.c_str());
     const auto line = s.production_manager().faction_line(kSide);
-    const float before = s.production_manager().storages().at(line).metal_storage;
+    const Amount before = s.production_manager().storages().at(line).metal_storage;
     check(s.issue_queue_unit_command(kSide, type, 0.0f, 0.0f) == 1, "the order is queued");
     check(s.inbound_count(kSide) == 0 && s.production_manager().storages().at(line).metal_storage == before, "and has done nothing yet");
     s.step();

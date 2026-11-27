@@ -85,8 +85,8 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
             ResourceNode node{};
             node.x = site.x;
             node.y = site.y;
-            node.amount = site.amount;
-            node.max_amount = site.amount;
+            node.amount = to_amount(site.amount);
+            node.max_amount = to_amount(site.amount);
             node.type = kind == ScenarioSite::Kind::MATERIALS ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY;
             node.depleted = false;
             production_manager_.add_resource_node(site.id, node);

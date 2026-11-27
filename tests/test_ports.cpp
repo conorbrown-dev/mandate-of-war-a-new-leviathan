@@ -98,10 +98,10 @@ TEST(a_cargo_ship_brings_the_unit_to_the_port) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     theater.run(1);
-    const float before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
+    const Amount before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     const int units_before = simulation.unit_count(FactionId::ELITE_PRECISION);
     verify(simulation.order_sea_delivery(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, 0), "the order is accepted");
-    const float after = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
+    const Amount after = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     verify(after < before, "the unit is paid for at once");
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 1, "the order is inbound");
     // Build time, then the voyage: a ship appears and sails.
@@ -132,7 +132,7 @@ TEST(a_sunk_cargo_ship_loses_its_load) {
     theater.run(1);
     const int units_before = simulation.unit_count(FactionId::ELITE_PRECISION);
     verify(simulation.order_sea_delivery(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, kHomePort), "ordered");
-    const float paid = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
+    const Amount paid = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     theater.run(20 * 20);
     EntityId ship = INVALID_ENTITY;
     for (const auto id : simulation.get_entity_list()) {
@@ -304,7 +304,7 @@ TEST(fuel_comes_by_sea_through_a_held_port_and_a_sunk_ship_loses_it) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     theater.run(1);
-    const auto fuel = [&]() { return simulation.production_manager().storages().at(theater.player_post).tactical.fuel.current; };
+    const auto fuel = [&]() { return to_coord(simulation.production_manager().storages().at(theater.player_post).tactical.fuel.current); };
     const float fuel_before = fuel();
     verify(!simulation.request_sea_fuel_shipment(FactionId::MASS_WARFARE), "a side with no port cannot");
     verify(simulation.request_sea_fuel_shipment(FactionId::ELITE_PRECISION), "a side with a port can");
@@ -343,7 +343,7 @@ TEST(a_patrol_boat_is_built_at_a_held_port_and_launched_at_its_berth) {
     verify(simulation.naval_order_refusal(FactionId::MASS_WARFARE, static_cast<UnitType>(24)) == "NO PORT HELD", "no port, no boat");
     verify(simulation.naval_order_refusal(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK) == "UNKNOWN WARSHIP", "a tank is not a warship");
     verify(simulation.naval_order_refusal(FactionId::ELITE_PRECISION, boat).empty(), "a side with a port can order one");
-    const float before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
+    const Amount before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     verify(simulation.issue_naval_command(FactionId::ELITE_PRECISION, boat) == 1, "the order is a recorded command");
     theater.run(2);
     verify(simulation.production_manager().storages().at(theater.player_post).tactical.materials.current < before, "it is paid for at once");
@@ -465,7 +465,7 @@ TEST(engineers_repair_a_ruined_port_and_it_returns_to_service) {
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
     simulation.port_network().mutable_port(kHomePort)->hp = 0.0f;
     theater.run(2);
-    const float before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
+    const Amount before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     // Nobody to repair it: nothing changes.
     theater.run(20 * 10);
     verify(simulation.port_network().port(kHomePort)->hp == 0.0f, "an unattended ruin stays a ruin");
@@ -479,8 +479,8 @@ TEST(engineers_repair_a_ruined_port_and_it_returns_to_service) {
     verify(facility_of(simulation, kHomePort) != INVALID_ENTITY, "and a target again");
     theater.run(20 * 60);
     verify(simulation.port_network().port(kHomePort)->hp >= kPortMaxHealth - 0.5f, "repair finishes at full hit points");
-    const float after = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
-    verify(before - after > 250.0f && before - after < 350.0f, "repair costs about 300 Materials");
+    const Amount after = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
+    verify(before - after > Amount::from_int(250) && before - after < Amount::from_int(350), "repair costs about 300 Materials");
 }
 
 TEST(a_ruined_port_can_be_captured_and_the_new_owner_must_repair_it) {
@@ -589,7 +589,7 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     verify(simulation.ai_manager().port_repair_orders() >= 1, "the AI sent its engineer");
     verify(!simulation.port_network().port(kNeutralPort)->destroyed, "the ruin is back in service");
     // This test world has no income; top the AI up as an income would, and the work finishes.
-    simulation.production_manager().update_storage(simulation.production_manager().faction_storage(FactionId::MASS_WARFARE), 600.0f, 0.0f);
+    simulation.production_manager().update_storage(simulation.production_manager().faction_storage(FactionId::MASS_WARFARE), Amount::from_int(600), Amount::zero());
     for (int tick = 0; tick < 20 * 60 * 2 && simulation.port_network().port(kNeutralPort)->hp < kPortMaxHealth - 0.5f; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kNeutralPort);
     verify(!port->destroyed, "the port is back in service");

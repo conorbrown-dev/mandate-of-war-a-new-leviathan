@@ -13,8 +13,8 @@ namespace rts {
 
 struct ResourceNode {
     float x, y;
-    float amount;
-    float max_amount;
+    Amount amount;
+    Amount max_amount;
     enum class Type : uint8_t {
         METAL,
         ENERGY
@@ -25,7 +25,7 @@ struct ResourceNode {
 struct Extractor {
     float x, y;
     EntityId resource_node_id;
-    float extraction_rate;
+    Amount extraction_rate;   // per tick
     float last_extraction_tick;
     bool active;
     EntityId storage_id = INVALID_ENTITY;
@@ -33,10 +33,10 @@ struct Extractor {
 
 struct Storage {
     float x, y;
-    float metal_storage;
-    float energy_storage;
-    float metal_capacity;
-    float energy_capacity;
+    Amount metal_storage;
+    Amount energy_storage;
+    Amount metal_capacity;
+    Amount energy_capacity;
     // Phase-1 canonical state. Legacy fields above remain only as a narrow
     // compatibility bridge for old production/content consumers; Phase 2
     // moves those consumers to this state and deletes the bridge.
@@ -52,10 +52,8 @@ struct ConstructionQueueEntry {
     UnitType unit_type;  // Valid when type == UNIT
     FactionId faction_id; // Faction producing the unit
     float build_progress;
-    float total_cost_metal;
-    float total_cost_energy;
-    float metal_per_tick;
-    float energy_per_tick;
+    Amount total_cost_metal;
+    Amount total_cost_energy;
     float build_time_seconds;
     bool completed;
     uint8_t structure_type = 0;
@@ -63,8 +61,12 @@ struct ConstructionQueueEntry {
     float target_x = 0.0f;
     float target_y = 0.0f;
     uint8_t graded_structure = 0; // Valid for an earthworks job
-    float total_cost_fuel = 0.0f;
-    float fuel_per_tick = 0.0f;
+    Amount total_cost_fuel;
+    // A job paid for as it is built (a structure, earthworks) takes its price from the store a share
+    // at a time, and these are what it has taken. A unit's price is reserved whole when queued.
+    bool pays_as_built = false;
+    Amount paid_metal;
+    Amount paid_fuel;
 };
 
 struct ProductionLine {

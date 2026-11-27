@@ -1,19 +1,21 @@
 #pragma once
 
+#include "simulation/coord.hpp"
+
 namespace rts {
 
 struct Material {
-    float current;
-    float max;
-    float generation_rate;
+    Amount current;
+    Amount max;
+    Amount generation_rate;
 };
 
 // Authoritative tactical economy state introduced by the resource-model
 // migration. Research is intentionally absent: it belongs to campaign-level
 // technology authorization, not an in-battle wallet.
 struct Fuel {
-    float current = 0.0f;
-    float capacity = 0.0f;
+    Amount current;
+    Amount capacity;
 };
 
 struct Power {

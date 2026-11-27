@@ -413,7 +413,7 @@ TEST(reinforcement_delivery_deducts_once_rejects_invalid_and_spawns_on_completio
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED,
           "a single airfield is selected automatically without a terrain click");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
-    const float material_before = s.production_manager().storages().at(line).metal_storage;
+    const Amount material_before = s.production_manager().storages().at(line).metal_storage;
     s.territorial_control_manager().add_installation(
         2000.0f, 0.0f, InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery accepts multiple active airfields");
@@ -423,7 +423,7 @@ TEST(reinforcement_delivery_deducts_once_rejects_invalid_and_spawns_on_completio
     check(s.production_manager().storages().at(line).metal_storage == material_before, "invalid airfield selection spends nothing");
     check(s.select_reinforcement_delivery_zone(FactionId::ELITE_PRECISION, 2000.0f, 0.0f), "clicked active airfield selects delivery anchor");
     check(s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "funded request accepted once");
-    check(s.production_manager().storages().at(line).metal_storage == material_before - 260.0f, "successful request deducts exact material once");
+    check(s.production_manager().storages().at(line).metal_storage == material_before - Amount::from_int(260), "successful request deducts exact material once");
     check(!s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "duplicate request rejected while incoming");
     for (int tick = 0; tick < 80; ++tick) s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::COMPLETED && s.entity_count() >= 2, "completion creates the native reinforcement unit");
@@ -669,7 +669,7 @@ TEST(commands_owned_factory_build_and_destruction) {
     s.step();
     check(p.storages().at(base).metal_storage == initial.metal_storage &&
           p.storages().at(base).energy_storage == initial.energy_storage, "commander has no automatic local resource income");
-    p.add_resource_node(900, ResourceNode{-80, 0, 100000, 100000, ResourceNode::Type::METAL, false});
+    p.add_resource_node(900, ResourceNode{-80, 0, Amount::from_int(100000), Amount::from_int(100000), ResourceNode::Type::METAL, false});
     check(s.issue_harvest_commands({base}, FactionId::ELITE_PRECISION, -80, 0) == 1, "commander accepts a territory extraction claim");
     s.step();
     check(p.storages().at(base).metal_storage > initial.metal_storage, "claimed territory site credits shared materials to commander storage");
@@ -868,7 +868,7 @@ TEST(ai_prioritizes_observed_base_threat_over_nearer_enemy) {
 
 TEST(harvest_command_creates_extractor_and_harvester_component) {
     Simulation s; s.start();
-    rts::ResourceNode node{50.0f, 50.0f, 1000.0f};
+    rts::ResourceNode node{50.0f, 50.0f, Amount::from_int(1000)};
     s.production_manager().add_resource_node(1, node);
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, -100, 0);
     check(base != INVALID_ENTITY, "faction has a storage facility before harvesting");
@@ -899,9 +899,9 @@ TEST(resource_sites_transfer_shared_materials_and_can_be_destroyed) {
     s.enable_ai(false);
     const auto elite = s.create_faction_base(FactionId::ELITE_PRECISION, -100, 0);
     const auto mass = s.create_faction_base(FactionId::MASS_WARFARE, 100, 0);
-    s.production_manager().add_resource_node(900, ResourceNode{0, 0, 1000});
-    const float elite_before = s.production_manager().storages().at(elite).metal_storage;
-    const float mass_before = s.production_manager().storages().at(mass).metal_storage;
+    s.production_manager().add_resource_node(900, ResourceNode{0, 0, Amount::from_int(1000)});
+    const Amount elite_before = s.production_manager().storages().at(elite).metal_storage;
+    const Amount mass_before = s.production_manager().storages().at(mass).metal_storage;
     // A site changes hands when a unit reaches it, so each side sends one.
     const auto elite_unit = s.create_unit(-60, 0).id;
     s.set_unit_faction(elite_unit, FactionId::ELITE_PRECISION);
@@ -925,7 +925,7 @@ TEST(resource_sites_transfer_shared_materials_and_can_be_destroyed) {
     check(s.issue_harvest_commands({mass_unit}, FactionId::MASS_WARFARE, 0, 0) == 1,
           "an enemy unit may capture material facility");
     for (int tick = 0; tick < 20 * 30 && owner() != 1; ++tick) s.step();
-    const float mass_captured = s.production_manager().storages().at(mass).metal_storage;
+    const Amount mass_captured = s.production_manager().storages().at(mass).metal_storage;
     s.step();
     check(owner() == 1 && s.production_manager().storages().at(mass).metal_storage > mass_captured,
           "captured site routes Materials to its new owner");

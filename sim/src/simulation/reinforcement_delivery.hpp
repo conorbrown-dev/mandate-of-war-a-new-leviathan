@@ -1,5 +1,6 @@
 #pragma once
 
+#include "simulation/coord.hpp"
 #include <cstdint>
 #include <string>
 
@@ -15,7 +16,7 @@ enum class ReinforcementDeliveryState : uint8_t { INACTIVE = 0, READY = 1, SELEC
 
 struct ReinforcementPackage {
     UnitType unit_type = UnitType::INDUSTRIAL_MBT;
-    float material_cost = 260.0f;
+    Amount material_cost = Amount::from_int(260);
     uint32_t delivery_ticks = 4 * mow::sim::kTicksPerSecond;
 };
 

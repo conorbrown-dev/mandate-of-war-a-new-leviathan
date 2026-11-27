@@ -60,8 +60,11 @@ template<> struct Codec<Health> {
 };
 
 template<> struct Codec<Material> {
-    static void write(ByteWriter& out, const Material& c) { put_f32(out, c.current); put_f32(out, c.max); put_f32(out, c.generation_rate); }
-    static bool read(ByteReader& in, Material& c) { c.current = get_f32(in); c.max = get_f32(in); c.generation_rate = get_f32(in); return in.ok(); }
+    static void write(ByteWriter& out, const Material& c) { out.i64(c.current.raw()); out.i64(c.max.raw()); out.i64(c.generation_rate.raw()); }
+    static bool read(ByteReader& in, Material& c) {
+        c.current = Amount::from_raw(in.i64()); c.max = Amount::from_raw(in.i64()); c.generation_rate = Amount::from_raw(in.i64());
+        return in.ok();
+    }
 };
 
 template<> struct Codec<Faction> {

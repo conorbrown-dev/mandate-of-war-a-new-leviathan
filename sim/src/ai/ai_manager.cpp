@@ -651,7 +651,7 @@ void AIManager::produce_for_assault(EntityId base) {
         return;
     }
     const bool enemy_unknown = simulation_->last_known(state_.faction_id).empty();
-    if (plane && !state_.sectors.empty() && enemy_unknown && tick >= state_.next_flight_tick && !holding_for_fuel(flight_price)) {
+    if (plane && !state_.sectors.empty() && enemy_unknown && tick >= state_.next_flight_tick && !holding_for_fuel(to_amount(flight_price))) {
         const size_t target = plot_recon_flight(flight_view, base_x, base_y);
         simulation_->issue_build_commands({base}, state_.faction_id, state_.sectors[target].x, state_.sectors[target].y, static_cast<int>(*plane));
         ++state_.recon_flights_ordered;
@@ -677,10 +677,10 @@ void AIManager::produce_for_assault(EntityId base) {
     // Tanks are no use without something to aim them at, so while the enemy is
     // unknown the price of the next flight stays in the bank.
     const auto storage = production.storages().find(line->second.storage_id);
-    const float price = get_unit_prototypes().at(choice).material_cost;
+    const Amount price = to_amount(get_unit_prototypes().at(choice).material_cost);
     if (holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, choice)) || holding_for_repair(production.get_unit_metal_cost(state_.faction_id, choice))) return;
     if (state_.doctrine.save_for_recon_flight && enemy_unknown && storage != production.storages().end() &&
-        storage->second.tactical.materials.current - price < flight_price) return;
+        storage->second.tactical.materials.current - price < to_amount(flight_price)) return;
     // A ship takes minutes where an airlift takes seconds, so the sea is the
     // fallback for a side with no prospect of an airfield, and the overflow when
     // the air route is nearly full.
@@ -698,10 +698,10 @@ void AIManager::produce_for_assault(EntityId base) {
     if (simulation_->issue_build_commands({base}, state_.faction_id, base_x, base_y, static_cast<int>(choice)) > 0) ++state_.mixed_cursor;
 }
 
-float AIManager::own_fuel() const {
+Amount AIManager::own_fuel() const {
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
-    return store == storages.end() ? 0.0f : store->second.tactical.fuel.current;
+    return store == storages.end() ? Amount::zero() : store->second.tactical.fuel.current;
 }
 
 // Drop scouts near a contact the AI can see now, as many as its style wants in
@@ -727,10 +727,10 @@ void AIManager::order_paradrop(EntityId base) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(side), 8);
             const Coord x = to_coord(to_fixed(enemy_x) + mow::sim::cos(bearing) * to_fixed(kDropOffset));
             const Coord y = to_coord(to_fixed(enemy_y) + mow::sim::sin(bearing) * to_fixed(kDropOffset));
-            const float price = simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
+            const Amount price = simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
             for (int stick = std::min(state_.doctrine.paradrop_stick, Simulation::kMaxParadropStick); stick >= 1; --stick) {
                 // A bigger stick must not eat the money a fuel shipment is waiting for.
-                if (stick > 1 && holding_for_fuel(price * static_cast<float>(stick))) continue;
+                if (stick > 1 && holding_for_fuel(price * stick)) continue;
                 if (!simulation_->paradrop_refusal(state_.faction_id, *scout, x, y, stick).empty()) continue;
                 if (simulation_->issue_paradrop_command(state_.faction_id, *scout, x, y, stick) == 0) return;
                 ++state_.paradrops_ordered;
@@ -758,7 +758,7 @@ void AIManager::order_fuel(EntityId base) {
 }
 
 // Short of fuel with no shipment coming, the price of one is not spent on units.
-bool AIManager::holding_for_fuel(float price) const {
+bool AIManager::holding_for_fuel(Amount price) const {
     if (!simulation_->ground_fuel_burn() || own_fuel() >= kLowFuel || simulation_->fuel_shipment(state_.faction_id)) return false;
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
@@ -767,11 +767,11 @@ bool AIManager::holding_for_fuel(float price) const {
 
 // While its engineer is rebuilding a port, the price of the work stays in the
 // bank: a ruin is worth more than the next unit.
-bool AIManager::holding_for_repair(float price) const {
+bool AIManager::holding_for_repair(Amount price) const {
     if (state_.port_repair_target == 0) return false;
     const Port* port = simulation_->port_network().port(state_.port_repair_target);
     if (!port) return false;
-    const float needed = (kPortMaxHealth - port->hp) * kPortRepairCostPerHealth;
+    const Amount needed = mow::sim::product(to_amount(kPortMaxHealth - port->hp), kPortRepairCostPerHealth);
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
     return store == storages.end() || store->second.tactical.materials.current - price < needed;
@@ -846,7 +846,7 @@ bool AIManager::find_airfield_site(EntityId base, float& site_x, float& site_y) 
             const Coord y = to_coord(to_fixed(base_y) + mow::sim::sin(bearing) * to_fixed(ring));
             const StructureSite site = simulation_->assess_structure_site(kAirfield, x, y);
             if (!site.buildable ||
-                !production.can_queue_structure(base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
+                !production.can_queue_structure(base, state_.faction_id, kAirfield, to_amount(site.material), to_amount(site.fuel), site.earthworks ? 1 : 0)) continue;
             // A runway cannot go over blocked ground: buildings, other structures.
             bool open = true;
             for (int row = 0; row < 5 && open; ++row) {
@@ -886,12 +886,12 @@ void AIManager::plan_expansion() {
     const auto own_storage = simulation_->production_manager().faction_storage(state_.faction_id);
     std::vector<EntityId> nodes;
     for (const auto& [id, node] : simulation_->production_manager().resource_nodes()) {
-        if (!node.depleted && node.amount > 0.0f) nodes.push_back(id);
+        if (!node.depleted && node.amount > Amount::zero()) nodes.push_back(id);
     }
     std::sort(nodes.begin(), nodes.end());
     const bool short_of_fuel = simulation_->ground_fuel_burn() && own_fuel() < kLowFuel;
     EntityId selected = INVALID_ENTITY;
-    float selected_amount = -1.0f;
+    Amount selected_amount = -Amount::one();
     for (EntityId id : nodes) {
         bool own = false, foreign = false;
         for (const auto& [extractor_id, extractor] : simulation_->production_manager().extractors()) {
@@ -919,7 +919,7 @@ void AIManager::plan_expansion() {
             if (state_.unknown_sites.contains(id) || state_.enemy_sites.contains(id)) continue;
         }
         // Short of fuel, any depot comes before any Materials site.
-        const float priority = node.amount + (depot && short_of_fuel ? 1.0e9f : 0.0f);
+        const Amount priority = node.amount + (depot && short_of_fuel ? Amount::from_int(1000000000) : Amount::zero());
         if (!own && (priority > selected_amount || (priority == selected_amount && id < selected))) {
             selected = id;
             selected_amount = priority;

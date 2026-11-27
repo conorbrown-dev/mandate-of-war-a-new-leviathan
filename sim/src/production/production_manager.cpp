@@ -9,14 +9,28 @@
 namespace rts {
 
 namespace {
-constexpr float structure_metal_cost(uint8_t structure_type) {
+constexpr Amount structure_metal_cost(uint8_t structure_type) {
     switch (structure_type) {
-        case 0: return 300.0f;
-        case 1: return 450.0f;
-        case 2: return 600.0f;
-        case 3: return 380.0f;
-        default: return 0.0f;
+        case 0: return Amount::from_int(300);
+        case 1: return Amount::from_int(450);
+        case 2: return Amount::from_int(600);
+        case 3: return Amount::from_int(380);
+        default: return Amount::zero();
     }
+}
+
+// A unit's price with its faction's discount or surcharge.
+Amount discounted_price(FactionId faction, const UnitPrototype& prototype) {
+    const auto& data = get_faction_start_data();
+    const auto found = data.find(faction);
+    const Amount list = to_amount(prototype.material_cost);
+    return found == data.end() ? list : list + mow::sim::product(list, to_amount(found->second.unit_cost_discount));
+}
+
+// What a unit costs to order: its list price, and the Materials to fly it in if it needs a runway.
+Amount order_price(const UnitPrototype& prototype) {
+    const Amount ferry = prototype.is_aircraft && prototype.requires_runway ? to_amount(prototype.operational_material) : Amount::zero();
+    return to_amount(prototype.material_cost) + ferry;
 }
 
 
@@ -49,12 +63,7 @@ void ProductionManager::add_unit_to_queue(EntityId production_line_id, FactionId
         return;
     }
     
-    // Apply faction discount/bonus
-    const auto& faction_data = get_faction_start_data();
-    auto faction_it = faction_data.find(faction_id);
-    float discount = (faction_it != faction_data.end()) ? faction_it->second.unit_cost_discount : 0.0f;
-    
-    float material_cost = it->second.material_cost * (1.0f + discount);
+    const Amount material_cost = discounted_price(faction_id, it->second);
     
     ConstructionQueueEntry entry{};
     entry.entity_id = NULL_ENTITY;  // Will be assigned when unit is spawned
@@ -63,7 +72,7 @@ void ProductionManager::add_unit_to_queue(EntityId production_line_id, FactionId
     entry.faction_id = faction_id;
     entry.build_progress = 0.0f;
     entry.total_cost_metal = material_cost;
-    entry.metal_per_tick = material_cost / (it->second.build_time_seconds * 20.0f);  // 20 ticks per second
+    entry.pays_as_built = true;
     entry.build_time_seconds = it->second.build_time_seconds;
     entry.completed = false;
     
@@ -80,14 +89,14 @@ void ProductionManager::extract_resource(EntityId extractor_id) {
     auto& extractor = found->second;
     auto node_it = state_.resource_nodes.find(extractor.resource_node_id);
     if (!extractor.active || node_it == state_.resource_nodes.end() ||
-        !is_finite(extractor.extraction_rate) || extractor.extraction_rate <= 0) return;
+        extractor.extraction_rate <= Amount::zero()) return;
     auto& node = node_it->second;
     if (node.depleted) return;
-    float amount = std::min(node.amount, extractor.extraction_rate * kTickMs / 50.0f);
+    Amount amount = mow::sim::min(node.amount, extractor.extraction_rate);
     auto storage = state_.storages.find(extractor.storage_id);
-    float* balance = nullptr;
+    Amount* balance = nullptr;
     if (storage != state_.storages.end()) {
-        float capacity;
+        Amount capacity;
         switch (node.type) {
             case ResourceNode::Type::METAL:
                 balance = &storage->second.tactical.materials.current;
@@ -98,16 +107,16 @@ void ProductionManager::extract_resource(EntityId extractor_id) {
                 capacity = storage->second.tactical.fuel.capacity;
                 break;
         }
-        amount = std::min(amount, std::max(0.0f, capacity - *balance));
+        amount = mow::sim::min(amount, mow::sim::max(Amount::zero(), capacity - *balance));
     }
-    if (amount <= 0) return;
+    if (amount <= Amount::zero()) return;
     if (balance) *balance += amount;
     if (storage != state_.storages.end() && node.type == ResourceNode::Type::METAL)
         storage->second.metal_storage = storage->second.tactical.materials.current;
     if (storage != state_.storages.end() && node.type == ResourceNode::Type::ENERGY)
         storage->second.energy_storage = storage->second.tactical.fuel.current;
     node.amount -= amount;
-    node.depleted = node.amount <= 0;
+    node.depleted = node.amount <= Amount::zero();
     ++state_.extraction_count;
 }
 
@@ -116,8 +125,8 @@ void ProductionManager::add_storage(EntityId storage_id, const Storage& storage)
     // TEMPORARY Phase-1 bridge: legacy content creates Energy wallets.  They
     // are not Power; preserve them solely for old queues while exposing a
     // capacity-based Power state to new code. Remove in Phase 2.
-    migrated.tactical.materials = {storage.metal_storage, storage.metal_capacity, 0.0f};
-    migrated.tactical.fuel = {0.0f, storage.energy_capacity};
+    migrated.tactical.materials = {storage.metal_storage, storage.metal_capacity, Amount::zero()};
+    migrated.tactical.fuel = {Amount::zero(), storage.energy_capacity};
     migrated.tactical.power = {0.0f, 0.0f};
     state_.storages[storage_id] = migrated;
 }
@@ -140,11 +149,11 @@ bool ProductionManager::set_tactical_power(EntityId storage_id, float generation
     return true;
 }
 
-void ProductionManager::update_storage(EntityId storage_id, float metal, float energy) {
+void ProductionManager::update_storage(EntityId storage_id, Amount metal, Amount energy) {
     auto it = state_.storages.find(storage_id);
     if (it != state_.storages.end()) {
-        it->second.tactical.materials.current = std::clamp(it->second.tactical.materials.current + metal, 0.0f, it->second.tactical.materials.max);
-        it->second.tactical.fuel.current = std::clamp(it->second.tactical.fuel.current + energy, 0.0f, it->second.tactical.fuel.capacity);
+        it->second.tactical.materials.current = mow::sim::clamp(it->second.tactical.materials.current + metal, Amount::zero(), it->second.tactical.materials.max);
+        it->second.tactical.fuel.current = mow::sim::clamp(it->second.tactical.fuel.current + energy, Amount::zero(), it->second.tactical.fuel.capacity);
         it->second.metal_storage = it->second.tactical.materials.current;
         it->second.energy_storage = it->second.tactical.fuel.current;
     }
@@ -199,20 +208,29 @@ void ProductionManager::update_construction_queues() {
         const auto slots = state_.unit_slots.find(entry.faction_id);
         if (is_unit && slots != state_.unit_slots.end() && slots->second <= 0) continue;
         const float fraction = std::min(kTickSeconds / entry.build_time_seconds, 1.0f - entry.build_progress);
-        const float ticks = fraction * entry.build_time_seconds * 20.0f;
-        float metal = entry.metal_per_tick * ticks;
+        const auto after = entry.build_progress + fraction;
+        const bool finishes = after >= 1.0f - 0.0001f;
+        Amount metal, fuel;
+        if (entry.pays_as_built) {
+            // By now the job has cost this share of its price, and all of it when it finishes, so
+            // the charges add up to exactly the price.
+            const auto owed = [&](Amount price) { return finishes ? price : mow::sim::times(price, to_fixed(after)); };
+            metal = owed(entry.total_cost_metal) - entry.paid_metal;
+            fuel = owed(entry.total_cost_fuel) - entry.paid_fuel;
+        }
         auto& funds = storage->second;
-        const float fuel = entry.fuel_per_tick * ticks;
         if (funds.tactical.materials.current < metal || funds.tactical.fuel.current < fuel) continue;
         funds.tactical.materials.current -= metal;
         funds.metal_storage = funds.tactical.materials.current;
-        if (fuel > 0.0f) {
+        if (fuel > Amount::zero()) {
             funds.tactical.fuel.current -= fuel;
             funds.energy_storage = funds.tactical.fuel.current;
         }
-        entry.build_progress += fraction;
+        entry.paid_metal += metal;
+        entry.paid_fuel += fuel;
+        entry.build_progress = after;
         line.active_jobs = 1;
-        if (entry.build_progress >= 1.0f - 0.0001f) {
+        if (finishes) {
             state_.completed_constructions.push_back({entry.entity_id, entry.unit_type, entry.faction_id, entry.target_x, entry.target_y,
                 entry.type == ConstructionQueueEntry::Type::BUILDING, entry.structure_type, entry.graded_structure});
             if (is_unit && slots != state_.unit_slots.end()) --slots->second;
@@ -271,7 +289,7 @@ bool ProductionManager::find_or_create_extractor(float x, float y, EntityId& ext
     
     const auto new_id = state_.next_extractor_id++;
     const auto& node = state_.resource_nodes.at(nearest_node);
-    state_.extractors[new_id] = {node.x, node.y, nearest_node, 1.0f, 0.0f, true, INVALID_ENTITY};
+    state_.extractors[new_id] = {node.x, node.y, nearest_node, Amount::one(), 0.0f, true, INVALID_ENTITY};
     extractor_id = new_id;
     node_id = nearest_node;
     return true;
@@ -391,22 +409,17 @@ bool ProductionManager::can_produce_unit(FactionId faction_id, UnitType unit_typ
     return true;
 }
 
-float ProductionManager::get_unit_metal_cost(FactionId faction_id, UnitType unit_type) const {
+Amount ProductionManager::get_unit_metal_cost(FactionId faction_id, UnitType unit_type) const {
     const auto& prototypes = get_unit_prototypes();
     auto it = prototypes.find(unit_type);
     if (it == prototypes.end()) {
-        return 0.0f;
+        return Amount::zero();
     }
     
-    // Apply faction discount/bonus
-    const auto& faction_data = get_faction_start_data();
-    auto faction_it = faction_data.find(faction_id);
-    float discount = (faction_it != faction_data.end()) ? faction_it->second.unit_cost_discount : 0.0f;
-    
-    return it->second.material_cost * (1.0f + discount);
+    return discounted_price(faction_id, it->second);
 }
 
-bool ProductionManager::deduct_faction_resources(FactionId faction, float metal, float energy) {
+bool ProductionManager::deduct_faction_resources(FactionId faction, Amount metal, Amount energy) {
     auto line_it = state_.production_lines.find(faction_line(faction));
     if (line_it == state_.production_lines.end()) return false;
     
@@ -451,9 +464,7 @@ bool ProductionManager::can_queue_unit(EntityId line_id, FactionId faction, Unit
     auto storage = state_.storages.find(line->second.storage_id);
     if (storage == state_.storages.end()) return false;
     const auto& funds = storage->second;
-    const auto& p = proto->second;
-    const float ferry_material = p.is_aircraft && p.requires_runway ? p.operational_material : 0.0f;
-    return funds.tactical.materials.current >= p.material_cost + ferry_material;
+    return funds.tactical.materials.current >= order_price(proto->second);
 }
 bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType type, float x, float y) {
     if (!can_queue_unit(line_id, faction, type)) return false;
@@ -461,32 +472,31 @@ bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType
     auto& line = state_.production_lines.at(line_id);
     auto& funds = state_.storages.at(line.storage_id);
     // Reserve full build costs once.
-    const float ferry_material = p.is_aircraft && p.requires_runway ? p.operational_material : 0.0f;
-    funds.tactical.materials.current -= p.material_cost + ferry_material;
+    funds.tactical.materials.current -= order_price(p);
     funds.metal_storage = funds.tactical.materials.current;
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::UNIT;
     entry.unit_type = type; entry.faction_id = faction;
-    entry.total_cost_metal = p.material_cost + ferry_material; entry.total_cost_energy = 0.0f;
+    entry.total_cost_metal = order_price(p);
     entry.build_time_seconds = p.build_time_seconds;
     entry.target_x = x; entry.target_y = y;
     line.queue.push(entry);
     return true;
 }
 bool ProductionManager::can_queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type,
-    float earthworks_material, float earthworks_fuel, int earthworks_jobs) const {
+    Amount earthworks_material, Amount earthworks_fuel, int earthworks_jobs) const {
     if (structure_type > 3 || faction_line(faction) != line_id) return false;
     auto line = state_.production_lines.find(line_id);
     if (line == state_.production_lines.end() ||
         line->second.queue.size() + static_cast<size_t>(earthworks_jobs) >= static_cast<size_t>(line->second.max_jobs)) return false;
     auto storage = state_.storages.find(line->second.storage_id);
     if (storage == state_.storages.end()) return false;
-    const float metal = structure_metal_cost(structure_type) + earthworks_material;
+    const Amount metal = structure_metal_cost(structure_type) + earthworks_material;
     const auto& funds = storage->second;
     return funds.tactical.materials.current >= metal && funds.tactical.fuel.current >= earthworks_fuel;
 }
 void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, uint8_t graded_structure, float x, float y,
-    float material, float fuel, float seconds) {
+    Amount material, Amount fuel, float seconds) {
     auto& line = state_.production_lines.at(line_id);
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::BUILDING;
@@ -496,19 +506,16 @@ void ProductionManager::queue_earthworks(EntityId line_id, FactionId faction, ui
     entry.graded_structure = graded_structure;
     entry.display_name = "EARTHWORKS";
     entry.total_cost_metal = material;
-    entry.total_cost_energy = 0.0f;
     entry.build_time_seconds = seconds;
-    entry.metal_per_tick = material / (seconds * 20.0f);
     entry.total_cost_fuel = fuel;
-    entry.fuel_per_tick = fuel / (seconds * 20.0f);
-    entry.energy_per_tick = 0.0f;
+    entry.pays_as_built = true;
     entry.target_x = x; entry.target_y = y;
     line.queue.push(std::move(entry));
 }
 bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uint8_t structure_type, float x, float y) {
     if (!can_queue_structure(line_id, faction, structure_type)) return false;
     auto& line = state_.production_lines.at(line_id);
-    const float metal = structure_metal_cost(structure_type);
+    const Amount metal = structure_metal_cost(structure_type);
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::BUILDING;
     entry.unit_type = static_cast<UnitType>(0);
@@ -516,10 +523,8 @@ bool ProductionManager::queue_structure(EntityId line_id, FactionId faction, uin
     entry.structure_type = structure_type;
     entry.display_name = structure_display_name(structure_type);
     entry.total_cost_metal = metal;
-    entry.total_cost_energy = 0.0f;
     entry.build_time_seconds = structure_build_seconds(structure_type);
-    entry.metal_per_tick = entry.total_cost_metal / (entry.build_time_seconds * 20.0f);
-    entry.energy_per_tick = 0.0f;
+    entry.pays_as_built = true;
     entry.target_x = x; entry.target_y = y;
     line.queue.push(std::move(entry));
     return true;
@@ -534,27 +539,20 @@ bool ProductionManager::can_queue_requisition(EntityId line_id, FactionId factio
     auto storage = state_.storages.find(line->second.storage_id);
     if (storage == state_.storages.end()) return false;
     const auto& funds = storage->second;
-    const auto& p = proto->second;
-    const float ferry_material = p.is_aircraft && p.requires_runway ? p.operational_material : 0.0f;
-    return funds.tactical.materials.current >= p.material_cost + ferry_material;
+    return funds.tactical.materials.current >= order_price(proto->second);
 }
 bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, UnitType type, float x, float y) {
     if (!can_queue_requisition(line_id, faction, type, x, y)) return false;
     auto& line = state_.production_lines.at(line_id);
     auto& funds = state_.storages.at(line.storage_id);
     const auto& p = get_unit_prototypes().at(type);
-    float ferry_material = 0.0f;
-    if (p.is_aircraft && p.requires_runway) {
-        ferry_material = p.operational_material;
-    }
-    funds.tactical.materials.current -= p.material_cost + ferry_material;
+    funds.tactical.materials.current -= order_price(p);
     funds.metal_storage = funds.tactical.materials.current;
     ConstructionQueueEntry entry{};
     entry.type = ConstructionQueueEntry::Type::UNIT;
     entry.unit_type = type;
     entry.faction_id = faction;
-    entry.total_cost_metal = p.material_cost + ferry_material;
-    entry.total_cost_energy = 0.0f;
+    entry.total_cost_metal = order_price(p);
     entry.build_time_seconds = p.build_time_seconds;
     entry.target_x = x;
     entry.target_y = y;

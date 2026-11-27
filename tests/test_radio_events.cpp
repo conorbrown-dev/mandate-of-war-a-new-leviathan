@@ -33,7 +33,7 @@ struct RadioTheater {
         engineer = simulation.create_unit(0.0f, 0.0f).id;
         simulation.set_unit_faction(engineer, FactionId::ELITE_PRECISION);
         simulation.production_manager().add_resource_node(kRadioDepot,
-            ResourceNode{kRadioDepotX, 0.0f, 1500.0f, 1500.0f, ResourceNode::Type::ENERGY, false});
+            ResourceNode{kRadioDepotX, 0.0f, Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
         if (match) simulation.begin_match(player_base, enemy_base);
     }
     ~RadioTheater() { simulation.stop(); }

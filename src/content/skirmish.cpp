@@ -148,7 +148,7 @@ bool Skirmish::load(const std::string& path) {
                 const float amount = number(field(resource, "amount"));
                 if (amount <= 0) throw std::runtime_error("Resource amount must be positive");
                 simulation_.production_manager().add_resource_node(id, ResourceNode{
-                    number(position[0]), number(position[1]), amount, amount, type, false});
+                    number(position[0]), number(position[1]), to_amount(amount), to_amount(amount), type, false});
             }
         }
         for (int f=0;f<2;++f) {
@@ -206,8 +206,8 @@ uint64_t Skirmish::checksum() {
             // Tactical resource determinism is based on the Phase-1 canonical
             // state. Research is strategic metadata and intentionally absent.
             const auto& resources = funds->second.tactical;
-            real(resources.materials.current); real(resources.materials.max);
-            real(resources.fuel.current); real(resources.fuel.capacity);
+            real(to_coord(resources.materials.current)); real(to_coord(resources.materials.max));
+            real(to_coord(resources.fuel.current)); real(to_coord(resources.fuel.capacity));
             real(resources.power.generation_mw); real(resources.power.demand_mw);
         }
         auto line=production.production_lines().find(bases_[f]);

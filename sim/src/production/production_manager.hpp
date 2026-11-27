@@ -27,7 +27,7 @@ public:
     const TacticalResources* tactical_resources(EntityId storage_id) const;
     TacticalResources* tactical_resources(EntityId storage_id);
     bool set_tactical_power(EntityId storage_id, float generation_mw, float demand_mw);
-    void update_storage(EntityId storage_id, float metal, float energy);
+    void update_storage(EntityId storage_id, Amount metal, Amount energy);
     
     void add_to_queue(EntityId production_line_id, const ConstructionQueueEntry& entry);
     void complete_construction(EntityId entity_id);
@@ -70,9 +70,9 @@ public:
     bool can_queue_unit(EntityId line, FactionId faction, UnitType type) const;
     bool queue_unit(EntityId line, FactionId faction, UnitType type, float x = 0.0f, float y = 0.0f);
     bool can_queue_structure(EntityId line, FactionId faction, uint8_t structure_type,
-        float earthworks_material = 0.0f, float earthworks_fuel = 0.0f, int earthworks_jobs = 0) const;
+        Amount earthworks_material = Amount(), Amount earthworks_fuel = Amount(), int earthworks_jobs = 0) const;
     void queue_earthworks(EntityId line, FactionId faction, uint8_t graded_structure, float x, float y,
-        float material, float fuel, float seconds);
+        Amount material, Amount fuel, float seconds);
     bool queue_structure(EntityId line, FactionId faction, uint8_t structure_type, float x = 0.0f, float y = 0.0f);
     bool can_queue_requisition(EntityId line, FactionId faction, UnitType type, float x, float y) const;
     bool queue_requisition(EntityId line, FactionId faction, UnitType type, float x, float y);
@@ -81,8 +81,8 @@ public:
     EntityId faction_storage(FactionId faction) const;
     
     // Economy: deduct resources from faction's production line storage
-    bool deduct_faction_resources(FactionId faction, float metal, float energy);
-    float get_unit_metal_cost(FactionId faction_id, UnitType unit_type) const;
+    bool deduct_faction_resources(FactionId faction, Amount metal, Amount energy);
+    Amount get_unit_metal_cost(FactionId faction_id, UnitType unit_type) const;
      float get_build_time_seconds(UnitType unit_type) const;
     
     

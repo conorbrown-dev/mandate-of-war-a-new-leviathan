@@ -300,7 +300,7 @@ Entity Simulation::create_unit(float x, float y) {
     Velocity vel = {0.0f, 0.0f, 0.0f};
     Health hp = {100.0f, 100.0f};
     
-    Material mat = {100.0f, 1000.0f, 0.0f};
+    Material mat = {Amount::from_int(100), Amount::from_int(1000), Amount::zero()};
     
     Faction faction = {FactionId::ELITE_PRECISION};
     
@@ -504,10 +504,11 @@ void Simulation::return_unit(EntityId entity) {
                             to_fixed(facility->max_recovery_distance))) return;
         auto funds = production_manager_.storages().find(base);
         const float needed = std::max(0.0f, vessel->max_fuel - vessel->fuel);
-        const float material_cost = needed * 0.1f;
-        if (funds != production_manager_.storages().end() && funds->second.energy_storage >= needed &&
+        const Amount fuel_cost = to_amount(needed);
+        const Amount material_cost = mow::sim::product(fuel_cost, Amount::from_raw(100000));   // a tenth
+        if (funds != production_manager_.storages().end() && funds->second.energy_storage >= fuel_cost &&
             funds->second.metal_storage >= material_cost) {
-            funds->second.energy_storage -= needed;
+            funds->second.energy_storage -= fuel_cost;
             funds->second.metal_storage -= material_cost;
             // TEMPORARY Phase-2 bridge: naval recovery still consumes its
             // legacy logistics budget, so preserve the canonical Materials
@@ -633,7 +634,7 @@ std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const
     const auto line_it = production_manager_.production_lines().find(line);
     if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
     const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost) {
         return "INSUFFICIENT MATERIALS";
     }
@@ -643,8 +644,8 @@ std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const
 bool Simulation::order_delivery(FactionId faction, UnitType type) {
     if (!delivery_refusal(faction, type).empty()) return false;
     const auto& proto = get_unit_prototypes().at(type);
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
+    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const float seconds = proto.build_time_seconds + kTransitSeconds;
     inbound_forces_.push_back({faction, type, tick_ + static_cast<uint32_t>(std::ceil(seconds * 20.0f))});
     return true;
@@ -699,7 +700,7 @@ std::string Simulation::delivery_refusal_via(FactionId faction, UnitType type, G
     const auto line_it = production_manager_.production_lines().find(line);
     if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
     const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost)
         return "INSUFFICIENT MATERIALS";
     return {};
@@ -709,8 +710,8 @@ bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTran
     if (mode == GroundTransport::AIR) return order_delivery(faction, type);
     if (mode == GroundTransport::SEA) return order_sea_delivery(faction, type, 0);
     if (!delivery_refusal_via(faction, type, mode).empty()) return false;
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
+    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto route = transport_route(faction, mode);
     const auto length = motion::distance_between(route.entry_x, route.entry_y, route.terminal_x, route.terminal_y);
     const float speed = mode == GroundTransport::RAIL ? 45.0f : 25.0f;
@@ -833,7 +834,7 @@ std::string Simulation::sea_delivery_refusal(FactionId faction, UnitType type, u
     const auto line_it = production_manager_.production_lines().find(line);
     if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
     const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost)
         return "INSUFFICIENT MATERIALS";
     return {};
@@ -844,8 +845,8 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     if (port_id == 0) port_id = choose_port(faction);
     const Port* port = port_network_.port(port_id);
     if (!port) return false;
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
+    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto ship = cargo_ship_type(faction);
     const float speed = ship ? std::max(get_unit_prototypes().at(*ship).speed, 1.0f) : 7.0f;
     const auto sailing = motion::distance_between(port->entry_x, port->entry_y, port->berth_x, port->berth_y) / speed;
@@ -880,7 +881,7 @@ std::string Simulation::naval_order_refusal(FactionId faction, UnitType type) co
     const auto line_it = production_manager_.production_lines().find(line);
     if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
     const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost)
         return "INSUFFICIENT MATERIALS";
     return {};
@@ -903,8 +904,8 @@ bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
         }
     }
     if (port_id == 0) return false;
-    const float cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
+    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const float seconds = get_unit_prototypes().at(type).build_time_seconds;
     InboundForce force{faction, type, tick_ + static_cast<uint32_t>(std::ceil(seconds * 20.0f))};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
@@ -998,7 +999,7 @@ void Simulation::repair_ports() {
         if (engineers == 0) continue;
         Port* port = port_network_.mutable_port(id);
         const float repaired = std::min(kPortMaxHealth - port->hp, kPortRepairRate * static_cast<float>(engineers) * kTickSeconds);
-        if (repaired <= 0.0f || !production_manager_.deduct_faction_resources(static_cast<FactionId>(port->owner), repaired * kPortRepairCostPerHealth, 0.0f)) continue;
+        if (repaired <= 0.0f || !production_manager_.deduct_faction_resources(static_cast<FactionId>(port->owner), mow::sim::product(to_amount(repaired), kPortRepairCostPerHealth), Amount::zero())) continue;
         port->hp = std::min(kPortMaxHealth, port->hp + repaired);
         // A standing port's hit points live on its facility; repair mends that.
         if (port->entity != INVALID_ENTITY) {
@@ -1080,7 +1081,7 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, float
     const auto line_it = production_manager_.production_lines().find(line);
     if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
     const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const float cost = production_manager_.get_unit_metal_cost(faction, type) * static_cast<float>(count);
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type) * count;
     if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost) {
         return "INSUFFICIENT MATERIALS";
     }
@@ -1125,8 +1126,8 @@ EntityId Simulation::launch_cargo_aircraft(FactionId faction, float x, float y) 
 
 bool Simulation::order_paradrop(FactionId faction, UnitType type, float x, float y, int count) {
     if (!paradrop_refusal(faction, type, x, y, count).empty()) return false;
-    const float cost = production_manager_.get_unit_metal_cost(faction, type) * static_cast<float>(count);
-    if (!production_manager_.deduct_faction_resources(faction, cost, 0.0f)) return false;
+    const Amount cost = production_manager_.get_unit_metal_cost(faction, type) * count;
+    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     InboundForce force{faction, type, tick_ + static_cast<uint32_t>(std::ceil(paradrop_seconds(type, x) * 20.0f))};
     force.airdrop = true;
     force.count = count;
@@ -1370,8 +1371,8 @@ void Simulation::install_fob(EntityId entity, float x, float y, InstallationType
     auto* faction = component_manager_.get_component<Faction>(entity);
     if (!faction) return;
     
-    static constexpr float FOB_CONSTRUCTION_COST_METAL = 500.0f;
-    static constexpr float FOB_CONSTRUCTION_COST_ENERGY = 250.0f;
+    static constexpr Amount FOB_CONSTRUCTION_COST_METAL = Amount::from_int(500);
+    static constexpr Amount FOB_CONSTRUCTION_COST_ENERGY = Amount::from_int(250);
     
     // Deduct resources from faction's economy
     if (!production_manager_.deduct_faction_resources(faction->faction_id, FOB_CONSTRUCTION_COST_METAL, FOB_CONSTRUCTION_COST_ENERGY)) {
@@ -1680,10 +1681,11 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             const float dx=facility ? vessel->x-facility->x : std::numeric_limits<float>::infinity();
             const float dy=facility ? vessel->y-facility->y : std::numeric_limits<float>::infinity();
             const float needed_fuel = std::max(0.0f, vessel->max_fuel - vessel->fuel);
-            const float material_cost = needed_fuel * 0.1f;
+            const Amount fuel_cost = to_amount(needed_fuel);
+            const Amount material_cost = mow::sim::product(fuel_cost, Amount::from_raw(100000));
             bool ok = facility && dx*dx+dy*dy<=facility->max_recovery_distance*facility->max_recovery_distance &&
-                funds->second.energy_storage>=needed_fuel && funds->second.metal_storage>=material_cost;
-            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), funds->second.energy_storage - vessel->max_fuel + vessel->fuel);
+                funds->second.energy_storage>=fuel_cost && funds->second.metal_storage>=material_cost;
+            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), to_coord(funds->second.energy_storage) - vessel->max_fuel + vessel->fuel);
             return ok;
         }
 
@@ -1877,7 +1879,7 @@ std::string Simulation::structure_order_refusal(FactionId faction, uint8_t struc
     if (line == INVALID_ENTITY) return "NO COMMAND POST";
     const StructureSite site = assess_structure_site(structure_type, x, y);
     if (!site.buildable) return "SITE NOT BUILDABLE";
-    if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
+    if (!production_manager_.can_queue_structure(line, faction, structure_type, to_amount(site.material), to_amount(site.fuel), site.earthworks ? 1 : 0)) {
         return "CANNOT AFFORD OR QUEUE THIS STRUCTURE";
     }
     return {};
@@ -1912,7 +1914,7 @@ std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, C
     if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
     if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
     const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
-    if (!funds || funds->materials.current < to_coord(get_road_settings().material_cost)) return "INSUFFICIENT MATERIALS";
+    if (!funds || funds->materials.current < mow::sim::amount_of(get_road_settings().material_cost)) return "INSUFFICIENT MATERIALS";
     return {};
 }
 
@@ -2177,7 +2179,7 @@ void Simulation::prediction_phase() {
     const auto entities = component_manager_.entities_with<Position, Velocity>(entity_manager_.get_entities());
     // Each side's fuel store and each ground unit type's burn, looked up once a tick.
     std::array<Storage*, FACTION_COUNT> fuel_stores{};
-    std::array<float, 256> burn_per_meter{};
+    std::array<Amount, 256> burn_per_meter{};
     if (ground_fuel_burn_) {
         fuel_starved_.fill(0);
         for (size_t index = 0; index < FACTION_COUNT; ++index) {
@@ -2185,7 +2187,8 @@ void Simulation::prediction_phase() {
             if (store != production_manager_.storages().end()) fuel_stores[index] = &store->second;
         }
         for (const auto& [type, prototype] : get_unit_prototypes()) {
-            if (!prototype.is_aircraft && !prototype.is_naval) burn_per_meter[static_cast<uint8_t>(type)] = prototype.fuel_per_km / 1000.0f;
+            if (!prototype.is_aircraft && !prototype.is_naval)
+                burn_per_meter[static_cast<uint8_t>(type)] = Amount::from_ratio(to_amount(prototype.fuel_per_km).raw(), 1000 * Amount::kOneRaw);
         }
     }
 
@@ -2388,12 +2391,12 @@ void Simulation::prediction_phase() {
         pos->x = to_coord(to_fixed(pos->x) + motion::per_tick(to_fixed(vel->x)));
         pos->y = to_coord(to_fixed(pos->y) + motion::per_tick(to_fixed(vel->y)));
         if (ground_fuel_burn_ && !aircraft && !vessel) {
-            const auto driven = to_coord(motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y)));
+            const Fixed driven = motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y));
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
             const auto* owner = component_manager_.get_component<Faction>(entity_id);
             const size_t side = owner ? static_cast<size_t>(owner->faction_id) : FACTION_COUNT;
-            const auto need = data ? driven * burn_per_meter[data->unit_type] : 0;
-            if (need > 0 && side < FACTION_COUNT && fuel_stores[side]) {
+            const Amount need = data ? mow::sim::times(burn_per_meter[data->unit_type], driven) : Amount::zero();
+            if (need > Amount::zero() && side < FACTION_COUNT && fuel_stores[side]) {
                 auto& fuel = fuel_stores[side]->tactical.fuel;
                 if (fuel.current >= need) {
                     fuel.current -= need;
@@ -2426,8 +2429,8 @@ void Simulation::prediction_phase() {
                 off_road->accumulated += distance_traveled * to_coord(settings.wear_per_meter) * terrain_factor *
                     (road_marching ? 1.0f / movement::kRoadMarchSpeedMultiplier : 1.0f) * unit_factor;
                 if (auto* material = component_manager_.get_component<Material>(entity_id)) {
-                    material->current = std::max(0.0f, material->current -
-                        distance_traveled * to_coord(settings.material_per_meter) * terrain_factor * unit_factor);
+                    material->current = mow::sim::max(Amount::zero(), material->current -
+                        to_amount(distance_traveled * to_coord(settings.material_per_meter) * terrain_factor * unit_factor));
                 }
             }
         }
@@ -3661,8 +3664,9 @@ uint64_t Simulation::state_hash() const {
     }
     for (const FactionId faction : {FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, FactionId::INDUSTRIAL_EXPERIMENTAL}) {
         if (const auto* resources = production_manager_.tactical_resources(production_manager_.faction_storage(faction))) {
-            mix(&resources->materials.current, sizeof(resources->materials.current));
-            mix(&resources->fuel.current, sizeof(resources->fuel.current));
+            const Coord materials = to_coord(resources->materials.current), fuel = to_coord(resources->fuel.current);
+            mix(&materials, sizeof(materials));
+            mix(&fuel, sizeof(fuel));
         }
     }
     for (const auto& [id, node] : power_grid_.nodes()) {
@@ -3708,7 +3712,7 @@ MatchSample Simulation::sample_factions() const {
             summary.army_y /= static_cast<float>(summary.fighters);
         }
         if (const auto* resources = production_manager_.tactical_resources(production_manager_.faction_storage(static_cast<FactionId>(index)))) {
-            summary.materials = resources->materials.current;
+            summary.materials = to_coord(resources->materials.current);
         }
     }
     return sample;
@@ -3808,7 +3812,7 @@ void Simulation::update_fuel_supply() {
             // The ship waits at the berth until its side holds the port.
             if (distance > kPortBerthRadius || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
             destroy_unit(shipment.transport);
-            production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), 0.0f, kFuelShipmentLoad);
+            production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), Amount::zero(), kFuelShipmentLoad);
             reason = "FUEL SHIPMENT DELIVERED";
             return true;
         }
@@ -3823,7 +3827,7 @@ void Simulation::update_fuel_supply() {
             reason = "FUEL SHIPMENT LOST // NO AIRFIELD";
             return true;
         }
-        production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), 0.0f, kFuelShipmentLoad);
+        production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), Amount::zero(), kFuelShipmentLoad);
         reason = "FUEL SHIPMENT DELIVERED";
         return true;
     });
@@ -3880,7 +3884,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
         return false;
     }
     if (funds.materials.current < kFuelShipmentMaterialCost ||
-        !production_manager_.deduct_faction_resources(player, kFuelShipmentMaterialCost, 0.0f)) {
+        !production_manager_.deduct_faction_resources(player, kFuelShipmentMaterialCost, Amount::zero())) {
         reason = "INSUFFICIENT MATERIALS";
         return false;
     }
@@ -3888,7 +3892,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     // flies straight there, so anything under its path can shoot at it.
     const EntityId transport = launch_cargo_aircraft(player, x, y);
     if (transport == INVALID_ENTITY) {
-        production_manager_.update_storage(production_manager_.faction_storage(player), kFuelShipmentMaterialCost, 0.0f);
+        production_manager_.update_storage(production_manager_.faction_storage(player), kFuelShipmentMaterialCost, Amount::zero());
         reason = "UNIT CAP REACHED";
         return false;
     }
@@ -3934,14 +3938,14 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
         return false;
     }
     if (funds.materials.current < kFuelShipmentMaterialCost ||
-        !production_manager_.deduct_faction_resources(player, kFuelShipmentMaterialCost, 0.0f)) {
+        !production_manager_.deduct_faction_resources(player, kFuelShipmentMaterialCost, Amount::zero())) {
         reason = "INSUFFICIENT MATERIALS";
         return false;
     }
     const Port& port = *port_network_.port(port_id);
     const EntityId ship = launch_cargo_ship(player, port);
     if (ship == INVALID_ENTITY) {
-        production_manager_.update_storage(production_manager_.faction_storage(player), kFuelShipmentMaterialCost, 0.0f);
+        production_manager_.update_storage(production_manager_.faction_storage(player), kFuelShipmentMaterialCost, Amount::zero());
         reason = "UNIT CAP REACHED";
         return false;
     }
@@ -4030,7 +4034,7 @@ std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uin
                 if (line->repair_ticks_left > 0) return "POWER LINE REPAIR UNDER WAY";
                 if (!is_construction_unit(unit)) return "ENGINEER REQUIRED TO REPAIR POWER LINES";
                 const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(faction->faction_id));
-                if (!funds || funds->materials.current < power_grid_.repair_cost(target)) return "INSUFFICIENT MATERIALS";
+                if (!funds || funds->materials.current < to_amount(power_grid_.repair_cost(target))) return "INSUFFICIENT MATERIALS";
                 break;
             }
             default:
@@ -4086,7 +4090,7 @@ void Simulation::update_power_grid() {
                     const PowerLine* line = power_grid_.line(task.target);
                     if (!line || line->intact || line->repair_ticks_left > 0) break;
                     // Paid when the work starts, like any construction.
-                    if (!production_manager_.deduct_faction_resources(faction->faction_id, power_grid_.repair_cost(task.target), 0.0f)) {
+                    if (!production_manager_.deduct_faction_resources(faction->faction_id, to_amount(power_grid_.repair_cost(task.target)), Amount::zero())) {
                         power_notices_[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
                         break;
                     }
@@ -4140,7 +4144,7 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
     std::vector<FuelDepotStatus> depots;
     for (const auto& [id, node] : production_manager_.resource_nodes()) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
-        FuelDepotStatus status{id, node.x, node.y, node.amount, node.max_amount};
+        FuelDepotStatus status{id, node.x, node.y, to_coord(node.amount), to_coord(node.max_amount)};
         const EntityId holder = production_manager_.fuel_depot_holder(id);
         for (size_t faction = 0; faction < FACTION_COUNT && holder != INVALID_ENTITY; ++faction) {
             if (production_manager_.faction_storage(static_cast<FactionId>(faction)) == holder) {
@@ -4199,18 +4203,18 @@ bool Simulation::request_reinforcement_delivery(FactionId player) {
     const bool funded = storage != production_manager_.storages().end() &&
         storage->second.tactical.materials.current >= package.material_cost;
     if (!reinforcement_delivery_.request(funded, !at_unit_cap(player))) return false;
-    return production_manager_.deduct_faction_resources(player, package.material_cost, 0.0f);
+    return production_manager_.deduct_faction_resources(player, package.material_cost, Amount::zero());
 }
 
 void Simulation::set_reinforcement_resources(FactionId faction, float material, float energy) {
     const EntityId line = production_manager_.faction_line(faction);
     auto storage = production_manager_.storages().find(line);
     if (storage == production_manager_.storages().end()) return;
-    storage->second.metal_storage = std::max(0.0f, material);
-    storage->second.energy_storage = std::max(0.0f, energy);
+    storage->second.metal_storage = mow::sim::max(Amount::zero(), to_amount(material));
+    storage->second.energy_storage = mow::sim::max(Amount::zero(), to_amount(energy));
     storage->second.tactical.materials.current = storage->second.metal_storage;
-    storage->second.tactical.fuel.current = std::min(storage->second.energy_storage,
-                                                       storage->second.tactical.fuel.capacity);
+    storage->second.tactical.fuel.current = mow::sim::min(storage->second.energy_storage,
+                                                          storage->second.tactical.fuel.capacity);
 }
 
 float Simulation::get_unit_x(EntityId entity) const {
@@ -4662,8 +4666,8 @@ extern "C" {
         rts::ResourceNode node{};
         node.x = x;
         node.y = y;
-        node.amount = amount;
-        node.max_amount = amount;
+        node.amount = to_amount(amount);
+        node.max_amount = to_amount(amount);
         node.depleted = false;
         
         switch (type) {
@@ -4680,7 +4684,7 @@ extern "C" {
         extractor.x = x;
         extractor.y = y;
         extractor.resource_node_id = static_cast<EntityId>(node_id);
-        extractor.extraction_rate = extraction_rate;
+        extractor.extraction_rate = to_amount(extraction_rate);
         extractor.last_extraction_tick = 0.0f;
         extractor.active = true;
         
@@ -4691,10 +4695,8 @@ extern "C" {
         rts::Storage storage{};
         storage.x = x;
         storage.y = y;
-        storage.metal_capacity = metal_capacity;
-        storage.energy_capacity = energy_capacity;
-        storage.metal_storage = 0.0f;
-        storage.energy_storage = 0.0f;
+        storage.metal_capacity = to_amount(metal_capacity);
+        storage.energy_capacity = to_amount(energy_capacity);
         
         get_simulation()->production_manager().add_storage(static_cast<EntityId>(storage_id), storage);
     }
@@ -4705,8 +4707,8 @@ extern "C" {
             materials_capacity < 0.0f || fuel_capacity < 0.0f) return;
         rts::Storage storage{};
         storage.x = x; storage.y = y;
-        storage.tactical.materials = {0.0f, materials_capacity, 0.0f};
-        storage.tactical.fuel = {0.0f, fuel_capacity};
+        storage.tactical.materials = {Amount::zero(), to_amount(materials_capacity), Amount::zero()};
+        storage.tactical.fuel = {Amount::zero(), to_amount(fuel_capacity)};
         storage.tactical.power = {power_generation_mw, power_demand_mw};
         get_simulation()->production_manager().add_storage(static_cast<EntityId>(storage_id), storage);
         auto* resources = get_simulation()->production_manager().tactical_resources(static_cast<EntityId>(storage_id));
@@ -4728,10 +4730,9 @@ extern "C" {
         rts::ConstructionQueueEntry entry{};
         entry.entity_id = static_cast<EntityId>(entity_id);
         entry.build_progress = 0.0f;
-        entry.total_cost_metal = metal_cost;
-        entry.total_cost_energy = energy_cost;
-        entry.metal_per_tick = metal_per_tick;
-        entry.energy_per_tick = energy_per_tick;
+        entry.total_cost_metal = to_amount(metal_cost);
+        entry.total_cost_energy = to_amount(energy_cost);
+        entry.pays_as_built = metal_per_tick > 0.0f || energy_per_tick > 0.0f;
         entry.completed = false;
         
         switch (type) {
@@ -5074,11 +5075,11 @@ bool Simulation::structure_site_claimed(uint8_t structure_type, float x, float y
 bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t structure_type, float x, float y) {
     const StructureSite site = assess_structure_site(structure_type, x, y);
     if (!site.buildable) return false;
-    if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
+    if (!production_manager_.can_queue_structure(line, faction, structure_type, to_amount(site.material), to_amount(site.fuel), site.earthworks ? 1 : 0)) {
         return false;
     }
     if (site.earthworks) {
-        production_manager_.queue_earthworks(line, faction, structure_type, x, y, site.material, site.fuel, site.seconds);
+        production_manager_.queue_earthworks(line, faction, structure_type, x, y, to_amount(site.material), to_amount(site.fuel), site.seconds);
     }
     production_manager_.queue_structure(line, faction, structure_type, x, y);
     const StructureSiteRules rules = structure_site_rules(structure_type);
@@ -5145,7 +5146,7 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, float start_x, f
 
     const auto length = motion::distance_between(start_x, start_y, end_x, end_y);
     const auto& road_settings = get_road_settings();
-    if (!production_manager_.deduct_faction_resources(owner, to_coord(road_settings.material_cost), 0.0f)) return false;
+    if (!production_manager_.deduct_faction_resources(owner, mow::sim::amount_of(road_settings.material_cost), Amount::zero())) return false;
     return road_network_.queue(
         engineer, owner, start_x, start_y, end_x, end_y,
         to_coord(road_settings.construction_time_base_seconds) + length * to_coord(road_settings.construction_time_per_meter));
@@ -5225,8 +5226,8 @@ EntityId Simulation::create_faction_base(FactionId faction, float x, float y) {
     component_manager_.add_component(id, UnitData{10, 40});
     component_manager_.add_component(id, Health{1500, 1500});
     const auto& start = data->second;
-    production_manager_.add_storage(id, Storage{x, y, start.start_material, start.start_energy,
-        10000, 10000});
+    production_manager_.add_storage(id, Storage{x, y, to_amount(start.start_material), to_amount(start.start_energy),
+        Amount::from_int(10000), Amount::from_int(10000)});
     ProductionLine line{}; line.storage_id = id; line.max_jobs = 5;
     production_manager_.add_production_line(id, line);
     production_manager_.add_faction_production_line(faction, id);
@@ -5251,10 +5252,10 @@ void Simulation::initialize_faction(FactionId faction_id, float x, float y) {
     rts::Storage storage{};
     storage.x = x;
     storage.y = y;
-    storage.metal_storage = start_data.start_material;
-    storage.energy_storage = start_data.start_energy;
-    storage.metal_capacity = 10000.0f;
-    storage.energy_capacity = 10000.0f;
+    storage.metal_storage = to_amount(start_data.start_material);
+    storage.energy_storage = to_amount(start_data.start_energy);
+    storage.metal_capacity = Amount::from_int(10000);
+    storage.energy_capacity = Amount::from_int(10000);
     
     production_manager_.add_storage(static_cast<EntityId>(storage_id), storage);
     
@@ -5317,7 +5318,7 @@ int rts::Simulation::create_unit_with_type(float x, float y, rts::UnitType unit_
     Velocity vel{0.0f, 0.0f, 0.0f};
     Health hp = {proto.hp, proto.hp};
     
-    Material mat = {100.0f, 1000.0f, 0.0f};
+    Material mat = {Amount::from_int(100), Amount::from_int(1000), Amount::zero()};
     
     Faction faction = {faction_id};
     
@@ -5684,7 +5685,7 @@ extern "C" {
         }
         *out_x = it->second.x;
         *out_y = it->second.y;
-        *out_amount = it->second.amount;
+        *out_amount = to_coord(it->second.amount);
         *out_type = static_cast<int>(it->second.type);
         return true;
     }
@@ -5695,10 +5696,10 @@ extern "C" {
         if (it == get_simulation()->production_manager().storages().end()) {
             return false;
         }
-        *out_metal_storage = it->second.metal_storage;
-        *out_energy_storage = it->second.energy_storage;
-        *out_metal_capacity = it->second.metal_capacity;
-        *out_energy_capacity = it->second.energy_capacity;
+        *out_metal_storage = to_coord(it->second.metal_storage);
+        *out_energy_storage = to_coord(it->second.energy_storage);
+        *out_metal_capacity = to_coord(it->second.metal_capacity);
+        *out_energy_capacity = to_coord(it->second.energy_capacity);
         return true;
     }
 
@@ -5710,10 +5711,10 @@ extern "C" {
             !out_power_generation_mw || !out_power_demand_mw || !out_power_reserve_mw) return false;
         const auto* resources = get_simulation()->production_manager().tactical_resources(static_cast<EntityId>(storage_id));
         if (!resources) return false;
-        *out_materials = resources->materials.current;
-        *out_materials_capacity = resources->materials.max;
-        *out_fuel = resources->fuel.current;
-        *out_fuel_capacity = resources->fuel.capacity;
+        *out_materials = to_coord(resources->materials.current);
+        *out_materials_capacity = to_coord(resources->materials.max);
+        *out_fuel = to_coord(resources->fuel.current);
+        *out_fuel_capacity = to_coord(resources->fuel.capacity);
         *out_power_generation_mw = resources->power.generation_mw;
         *out_power_demand_mw = resources->power.demand_mw;
         *out_power_reserve_mw = resources->power.reserve_mw();

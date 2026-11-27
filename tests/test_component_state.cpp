@@ -58,7 +58,7 @@ template<> bool same(const Velocity& a, const Velocity& b) { return SAME(x) && S
 template<> void fill(Health& c, int k) { c.current = n(k); c.max = n(k + 1); c.is_dead = true; }
 template<> bool same(const Health& a, const Health& b) { return SAME(current) && SAME(max) && SAME(is_dead); }
 
-template<> void fill(Material& c, int k) { c = {n(k), n(k + 1), n(k + 2)}; }
+template<> void fill(Material& c, int k) { c = {to_amount(n(k)), to_amount(n(k + 1)), to_amount(n(k + 2))}; }
 template<> bool same(const Material& a, const Material& b) { return SAME(current) && SAME(max) && SAME(generation_rate); }
 
 template<> void fill(Faction& c, int k) { c.faction_id = k == 3 ? FactionId::INDUSTRIAL_EXPERIMENTAL : FactionId::MASS_WARFARE; }

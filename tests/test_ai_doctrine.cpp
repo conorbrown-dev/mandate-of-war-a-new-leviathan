@@ -70,7 +70,7 @@ struct Front {
     }
     void fund(float materials) {
         auto& production = simulation.production_manager();
-        production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = materials;
+        production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = to_amount(materials);
     }
     std::map<int, int> fighters_by_type() {
         std::map<int, int> counts;
@@ -327,7 +327,7 @@ std::optional<Simulation::InboundForce> first_ai_drop(const char* style, float m
     front.simulation.stop_unit(target);
     front.simulation.stop_unit(spotter);
     front.run(20);
-    const float price = front.simulation.production_manager().get_unit_metal_cost(FactionId::MASS_WARFARE, static_cast<UnitType>(15));
+    const float price = to_coord(front.simulation.production_manager().get_unit_metal_cost(FactionId::MASS_WARFARE, static_cast<UnitType>(15)));
     front.fund(price * materials_per_scout_price);
     front.run(40);
     for (const auto& force : front.simulation.inbound_forces()) {
