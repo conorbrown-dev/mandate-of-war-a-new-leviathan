@@ -3,9 +3,11 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <vector>
 
 #include "simulation/coord.hpp"
+#include "simulation/legacy_single.hpp"
 
 namespace mow::sim { class ByteWriter; }
 namespace mow::sim { class ByteReader; }
@@ -22,30 +24,31 @@ enum class PowerNodeKind : uint8_t { STATION = 0, JUNCTION = 1, LOAD = 2 };
 enum class PowerLineKind : uint8_t { WOOD = 0, STEEL = 1 };
 
 // A unit takes, cuts or repairs a line or station when it is this close.
-inline constexpr Coord kPowerWorkRadius = 40.0f;
+inline constexpr Fixed kPowerWorkRadius = Fixed::from_int(40);
 
 struct PowerLineRules {
-    Coord material_base = 0.0f;
-    Coord material_per_meter = 0.0f;
-    Coord repair_seconds_base = 0.0f;
-    Coord repair_seconds_per_meter = 0.0f;
+    Amount material_base;
+    Amount material_per_meter;
+    // A repair takes the base time and a second for every so many metres.
+    std::int64_t repair_base_seconds = 0;
+    std::int64_t repair_metres_per_second = 1;
 };
 
 constexpr PowerLineRules power_line_rules(PowerLineKind kind) {
     return kind == PowerLineKind::STEEL
-        ? PowerLineRules{90.0f, 0.03f, 15.0f, 1.0f / 300.0f}
-        : PowerLineRules{30.0f, 0.01f, 8.0f, 1.0f / 500.0f};
+        ? PowerLineRules{Amount::from_int(90), Amount::from_raw(30000), 15, 300}    // 0.03 a metre
+        : PowerLineRules{Amount::from_int(30), Amount::from_raw(10000), 8, 500};    // 0.01 a metre
 }
 
 struct PowerNode {
     uint32_t id = 0;
     PowerNodeKind kind = PowerNodeKind::JUNCTION;
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x;
+    Fixed y;
     // -1 is civilian: a civilian station feeds any side joined to it.
     int owner = -1;
-    Coord output_mw = 0.0f; // stations
-    Coord demand_mw = 0.0f; // loads
+    Amount output_mw; // stations
+    Amount demand_mw; // loads
 };
 
 struct PowerLine {
@@ -58,19 +61,21 @@ struct PowerLine {
     int owner = -1;
     bool intact = true;
     // The route from one node to the other, both ends included.
-    std::vector<std::array<Coord, 2>> path;
-    Coord length = 0.0f;
+    std::vector<std::array<Fixed, 2>> path;
+    // The stretches added up as the old code added them, in single precision: repair times and
+    // prices are worked out from this figure. A single of a metre or more is exact in Fixed.
+    Fixed length;
     // Where it was cut, for the view's sparks. Valid while not intact.
-    Coord cut_x = 0.0f;
-    Coord cut_y = 0.0f;
+    Fixed cut_x;
+    Fixed cut_y;
     // Above zero while a paid repair is under way.
     uint32_t repair_ticks_left = 0;
     int repair_faction = -1;
 };
 
 struct PowerSupply {
-    Coord generation_mw = 0.0f;
-    Coord demand_mw = 0.0f;
+    Amount generation_mw;
+    Amount demand_mw;
 };
 
 class PowerGrid {
@@ -92,7 +97,7 @@ public:
     bool add_node(const PowerNode& node);
     // `via` lists the route's bends between the two nodes, in order.
     bool add_line(uint32_t id, uint32_t from, uint32_t to, PowerLineKind kind, int owner,
-                  const std::vector<std::array<Coord, 2>>& via = {});
+                  const std::vector<std::array<Fixed, 2>>& via = {});
 
     const std::map<uint32_t, PowerNode>& nodes() const { return nodes_; }
     const std::map<uint32_t, PowerLine>& lines() const { return lines_; }
@@ -102,32 +107,41 @@ public:
     bool capture_station(uint32_t id, int faction);
     bool capture_line(uint32_t id, int faction);
     // Cuts the line at the point on it nearest (x, y). A repair under way is lost.
-    bool sever_line(uint32_t id, Coord x, Coord y);
+    bool sever_line(uint32_t id, Fixed x, Fixed y);
     bool begin_repair(uint32_t id, int faction);
     // Advances repairs. Returns the lines that came back into service.
     std::vector<uint32_t> update();   // one tick
 
-    Coord repair_cost(uint32_t id) const;
-    Coord repair_seconds(uint32_t id) const;
+    // Whole Materials.
+    Amount repair_cost(uint32_t id) const;
+    // How long a repair takes: the ticks it is counted in, and the figure in seconds for views
+    // (which can be a hair under a tick boundary the count goes past).
+    uint32_t repair_ticks(uint32_t id) const;
+    Fixed repair_seconds(uint32_t id) const;
 
     // Finished structures draw power wherever they stand.
-    void add_structure_demand(int faction, Coord demand_mw);
+    void add_structure_demand(int faction, Amount demand_mw);
 
     PowerSupply supply(int faction) const;
     // Whether this load is joined to a station its side may draw from.
     bool load_powered(uint32_t load_id) const;
 
-    // Distance from a point to the line's route, with the nearest point on it.
-    Coord distance_to_line(uint32_t id, Coord x, Coord y, Coord* nearest_x = nullptr, Coord* nearest_y = nullptr) const;
+    // Distance from a point to the line's route, with the nearest point on it. Nothing if there
+    // is no such line.
+    std::optional<Fixed> distance_to_line(uint32_t id, Fixed x, Fixed y, Fixed* nearest_x = nullptr,
+                                          Fixed* nearest_y = nullptr) const;
     // Points along the route, both ends included, no further apart than `spacing`.
-    std::vector<std::array<Coord, 2>> sample_line(uint32_t id, Coord spacing) const;
+    std::vector<std::array<Fixed, 2>> sample_line(uint32_t id, Fixed spacing) const;
 
 private:
+    // A line's repair time in seconds, worked out as the old code did (see legacy_single.hpp):
+    // with a rounded 1/300 or 1/500 of a metre, which makes many repairs a tick longer than exact.
+    legacy::Single repair_time(const PowerLine& line) const;
     std::vector<uint32_t> stations_reached_from(uint32_t load_id, int faction) const;
 
     std::map<uint32_t, PowerNode> nodes_;
     std::map<uint32_t, PowerLine> lines_;
-    std::array<Coord, kFactions> structure_demand_{};
+    std::array<Amount, kFactions> structure_demand_{};
 };
 
 } // namespace rts

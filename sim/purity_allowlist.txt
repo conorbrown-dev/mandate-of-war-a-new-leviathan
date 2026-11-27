@@ -41,7 +41,6 @@ src/ecs/components/off_road.hpp | float | 2 | legacy, not yet converted (game ru
 src/ecs/components/production.hpp | float | 16 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/ecs/components/recovery.hpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/ecs/components/recovery_facility.hpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/ecs/components/resources.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/ecs/components/weapon.hpp | float | 8 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/network/portable_snapshot.cpp | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
@@ -54,8 +53,8 @@ src/util/state_io.hpp | float | 3 | legacy, not yet converted (game rules use mo
 src/combat/combat_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S18
 src/logistics/logistics.cpp | float | 46 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/logistics/logistics.hpp | float | 37 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/production/production_manager.cpp | float | 47 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
-src/production/production_manager.hpp | float | 26 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
+src/production/production_manager.cpp | float | 45 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
+src/production/production_manager.hpp | float | 24 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/production/production_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/production/production_state.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
 src/production/requisition_manager.cpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S21
@@ -77,7 +76,6 @@ src/simulation/command_manager.hpp | float | 4 | legacy, not yet converted (game
 src/simulation/control_point_battle.cpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/control_point_battle.hpp | float | 8 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/fuel_supply.hpp | float | 14 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/manager_state.cpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/match_record.cpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/match_record.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/match_record.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S17
@@ -89,22 +87,20 @@ src/simulation/network_port.hpp | float | 1 | legacy, not yet converted (game ru
 src/simulation/order_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/order_state.hpp | float | 7 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/ports.hpp | float | 10 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
-src/simulation/power_grid.cpp | float | 27 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
-src/simulation/power_grid.hpp | float | 29 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/radio_events.hpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/reinforcement_delivery.cpp | float | 5 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/reinforcement_delivery.hpp | float | 12 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S22
 src/simulation/schedule.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/sighting_log.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S19
 src/simulation/simulation.cpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.cpp | float | 538 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/simulation.cpp | float | 522 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S17
 src/simulation/simulation.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/simulation.cpp | std::sort | 8 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
 src/simulation/simulation.hpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.hpp | float | 242 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/simulation.hpp | float | 238 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
-src/simulation/structure_sites.hpp | float | 28 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
+src/simulation/structure_sites.hpp | float | 27 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/terrain.cpp | float | 10 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
 src/simulation/terrain.hpp | float | 13 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
 src/simulation/coord.hpp | float | 25 | the one alias for the legacy scalar in the S12 order API; new code writes Coord, never float | S24
@@ -129,8 +125,8 @@ src/simulation/off_road.cpp | float | 6 | Coord, the float edge of a converted m
 src/simulation/off_road.hpp | float | 1 | Coord, the float edge of a converted module | S24b
 src/simulation/road_network.cpp | float | 12 | Coord, the float edge of a converted module | S24b
 src/simulation/road_network.hpp | float | 10 | Coord, the float edge of a converted module | S24b
-src/simulation/scenario_definition.hpp | float | 20 | Coord, the float edge of a converted module | S24b
+src/simulation/scenario_definition.hpp | float | 19 | Coord, the float edge of a converted module | S24b
 src/simulation/simulation_state.cpp | float | 4 | Coord, the float edge of a converted module | S24b
 src/simulation/vision_map.hpp | float | 16 | Coord, the float edge of a converted module | S24b
-src/simulation/world_builder.cpp | float | 6 | Coord, the float edge of a converted module | S24b
+src/simulation/world_builder.cpp | float | 5 | Coord, the float edge of a converted module | S24b
 src/simulation/world_layout.cpp | float | 49 | Coord, the float edge of a converted module | S24b

@@ -77,7 +77,7 @@ struct ScenarioPowerNode {
     int kind = 1;   // 0 station, 1 junction, 2 load
     Coord x = 0, y = 0;
     int owner = -1;
-    Coord output_mw = 0, demand_mw = 0;
+    Amount output_mw, demand_mw;
 };
 
 struct ScenarioPowerLine {

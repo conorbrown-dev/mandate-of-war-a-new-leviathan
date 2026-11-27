@@ -97,7 +97,7 @@ TEST(every_production_field_is_covered_by_the_hash) {
     check(changed([](ProductionState& s) { s.extractors.begin()->second.active = false; }), "extractor flag");
     check(changed([](ProductionState& s) { s.next_extractor_id += 1; }), "the extractor id counter");
     check(changed([](ProductionState& s) { s.storages.at(900).tactical.fuel.current += Amount::one(); }), "stored fuel");
-    check(changed([](ProductionState& s) { s.storages.at(900).tactical.power.demand_mw = 4.0f; }), "power demand");
+    check(changed([](ProductionState& s) { s.storages.at(900).tactical.power.demand_mw = Amount::from_int(4); }), "power demand");
     check(changed([](ProductionState& s) { s.production_lines.at(901).queue.front().build_progress = 0.5f; }), "build progress");
     check(changed([](ProductionState& s) { s.production_lines.at(901).queue.pop(); }), "a queue entry");
     check(changed([](ProductionState& s) { s.transports.at(33).state = Transport::State::WAITING; }), "transport state");

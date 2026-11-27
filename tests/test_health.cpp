@@ -102,7 +102,7 @@ TEST(tactical_resource_model_has_materials_fuel_and_power_without_research) {
         throw std::runtime_error("Materials were not initialized from the compatibility bridge");
     if (resources->fuel.current != Amount::zero() || resources->fuel.capacity != Amount::from_int(600))
         throw std::runtime_error("Fuel state is not authoritative storage state");
-    if (resources->power.generation_mw != 0.0f || resources->power.demand_mw != 0.0f)
+    if (resources->power.generation_mw != Amount::zero() || resources->power.demand_mw != Amount::zero())
         throw std::runtime_error("Power must start as generation/demand state, not a wallet");
 }
 
@@ -110,14 +110,14 @@ TEST(tactical_power_reserve_reports_surplus_and_deficit) {
     using namespace rts;
     ProductionManager production;
     production.add_storage(7, Storage{});
-    if (!production.set_tactical_power(7, 100.0f, 70.0f))
+    if (!production.set_tactical_power(7, Amount::from_int(100), Amount::from_int(70)))
         throw std::runtime_error("Could not set valid tactical power state");
     auto* power = &production.tactical_resources(7)->power;
-    if (power->reserve_mw() != 30.0f || power->in_deficit())
+    if (power->reserve_mw() != Amount::from_int(30) || power->in_deficit())
         throw std::runtime_error("Power surplus is incorrect");
-    if (!production.set_tactical_power(7, 50.0f, 80.0f))
+    if (!production.set_tactical_power(7, Amount::from_int(50), Amount::from_int(80)))
         throw std::runtime_error("Could not set deficit tactical power state");
-    if (power->reserve_mw() != -30.0f || !power->in_deficit())
+    if (power->reserve_mw() != Amount::from_int(-30) || !power->in_deficit())
         throw std::runtime_error("Power deficit is incorrect");
 }
 

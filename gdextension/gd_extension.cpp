@@ -568,19 +568,19 @@ protected:
         const rts::PowerGrid& grid = simulation->power_grid();
         const rts::PowerSupply supply = grid.supply(static_cast<int>(faction_id));
         state["active"] = grid.active();
-        state["generation_mw"] = supply.generation_mw;
-        state["demand_mw"] = supply.demand_mw;
+        state["generation_mw"] = rts::edge::to_float(supply.generation_mw);
+        state["demand_mw"] = rts::edge::to_float(supply.demand_mw);
         state["notice"] = String(simulation->power_notice(static_cast<rts::FactionId>(faction_id)).c_str());
         Array nodes;
         for (const auto& [id, node] : grid.nodes()) {
             Dictionary entry;
             entry["id"] = static_cast<int64_t>(id);
             entry["kind"] = static_cast<int>(node.kind);
-            entry["x"] = node.x;
-            entry["y"] = node.y;
+            entry["x"] = rts::edge::to_float(node.x);
+            entry["y"] = rts::edge::to_float(node.y);
             entry["owner"] = node.owner;
-            entry["output_mw"] = node.output_mw;
-            entry["demand_mw"] = node.demand_mw;
+            entry["output_mw"] = rts::edge::to_float(node.output_mw);
+            entry["demand_mw"] = rts::edge::to_float(node.demand_mw);
             entry["powered"] = node.kind == rts::PowerNodeKind::LOAD && grid.load_powered(id);
             nodes.append(entry);
         }
@@ -594,13 +594,13 @@ protected:
             entry["kind"] = static_cast<int>(line.kind);
             entry["owner"] = line.owner;
             entry["intact"] = line.intact;
-            entry["length"] = line.length;
-            entry["cut_x"] = line.cut_x;
-            entry["cut_y"] = line.cut_y;
+            entry["length"] = rts::edge::to_float(line.length);
+            entry["cut_x"] = rts::edge::to_float(line.cut_x);
+            entry["cut_y"] = rts::edge::to_float(line.cut_y);
             entry["repairing"] = line.repair_ticks_left > 0;
             entry["repair_remaining_ms"] = static_cast<double>(line.repair_ticks_left) * mow::sim::kTickMilliseconds;
-            entry["repair_cost"] = grid.repair_cost(id);
-            entry["repair_seconds"] = grid.repair_seconds(id);
+            entry["repair_cost"] = rts::edge::to_float(grid.repair_cost(id));
+            entry["repair_seconds"] = rts::edge::to_float(grid.repair_seconds(id));
             // Only this side's own errands: the enemy's moves are not shown.
             int work = 0;
             for (const auto& task : simulation->power_tasks()) {
@@ -878,9 +878,9 @@ public:
             state["materials_capacity"] = rts::to_coord(tactical.materials.max);
             state["fuel"] = rts::to_coord(tactical.fuel.current);
             state["fuel_capacity"] = rts::to_coord(tactical.fuel.capacity);
-            state["power_generation_mw"] = tactical.power.generation_mw;
-            state["power_demand_mw"] = tactical.power.demand_mw;
-            state["power_reserve_mw"] = tactical.power.reserve_mw();
+            state["power_generation_mw"] = rts::edge::to_float(tactical.power.generation_mw);
+            state["power_demand_mw"] = rts::edge::to_float(tactical.power.demand_mw);
+            state["power_reserve_mw"] = rts::edge::to_float(tactical.power.reserve_mw());
             state["power_deficit"] = tactical.power.in_deficit();
             float rates[3]{};
             for (const auto& [id, extractor] : production.extractors()) {
@@ -1206,8 +1206,8 @@ public:
             if (node == grid.nodes().end() || line == grid.lines().end()) continue;
             Dictionary n;
             n["id"] = static_cast<int64_t>(id);
-            n["x"] = node->second.x;
-            n["y"] = node->second.y;
+            n["x"] = rts::edge::to_float(node->second.x);
+            n["y"] = rts::edge::to_float(node->second.y);
             feeder_nodes.append(n);
             Dictionary l;
             l["id"] = static_cast<int64_t>(id);
@@ -1966,9 +1966,9 @@ public:
         info.append(rts::to_coord(resources->materials.max));
         info.append(rts::to_coord(resources->fuel.current));
         info.append(rts::to_coord(resources->fuel.capacity));
-        info.append(resources->power.generation_mw);
-        info.append(resources->power.demand_mw);
-        info.append(resources->power.reserve_mw());
+        info.append(rts::edge::to_float(resources->power.generation_mw));
+        info.append(rts::edge::to_float(resources->power.demand_mw));
+        info.append(rts::edge::to_float(resources->power.reserve_mw()));
         return info;
     }
 

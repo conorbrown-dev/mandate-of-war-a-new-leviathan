@@ -20,7 +20,7 @@
 // 3 the checkpoint hashes cover the fixed-point state of S15. 4 and of S16's pathfinding grids.
 // 5 and of S18's tick-counted reloads and shells. 6 and of S19's vision heights.
 // 7 to 10 and of the tick counts and amounts of S23b and S24a. 11 and of territorial control's
-// numbers (S24b-3).
+// numbers (S24b-3). 12 and of the power grid's.
 //
 // Little-endian. Another version is refused with both versions in the message. The AI is not
 // recorded: it is part of the simulation and runs again, identically, from the same start. So the
@@ -35,7 +35,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 11;
+inline constexpr uint32_t kReplayFormatVersion = 12;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 
 struct ReplaySetup {

@@ -3,7 +3,6 @@
 #include "simulation/motion_math.hpp"
 
 #include <algorithm>
-#include <limits>
 #include <set>
 
 namespace rts {
@@ -16,13 +15,12 @@ bool valid_owner(int owner) { return owner == -1 || valid_faction(owner); }
 void PowerGrid::reset() {
     nodes_.clear();
     lines_.clear();
-    structure_demand_.fill(0.0f);
+    structure_demand_.fill(Amount::zero());
 }
 
 bool PowerGrid::add_node(const PowerNode& node) {
-    if (node.id == 0 || nodes_.contains(node.id) || !is_finite(node.x) || !is_finite(node.y) ||
-        !valid_owner(node.owner) || !is_finite(node.output_mw) || node.output_mw < 0.0f ||
-        !is_finite(node.demand_mw) || node.demand_mw < 0.0f) return false;
+    if (node.id == 0 || nodes_.contains(node.id) || !valid_owner(node.owner) ||
+        node.output_mw < Amount::zero() || node.demand_mw < Amount::zero()) return false;
     // A load belongs to the side it serves, for good.
     if (node.kind == PowerNodeKind::LOAD && !valid_faction(node.owner)) return false;
     nodes_[node.id] = node;
@@ -30,7 +28,7 @@ bool PowerGrid::add_node(const PowerNode& node) {
 }
 
 bool PowerGrid::add_line(uint32_t id, uint32_t from, uint32_t to, PowerLineKind kind, int owner,
-                         const std::vector<std::array<Coord, 2>>& via) {
+                         const std::vector<std::array<Fixed, 2>>& via) {
     const auto first = nodes_.find(from);
     const auto last = nodes_.find(to);
     if (id == 0 || lines_.contains(id) || from == to || first == nodes_.end() || last == nodes_.end() ||
@@ -42,16 +40,15 @@ bool PowerGrid::add_line(uint32_t id, uint32_t from, uint32_t to, PowerLineKind 
     line.kind = kind;
     line.owner = owner;
     line.path.push_back({first->second.x, first->second.y});
-    for (const auto& point : via) {
-        if (!is_finite(point[0]) || !is_finite(point[1])) return false;
-        line.path.push_back(point);
-    }
+    for (const auto& point : via) line.path.push_back(point);
     line.path.push_back({last->second.x, last->second.y});
+    legacy::Single length;
     for (size_t index = 1; index < line.path.size(); ++index) {
-        line.length += motion::distance_between(line.path[index - 1][0], line.path[index - 1][1],
-                                                line.path[index][0], line.path[index][1]);
+        length = length + legacy::Single::from_fixed(motion::length(line.path[index][0] - line.path[index - 1][0],
+                                                                    line.path[index][1] - line.path[index - 1][1]));
     }
-    if (line.length <= 0.0f) return false;
+    line.length = length.to_fixed();
+    if (line.length <= Fixed::zero()) return false;
     lines_[id] = std::move(line);
     return true;
 }
@@ -82,7 +79,7 @@ bool PowerGrid::capture_line(uint32_t id, int faction) {
     return true;
 }
 
-bool PowerGrid::sever_line(uint32_t id, Coord x, Coord y) {
+bool PowerGrid::sever_line(uint32_t id, Fixed x, Fixed y) {
     const auto found = lines_.find(id);
     if (found == lines_.end() || !found->second.intact) return false;
     PowerLine& line = found->second;
@@ -97,7 +94,7 @@ bool PowerGrid::begin_repair(uint32_t id, int faction) {
     const auto found = lines_.find(id);
     if (found == lines_.end() || !valid_faction(faction) || found->second.intact ||
         found->second.repair_ticks_left > 0) return false;
-    found->second.repair_ticks_left = ticks_covering(repair_seconds(id) * 1000.0f);
+    found->second.repair_ticks_left = repair_ticks(id);
     found->second.repair_faction = faction;
     return true;
 }
@@ -116,23 +113,32 @@ std::vector<uint32_t> PowerGrid::update() {
     return repaired;
 }
 
-Coord PowerGrid::repair_cost(uint32_t id) const {
+Amount PowerGrid::repair_cost(uint32_t id) const {
     const PowerLine* found = line(id);
-    if (!found) return 0.0f;
+    if (!found) return Amount::zero();
     const PowerLineRules rules = power_line_rules(found->kind);
-    const auto cost = rules.material_base + rules.material_per_meter * found->length;
-    return static_cast<Coord>(to_fixed(cost).round_int());
+    const Amount cost = rules.material_base + mow::sim::times(rules.material_per_meter, found->length);
+    return Amount::from_int(cost.round_int());
 }
 
-Coord PowerGrid::repair_seconds(uint32_t id) const {
-    const PowerLine* found = line(id);
-    if (!found) return 0.0f;
-    const PowerLineRules rules = power_line_rules(found->kind);
-    return rules.repair_seconds_base + rules.repair_seconds_per_meter * found->length;
+legacy::Single PowerGrid::repair_time(const PowerLine& line) const {
+    const PowerLineRules rules = power_line_rules(line.kind);
+    return legacy::Single::from_int(rules.repair_base_seconds) +
+           legacy::Single::from_ratio(1, rules.repair_metres_per_second) * legacy::Single::from_fixed(line.length);
 }
 
-void PowerGrid::add_structure_demand(int faction, Coord demand_mw) {
-    if (valid_faction(faction) && is_finite(demand_mw) && demand_mw > 0.0f) {
+uint32_t PowerGrid::repair_ticks(uint32_t id) const {
+    const PowerLine* found = line(id);
+    return found ? (repair_time(*found) * legacy::Single::from_int(1000)).ticks_covering_ms() : 0;
+}
+
+Fixed PowerGrid::repair_seconds(uint32_t id) const {
+    const PowerLine* found = line(id);
+    return found ? repair_time(*found).to_fixed() : Fixed::zero();
+}
+
+void PowerGrid::add_structure_demand(int faction, Amount demand_mw) {
+    if (valid_faction(faction) && demand_mw > Amount::zero()) {
         structure_demand_[static_cast<size_t>(faction)] += demand_mw;
     }
 }
@@ -181,42 +187,39 @@ bool PowerGrid::load_powered(uint32_t load_id) const {
     return load && load->kind == PowerNodeKind::LOAD && !stations_reached_from(load_id, load->owner).empty();
 }
 
-Coord PowerGrid::distance_to_line(uint32_t id, Coord x, Coord y, Coord* nearest_x, Coord* nearest_y) const {
+std::optional<Fixed> PowerGrid::distance_to_line(uint32_t id, Fixed x, Fixed y, Fixed* nearest_x, Fixed* nearest_y) const {
     const PowerLine* found = line(id);
-    Coord best = std::numeric_limits<Coord>::infinity();
-    if (!found) return best;
+    if (!found) return std::nullopt;
+    std::optional<Fixed> best;
+    Fixed best_dx, best_dy;
     for (size_t index = 1; index < found->path.size(); ++index) {
-        const Coord ax = found->path[index - 1][0];
-        const Coord ay = found->path[index - 1][1];
-        const Coord dx = found->path[index][0] - ax;
-        const Coord dy = found->path[index][1] - ay;
-        const Coord span = dx * dx + dy * dy;
-        const Coord along = span > 0.0f ? std::clamp(((x - ax) * dx + (y - ay) * dy) / span, 0.0f, 1.0f) : 0.0f;
-        const Coord px = ax + dx * along;
-        const Coord py = ay + dy * along;
-        const auto distance = motion::distance_between(x, y, px, py);
-        if (distance < best) {
-            best = distance;
-            if (nearest_x) *nearest_x = px;
-            if (nearest_y) *nearest_y = py;
-        }
+        const auto& a = found->path[index - 1];
+        const auto& b = found->path[index];
+        const motion::PlanarPoint nearest = motion::nearest_on_segment(x, y, a[0], a[1], b[0], b[1]);
+        const Fixed dx = x - nearest.x, dy = y - nearest.y;
+        if (best && !motion::squared_less(dx, dy, best_dx, best_dy)) continue;   // the first of two as near
+        best = motion::length(dx, dy);
+        best_dx = dx;
+        best_dy = dy;
+        if (nearest_x) *nearest_x = nearest.x;
+        if (nearest_y) *nearest_y = nearest.y;
     }
     return best;
 }
 
-std::vector<std::array<Coord, 2>> PowerGrid::sample_line(uint32_t id, Coord spacing) const {
-    std::vector<std::array<Coord, 2>> points;
+std::vector<std::array<Fixed, 2>> PowerGrid::sample_line(uint32_t id, Fixed spacing) const {
+    std::vector<std::array<Fixed, 2>> points;
     const PowerLine* found = line(id);
-    if (!found || !(spacing > 0.0f)) return points;
+    if (!found || spacing <= Fixed::zero()) return points;
     points.push_back(found->path.front());
     for (size_t index = 1; index < found->path.size(); ++index) {
         const auto& a = found->path[index - 1];
         const auto& b = found->path[index];
-        const auto span = motion::distance_between(a[0], a[1], b[0], b[1]);
-        const int steps = std::max(1, static_cast<int>(motion::ceil_to_int(span / spacing)));
-        for (int step = 1; step <= steps; ++step) {
-            const auto fraction = static_cast<Coord>(step) / static_cast<Coord>(steps);
-            points.push_back({motion::along(a[0], b[0], fraction), motion::along(a[1], b[1], fraction)});
+        const Fixed span = motion::length(b[0] - a[0], b[1] - a[1]);
+        // The fewest equal steps no longer than the spacing, and at least one.
+        const std::int64_t steps = std::max<std::int64_t>(1, (span.raw() + spacing.raw() - 1) / spacing.raw());
+        for (std::int64_t step = 1; step <= steps; ++step) {
+            points.push_back({motion::along(a[0], b[0], step, steps), motion::along(a[1], b[1], step, steps)});
         }
     }
     return points;

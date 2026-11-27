@@ -16,6 +16,7 @@ namespace {
 
 using mow::sim::ByteWriter;
 using state_io::put_f32;
+using state_io::put_fixed;
 
 void put_input_command(ByteWriter& out, const InputCommand& command) {
     out.u32(command.tick_id);
@@ -110,7 +111,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
         out.u32(task.unit);
         out.u8(static_cast<uint8_t>(task.order));
         out.u32(task.target);
-        put_f32(out, task.x); put_f32(out, task.y);
+        put_fixed(out, task.x); put_fixed(out, task.y);
     }
 
     // Forces arriving by transport.
@@ -260,6 +261,7 @@ namespace {
 
 using mow::sim::ByteReader;
 using state_io::get_f32;
+using state_io::get_fixed;
 using state_io::get_ids;
 using state_io::plausible;
 
@@ -418,7 +420,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // Power work orders.
     stage = "power tasks";
     const uint32_t tasks = in.u32();
-    if (!plausible(in, tasks, 17)) return fail();
+    if (!plausible(in, tasks, 25)) return fail();
     for (uint32_t i = 0; i < tasks; ++i) {
         PowerTask task;
         task.unit = in.u32();
@@ -426,7 +428,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         if (order < 1 || order > 4) return fail();
         task.order = static_cast<PowerOrder>(order);
         task.target = in.u32();
-        task.x = get_f32(in); task.y = get_f32(in);
+        task.x = get_fixed(in); task.y = get_fixed(in);
         power_tasks_.push_back(task);
     }
 

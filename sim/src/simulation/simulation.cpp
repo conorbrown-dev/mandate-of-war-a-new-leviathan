@@ -3975,11 +3975,12 @@ const FuelShipment* Simulation::fuel_shipment(FactionId faction) const {
 
 // Where a unit goes to work on a station or line: the station itself, or the
 // nearest stretch of the line it can stand on.
-bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t target, Coord& x, Coord& y) const {
+bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t target, Fixed& x, Fixed& y) const {
     const auto* position = component_manager_.get_component<Position>(unit);
     if (!position) return false;
     const auto& navigation = navigation_for(unit);
-    const auto reachable = [&](Coord px, Coord py) {
+    const auto reachable = [&](Fixed fx, Fixed fy) {
+        const Coord px = to_coord(fx), py = to_coord(fy);
         return navigation.is_walkable(navigation.to_grid_x(px), navigation.to_grid_y(py)) &&
             (!theater_water_rules_enabled_ || is_land_position(px, py));
     };
@@ -3988,11 +3989,11 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
         if (!node) return false;
         if (reachable(node->x, node->y)) { x = node->x; y = node->y; return true; }
         // A station's own ground may be blocked; stop beside it.
-        for (const Coord ring : {15.0f, 30.0f}) {
+        for (const Fixed ring : {Fixed::from_int(15), Fixed::from_int(30)}) {
             for (int step = 0; step < 8; ++step) {
                 const motion::Angle bearing = motion::Angle::from_raw(static_cast<std::uint32_t>(step) << 29);
-                const Coord px = to_coord(to_fixed(node->x) + mow::sim::cos(bearing) * to_fixed(ring));
-                const Coord py = to_coord(to_fixed(node->y) + mow::sim::sin(bearing) * to_fixed(ring));
+                const Fixed px = node->x + mow::sim::cos(bearing) * ring;
+                const Fixed py = node->y + mow::sim::sin(bearing) * ring;
                 if (reachable(px, py)) { x = px; y = py; return true; }
             }
         }
@@ -4002,17 +4003,17 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
     const PowerLine* line = power_grid_.line(target);
     if (!line) return false;
     const bool at_break = order == PowerOrder::REPAIR_LINE;
-    const Coord from_x = at_break ? line->cut_x : position->x;
-    const Coord from_y = at_break ? line->cut_y : position->y;
-    Coord best = std::numeric_limits<Coord>::infinity();
-    for (const auto& point : power_grid_.sample_line(target, 20.0f)) {
-        const auto distance = motion::distance_between(from_x, from_y, point[0], point[1]);
-        if (distance >= best || !reachable(point[0], point[1])) continue;
+    const Fixed from_x = at_break ? line->cut_x : to_fixed(position->x);
+    const Fixed from_y = at_break ? line->cut_y : to_fixed(position->y);
+    std::optional<Fixed> best;
+    for (const auto& point : power_grid_.sample_line(target, Fixed::from_int(20))) {
+        const Fixed distance = motion::length(point[0] - from_x, point[1] - from_y);
+        if ((best && distance >= *best) || !reachable(point[0], point[1])) continue;
         best = distance;
         x = point[0];
         y = point[1];
     }
-    return std::isfinite(best);
+    return best.has_value();
 }
 
 std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const {
@@ -4042,15 +4043,14 @@ std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uin
                 if (line->repair_ticks_left > 0) return "POWER LINE REPAIR UNDER WAY";
                 if (!is_construction_unit(unit)) return "ENGINEER REQUIRED TO REPAIR POWER LINES";
                 const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(faction->faction_id));
-                if (!funds || funds->materials.current < to_amount(power_grid_.repair_cost(target))) return "INSUFFICIENT MATERIALS";
+                if (!funds || funds->materials.current < power_grid_.repair_cost(target)) return "INSUFFICIENT MATERIALS";
                 break;
             }
             default:
                 return "UNKNOWN POWER ORDER";
         }
     }
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x, y;
     if (!power_work_point(unit, order, target, x, y)) return "NO GROUND ROUTE TO IT";
     return {};
 }
@@ -4063,15 +4063,14 @@ size_t Simulation::issue_power_command(EntityId unit, FactionId faction, PowerOr
 void Simulation::order_power_work(EntityId unit, uint32_t extra) {
     const auto order = static_cast<PowerOrder>((extra >> 16) & 0xFFu);
     const uint32_t target = extra & 0xFFFFu;
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x, y;
     if (!power_order_refusal(unit, order, target).empty() || !power_work_point(unit, order, target, x, y)) return;
     // One errand at a time: a new one replaces any capture the unit was on.
     std::erase_if(fuel_captures_, [unit](const FuelCapture& capture) { return capture.unit == unit; });
     std::erase_if(site_captures_, [unit](const SiteCapture& capture) { return capture.unit == unit; });
     std::erase_if(power_tasks_, [unit](const PowerTask& task) { return task.unit == unit; });
     power_tasks_.push_back({unit, order, target, x, y});
-    move_unit(unit, x, y);
+    move_unit(unit, to_coord(x), to_coord(y));
 }
 
 void Simulation::update_power_grid() {
@@ -4083,22 +4082,25 @@ void Simulation::update_power_grid() {
         if (!position || !faction || (health && health->is_dead)) return true;
         const int side = static_cast<int>(faction->faction_id);
         const PowerNode* station = task.order == PowerOrder::CAPTURE_STATION ? power_grid_.node(task.target) : nullptr;
-        const auto at = [position](Coord x, Coord y) { return motion::in_reach(position->x, position->y, x, y, kPowerWorkRadius); };
+        const Fixed px = to_fixed(position->x), py = to_fixed(position->y);
+        const auto at = [px, py](Fixed x, Fixed y) { return motion::within(x - px, y - py, kPowerWorkRadius); };
+        const auto at_line = [&] {
+            const auto distance = power_grid_.distance_to_line(task.target, px, py);
+            return distance && *distance <= kPowerWorkRadius;
+        };
         const bool arrived = station
             ? at(station->x, station->y) || at(task.x, task.y)
-            : task.order == PowerOrder::REPAIR_LINE
-                ? at(task.x, task.y)
-                : power_grid_.distance_to_line(task.target, position->x, position->y) <= kPowerWorkRadius;
+            : task.order == PowerOrder::REPAIR_LINE ? at(task.x, task.y) : at_line();
         if (arrived) {
             switch (task.order) {
                 case PowerOrder::CAPTURE_STATION: power_grid_.capture_station(task.target, side); break;
                 case PowerOrder::CAPTURE_LINE: power_grid_.capture_line(task.target, side); break;
-                case PowerOrder::SEVER_LINE: power_grid_.sever_line(task.target, position->x, position->y); break;
+                case PowerOrder::SEVER_LINE: power_grid_.sever_line(task.target, px, py); break;
                 case PowerOrder::REPAIR_LINE: {
                     const PowerLine* line = power_grid_.line(task.target);
                     if (!line || line->intact || line->repair_ticks_left > 0) break;
                     // Paid when the work starts, like any construction.
-                    if (!production_manager_.deduct_faction_resources(faction->faction_id, to_amount(power_grid_.repair_cost(task.target)), Amount::zero())) {
+                    if (!production_manager_.deduct_faction_resources(faction->faction_id, power_grid_.repair_cost(task.target), Amount::zero())) {
                         power_notices_[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
                         break;
                     }
@@ -4112,7 +4114,8 @@ void Simulation::update_power_grid() {
         // A unit sent elsewhere, or one that has stopped short, gives up.
         const auto target = orders_.move_targets.find(task.unit);
         return target == orders_.move_targets.end() ||
-            !motion::in_reach(target->second.arrival.x, target->second.arrival.y, task.x, task.y, kPowerWorkRadius);
+            !motion::within(task.x - to_fixed(target->second.arrival.x), task.y - to_fixed(target->second.arrival.y),
+                            kPowerWorkRadius);
     });
     power_grid_.update();
     for (size_t side = 0; side < FACTION_COUNT; ++side) {

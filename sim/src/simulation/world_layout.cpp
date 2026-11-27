@@ -191,7 +191,9 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
     if (!power_grid_.nodes().empty()) {
         struct Joined { uint32_t id; Point at; bool station; };
         std::vector<Joined> joined;
-        for (const auto& [id, node] : power_grid_.nodes()) joined.push_back({id, {node.x, node.y}, node.kind == PowerNodeKind::STATION});
+        for (const auto& [id, node] : power_grid_.nodes()) {
+            joined.push_back({id, {to_coord(node.x), to_coord(node.y)}, node.kind == PowerNodeKind::STATION});
+        }
         std::vector<size_t> remaining(villages.size());
         for (size_t index = 0; index < remaining.size(); ++index) remaining[index] = index;
         uint32_t next_id = layout.feeder_first_id;
@@ -215,8 +217,8 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
             PowerNode node;
             node.id = next_id;
             node.kind = PowerNodeKind::JUNCTION;
-            node.x = at.x;
-            node.y = at.y;
+            node.x = to_fixed(at.x);
+            node.y = to_fixed(at.y);
             node.owner = -1;
             if (!power_grid_.add_node(node)) break;
             // Steel leaves a station or crosses water, as the scenario's own lines do.

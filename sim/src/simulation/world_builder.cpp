@@ -103,16 +103,18 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         PowerNode node;
         node.id = definition.id;
         node.kind = static_cast<PowerNodeKind>(definition.kind);
-        node.x = definition.x;
-        node.y = definition.y;
+        node.x = to_fixed(definition.x);
+        node.y = to_fixed(definition.y);
         node.owner = definition.owner;
         node.output_mw = definition.output_mw;
         node.demand_mw = definition.demand_mw;
         if (!power_grid_.add_node(node)) return "a power node was refused";
     }
     for (const ScenarioPowerLine& definition : scenario.power_lines) {
-        std::vector<std::array<Coord, 2>> via;
-        for (size_t index = 0; index + 1 < definition.via.size(); index += 2) via.push_back({definition.via[index], definition.via[index + 1]});
+        std::vector<std::array<Fixed, 2>> via;
+        for (size_t index = 0; index + 1 < definition.via.size(); index += 2) {
+            via.push_back({to_fixed(definition.via[index]), to_fixed(definition.via[index + 1])});
+        }
         if (!power_grid_.add_line(definition.id, definition.from, definition.to, static_cast<PowerLineKind>(definition.kind),
                                   definition.owner, via)) {
             return "a power line was refused";

@@ -127,7 +127,7 @@ void ProductionManager::add_storage(EntityId storage_id, const Storage& storage)
     // capacity-based Power state to new code. Remove in Phase 2.
     migrated.tactical.materials = {storage.metal_storage, storage.metal_capacity, Amount::zero()};
     migrated.tactical.fuel = {Amount::zero(), storage.energy_capacity};
-    migrated.tactical.power = {0.0f, 0.0f};
+    migrated.tactical.power = {};
     state_.storages[storage_id] = migrated;
 }
 
@@ -147,8 +147,8 @@ TacticalResources* ProductionManager::tactical_resources(EntityId storage_id) {
     return it == state_.storages.end() ? nullptr : &it->second.tactical;
 }
 
-bool ProductionManager::set_tactical_power(EntityId storage_id, Coord generation_mw, Coord demand_mw) {
-    if (!is_finite(generation_mw) || !is_finite(demand_mw) || generation_mw < 0.0f || demand_mw < 0.0f) return false;
+bool ProductionManager::set_tactical_power(EntityId storage_id, Amount generation_mw, Amount demand_mw) {
+    if (generation_mw < Amount::zero() || demand_mw < Amount::zero()) return false;
     auto* resources = tactical_resources(storage_id);
     if (!resources) return false;
     resources->power = {generation_mw, demand_mw};

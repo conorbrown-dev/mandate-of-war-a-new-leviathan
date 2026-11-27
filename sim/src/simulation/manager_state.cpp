@@ -67,9 +67,9 @@ void PowerGrid::write(ByteWriter& out) const {
         out.u32(id);
         out.u32(node.id);
         out.u8(static_cast<uint8_t>(node.kind));
-        put_f32(out, node.x); put_f32(out, node.y);
+        put_fixed(out, node.x); put_fixed(out, node.y);
         out.i32(node.owner);
-        put_f32(out, node.output_mw); put_f32(out, node.demand_mw);
+        put_amount(out, node.output_mw); put_amount(out, node.demand_mw);
     }
     out.u32(static_cast<uint32_t>(lines_.size()));
     for (const auto& [id, line] : lines_) {
@@ -79,13 +79,13 @@ void PowerGrid::write(ByteWriter& out) const {
         out.i32(line.owner);
         out.boolean(line.intact);
         out.u32(static_cast<uint32_t>(line.path.size()));
-        for (const auto& point : line.path) { put_f32(out, point[0]); put_f32(out, point[1]); }
-        put_f32(out, line.length);
-        put_f32(out, line.cut_x); put_f32(out, line.cut_y);
+        for (const auto& point : line.path) { put_fixed(out, point[0]); put_fixed(out, point[1]); }
+        put_fixed(out, line.length);
+        put_fixed(out, line.cut_x); put_fixed(out, line.cut_y);
         out.u32(line.repair_ticks_left);
         out.i32(line.repair_faction);
     }
-    for (const Coord demand : structure_demand_) put_f32(out, demand);
+    for (const Amount demand : structure_demand_) put_amount(out, demand);
 }
 
 void PortNetwork::write(ByteWriter& out) const {
@@ -346,19 +346,19 @@ bool PowerGrid::read(ByteReader& in) {
     lines_.clear();
     structure_demand_ = {};
     const uint32_t node_count = in.u32();
-    if (!plausible(in, node_count, 25)) return false;
+    if (!plausible(in, node_count, 45)) return false;
     for (uint32_t i = 0; i < node_count; ++i) {
         const uint32_t key = in.u32();
         PowerNode node;
         node.id = in.u32();
         if (!get_enum(in, node.kind, 3)) return false;
-        node.x = get_f32(in); node.y = get_f32(in);
+        node.x = get_fixed(in); node.y = get_fixed(in);
         node.owner = in.i32();
-        node.output_mw = get_f32(in); node.demand_mw = get_f32(in);
+        node.output_mw = get_amount(in); node.demand_mw = get_amount(in);
         if (!in.ok() || key != node.id || !nodes_.emplace(key, node).second) return false;
     }
     const uint32_t line_count = in.u32();
-    if (!plausible(in, line_count, 54)) return false;
+    if (!plausible(in, line_count, 58)) return false;
     for (uint32_t i = 0; i < line_count; ++i) {
         const uint32_t key = in.u32();
         PowerLine line;
@@ -367,19 +367,19 @@ bool PowerGrid::read(ByteReader& in) {
         line.owner = in.i32();
         line.intact = in.boolean();
         const uint32_t points = in.u32();
-        if (!plausible(in, points, 8)) return false;
+        if (!plausible(in, points, 16)) return false;
         for (uint32_t k = 0; k < points; ++k) {
-            const auto x = get_f32(in);
-            const auto y = get_f32(in);
+            const Fixed x = get_fixed(in);
+            const Fixed y = get_fixed(in);
             line.path.push_back({x, y});
         }
-        line.length = get_f32(in);
-        line.cut_x = get_f32(in); line.cut_y = get_f32(in);
+        line.length = get_fixed(in);
+        line.cut_x = get_fixed(in); line.cut_y = get_fixed(in);
         line.repair_ticks_left = in.u32();
         line.repair_faction = in.i32();
         if (!in.ok() || key != line.id || !lines_.emplace(key, std::move(line)).second) return false;
     }
-    for (auto& demand : structure_demand_) demand = get_f32(in);
+    for (auto& demand : structure_demand_) demand = get_amount(in);
     return in.ok();
 }
 

@@ -14,9 +14,14 @@ constexpr uint32_t kEnemyStation = 5;
 constexpr uint32_t kTrunk = 10;      // steel, civilian: station to junction
 constexpr uint32_t kPlayerFeed = 11; // wood, player's: junction to the player's post
 constexpr uint32_t kEnemyFeed = 12;  // wood, enemy's: junction to the enemy's post
-constexpr float kStationOutput = 120.0f;
-constexpr float kPostDemand = 40.0f;
+constexpr Amount kStationOutput = Amount::from_int(120);
+constexpr Amount kPostDemand = Amount::from_int(40);
 constexpr float kStartMaterials = 1000.0f;
+constexpr float kWorkRadius = 40.0f;   // kPowerWorkRadius, for positions read as float
+
+// The tests place things in quarter metres, which Fixed holds exactly.
+Fixed at(float metres) { return to_fixed(metres); }
+constexpr Amount mw(int whole) { return Amount::from_int(whole); }
 
 void verify(bool condition, const char* reason) {
     if (!condition) throw std::runtime_error(reason);
@@ -48,13 +53,13 @@ struct PowerTheater {
         simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, kStartMaterials, 0.0f);
 
         PowerGrid& grid = simulation.power_grid();
-        verify(grid.add_node({kStation, PowerNodeKind::STATION, 0.0f, 0.0f, -1, kStationOutput, 0.0f}), "station");
-        verify(grid.add_node({kJunction, PowerNodeKind::JUNCTION, 1000.0f, 0.0f, -1, 0.0f, 0.0f}), "junction");
-        verify(grid.add_node({kPlayerLoad, PowerNodeKind::LOAD, -2000.0f, -500.0f, 0, 0.0f, kPostDemand}), "player load");
-        verify(grid.add_node({kEnemyLoad, PowerNodeKind::LOAD, 4000.0f, 500.0f, 1, 0.0f, kPostDemand}), "enemy load");
+        verify(grid.add_node({kStation, PowerNodeKind::STATION, at(0.0f), at(0.0f), -1, kStationOutput, mw(0)}), "station");
+        verify(grid.add_node({kJunction, PowerNodeKind::JUNCTION, at(1000.0f), at(0.0f), -1, mw(0), mw(0)}), "junction");
+        verify(grid.add_node({kPlayerLoad, PowerNodeKind::LOAD, at(-2000.0f), at(-500.0f), 0, mw(0), kPostDemand}), "player load");
+        verify(grid.add_node({kEnemyLoad, PowerNodeKind::LOAD, at(4000.0f), at(500.0f), 1, mw(0), kPostDemand}), "enemy load");
         verify(grid.add_line(kTrunk, kStation, kJunction, PowerLineKind::STEEL, -1), "trunk");
-        verify(grid.add_line(kPlayerFeed, kJunction, kPlayerLoad, PowerLineKind::WOOD, 0, {{1000.0f, -500.0f}}), "player feed");
-        verify(grid.add_line(kEnemyFeed, kJunction, kEnemyLoad, PowerLineKind::WOOD, 1, {{1000.0f, 500.0f}}), "enemy feed");
+        verify(grid.add_line(kPlayerFeed, kJunction, kPlayerLoad, PowerLineKind::WOOD, 0, {{at(1000.0f), at(-500.0f)}}), "player feed");
+        verify(grid.add_line(kEnemyFeed, kJunction, kEnemyLoad, PowerLineKind::WOOD, 1, {{at(1000.0f), at(500.0f)}}), "enemy feed");
     }
 
     ~PowerTheater() { simulation.stop(); }
@@ -71,7 +76,7 @@ struct PowerTheater {
         return done();
     }
     float gap_to_line(EntityId unit, uint32_t id) {
-        return simulation.power_grid().distance_to_line(id, simulation.get_unit_x(unit), simulation.get_unit_y(unit));
+        return to_coord(*simulation.power_grid().distance_to_line(id, at(simulation.get_unit_x(unit)), at(simulation.get_unit_y(unit))));
     }
 };
 }
@@ -92,9 +97,9 @@ TEST(a_side_with_no_grid_keeps_the_power_state_it_was_given) {
     simulation.start();
     simulation.enable_ai(false);
     const EntityId base = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
-    simulation.production_manager().set_tactical_power(base, 12.0f, 3.0f);
+    simulation.production_manager().set_tactical_power(base, mw(12), mw(3));
     for (int tick = 0; tick < 5; ++tick) simulation.step();
-    verify(simulation.production_manager().tactical_resources(base)->power.generation_mw == 12.0f,
+    verify(simulation.production_manager().tactical_resources(base)->power.generation_mw == mw(12),
         "a match without a grid does not touch Power");
     simulation.stop();
 }
@@ -105,16 +110,16 @@ TEST(power_line_is_cut_on_arrival_and_the_side_loses_its_power) {
         "the enemy is sent to cut the player's line");
     theater.run(2);
     verify(theater.line(kPlayerFeed).intact, "the line is not cut from a distance");
-    verify(theater.gap_to_line(theater.raider, kPlayerFeed) > kPowerWorkRadius, "the raider starts away from the line");
+    verify(theater.gap_to_line(theater.raider, kPlayerFeed) > kWorkRadius, "the raider starts away from the line");
     verify(theater.run_until([&] { return !theater.line(kPlayerFeed).intact; }), "the raider cuts the line when it arrives");
-    verify(theater.gap_to_line(theater.raider, kPlayerFeed) <= kPowerWorkRadius, "the cut happens at the line");
+    verify(theater.gap_to_line(theater.raider, kPlayerFeed) <= kWorkRadius, "the cut happens at the line");
     theater.run(2);
-    verify(theater.power(theater.player_base).generation_mw == 0.0f, "the player loses power income");
+    verify(theater.power(theater.player_base).generation_mw == mw(0), "the player loses power income");
     verify(theater.power(theater.player_base).in_deficit(), "the player's post is now in deficit");
     verify(!theater.simulation.power_grid().load_powered(kPlayerLoad), "the player's post is dark");
     verify(theater.power(theater.enemy_base).generation_mw == kStationOutput, "the enemy keeps its own supply");
     const PowerLine& cut = theater.line(kPlayerFeed);
-    verify(theater.simulation.power_grid().distance_to_line(kPlayerFeed, cut.cut_x, cut.cut_y) < 0.01f,
+    verify(*theater.simulation.power_grid().distance_to_line(kPlayerFeed, cut.cut_x, cut.cut_y) < Fixed::from_ratio(1, 100),
         "the break is reported at a point on the line");
 }
 
@@ -123,7 +128,7 @@ TEST(only_an_engineer_repairs_a_power_line_and_it_costs_materials) {
     PowerGrid& grid = theater.simulation.power_grid();
     verify(!theater.order(theater.engineer, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "an intact line needs no repair");
-    verify(grid.sever_line(kPlayerFeed, 0.0f, -500.0f), "the line is cut a kilometre from the engineer");
+    verify(grid.sever_line(kPlayerFeed, at(0.0f), at(-500.0f)), "the line is cut a kilometre from the engineer");
     verify(!theater.order(theater.tank, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "a tank cannot repair a line");
     verify(theater.simulation.power_order_refusal(theater.tank, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed) ==
@@ -133,16 +138,16 @@ TEST(only_an_engineer_repairs_a_power_line_and_it_costs_materials) {
     theater.run(2);
     verify(theater.materials(theater.player_base) == kStartMaterials, "nothing is paid before the engineer arrives");
     verify(theater.run_until([&] { return theater.line(kPlayerFeed).repair_ticks_left > 0; }), "the repair starts on arrival");
-    verify(std::hypot(theater.simulation.get_unit_x(theater.engineer) - theater.line(kPlayerFeed).cut_x,
-                      theater.simulation.get_unit_y(theater.engineer) - theater.line(kPlayerFeed).cut_y) <= kPowerWorkRadius + 20.0f,
+    verify(std::hypot(theater.simulation.get_unit_x(theater.engineer) - to_coord(theater.line(kPlayerFeed).cut_x),
+                      theater.simulation.get_unit_y(theater.engineer) - to_coord(theater.line(kPlayerFeed).cut_y)) <= kWorkRadius + 20.0f,
         "the engineer works at the break, not anywhere along the line");
-    const float cost = grid.repair_cost(kPlayerFeed);
+    const float cost = to_coord(grid.repair_cost(kPlayerFeed));
     verify(cost > 0.0f && std::abs(theater.materials(theater.player_base) - (kStartMaterials - cost)) < 0.01f,
         "the repair is paid for once, in Materials");
     verify(!theater.line(kPlayerFeed).intact, "the line stays down while it is repaired");
     theater.run(2);
-    verify(theater.power(theater.player_base).generation_mw == 0.0f, "no power flows during the repair");
-    theater.run(static_cast<int>(grid.repair_seconds(kPlayerFeed) * 20.0f) + 5);
+    verify(theater.power(theater.player_base).generation_mw == mw(0), "no power flows during the repair");
+    theater.run(static_cast<int>(grid.repair_ticks(kPlayerFeed)) + 5);
     verify(theater.line(kPlayerFeed).intact, "the repair finishes after its build time");
     verify(theater.power(theater.player_base).generation_mw == kStationOutput, "power income returns");
     verify(std::abs(theater.materials(theater.player_base) - (kStartMaterials - cost)) < 0.01f, "it is not charged twice");
@@ -152,17 +157,17 @@ TEST(wooden_power_lines_cost_less_than_steel_ones) {
     PowerTheater theater;
     PowerGrid& grid = theater.simulation.power_grid();
     // The same 1,000 m route in each kind.
-    verify(grid.add_node({20, PowerNodeKind::JUNCTION, 0.0f, 3000.0f}), "a");
-    verify(grid.add_node({21, PowerNodeKind::JUNCTION, 1000.0f, 3000.0f}), "b");
+    verify(grid.add_node({20, PowerNodeKind::JUNCTION, at(0.0f), at(3000.0f)}), "a");
+    verify(grid.add_node({21, PowerNodeKind::JUNCTION, at(1000.0f), at(3000.0f)}), "b");
     verify(grid.add_line(30, 20, 21, PowerLineKind::WOOD, -1), "wood");
     verify(grid.add_line(31, 21, 20, PowerLineKind::STEEL, -1), "steel");
-    verify(grid.repair_cost(30) > 0.0f && grid.repair_cost(30) < grid.repair_cost(31), "wood is cheaper than steel");
+    verify(grid.repair_cost(30) > Amount::zero() && grid.repair_cost(30) < grid.repair_cost(31), "wood is cheaper than steel");
     verify(grid.repair_seconds(30) < grid.repair_seconds(31), "wood is quicker than steel");
 }
 
 TEST(power_line_repair_is_refused_without_the_materials) {
     PowerTheater theater;
-    verify(theater.simulation.power_grid().sever_line(kPlayerFeed, 1000.0f, -250.0f), "the line is cut");
+    verify(theater.simulation.power_grid().sever_line(kPlayerFeed, at(1000.0f), at(-250.0f)), "the line is cut");
     theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, 5.0f, 0.0f);
     verify(!theater.order(theater.engineer, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "a side that cannot pay is refused");
@@ -181,7 +186,7 @@ TEST(capturing_a_power_line_denies_it_to_the_side_that_held_it) {
     verify(theater.run_until([&] { return theater.line(kEnemyFeed).owner == 0; }), "it changes hands when the unit arrives");
     theater.run(2);
     verify(theater.line(kEnemyFeed).intact, "a captured line is not damaged");
-    verify(theater.power(theater.enemy_base).generation_mw == 0.0f, "the enemy loses the power that line carried");
+    verify(theater.power(theater.enemy_base).generation_mw == mw(0), "the enemy loses the power that line carried");
     verify(theater.power(theater.player_base).generation_mw == kStationOutput, "the player's own supply is unchanged");
     verify(!theater.order(theater.tank, FactionId::ELITE_PRECISION, Simulation::PowerOrder::CAPTURE_LINE, kEnemyFeed),
         "a line already held cannot be captured again");
@@ -196,7 +201,7 @@ TEST(a_captured_power_station_stops_feeding_the_other_side) {
     verify(theater.run_until([&] { return theater.simulation.power_grid().node(kStation)->owner == 1; }),
         "the station changes hands when the unit arrives");
     theater.run(2);
-    verify(theater.power(theater.player_base).generation_mw == 0.0f, "the player's lines now lead to an enemy station");
+    verify(theater.power(theater.player_base).generation_mw == mw(0), "the player's lines now lead to an enemy station");
     verify(theater.power(theater.enemy_base).generation_mw == kStationOutput, "the enemy keeps drawing from it");
 }
 
@@ -204,13 +209,13 @@ TEST(power_lines_always_draw_from_a_power_station) {
     PowerTheater theater;
     PowerGrid& grid = theater.simulation.power_grid();
     // A second load joined only to a junction: lines, but no station behind them.
-    verify(grid.add_node({40, PowerNodeKind::JUNCTION, -6000.0f, 6000.0f}), "dead junction");
-    verify(grid.add_node({41, PowerNodeKind::LOAD, -7000.0f, 6000.0f, 2, 0.0f, 10.0f}), "third side's load");
+    verify(grid.add_node({40, PowerNodeKind::JUNCTION, at(-6000.0f), at(6000.0f)}), "dead junction");
+    verify(grid.add_node({41, PowerNodeKind::LOAD, at(-7000.0f), at(6000.0f), 2, mw(0), mw(10)}), "third side's load");
     verify(grid.add_line(42, 40, 41, PowerLineKind::WOOD, 2), "dead line");
-    verify(grid.supply(2).generation_mw == 0.0f && !grid.load_powered(41), "a line with no station carries nothing");
-    verify(grid.add_node({kEnemyStation, PowerNodeKind::STATION, -6000.0f, 7000.0f, 2, 80.0f, 0.0f}), "station");
+    verify(grid.supply(2).generation_mw == mw(0) && !grid.load_powered(41), "a line with no station carries nothing");
+    verify(grid.add_node({kEnemyStation, PowerNodeKind::STATION, at(-6000.0f), at(7000.0f), 2, mw(80), mw(0)}), "station");
     verify(grid.add_line(43, kEnemyStation, 40, PowerLineKind::STEEL, 2), "station line");
-    verify(grid.supply(2).generation_mw == 80.0f && grid.load_powered(41), "joining a station brings power");
+    verify(grid.supply(2).generation_mw == mw(80) && grid.load_powered(41), "joining a station brings power");
     verify(grid.supply(0).generation_mw == kStationOutput, "another side's station adds nothing to the player");
 }
 
@@ -252,30 +257,33 @@ TEST(a_power_lines_length_samples_and_distances_agree_with_plain_geometry) {
         PowerGrid grid;
         const float ax = place(), ay = place(), bx = place(), by = place(), cx = place(), cy = place();
         const auto kind = round % 2 == 0 ? PowerLineKind::WOOD : PowerLineKind::STEEL;
-        verify(grid.add_node({1, PowerNodeKind::JUNCTION, ax, ay, -1, 0.0f, 0.0f}), "one end");
-        verify(grid.add_node({2, PowerNodeKind::JUNCTION, cx, cy, -1, 0.0f, 0.0f}), "other end");
-        verify(grid.add_line(9, 1, 2, kind, -1, {{bx, by}}), "bent line");
+        verify(grid.add_node({1, PowerNodeKind::JUNCTION, at(ax), at(ay), -1, mw(0), mw(0)}), "one end");
+        verify(grid.add_node({2, PowerNodeKind::JUNCTION, at(cx), at(cy), -1, mw(0), mw(0)}), "other end");
+        verify(grid.add_line(9, 1, 2, kind, -1, {{at(bx), at(by)}}), "bent line");
         const double first = std::hypot(static_cast<double>(bx) - ax, static_cast<double>(by) - ay);
         const double second = std::hypot(static_cast<double>(cx) - bx, static_cast<double>(cy) - by);
-        const float length = grid.line(9)->length;
+        const float length = to_coord(grid.line(9)->length);
         verify(std::abs(length - (first + second)) < 0.01, "the same length");
 
         const PowerLineRules rules = power_line_rules(kind);
-        verify(grid.repair_cost(9) == std::round(rules.material_base + rules.material_per_meter * length),
+        const double price = static_cast<double>(rules.material_base.raw()) / 1.0e6 +
+            static_cast<double>(rules.material_per_meter.raw()) / 1.0e6 * (static_cast<double>(grid.line(9)->length.raw()) / 65536.0);
+        verify(grid.repair_cost(9) == Amount::from_int(std::llround(price)),
                "repairs cost whole Materials, rounded to the nearest");
 
-        const auto samples = grid.sample_line(9, 20.0f);
-        verify(samples.front()[0] == ax && samples.front()[1] == ay, "samples start at one end");
-        verify(std::abs(samples.back()[0] - cx) < 0.005f && std::abs(samples.back()[1] - cy) < 0.005f, "and finish at the other");
+        const auto samples = grid.sample_line(9, at(20.0f));
+        verify(samples.front()[0] == at(ax) && samples.front()[1] == at(ay), "samples start at one end");
+        verify(samples.back()[0] == at(cx) && samples.back()[1] == at(cy), "and finish at the other");
         for (size_t i = 1; i < samples.size(); ++i) {
-            verify(std::hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]) < 20.01f,
+            verify(std::hypot(to_coord(samples[i][0] - samples[i - 1][0]), to_coord(samples[i][1] - samples[i - 1][1])) < 20.01f,
                    "no further apart than asked");
         }
         // A point 30 m to the side of the middle of the first stretch is at most 30 m from the line.
         const float side_x = static_cast<float>((ax + bx) * 0.5 - (by - ay) / first * 30.0);
         const float side_y = static_cast<float>((ay + by) * 0.5 + (bx - ax) / first * 30.0);
-        float nx = 0.0f, ny = 0.0f;
-        const float distance = grid.distance_to_line(9, side_x, side_y, &nx, &ny);
+        Fixed near_x, near_y;
+        const float distance = to_coord(*grid.distance_to_line(9, at(side_x), at(side_y), &near_x, &near_y));
+        const float nx = to_coord(near_x), ny = to_coord(near_y);
         verify(distance < 30.01f, "never further than the stretch it is beside");
         verify(std::abs(distance - std::hypot(static_cast<double>(side_x) - nx, static_cast<double>(side_y) - ny)) < 0.005,
                "and the nearest point given is that far away");
@@ -295,7 +303,7 @@ TEST(power_line_repairs_finish_on_the_old_ticks) {
         {PowerLineKind::WOOD, 22500.0f, 1061},
     };
     const auto repair_ticks = [](PowerGrid& grid, uint32_t id) {
-        verify(grid.sever_line(id, 0.0f, 0.0f) && grid.begin_repair(id, 0), "cut and under repair");
+        verify(grid.sever_line(id, at(0.0f), at(0.0f)) && grid.begin_repair(id, 0), "cut and under repair");
         uint32_t ticks = 0;
         while (!grid.line(id)->intact && ticks < 100000) {
             grid.update();
@@ -305,8 +313,8 @@ TEST(power_line_repairs_finish_on_the_old_ticks) {
     };
     for (const Case& c : cases) {
         PowerGrid grid;
-        verify(grid.add_node({1, PowerNodeKind::JUNCTION, 0.0f, 0.0f, -1, 0.0f, 0.0f}), "one end");
-        verify(grid.add_node({2, PowerNodeKind::JUNCTION, c.length, 0.0f, -1, 0.0f, 0.0f}), "other end");
+        verify(grid.add_node({1, PowerNodeKind::JUNCTION, at(0.0f), at(0.0f), -1, mw(0), mw(0)}), "one end");
+        verify(grid.add_node({2, PowerNodeKind::JUNCTION, at(c.length), at(0.0f), -1, mw(0), mw(0)}), "other end");
         verify(grid.add_line(9, 1, 2, c.kind, -1), "line");
         const uint32_t ticks = repair_ticks(grid, 9);
         if (ticks != c.ticks) throw std::runtime_error(std::to_string(c.length) + " m takes " + std::to_string(ticks));
@@ -324,9 +332,9 @@ TEST(power_line_repairs_finish_on_the_old_ticks) {
         const float xs[4] = {place() * scale, place() * scale, place() * scale, place() * scale};
         const float ys[4] = {place() * scale, place() * scale, place() * scale, place() * scale};
         PowerGrid grid;
-        verify(grid.add_node({1, PowerNodeKind::JUNCTION, xs[0], ys[0], -1, 0.0f, 0.0f}), "one end");
-        verify(grid.add_node({2, PowerNodeKind::JUNCTION, xs[3], ys[3], -1, 0.0f, 0.0f}), "other end");
-        verify(grid.add_line(9, 1, 2, kind, -1, {{xs[1], ys[1]}, {xs[2], ys[2]}}), "line");
+        verify(grid.add_node({1, PowerNodeKind::JUNCTION, at(xs[0]), at(ys[0]), -1, mw(0), mw(0)}), "one end");
+        verify(grid.add_node({2, PowerNodeKind::JUNCTION, at(xs[3]), at(ys[3]), -1, mw(0), mw(0)}), "other end");
+        verify(grid.add_line(9, 1, 2, kind, -1, {{at(xs[1]), at(ys[1])}, {at(xs[2]), at(ys[2])}}), "line");
         float length = 0.0f;
         for (int i = 1; i < 4; ++i) length += motion::distance_between(xs[i - 1], ys[i - 1], xs[i], ys[i]);
         const float base = kind == PowerLineKind::STEEL ? 15.0f : 8.0f;

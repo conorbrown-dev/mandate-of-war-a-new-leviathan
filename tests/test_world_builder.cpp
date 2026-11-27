@@ -101,15 +101,15 @@ void the_old_way(Simulation& s) {
         node.id = static_cast<uint32_t>(n.get("id")->as_number());
         const std::string kind = n.get("kind")->as_string();
         node.kind = kind == "station" ? PowerNodeKind::STATION : kind == "load" ? PowerNodeKind::LOAD : PowerNodeKind::JUNCTION;
-        node.x = pt(*n.get("position"), 0); node.y = pt(*n.get("position"), 1);
+        node.x = to_fixed(pt(*n.get("position"), 0)); node.y = to_fixed(pt(*n.get("position"), 1));
         node.owner = n.get("owner") ? static_cast<int>(n.get("owner")->as_number()) : -1;
-        node.output_mw = n.get("output_mw") ? f(*n.get("output_mw")) : 0.0f;
-        node.demand_mw = n.get("demand_mw") ? f(*n.get("demand_mw")) : 0.0f;
+        node.output_mw = to_amount(n.get("output_mw") ? f(*n.get("output_mw")) : 0.0f);
+        node.demand_mw = to_amount(n.get("demand_mw") ? f(*n.get("demand_mw")) : 0.0f);
         s.power_grid().add_node(node);
     }
     for (const auto& l : arr(grid, "lines")) {
-        std::vector<std::array<float, 2>> via;
-        if (l.get("via")) for (const auto& b : arr(l, "via")) via.push_back({pt(b, 0), pt(b, 1)});
+        std::vector<std::array<Fixed, 2>> via;
+        if (l.get("via")) for (const auto& b : arr(l, "via")) via.push_back({to_fixed(pt(b, 0)), to_fixed(pt(b, 1))});
         const int owner = l.get("owner") ? static_cast<int>(l.get("owner")->as_number()) : -1;
         s.power_grid().add_line(static_cast<uint32_t>(l.get("id")->as_number()), static_cast<uint32_t>(l.get("from")->as_number()),
                                 static_cast<uint32_t>(l.get("to")->as_number()),

@@ -29,7 +29,7 @@ public:
     // new tactical systems; it has no research balance.
     const TacticalResources* tactical_resources(EntityId storage_id) const;
     TacticalResources* tactical_resources(EntityId storage_id);
-    bool set_tactical_power(EntityId storage_id, Coord generation_mw, Coord demand_mw);
+    bool set_tactical_power(EntityId storage_id, Amount generation_mw, Amount demand_mw);
     void update_storage(EntityId storage_id, Amount metal, Amount energy);
     
     void add_to_queue(EntityId production_line_id, const ConstructionQueueEntry& entry);

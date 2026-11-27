@@ -617,8 +617,8 @@ public:
         EntityId unit = INVALID_ENTITY;
         PowerOrder order = PowerOrder::CAPTURE_LINE;
         uint32_t target = 0;
-        Coord x = 0.0f;
-        Coord y = 0.0f;
+        Fixed x;
+        Fixed y;
     };
     const std::vector<PowerTask>& power_tasks() const { return power_tasks_; }
     // The last thing that went wrong with a side's grid work, for its HUD.
@@ -744,7 +744,7 @@ private:
     PowerGrid power_grid_;
     std::vector<PowerTask> power_tasks_;
     std::array<std::string, FACTION_COUNT> power_notices_{};
-    bool power_work_point(EntityId unit, PowerOrder order, uint32_t target, Coord& x, Coord& y) const;
+    bool power_work_point(EntityId unit, PowerOrder order, uint32_t target, Fixed& x, Fixed& y) const;
     void order_power_work(EntityId unit, uint32_t extra);
     void update_power_grid();
     TerritorialControlManager territorial_control_;

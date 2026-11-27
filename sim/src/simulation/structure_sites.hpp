@@ -51,13 +51,13 @@ constexpr Coord structure_view_range(uint8_t structure_type) {
 }
 
 // What a finished structure draws from its side's power grid, in megawatts.
-constexpr Coord structure_power_demand(uint8_t structure_type) {
+constexpr Amount structure_power_demand(uint8_t structure_type) {
     switch (structure_type) {
-        case 0: return 5.0f;  // outpost
-        case 1: return 15.0f; // radar
-        case 2: return 25.0f; // airfield
-        case 3: return 2.0f;  // floodlight
-        default: return 0.0f;
+        case 0: return Amount::from_int(5);   // outpost
+        case 1: return Amount::from_int(15);  // radar
+        case 2: return Amount::from_int(25);  // airfield
+        case 3: return Amount::from_int(2);   // floodlight
+        default: return Amount::zero();
     }
 }
 

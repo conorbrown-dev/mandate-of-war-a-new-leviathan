@@ -230,8 +230,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             node.kind = kind_of(r.text(entry, "kind"), false);
             r.point(entry, "position", node.x, node.y);
             node.owner = r.integer(entry, "owner", -1);
-            node.output_mw = static_cast<Coord>(r.number(entry, "output_mw", 0.0));
-            node.demand_mw = static_cast<Coord>(r.number(entry, "demand_mw", 0.0));
+            node.output_mw = amount_from_data(r.number(entry, "output_mw", 0.0));
+            node.demand_mw = amount_from_data(r.number(entry, "demand_mw", 0.0));
             out.power_nodes.push_back(node);
         }
         for (const JsonValue& entry : r.list(grid, "lines")) {

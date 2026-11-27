@@ -67,15 +67,15 @@ TEST(economy_tactical_storage_info) {
     storage.y = 20.0f;
     storage.tactical.materials = {Amount::zero(), Amount::from_int(500), Amount::zero()};
     storage.tactical.fuel = {Amount::zero(), Amount::from_int(300)};
-    storage.tactical.power = {100.0f, 70.0f};
+    storage.tactical.power = {Amount::from_int(100), Amount::from_int(70)};
     if (!sim.production_manager().add_tactical_storage(9, storage)) throw std::runtime_error("Expected tactical storage");
     const auto* resources = sim.production_manager().tactical_resources(9);
     if (!resources) throw std::runtime_error("Expected tactical storage info");
     if (resources->materials.current != Amount::zero() || resources->materials.max != Amount::from_int(500) ||
         resources->fuel.current != Amount::zero() || resources->fuel.capacity != Amount::from_int(300))
         throw std::runtime_error("Tactical storage capacity state mismatch");
-    if (resources->power.generation_mw != 100.0f || resources->power.demand_mw != 70.0f ||
-        resources->power.reserve_mw() != 30.0f)
+    if (resources->power.generation_mw != Amount::from_int(100) || resources->power.demand_mw != Amount::from_int(70) ||
+        resources->power.reserve_mw() != Amount::from_int(30))
         throw std::runtime_error("Tactical power snapshot mismatch");
     storage.tactical.materials.max = -Amount::one();
     if (sim.production_manager().add_tactical_storage(10, storage) || sim.production_manager().tactical_resources(10))

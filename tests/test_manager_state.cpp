@@ -45,9 +45,9 @@ bool change_is_visible(const std::function<void(T&)>& setup, const std::function
 
 PowerNode node(uint32_t id, PowerNodeKind kind, float x, float y, int owner) {
     PowerNode n;
-    n.id = id; n.kind = kind; n.x = x; n.y = y; n.owner = owner;
-    n.output_mw = kind == PowerNodeKind::STATION ? 50.0f : 0.0f;
-    n.demand_mw = kind == PowerNodeKind::LOAD ? 20.0f : 0.0f;
+    n.id = id; n.kind = kind; n.x = to_fixed(x); n.y = to_fixed(y); n.owner = owner;
+    n.output_mw = Amount::from_int(kind == PowerNodeKind::STATION ? 50 : 0);
+    n.demand_mw = Amount::from_int(kind == PowerNodeKind::LOAD ? 20 : 0);
     return n;
 }
 
@@ -63,9 +63,9 @@ TEST(power_grid_state_is_fully_written) {
     check(!change_is_visible<Grid>(grid_setup, [](Grid&) {}), "an untouched copy matches");
     check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.capture_station(1, 0); }), "station owner");
     check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.capture_line(10, 0); }), "line owner");
-    check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.sever_line(10, 250.0f, 0.0f); }), "a cut line");
-    check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.sever_line(10, 250.0f, 0.0f); g.begin_repair(10, 0); }), "a repair under way");
-    check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.add_structure_demand(1, 5.0f); }), "structure demand");
+    check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.sever_line(10, to_fixed(250.0f), to_fixed(0.0f)); }), "a cut line");
+    check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.sever_line(10, to_fixed(250.0f), to_fixed(0.0f)); g.begin_repair(10, 0); }), "a repair under way");
+    check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.add_structure_demand(1, Amount::from_int(5)); }), "structure demand");
     check(change_is_visible<Grid>(grid_setup, [](Grid& g) { g.add_node(node(3, PowerNodeKind::JUNCTION, 5.0f, 5.0f, -1)); }), "a new node");
 }
 

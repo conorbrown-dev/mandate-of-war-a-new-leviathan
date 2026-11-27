@@ -19,11 +19,11 @@ struct Fuel {
 };
 
 struct Power {
-    Coord generation_mw = 0.0f;
-    Coord demand_mw = 0.0f;
+    Amount generation_mw;
+    Amount demand_mw;
 
-    Coord reserve_mw() const { return generation_mw - demand_mw; }
-    bool in_deficit() const { return reserve_mw() < 0.0f; }
+    Amount reserve_mw() const { return generation_mw - demand_mw; }
+    bool in_deficit() const { return reserve_mw() < Amount::zero(); }
 };
 
 struct TacticalResources {

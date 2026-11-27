@@ -26,6 +26,7 @@
 // 6 the vision map's terrain heights are Fixed raw integers (S19).
 // 7 timers are tick counts (S23b). 8 to 10 resources, supplies and health are Amount (S24a).
 // 11 territorial control: positions are Fixed, costs Amount, FOB assembly a tick count (S24b-3).
+// 12 the power grid, its work orders and each side's Power are Fixed and Amount.
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -39,7 +40,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 11;
+inline constexpr uint32_t kSaveFormatVersion = 12;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

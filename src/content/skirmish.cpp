@@ -208,7 +208,7 @@ uint64_t Skirmish::checksum() {
             const auto& resources = funds->second.tactical;
             real(to_coord(resources.materials.current)); real(to_coord(resources.materials.max));
             real(to_coord(resources.fuel.current)); real(to_coord(resources.fuel.capacity));
-            real(resources.power.generation_mw); real(resources.power.demand_mw);
+            real(to_coord(resources.power.generation_mw)); real(to_coord(resources.power.demand_mw));
         }
         auto line=production.production_lines().find(bases_[f]);
         if(line!=production.production_lines().end()) {

@@ -81,8 +81,8 @@ void put_storage(ByteWriter& out, const Storage& s) {
     put_amount(out, s.tactical.materials.generation_rate);
     put_amount(out, s.tactical.fuel.current);
     put_amount(out, s.tactical.fuel.capacity);
-    put_f32(out, s.tactical.power.generation_mw);
-    put_f32(out, s.tactical.power.demand_mw);
+    put_amount(out, s.tactical.power.generation_mw);
+    put_amount(out, s.tactical.power.demand_mw);
 }
 
 Storage get_storage(ByteReader& in) {
@@ -95,8 +95,8 @@ Storage get_storage(ByteReader& in) {
     s.tactical.materials.generation_rate = get_amount(in);
     s.tactical.fuel.current = get_amount(in);
     s.tactical.fuel.capacity = get_amount(in);
-    s.tactical.power.generation_mw = get_f32(in);
-    s.tactical.power.demand_mw = get_f32(in);
+    s.tactical.power.generation_mw = get_amount(in);
+    s.tactical.power.demand_mw = get_amount(in);
     return s;
 }
 
