@@ -376,8 +376,8 @@ TEST(commands_ground_vehicle_profiles_are_authored_per_prototype) {
 TEST(control_point_battle_contests_captures_holds_and_resets_natively) {
     Simulation s;
     s.start();
-    check(s.begin_control_point_battle({{0.0f, 0.0f, 12.0f}}, FactionId::ELITE_PRECISION,
-                                       FactionId::MASS_WARFARE, 200.0f),
+    check(s.begin_control_point_battle({{to_fixed(0.0f), to_fixed(0.0f), to_fixed(12.0f)}}, FactionId::ELITE_PRECISION,
+                                       FactionId::MASS_WARFARE, 4),
           "control point battle accepts one bounded objective");
     const int player = s.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK,
                                                FactionId::ELITE_PRECISION);
@@ -405,22 +405,22 @@ TEST(reinforcement_delivery_deducts_once_rejects_invalid_and_spawns_on_completio
     Simulation s; s.start();
     s.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     s.set_reinforcement_resources(FactionId::ELITE_PRECISION, 600.0f, 400.0f);
-    check(!s.configure_reinforcement_delivery(20.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery rejects configuration before an airfield is active");
+    check(!s.configure_reinforcement_delivery(to_fixed(20.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery rejects configuration before an airfield is active");
     s.territorial_control_manager().add_installation(
         to_fixed(20.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    check(s.configure_reinforcement_delivery(-999.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configures against the active airfield");
+    check(s.configure_reinforcement_delivery(to_fixed(-999.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery configures against the active airfield");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED,
           "a single airfield is selected automatically without a terrain click");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
     const Amount material_before = s.production_manager().storages().at(line).metal_storage;
     s.territorial_control_manager().add_installation(
         to_fixed(2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery accepts multiple active airfields");
+    check(s.configure_reinforcement_delivery(to_fixed(0.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery accepts multiple active airfields");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY,
           "multiple airfields require an explicit airfield selection");
-    check(!s.select_reinforcement_delivery_zone(FactionId::ELITE_PRECISION, 5000.0f, 0.0f), "non-airfield map click is rejected");
+    check(!s.select_reinforcement_delivery_zone(FactionId::ELITE_PRECISION, to_fixed(5000.0f), to_fixed(0.0f)), "non-airfield map click is rejected");
     check(s.production_manager().storages().at(line).metal_storage == material_before, "invalid airfield selection spends nothing");
-    check(s.select_reinforcement_delivery_zone(FactionId::ELITE_PRECISION, 2000.0f, 0.0f), "clicked active airfield selects delivery anchor");
+    check(s.select_reinforcement_delivery_zone(FactionId::ELITE_PRECISION, to_fixed(2000.0f), to_fixed(0.0f)), "clicked active airfield selects delivery anchor");
     check(s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "funded request accepted once");
     check(s.production_manager().storages().at(line).metal_storage == material_before - Amount::from_int(260), "successful request deducts exact material once");
     check(!s.request_reinforcement_delivery(FactionId::ELITE_PRECISION), "duplicate request rejected while incoming");

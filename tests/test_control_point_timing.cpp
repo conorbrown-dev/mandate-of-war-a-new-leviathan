@@ -23,12 +23,14 @@ void verify(bool condition, const std::string& what) {
 // ---- How these tests talk to the battle ----------------------------------------------------
 constexpr float kRadius = 20.0f;
 bool start(ControlPointBattle& battle, std::uint32_t hold_ticks) {
-    return battle.begin({ControlPointDefinition{0.0f, 0.0f, kRadius}}, FactionId::ELITE_PRECISION,
-                        FactionId::MASS_WARFARE, static_cast<float>(hold_ticks) * 50.0f);
+    return battle.begin({ControlPointDefinition{to_fixed(0.0f), to_fixed(0.0f), to_fixed(kRadius)}},
+                        FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, hold_ticks);
 }
-ControlPointUnitPresence unit_at(FactionId faction, float x, float y) { return {faction, x, y}; }
+ControlPointUnitPresence unit_at(FactionId faction, float x, float y) { return {faction, to_fixed(x), to_fixed(y)}; }
 // Whether the point's capture is exactly the single `expected`.
-bool capture_is(const ControlPointSnapshot& point, float expected) { return point.capture_progress == expected; }
+bool capture_is(const ControlPointSnapshot& point, float expected) {
+    return point.capture.bits() == (expected == 0.0f ? 0u : std::bit_cast<std::uint32_t>(expected));
+}
 // ---------------------------------------------------------------------------------------------
 
 std::vector<ControlPointUnitPresence> crowd(unsigned friendly, unsigned enemy) {
@@ -168,6 +170,20 @@ TEST(control_point_capture_matches_the_old_rules_tick_for_tick) {
                        "round " + std::to_string(round) + ", phase " + std::to_string(phase) + ", tick " + std::to_string(tick));
             }
         }
+    }
+}
+
+// What views are given never says a point is wholly taken before it is, nor loses the sign.
+TEST(a_control_points_shown_progress_stops_short_of_the_ends_until_it_reaches_them) {
+    const mow::sim::Fixed short_of_one = mow::sim::Fixed::from_raw(mow::sim::Fixed::kOneRaw - 1);
+    for (const bool enemy : {false, true}) {
+        ControlPointBattle battle;
+        verify(start(battle, 100000), "begun");
+        // 100 ticks of one unit is 0.99999934, which the nearest 1/65536 would call 1.
+        const ControlPointSnapshot& point = run(battle, {{enemy ? 0u : 1u, enemy ? 1u : 0u, 100}});
+        verify(point.capture_progress() == (enemy ? -short_of_one : short_of_one), "held short of the end");
+        run(battle, {{enemy ? 0u : 1u, enemy ? 1u : 0u, 1}});
+        verify(point.capture_progress() == (enemy ? -mow::sim::Fixed::one() : mow::sim::Fixed::one()), "then the end");
     }
 }
 

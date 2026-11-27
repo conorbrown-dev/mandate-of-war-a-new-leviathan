@@ -109,14 +109,14 @@ TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
     s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
     s.territorial_control_manager().add_installation(to_fixed(2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     s.territorial_control_manager().add_installation(to_fixed(-2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    check(s.configure_reinforcement_delivery(0.0f, 0.0f, 20.0f, FactionId::ELITE_PRECISION), "delivery configured");
+    check(s.configure_reinforcement_delivery(to_fixed(0.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery configured");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "two airfields need a choice");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
     const Amount before = s.production_manager().storages().at(line).metal_storage;
 
     check(!s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "no airfield chosen, no request");
     check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 0, "so it is not queued");
-    check(!s.reinforcement_zone_refusal(FactionId::ELITE_PRECISION, 9000.0f, 9000.0f).empty(), "a click far from any airfield is refused");
+    check(!s.reinforcement_zone_refusal(FactionId::ELITE_PRECISION, to_fixed(9000.0f), to_fixed(9000.0f)).empty(), "a click far from any airfield is refused");
     check(s.issue_reinforcement_zone_command(FactionId::ELITE_PRECISION, 2000.0f, 0.0f) == 1, "clicking an airfield queues the choice");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "which has not happened yet");
     s.step();

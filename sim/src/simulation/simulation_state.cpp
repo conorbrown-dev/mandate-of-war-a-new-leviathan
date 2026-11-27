@@ -162,7 +162,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     }
     out.boolean(delivery_rule_.enabled);
     out.i32(delivery_rule_.faction);
-    put_f32(out, delivery_rule_.radius);
+    put_fixed(out, delivery_rule_.radius);
     out.u32(static_cast<uint32_t>(layout_.buildings.size()));
     for (const GeneratedBuilding& building : layout_.buildings) {
         put_f32(out, building.x); put_f32(out, building.y);
@@ -484,7 +484,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     }
     delivery_rule_.enabled = in.boolean();
     delivery_rule_.faction = in.i32();
-    delivery_rule_.radius = get_f32(in);
+    delivery_rule_.radius = get_fixed(in);
     const uint32_t buildings = in.u32();
     if (!plausible(in, buildings, 13)) return fail();
     for (uint32_t i = 0; i < buildings; ++i) {

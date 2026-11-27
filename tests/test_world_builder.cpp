@@ -125,7 +125,7 @@ void the_old_way(Simulation& s) {
     }
     summary.built = true;
     s.record_world_summary(summary);
-    s.set_delivery_rule(DeliveryRule{true, summary.faction[0], 1200.0f});  // main.gd opened the delivery when an airfield stood
+    s.set_delivery_rule(DeliveryRule{true, summary.faction[0], to_fixed(1200.0f)});  // main.gd opened the delivery when an airfield stood
     // _begin_battle
     s.ai_manager().set_doctrine(*find_ai_doctrine("balanced"));
     s.ai_manager().set_difficulty(*find_ai_difficulty("normal"));
@@ -243,7 +243,7 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
     Simulation s;
     content::install_file_host_io();
     check(s.build_world(load(1.0, false)).empty(), "built");
-    check(s.delivery_rule().enabled && s.delivery_rule().faction == 0 && s.delivery_rule().radius == 1200.0f,
+    check(s.delivery_rule().enabled && s.delivery_rule().faction == 0 && s.delivery_rule().radius == to_fixed(1200.0f),
           "the scenario's rule is in the world");
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::REJECTED &&
@@ -252,7 +252,7 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
     s.territorial_control_manager().add_installation(to_fixed(-12500.0f), to_fixed(0.0f), InstallationType::AIRFIELD, static_cast<FactionId>(0));
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED &&
-              s.reinforcement_delivery().zone_radius() == 1200.0f && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),
+              s.reinforcement_delivery().zone_radius() == to_fixed(1200.0f) && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),
           "one tick after the airfield stands, the delivery is open and anchored to it");
     // Left alone once open: a delivery under way is not cancelled by the next tick.
     s.set_reinforcement_resources(static_cast<FactionId>(0), 600.0f, 400.0f);

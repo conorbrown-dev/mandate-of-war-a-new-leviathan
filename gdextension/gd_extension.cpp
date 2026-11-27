@@ -264,17 +264,22 @@ protected:
 
     bool control_point_battle_begin(const PackedFloat32Array& packed_points, int64_t player_faction,
                                     int64_t enemy_faction, double hold_duration_ms) const {
+        const float hold_ms = static_cast<float>(hold_duration_ms);
         if (packed_points.is_empty() || packed_points.size() % 3 != 0 ||
             player_faction < 0 || player_faction > 2 || enemy_faction < 0 || enemy_faction > 2 ||
-            !std::isfinite(hold_duration_ms)) return false;
+            !std::isfinite(hold_ms) || !(hold_ms > 0.0f)) return false;
         std::vector<rts::ControlPointDefinition> points;
         points.reserve(static_cast<size_t>(packed_points.size() / 3));
         for (int index = 0; index < packed_points.size(); index += 3) {
-            points.push_back({packed_points[index], packed_points[index + 1], packed_points[index + 2]});
+            const auto x = rts::edge::fixed_from(packed_points[index]);
+            const auto y = rts::edge::fixed_from(packed_points[index + 1]);
+            const auto radius = rts::edge::fixed_from(packed_points[index + 2]);
+            if (!x || !y || !radius) return false;
+            points.push_back({*x, *y, *radius});
         }
         return rts::runtime_simulation()->begin_control_point_battle(
             points, static_cast<rts::FactionId>(player_faction),
-            static_cast<rts::FactionId>(enemy_faction), static_cast<float>(hold_duration_ms));
+            static_cast<rts::FactionId>(enemy_faction), rts::ticks_covering(hold_ms));
     }
 
     Dictionary control_point_battle_state() const {
@@ -286,11 +291,11 @@ protected:
         Array points;
         for (const auto& point : battle.points()) {
             Dictionary value;
-            value["x"] = point.definition.x;
-            value["y"] = point.definition.y;
-            value["radius"] = point.definition.radius;
+            value["x"] = rts::edge::to_float(point.definition.x);
+            value["y"] = rts::edge::to_float(point.definition.y);
+            value["radius"] = rts::edge::to_float(point.definition.radius);
             value["state"] = static_cast<int>(point.state);
-            value["capture_progress"] = point.capture_progress;
+            value["capture_progress"] = rts::edge::to_float(point.capture_progress());
             value["friendly_units"] = point.friendly_units;
             value["enemy_units"] = point.enemy_units;
             points.append(value);
@@ -307,7 +312,10 @@ protected:
         if (faction_id < 0 || faction_id > 2) return false;
         auto* simulation = rts::runtime_simulation();
         const auto faction = static_cast<rts::FactionId>(faction_id);
-        const std::string refusal = simulation->reinforcement_zone_refusal(faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y));
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        const std::string refusal = at_x && at_y ? simulation->reinforcement_zone_refusal(faction, *at_x, *at_y)
+                                                 : std::string("SELECT A FRIENDLY AIRFIELD");
         if (!refusal.empty()) {
             delivery_refusal_ = String(refusal.c_str());
             return false;
@@ -656,8 +664,11 @@ protected:
         Dictionary state;
         state["state"] = static_cast<int>(delivery.state());
         state["reason"] = delivery_refusal_.is_empty() ? String(delivery.reason().c_str()) : delivery_refusal_;
-        state["x"] = delivery.zone_x(); state["y"] = delivery.zone_y(); state["radius"] = delivery.zone_radius();
-        state["delivery_x"] = delivery.selected_x(); state["delivery_y"] = delivery.selected_y();
+        state["x"] = rts::edge::to_float(delivery.zone_x());
+        state["y"] = rts::edge::to_float(delivery.zone_y());
+        state["radius"] = rts::edge::to_float(delivery.zone_radius());
+        state["delivery_x"] = rts::edge::to_float(delivery.selected_x());
+        state["delivery_y"] = rts::edge::to_float(delivery.selected_y());
         state["elapsed_ms"] = static_cast<double>(delivery.elapsed_ticks()) * mow::sim::kTickMilliseconds;
         state["duration_ms"] = static_cast<double>(delivery.package().delivery_ticks) * mow::sim::kTickMilliseconds;
         state["material_cost"] = rts::to_coord(delivery.package().material_cost);

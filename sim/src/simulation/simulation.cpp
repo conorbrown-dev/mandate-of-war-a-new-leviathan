@@ -1952,12 +1952,11 @@ namespace {
 constexpr Fixed kAirfieldPickReach = Fixed::from_int(1000);
 }  // namespace
 
-std::string Simulation::reinforcement_zone_refusal(FactionId player, Coord x, Coord y) const {
+std::string Simulation::reinforcement_zone_refusal(FactionId player, Fixed x, Fixed y) const {
     if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
     if (!reinforcement_delivery_.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
     Fixed airfield_x, airfield_y;
-    if (!is_finite(x) || !is_finite(y) ||
-        !territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, to_fixed(x), to_fixed(y),
+    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
                                                                     kAirfieldPickReach, airfield_x, airfield_y)) {
         return "SELECT A FRIENDLY AIRFIELD";
     }
@@ -1965,7 +1964,8 @@ std::string Simulation::reinforcement_zone_refusal(FactionId player, Coord x, Co
 }
 
 size_t Simulation::issue_reinforcement_zone_command(FactionId player, Coord x, Coord y) {
-    if (!reinforcement_zone_refusal(player, x, y).empty()) return 0;
+    // The order itself is still carried in Coord; a place that is not a number is no airfield.
+    if (!is_finite(x) || !is_finite(y) || !reinforcement_zone_refusal(player, to_fixed(x), to_fixed(y)).empty()) return 0;
     return issue_commands({production_manager_.faction_line(player)}, player, CommandType::SELECT_REINFORCEMENT_ZONE, x, y);
 }
 
@@ -3186,7 +3186,7 @@ void Simulation::update_control_points() {
             const auto* faction = component_manager_.get_component<Faction>(entity);
             const auto* health = component_manager_.get_component<Health>(entity);
             if (position && faction && (!health || !health->is_dead)) {
-                unit_presence.push_back({faction->faction_id, position->x, position->y});
+                unit_presence.push_back({faction->faction_id, to_fixed(position->x), to_fixed(position->y)});
             }
         }
         control_point_battle_.update(unit_presence);
@@ -3200,7 +3200,7 @@ void Simulation::update_reinforcements() {
     if (delivery_rule_.enabled) {
         const ReinforcementDeliveryState state = reinforcement_delivery_.state();
         if (state == ReinforcementDeliveryState::INACTIVE || state == ReinforcementDeliveryState::REJECTED) {
-            configure_reinforcement_delivery(0, 0, delivery_rule_.radius,
+            configure_reinforcement_delivery(Fixed::zero(), Fixed::zero(), delivery_rule_.radius,
                                              static_cast<FactionId>(delivery_rule_.faction));
         }
     }
@@ -3208,10 +3208,11 @@ void Simulation::update_reinforcements() {
         const auto& package = reinforcement_delivery_.package();
         // Aircraft land at the selected airfield. Ground cargo deploys at a
         // deterministic egress point just beyond its runway footprint.
-        Coord deploy_x = reinforcement_delivery_.selected_x();
-        Coord deploy_y = reinforcement_delivery_.selected_y() + 1000.0f;
+        constexpr Fixed kEgress = Fixed::from_int(1000);
+        const Coord deploy_x = to_coord(reinforcement_delivery_.selected_x());
+        Coord deploy_y = to_coord(reinforcement_delivery_.selected_y() + kEgress);
         if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(deploy_x), pathfinding_.to_grid_y(deploy_y))) {
-            deploy_y = reinforcement_delivery_.selected_y() - 1000.0f;
+            deploy_y = to_coord(reinforcement_delivery_.selected_y() - kEgress);
         }
         create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
     }
@@ -4181,34 +4182,32 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
 }
 
 bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
-                                            FactionId player, FactionId enemy, Coord hold_duration_ms) {
-    return control_point_battle_.begin(points, player, enemy, hold_duration_ms);
+                                            FactionId player, FactionId enemy, uint32_t hold_duration_ticks) {
+    return control_point_battle_.begin(points, player, enemy, hold_duration_ticks);
 }
 
-bool Simulation::configure_reinforcement_delivery(Coord x, Coord y, Coord radius, FactionId owner) {
+bool Simulation::configure_reinforcement_delivery(Fixed x, Fixed y, Fixed radius, FactionId owner) {
     Fixed field_x, field_y;
     const size_t airfield_count = territorial_control_.active_installation_count(owner, InstallationType::AIRFIELD);
     if (airfield_count == 0 || !territorial_control_.get_active_installation_position(owner, InstallationType::AIRFIELD, field_x, field_y)) {
         reinforcement_delivery_.reject("AIRFIELD REQUIRED FOR REINFORCEMENTS");
         return false;
     }
-    const Coord airfield_x = to_coord(field_x), airfield_y = to_coord(field_y);
-    if (!reinforcement_delivery_.configure(airfield_x, airfield_y, radius, owner)) return false;
-    if (airfield_count == 1) return reinforcement_delivery_.select_airfield(airfield_x, airfield_y);
+    if (!reinforcement_delivery_.configure(field_x, field_y, radius, owner)) return false;
+    if (airfield_count == 1) return reinforcement_delivery_.select_airfield(field_x, field_y);
     reinforcement_delivery_.require_airfield_selection();
     return true;
 }
 
-bool Simulation::select_reinforcement_delivery_zone(FactionId player, Coord x, Coord y) {
+bool Simulation::select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y) {
     if (player != reinforcement_delivery_.owner()) return false;
     Fixed airfield_x, airfield_y;
-    if (!is_finite(x) || !is_finite(y) ||
-        !territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, to_fixed(x), to_fixed(y),
+    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
                                                                     kAirfieldPickReach, airfield_x, airfield_y)) {
         reinforcement_delivery_.require_airfield_selection();
         return false;
     }
-    return reinforcement_delivery_.select_airfield(to_coord(airfield_x), to_coord(airfield_y));
+    return reinforcement_delivery_.select_airfield(airfield_x, airfield_y);
 }
 
 bool Simulation::request_reinforcement_delivery(FactionId player) {
@@ -5124,8 +5123,8 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
         case static_cast<uint8_t>(CommandType::SELECT_REINFORCEMENT_ZONE): {
             if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
                 select_reinforcement_delivery_zone(owner->faction_id,
-                                                   static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                                                   static_cast<Coord>(cmd.target_y) / command_position_scale_);
+                                                   to_fixed(static_cast<Coord>(cmd.target_x) / command_position_scale_),
+                                                   to_fixed(static_cast<Coord>(cmd.target_y) / command_position_scale_));
             }
             break;
         }

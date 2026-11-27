@@ -102,7 +102,7 @@ struct WorldSummary {
 struct DeliveryRule {
     bool enabled = false;
     int faction = 0;
-    Coord radius = 0;
+    Fixed radius;
 };
 
 } // namespace rts

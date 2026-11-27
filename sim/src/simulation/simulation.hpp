@@ -136,7 +136,7 @@ public:
     size_t issue_queue_road_command(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y);
     std::string destroy_site_refusal(EntityId entity, Coord x, Coord y) const;
     size_t issue_destroy_site_command(EntityId entity, FactionId faction, Coord x, Coord y);
-    std::string reinforcement_zone_refusal(FactionId player, Coord x, Coord y) const;
+    std::string reinforcement_zone_refusal(FactionId player, Fixed x, Fixed y) const;
     size_t issue_reinforcement_zone_command(FactionId player, Coord x, Coord y);
     std::string reinforcement_request_refusal(FactionId player) const;
     size_t issue_reinforcement_request_command(FactionId player);
@@ -395,11 +395,13 @@ public:
     const std::vector<InputCommand>& command_log() const { return command_log_; }
 
     bool begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
-                                    FactionId player, FactionId enemy, Coord hold_duration_ms);
+                                    FactionId player, FactionId enemy, uint32_t hold_duration_ticks);
+    template <std::floating_point Time>
+    bool begin_control_point_battle(const std::vector<ControlPointDefinition>&, FactionId, FactionId, Time) = delete;
     void reset_control_point_battle() { control_point_battle_.reset(); }
     const ControlPointBattle& control_point_battle() const { return control_point_battle_; }
-    bool configure_reinforcement_delivery(Coord x, Coord y, Coord radius, FactionId owner);
-    bool select_reinforcement_delivery_zone(FactionId player, Coord x, Coord y);
+    bool configure_reinforcement_delivery(Fixed x, Fixed y, Fixed radius, FactionId owner);
+    bool select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y);
     bool request_reinforcement_delivery(FactionId player);
     void set_reinforcement_resources(FactionId faction, Coord material, Coord energy);
     const ReinforcementDelivery& reinforcement_delivery() const { return reinforcement_delivery_; }

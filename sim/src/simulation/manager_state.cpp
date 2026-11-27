@@ -114,10 +114,10 @@ void ControlPointBattle::write(ByteWriter& out) const {
     out.boolean(player_has_held_all_points_);
     out.u32(static_cast<uint32_t>(points_.size()));
     for (const ControlPointSnapshot& point : points_) {
-        put_f32(out, point.definition.x); put_f32(out, point.definition.y);
-        put_f32(out, point.definition.radius);
+        put_fixed(out, point.definition.x); put_fixed(out, point.definition.y);
+        put_fixed(out, point.definition.radius);
         out.u8(static_cast<uint8_t>(point.state));
-        put_f32(out, point.capture_progress);
+        out.u32(point.capture.bits());
         out.u32(point.friendly_units);
         out.u32(point.enemy_units);
     }
@@ -126,8 +126,8 @@ void ControlPointBattle::write(ByteWriter& out) const {
 void ReinforcementDelivery::write(ByteWriter& out) const {
     out.u8(static_cast<uint8_t>(state_));
     out.u8(static_cast<uint8_t>(owner_));
-    put_f32(out, zone_x_); put_f32(out, zone_y_); put_f32(out, zone_radius_);
-    put_f32(out, selected_x_); put_f32(out, selected_y_);
+    put_fixed(out, zone_x_); put_fixed(out, zone_y_); put_fixed(out, zone_radius_);
+    put_fixed(out, selected_x_); put_fixed(out, selected_y_);
     out.u32(elapsed_ticks_);
     out.boolean(delivery_completed_);
     put_string(out, reason_);
@@ -412,13 +412,15 @@ bool ControlPointBattle::read(ByteReader& in) {
     hold_duration_ticks_ = in.i32();
     player_has_held_all_points_ = in.boolean();
     const uint32_t count = in.u32();
-    if (!plausible(in, count, 25)) return false;
+    if (!plausible(in, count, 37)) return false;
     for (uint32_t i = 0; i < count; ++i) {
         ControlPointSnapshot point;
-        point.definition.x = get_f32(in); point.definition.y = get_f32(in);
-        point.definition.radius = get_f32(in);
+        point.definition.x = get_fixed(in); point.definition.y = get_fixed(in);
+        point.definition.radius = get_fixed(in);
         if (!get_enum(in, point.state, 4)) return false;
-        point.capture_progress = get_f32(in);
+        const auto capture = legacy::Single::from_bits(in.u32());
+        if (!capture) return false;
+        point.capture = *capture;
         point.friendly_units = in.u32();
         point.enemy_units = in.u32();
         points_.push_back(point);
@@ -428,8 +430,8 @@ bool ControlPointBattle::read(ByteReader& in) {
 
 bool ReinforcementDelivery::read(ByteReader& in) {
     if (!get_enum(in, state_, 6) || !get_enum(in, owner_, kFactionValues)) return false;
-    zone_x_ = get_f32(in); zone_y_ = get_f32(in); zone_radius_ = get_f32(in);
-    selected_x_ = get_f32(in); selected_y_ = get_f32(in);
+    zone_x_ = get_fixed(in); zone_y_ = get_fixed(in); zone_radius_ = get_fixed(in);
+    selected_x_ = get_fixed(in); selected_y_ = get_fixed(in);
     elapsed_ticks_ = in.u32();
     delivery_completed_ = in.boolean();
     if (!get_string(in, reason_)) return false;

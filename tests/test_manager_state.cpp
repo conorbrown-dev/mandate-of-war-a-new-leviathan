@@ -87,18 +87,19 @@ TEST(port_network_state_is_fully_written) {
 TEST(control_point_reinforcement_and_requisition_state_are_fully_written) {
     using Battle = ControlPointBattle;
     const auto battle_setup = [](Battle& b) {
-        b.begin({ControlPointDefinition{0.0f, 0.0f, 30.0f}}, FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, 60000.0f);
+        b.begin({ControlPointDefinition{to_fixed(0.0f), to_fixed(0.0f), to_fixed(30.0f)}}, FactionId::ELITE_PRECISION,
+                FactionId::MASS_WARFARE, 1200);
     };
     check(!change_is_visible<Battle>(battle_setup, [](Battle&) {}), "battle: untouched matches");
     check(change_is_visible<Battle>(battle_setup, [](Battle& b) {
-        for_ms(1000, [&b] { b.update({ControlPointUnitPresence{FactionId::ELITE_PRECISION, 1.0f, 1.0f}}); });
+        for_ms(1000, [&b] { b.update({ControlPointUnitPresence{FactionId::ELITE_PRECISION, to_fixed(1.0f), to_fixed(1.0f)}}); });
     }), "a point being captured");
     check(change_is_visible<Battle>(battle_setup, [](Battle& b) { b.reset(); }), "a reset battle");
 
     using Delivery = ReinforcementDelivery;
-    const auto delivery_setup = [](Delivery& d) { d.configure(0.0f, 0.0f, 100.0f, FactionId::ELITE_PRECISION); };
+    const auto delivery_setup = [](Delivery& d) { d.configure(to_fixed(0.0f), to_fixed(0.0f), to_fixed(100.0f), FactionId::ELITE_PRECISION); };
     check(!change_is_visible<Delivery>(delivery_setup, [](Delivery&) {}), "delivery: untouched matches");
-    check(change_is_visible<Delivery>(delivery_setup, [](Delivery& d) { d.select_airfield(10.0f, 10.0f); }), "selected airfield");
+    check(change_is_visible<Delivery>(delivery_setup, [](Delivery& d) { d.select_airfield(to_fixed(10.0f), to_fixed(10.0f)); }), "selected airfield");
     check(change_is_visible<Delivery>(delivery_setup, [](Delivery& d) { d.reject("no airfield"); }), "rejection reason");
 
     using Requisitions = RequisitionManager;

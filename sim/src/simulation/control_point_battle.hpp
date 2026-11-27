@@ -1,9 +1,11 @@
 #pragma once
 
+#include <concepts>
 #include <cstdint>
 #include <vector>
 
 #include "simulation/coord.hpp"
+#include "simulation/legacy_single.hpp"
 #include "ecs/components/factions.hpp"
 
 namespace mow::sim { class ByteWriter; }
@@ -26,25 +28,30 @@ enum class ControlPointBattleResult : uint8_t {
 };
 
 struct ControlPointDefinition {
-    Coord x = 0.0f;
-    Coord y = 0.0f;
-    Coord radius = 20.0f;
+    Fixed x;
+    Fixed y;
+    Fixed radius = Fixed::from_int(20);
 };
 
 struct ControlPointUnitPresence {
     FactionId faction = FactionId::ELITE_PRECISION;
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x;
+    Fixed y;
 };
 
 struct ControlPointSnapshot {
     ControlPointDefinition definition;
     ControlPointState state = ControlPointState::NEUTRAL;
-    // -1 is fully enemy control, +1 is fully player control. The value is
-    // intentionally exposed so presentation can show native capture feedback.
-    Coord capture_progress = 0.0f;
+    // -1 is fully enemy control, +1 is fully player control. It is summed in the old single
+    // precision, because the ticks on which a point changes hands depend on how that sum rounds,
+    // whatever mix of units and sides has been at work: one unit takes 101 ticks, not 100.
+    legacy::Single capture;
     uint32_t friendly_units = 0;
     uint32_t enemy_units = 0;
+
+    // For presentation, which shows native capture feedback: the capture to the nearest 1/65536,
+    // held short of +1 and -1 until it gets there.
+    Fixed capture_progress() const;
 };
 
 // Deterministic, match-local objective rules. This deliberately does not
@@ -59,10 +66,16 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    static constexpr Coord kCaptureRatePerUnitPerSecond = 0.20f;
+    // A unit alone takes a neutral point in about this long; more take it that many times faster.
+    static constexpr int kCaptureSecondsPerUnit = 5;
+    static constexpr uint32_t kMostHoldTicks = 1000000000u;
 
+    // `hold_duration_ticks` is how long all the points must be held to win: 1 to kMostHoldTicks.
     bool begin(const std::vector<ControlPointDefinition>& points, FactionId player,
-               FactionId enemy, Coord hold_duration_ms);
+               FactionId enemy, uint32_t hold_duration_ticks);
+    // A time in milliseconds, as this once took, must not be cut to a count of ticks.
+    template <std::floating_point Time>
+    bool begin(const std::vector<ControlPointDefinition>&, FactionId, FactionId, Time) = delete;
     void reset();
     void update(const std::vector<ControlPointUnitPresence>& units);   // one tick
 
