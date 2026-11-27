@@ -1,0 +1,207 @@
+// The ticks on which fuel arrives and sites change hands: the shipment's estimate when it is
+// ordered and on every tick of its way, the tick it is delivered, and the tick a unit takes a fuel
+// depot or a Materials site. The numbers are what the floating-point rules gave; the user chose to
+// keep every finishing tick. (Fuel is only ever shipped in or taken: nothing here is extracted.)
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "simulation/motion_math.hpp"
+#include "simulation/simulation.hpp"
+#include "test_framework.hpp"
+
+using namespace rts;
+
+namespace {
+
+void verify(bool condition, const std::string& what) {
+    if (!condition) throw std::runtime_error(what);
+}
+
+constexpr FactionId kElite = FactionId::ELITE_PRECISION;
+
+// ---- The only places that speak the shipment's own number types ----------------------------
+
+std::uint32_t eta_total(const FuelShipment& shipment) { return ticks_covering(shipment.total_ms); }
+std::uint32_t eta_left(const FuelShipment& shipment) { return ticks_covering(shipment.remaining_ms); }
+
+// ---- The rules as the floating-point code had them -----------------------------------------
+
+float old_length(float ax, float ay, float bx, float by) {
+    return to_coord(motion::length(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay)));
+}
+// The fewest whole ticks lasting the estimate the old code kept in milliseconds.
+std::uint32_t old_flight_total(float field_x, float entry_x) {
+    return ticks_covering(std::max(0.0f, field_x - entry_x - 200.0f) / 90.0f * 1000.0f);
+}
+std::uint32_t old_flight_left(float distance) { return ticks_covering(std::max(0.0f, distance - 200.0f) / 90.0f * 1000.0f); }
+std::uint32_t old_voyage_total(float lane) { return ticks_covering(lane / 22.0f * 1000.0f); }
+std::uint32_t old_voyage_left(float distance) { return ticks_covering(std::max(0.0f, distance - 80.0f) / 22.0f * 1000.0f); }
+
+struct Trail {
+    std::uint64_t hash = 1469598103934665603ull;
+    void add(std::uint64_t value) {
+        for (int byte = 0; byte < 8; ++byte) {
+            hash ^= (value >> (8 * byte)) & 0xFFu;
+            hash *= 1099511628211ull;
+        }
+    }
+};
+
+struct Theater {
+    Simulation simulation;
+    explicit Theater(float size) { simulation.configure_world_size(size, size); }
+    ~Theater() { simulation.stop(); }
+    EntityId renew() {
+        simulation.reset();
+        simulation.enable_ai(false);
+        const EntityId post = simulation.create_faction_base(kElite, -1200.0f, -1300.0f);
+        verify(post != INVALID_ENTITY, "a command post");
+        simulation.set_reinforcement_resources(kElite, Amount::from_int(100000), Amount::zero());
+        return post;
+    }
+    float entry_x() { return simulation.pathfinding().min_world_x_center() - simulation.pathfinding().cell_size(); }
+    void airfield(float x, float y) {
+        simulation.territorial_control_manager().add_installation(to_fixed(x), to_fixed(y), InstallationType::AIRFIELD, kElite);
+    }
+    void port(float entry_y) {
+        verify(simulation.add_port(1, Fixed::from_int(-620), Fixed::zero(), Fixed::from_int(-600), Fixed::zero(),
+                   Fixed::from_int(-600), to_fixed(entry_y), static_cast<int>(kElite)), "a port");
+    }
+    float fuel(EntityId post) { return to_coord(simulation.production_manager().tactical_resources(post)->fuel.current); }
+};
+
+}  // namespace
+
+TEST(a_fuel_shipment_is_first_estimated_at_the_same_ticks) {
+    Theater air(40000.0f);
+    air.renew();
+    const float entry = air.entry_x();
+    // Airfields a whole number of ticks of flight from the edge (4.5 m each), a hair past it, and between.
+    int checked = 0, past_whole = 0;
+    for (int n = 60; n <= 8800; n += 29) {
+        const float whole = entry + 200.0f + 4.5f * static_cast<float>(n);
+        for (const float x : {whole, std::nextafter(whole, 1.0e9f), whole + 0.7f}) {
+            air.renew();
+            air.airfield(x, 100.0f);
+            const bool flown = air.simulation.request_fuel_shipment(kElite);
+            verify(flown, "ordered by air: " + air.simulation.fuel_supply_reason(kElite));
+            const FuelShipment& shipment = *air.simulation.fuel_shipment(kElite);
+            const float field = to_coord(to_fixed(x));
+            const std::uint32_t old = old_flight_total(field, entry);
+            verify(eta_total(shipment) == old && eta_left(shipment) == old,
+                   "flight to " + std::to_string(x) + ": " + std::to_string(eta_total(shipment)) + " for " + std::to_string(old));
+            past_whole += old != static_cast<std::uint32_t>(n) ? 1 : 0;
+            ++checked;
+        }
+    }
+    verify(checked > 900 && past_whole > 0, "the sweep ran");
+    Theater sea(4000.0f);
+    int voyages = 0;
+    std::vector<float> lanes = {6000.0f, 6500.0f, 12345.678f, 90.5f};
+    for (int step = 100; step <= 12000; step += 37) {
+        lanes.push_back(1.1f * static_cast<float>(step));
+        lanes.push_back(std::nextafter(1.1f * static_cast<float>(step), 1.0e9f));
+    }
+    for (const float lane : lanes) {
+        sea.renew();
+        sea.port(lane);
+        const bool sailed = sea.simulation.request_sea_fuel_shipment(kElite);
+        verify(sailed, "ordered by sea, lane " + std::to_string(lane) + ": " + sea.simulation.fuel_supply_reason(kElite));
+        const FuelShipment& shipment = *sea.simulation.fuel_shipment(kElite);
+        const float measured = old_length(-600.0f, to_coord(to_fixed(lane)), -600.0f, 0.0f);
+        verify(eta_total(shipment) == old_voyage_total(measured) && eta_left(shipment) == eta_total(shipment),
+               "voyage of " + std::to_string(lane) + ": " + std::to_string(eta_total(shipment)) + " for " +
+               std::to_string(old_voyage_total(measured)));
+        ++voyages;
+    }
+    verify(voyages > 600, "the voyages ran");
+}
+
+namespace {
+// Runs a shipment to its end, checking every tick's estimate against the old rule.
+std::string run_shipment(Theater& theater, EntityId post, float destination_x, float destination_y,
+                         std::uint32_t (*old_left)(float)) {
+    Simulation& simulation = theater.simulation;
+    const std::uint32_t ordered = simulation.simulation_tick();
+    const std::uint32_t total = eta_total(*simulation.fuel_shipment(kElite));
+    Trail trail;
+    for (int tick = 0; tick < 20 * 600 && simulation.fuel_shipment(kElite); ++tick) {
+        simulation.step();
+        const FuelShipment* shipment = simulation.fuel_shipment(kElite);
+        if (!shipment) break;
+        verify(eta_total(*shipment) == total, "the whole trip's estimate does not change");
+        const Position& at = *simulation.component_manager().get_component<Position>(shipment->transport);
+        const std::uint32_t old = old_left(old_length(at.x, at.y, destination_x, destination_y));
+        verify(eta_left(*shipment) == old, "on tick " + std::to_string(tick) + " the estimate is " +
+               std::to_string(eta_left(*shipment)) + " for " + std::to_string(old));
+        trail.add(eta_left(*shipment));
+    }
+    verify(theater.fuel(post) == to_coord(kFuelShipmentLoad), "the fuel arrives: " + simulation.fuel_supply_reason(kElite));
+    return "total " + std::to_string(total) + ", delivered after " + std::to_string(simulation.simulation_tick() - ordered) +
+           ", estimates " + std::to_string(trail.hash);
+}
+}  // namespace
+
+TEST(a_fuel_shipment_by_air_is_delivered_on_the_same_tick) {
+    Theater theater(40000.0f);
+    const EntityId post = theater.renew();
+    theater.airfield(-14321.3f, 777.7f);
+    verify(theater.simulation.request_fuel_shipment(kElite), "ordered");
+    const std::string got = run_shipment(theater, post, to_coord(to_fixed(-14321.3f)), to_coord(to_fixed(777.7f)), old_flight_left);
+    verify(got == "total 1232, delivered after 1232, estimates 12813815748788937539", got);
+}
+
+TEST(a_fuel_shipment_by_sea_is_delivered_on_the_same_tick) {
+    Theater theater(4000.0f);
+    const EntityId post = theater.renew();
+    theater.port(1517.3f);
+    theater.simulation.step();
+    const bool sailed = theater.simulation.request_sea_fuel_shipment(kElite);
+    verify(sailed, "ordered: " + theater.simulation.fuel_supply_reason(kElite));
+    const std::string got = run_shipment(theater, post, -600.0f, 0.0f, old_voyage_left);
+    verify(got == "total 1380, delivered after 1307, estimates 5646050378061167891", got);
+}
+
+TEST(a_unit_takes_a_depot_or_a_materials_site_on_the_same_tick) {
+    // Each a site and where a unit starts: inside the 40 m, on it, a hair outside, and further off,
+    // straight and aslant. The ticks are counted from the order.
+    struct Start {
+        float site_x, site_y, from_x, from_y;
+    };
+    const Start starts[] = {{500.0f, 0.0f, 480.0f, 0.0f},      {500.0f, 0.0f, 460.0f, 0.0f},
+                            {500.0f, 0.0f, 459.99996f, 0.0f},  {500.0f, 0.0f, 459.0f, 0.0f},
+                            {500.0f, 0.0f, 300.0f, 0.0f},      {500.0f, 0.0f, 0.0f, 0.0f},
+                            {500.3f, 7.7f, 476.31f, -24.3f},   {500.3f, 7.7f, 251.1f, 190.9f},
+                            {-1234.567f, 891.011f, -1290.1f, 850.0f}};
+    std::string got;
+    for (const bool materials : {false, true}) {
+        got += materials ? "; materials" : "depot";
+        for (const Start& start : starts) {
+            Theater theater(40000.0f);
+            theater.renew();
+            Simulation& simulation = theater.simulation;
+            ResourceNode node{to_fixed(start.site_x), to_fixed(start.site_y), Amount::from_int(1500), Amount::from_int(1500),
+                              materials ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY, false};
+            simulation.production_manager().add_resource_node(910, node);
+            const int unit = simulation.create_unit_with_type(start.from_x, start.from_y, UnitType::INDUSTRIAL_ENGINEERING, kElite);
+            verify(unit >= 0, "a unit");
+            verify(simulation.issue_harvest_commands({static_cast<EntityId>(unit)}, kElite, start.site_x, start.site_y) == 1,
+                   "ordered to the site");
+            const auto owner = [&]() {
+                return materials ? simulation.material_sites().at(0).owner : simulation.fuel_depots().at(0).owner;
+            };
+            int ticks = 0;
+            while (owner() != 0 && ticks < 2000) {
+                simulation.step();
+                ++ticks;
+            }
+            got += " " + std::to_string(ticks);
+        }
+    }
+    verify(got == "depot 1 1 1 23 393 881 1 1553 97; materials 1 1 1 23 393 881 1 1553 97", got);
+}
