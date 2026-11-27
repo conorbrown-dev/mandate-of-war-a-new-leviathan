@@ -142,7 +142,8 @@ void the_old_way(Simulation& s) {
         for (const char* mode : {"road", "rail"}) {
             const auto route = *side.get(mode);
             s.configure_transport_route(faction, std::string(mode) == "road" ? Simulation::GroundTransport::ROAD : Simulation::GroundTransport::RAIL,
-                                        pt(*route.get("entry"), 0), pt(*route.get("entry"), 1), pt(*route.get("terminal"), 0), pt(*route.get("terminal"), 1));
+                                        to_fixed(pt(*route.get("entry"), 0)), to_fixed(pt(*route.get("entry"), 1)),
+                                        to_fixed(pt(*route.get("terminal"), 0)), to_fixed(pt(*route.get("terminal"), 1)));
         }
     }
     const auto area = arr(*src.get("ai")->get("assault"), "search_area");
@@ -197,7 +198,7 @@ TEST(a_bad_scenario_is_refused_with_a_reason) {
 
 // A position that is not a number must stop the build: turned into Fixed it would become a real
 // place (the edge of the number range, or the middle of the map).
-TEST(a_scenario_with_a_power_or_port_position_that_is_not_a_number_is_refused) {
+TEST(a_scenario_with_a_power_port_or_route_position_that_is_not_a_number_is_refused) {
     const float bad[] = {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()};
     for (const float value : bad) {
         const auto refused = [](const ScenarioDefinition& definition) {
@@ -213,6 +214,9 @@ TEST(a_scenario_with_a_power_or_port_position_that_is_not_a_number_is_refused) {
         ScenarioDefinition port = load(1.0, false);
         port.ports.at(0).berth_x = value;
         check(refused(port) == "a port was refused", "a port");
+        ScenarioDefinition route = load(1.0, false);
+        route.routes.at(0).terminal_y = value;
+        check(refused(route) == "a transport route was refused", "a transport route");
     }
 }
 

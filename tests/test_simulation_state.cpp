@@ -85,8 +85,8 @@ TEST(full_simulation_hash_covers_the_simulations_own_state) {
     check(hash_after([](Simulation& s) { s.set_unit_cap_per_player(7); }) != reference, "the unit cap");
     check(hash_after([](Simulation& s) { s.set_forces_by_transport(true); }) != reference, "transport rule");
     check(hash_after([](Simulation& s) { s.set_ground_fuel_burn(true); }) != reference, "fuel burn rule");
-    check(hash_after([](Simulation& s) { check(s.set_landing_zone(FactionId::MASS_WARFARE, 20.0f, 20.0f), "the zone was accepted"); }) != reference, "a landing zone");
-    check(hash_after([](Simulation& s) { check(s.configure_transport_route(FactionId::MASS_WARFARE, Simulation::GroundTransport::ROAD, 0.0f, 0.0f, 200.0f, 0.0f), "the route was accepted"); }) != reference, "a transport route");
+    check(hash_after([](Simulation& s) { check(s.set_landing_zone(FactionId::MASS_WARFARE, Fixed::from_int(20), Fixed::from_int(20)), "the zone was accepted"); }) != reference, "a landing zone");
+    check(hash_after([](Simulation& s) { check(s.configure_transport_route(FactionId::MASS_WARFARE, Simulation::GroundTransport::ROAD, Fixed::zero(), Fixed::zero(), Fixed::from_int(200), Fixed::zero()), "the route was accepted"); }) != reference, "a transport route");
     check(hash_after([](Simulation& s) { s.create_unit_with_type(9.0f, 9.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE); }) != reference, "who exists");
     check(hash_after([](Simulation& s) {
         const auto id = static_cast<EntityId>(s.create_unit_with_type(9.0f, 9.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));

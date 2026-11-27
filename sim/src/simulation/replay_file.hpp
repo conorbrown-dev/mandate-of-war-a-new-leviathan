@@ -21,7 +21,8 @@
 // 5 and of S18's tick-counted reloads and shells. 6 and of S19's vision heights.
 // 7 to 10 and of the tick counts and amounts of S23b and S24a. 11 and of territorial control's
 // numbers (S24b-3). 12 and of the power grid's. 13 and of the ports'. 14 and of the control
-// points' and the delivery's.
+// points' and the delivery's. 15 to 17 and of builds', production's and roads'. 18 and of
+// transport's.
 //
 // Little-endian. Another version is refused with both versions in the message. The AI is not
 // recorded: it is part of the simulation and runs again, identically, from the same start. So the
@@ -36,7 +37,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 17;
+inline constexpr uint32_t kReplayFormatVersion = 18;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 
 struct ReplaySetup {

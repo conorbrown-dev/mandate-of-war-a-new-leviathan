@@ -4,6 +4,7 @@
 #include <set>
 #include "combat/air_domain.hpp"
 #include <algorithm>
+#include <bit>
 #include <numbers>
 #include <cmath>
 #include <cstdarg>
@@ -569,9 +570,9 @@ int Simulation::inbound_unit_count(FactionId faction) const {
     return count;
 }
 
-bool Simulation::set_landing_zone(FactionId faction, Coord x, Coord y) {
+bool Simulation::set_landing_zone(FactionId faction, Fixed x, Fixed y) {
     const auto index = static_cast<size_t>(faction);
-    if (index >= FACTION_COUNT || !std::isfinite(x) || !std::isfinite(y) ||
+    if (index >= FACTION_COUNT ||
         !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) || !is_land_position(x, y)) {
         return false;
     }
@@ -580,17 +581,15 @@ bool Simulation::set_landing_zone(FactionId faction, Coord x, Coord y) {
     return true;
 }
 
-bool Simulation::landing_site(FactionId faction, Coord& x, Coord& y) const {
-    Fixed field_x, field_y;
-    if (territorial_control_.get_active_installation_position(faction, InstallationType::AIRFIELD, field_x, field_y)) {
-        const Coord airfield_x = to_coord(field_x), airfield_y = to_coord(field_y);
+bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
+    Fixed airfield_x, airfield_y;
+    if (territorial_control_.get_active_installation_position(faction, InstallationType::AIRFIELD, airfield_x, airfield_y)) {
         // Land just clear of the airfield's runway: beyond either end of its
         // 750 m site first, then beside it, taking the nearest ground that a
         // unit can actually stand on.
-        const Coord distances[] = {460.0f, 520.0f, 600.0f, 700.0f, 850.0f, 1000.0f};
-        for (const Coord distance : distances) {
-            for (const Coord direction : {1.0f, -1.0f}) {
-                const Coord site_y = airfield_y + direction * distance;
+        for (const int distance : {460, 520, 600, 700, 850, 1000}) {
+            for (const int direction : {1, -1}) {
+                const Fixed site_y = airfield_y + Fixed::from_int(direction * distance);
                 if (pathfinding_.is_walkable(pathfinding_.to_grid_x(airfield_x), pathfinding_.to_grid_y(site_y)) &&
                     is_land_position(airfield_x, site_y)) {
                     x = airfield_x;
@@ -599,9 +598,9 @@ bool Simulation::landing_site(FactionId faction, Coord& x, Coord& y) const {
                 }
             }
         }
-        for (const Coord distance : {210.0f, 300.0f, 420.0f}) {
-            for (const Coord direction : {1.0f, -1.0f}) {
-                const Coord site_x = airfield_x + direction * distance;
+        for (const int distance : {210, 300, 420}) {
+            for (const int direction : {1, -1}) {
+                const Fixed site_x = airfield_x + Fixed::from_int(direction * distance);
                 if (pathfinding_.is_walkable(pathfinding_.to_grid_x(site_x), pathfinding_.to_grid_y(airfield_y)) &&
                     is_land_position(site_x, airfield_y)) {
                     x = site_x;
@@ -625,8 +624,7 @@ bool Simulation::landing_site(FactionId faction, Coord& x, Coord& y) const {
 std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const {
     const auto proto = get_unit_prototypes().find(type);
     if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x, y;
     if (!landing_site(faction, x, y)) return "AIRFIELD REQUIRED FOR REINFORCEMENTS";
     if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player_) return "UNIT CAP REACHED";
@@ -646,33 +644,32 @@ bool Simulation::order_delivery(FactionId faction, UnitType type) {
     const auto& proto = get_unit_prototypes().at(type);
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    const Coord seconds = proto.build_time_seconds + kTransitSeconds;
-    inbound_forces_.push_back({faction, type, tick_ + static_cast<uint32_t>(std::ceil(seconds * 20.0f))});
+    inbound_forces_.push_back({faction, type, tick_ + transport::airlift_ticks(transport::single_from_bits(std::bit_cast<std::uint32_t>(proto.build_time_seconds)))});
     return true;
 }
 
 bool Simulation::configure_transport_route(FactionId faction, GroundTransport mode,
-                                            Coord entry_x, Coord entry_y, Coord terminal_x, Coord terminal_y) {
+                                            Fixed entry_x, Fixed entry_y, Fixed terminal_x, Fixed terminal_y) {
     const size_t side = static_cast<size_t>(faction);
     const int route = static_cast<int>(mode) - 1;
-    if (side >= FACTION_COUNT || route < 0 || route >= 2 ||
-        !std::isfinite(entry_x) || !std::isfinite(entry_y) ||
-        !std::isfinite(terminal_x) || !std::isfinite(terminal_y)) return false;
-    const auto length = motion::distance_between(entry_x, entry_y, terminal_x, terminal_y);
-    if (length < 100.0f || length > 20000.0f) return false;
-    for (int sample = 0, count = std::max(1, static_cast<int>(std::ceil(length / 100.0f))); sample <= count; ++sample) {
-        const Coord fraction = static_cast<Coord>(sample) / static_cast<Coord>(count);
-        if (!is_land_position(entry_x + (terminal_x - entry_x) * fraction,
-                              entry_y + (terminal_y - entry_y) * fraction)) return false;
+    if (side >= FACTION_COUNT || route < 0 || route >= 2) return false;
+    const Fixed run_x = terminal_x - entry_x, run_y = terminal_y - entry_y;
+    // 100 m to 20 km, measured as single precision measured it, and checked every 100 m or less.
+    const auto length = legacy::Single::from_fixed(motion::length(run_x, run_y));
+    if (length < transport::single_whole(100) || length > transport::single_whole(20000)) return false;
+    const std::int64_t count = std::max<std::int64_t>(1, (length / transport::single_whole(100)).ceil_int());
+    for (std::int64_t sample = 0; sample <= count; ++sample) {
+        if (!is_land_position(entry_x + mow::sim::mul_div(run_x, sample, count),
+                              entry_y + mow::sim::mul_div(run_y, sample, count))) return false;
     }
     transport_routes_[side][static_cast<size_t>(route)] = {true, entry_x, entry_y, terminal_x, terminal_y};
     if (mode == GroundTransport::ROAD) {
         RoadSegment paved;
         paved.owner = faction;
-        paved.start_x = to_fixed(entry_x);
-        paved.start_y = to_fixed(entry_y);
-        paved.end_x = to_fixed(terminal_x);
-        paved.end_y = to_fixed(terminal_y);
+        paved.start_x = entry_x;
+        paved.start_y = entry_y;
+        paved.end_x = terminal_x;
+        paved.end_y = terminal_y;
         paved.width = Fixed::from_int(12);
         paved.completed = true;
         apply_completed_road(paved);
@@ -713,17 +710,17 @@ bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTran
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto route = transport_route(faction, mode);
-    const auto length = motion::distance_between(route.entry_x, route.entry_y, route.terminal_x, route.terminal_y);
-    const Coord speed = mode == GroundTransport::RAIL ? 45.0f : 25.0f;
+    const Fixed length = motion::length(route.terminal_x - route.entry_x, route.terminal_y - route.entry_y);
+    const std::int64_t speed = mode == GroundTransport::RAIL ? 45 : 25;   // metres a second
     int queued_on_route = 0;
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(mode)) ++queued_on_route;
-    const Coord departure_seconds = get_unit_prototypes().at(type).build_time_seconds + queued_on_route * 8.0f;
-    const Coord seconds = departure_seconds + length / speed;
-    InboundForce force{faction, type, tick_ + static_cast<uint32_t>(std::ceil(seconds * 20.0f))};
+    const transport::Schedule schedule = transport::overland(
+        transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(type).build_time_seconds)), queued_on_route, length, speed);
+    InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(mode);
     force.order_id = next_transport_order_id_++;
-    force.launch_tick = tick_ + static_cast<uint32_t>(std::ceil(departure_seconds * 20.0f));
+    force.launch_tick = tick_ + schedule.launch;
     inbound_forces_.push_back(force);
     return true;
 }
@@ -863,19 +860,24 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto ship = cargo_ship_type(faction);
-    const Coord speed = ship ? std::max(get_unit_prototypes().at(*ship).speed, 1.0f) : 7.0f;
-    const auto sailing = motion::distance_between(to_coord(port->entry_x), to_coord(port->entry_y),
-                                                  to_coord(port->berth_x), to_coord(port->berth_y)) / speed;
+    const legacy::Single speed = ship
+        ? transport::speed_at_least_one(transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*ship).speed)))
+        : transport::single_whole(7);
+    // The lane is measured between its ends as single precision holds them.
+    const Fixed lane = motion::length(
+        transport::single_rounded(port->berth_x) - transport::single_rounded(port->entry_x),
+        transport::single_rounded(port->berth_y) - transport::single_rounded(port->entry_y));
     int queued_by_sea = 0;
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
     // Orders fill a ship four at a time; each further ship leaves a little later.
-    const Coord departure_seconds = get_unit_prototypes().at(type).build_time_seconds + (queued_by_sea / kShipCapacity) * 8.0f;
-    InboundForce force{faction, type, tick_ + static_cast<uint32_t>(std::ceil((departure_seconds + sailing) * 20.0f))};
+    const transport::Schedule schedule = transport::by_sea(
+        transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(type).build_time_seconds)), queued_by_sea / kShipCapacity, lane, speed);
+    InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
     force.order_id = next_transport_order_id_++;
-    force.launch_tick = tick_ + static_cast<uint32_t>(std::ceil(departure_seconds * 20.0f));
+    force.launch_tick = tick_ + schedule.launch;
     inbound_forces_.push_back(force);
     return true;
 }
@@ -910,8 +912,8 @@ bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
     if (port_id == 0) return false;
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    const Coord seconds = get_unit_prototypes().at(type).build_time_seconds;
-    InboundForce force{faction, type, tick_ + static_cast<uint32_t>(std::ceil(seconds * 20.0f))};
+    InboundForce force{faction, type,
+        tick_ + transport::ticks_for(transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(type).build_time_seconds)))};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
     force.naval_build = true;
@@ -1090,14 +1092,21 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Coord
     return {};
 }
 
-Coord Simulation::paradrop_seconds(UnitType type, Coord x) const {
+transport::Schedule Simulation::paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const {
+    const auto cargo = cargo_aircraft_type(prototype.faction);
+    const legacy::Single speed = cargo ? transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo).speed))
+                                       : transport::single_whole(90);
+    // The aircraft comes in from one cell west of the westmost cell's centre.
+    const legacy::Single entry_x = legacy::Single::from_fixed(pathfinding_.west_centre()) -
+                                   legacy::Single::from_fixed(pathfinding_.cell_extent());
+    return transport::paradrop(transport::single_from_bits(std::bit_cast<std::uint32_t>(prototype.build_time_seconds)), drop_x, entry_x,
+                               kParadropReleaseRadius, speed);
+}
+
+uint32_t Simulation::paradrop_ticks(UnitType type, Fixed x) const {
     const auto proto = get_unit_prototypes().find(type);
-    if (proto == get_unit_prototypes().end()) return 0.0f;
-    const auto cargo = cargo_aircraft_type(proto->second.faction);
-    const Coord speed = cargo ? get_unit_prototypes().at(*cargo).speed : 90.0f;
-    const Coord entry_x = pathfinding_.min_world_x_center() - pathfinding_.cell_size();
-    const Coord flight = std::max(0.0f, x - entry_x - kParadropReleaseRadius) / speed;
-    return proto->second.build_time_seconds + flight + kParachuteSeconds;
+    if (proto == get_unit_prototypes().end()) return 0;
+    return paradrop_schedule(proto->second, x).arrive;
 }
 
 std::optional<UnitType> Simulation::cargo_aircraft_type(FactionId faction) const {
@@ -1130,12 +1139,15 @@ bool Simulation::order_paradrop(FactionId faction, UnitType type, Coord x, Coord
     if (!paradrop_refusal(faction, type, x, y, count).empty()) return false;
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type) * count;
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    InboundForce force{faction, type, tick_ + static_cast<uint32_t>(std::ceil(paradrop_seconds(type, x) * 20.0f))};
+    // The order is still carried in Coord (the refusal above rejects what is not a number).
+    const Fixed drop_x = to_fixed(x), drop_y = to_fixed(y);
+    const transport::Schedule schedule = paradrop_schedule(get_unit_prototypes().at(type), drop_x);
+    InboundForce force{faction, type, tick_ + schedule.arrive};
     force.airdrop = true;
     force.count = count;
-    force.launch_tick = tick_ + static_cast<uint32_t>(std::ceil(get_unit_prototypes().at(type).build_time_seconds * 20.0f));
-    force.drop_x = x;
-    force.drop_y = y;
+    force.launch_tick = tick_ + schedule.launch;
+    force.drop_x = drop_x;
+    force.drop_y = drop_y;
     force.drop_sequence = paradrop_sequence_++;
     inbound_forces_.push_back(force);
     return true;
@@ -1160,13 +1172,13 @@ void Simulation::deliver_inbound_forces() {
     std::array<int, FACTION_COUNT> landed{};
     for (size_t index = 0; index < inbound_forces_.size();) {
         const auto force = inbound_forces_[index];
-        Coord site_x = 0.0f;
-        Coord site_y = 0.0f;
+        Fixed site_x, site_y;
         if (force.airdrop && !force.released) {
             auto& flight = inbound_forces_[index];
             if (flight.transport == INVALID_ENTITY) {
                 // Ready: the aircraft takes off from beyond the west map edge.
-                if (tick_ >= flight.launch_tick) flight.transport = launch_cargo_aircraft(flight.faction, flight.drop_x, flight.drop_y);
+                if (tick_ >= flight.launch_tick)   // flights are still in Coord
+                    flight.transport = launch_cargo_aircraft(flight.faction, to_coord(flight.drop_x), to_coord(flight.drop_y));
                 ++index;
                 continue;
             }
@@ -1176,19 +1188,20 @@ void Simulation::deliver_inbound_forces() {
                 inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
                 continue;
             }
-            const auto distance = motion::distance_between(position->x, position->y, flight.drop_x, flight.drop_y);
+            const auto distance = legacy::Single::from_fixed(motion::length(
+                flight.drop_x - to_fixed(position->x), flight.drop_y - to_fixed(position->y)));
             const auto* data = component_manager_.get_component<UnitData>(flight.transport);
-            const Coord speed = std::max(data ? data->speed : 90.0f, 1.0f);
-            if (distance <= kParadropReleaseRadius) {
+            const legacy::Single speed = transport::speed_at_least_one(
+                data ? transport::single_from_bits(std::bit_cast<std::uint32_t>(data->speed)) : transport::single_whole(90));
+            if (distance <= legacy::Single::from_fixed(kParadropReleaseRadius)) {
                 // Released over the zone: the unit comes down under canopy and
                 // the aircraft, unloaded, leaves the theatre.
                 flight.released = true;
-                flight.arrive_tick = tick_ + static_cast<uint32_t>(std::ceil(kParachuteSeconds * 20.0f));
+                flight.arrive_tick = tick_ + kParachuteTicks;
                 destroy_unit(flight.transport);
                 flight.transport = INVALID_ENTITY;
             } else {
-                flight.arrive_tick = tick_ + static_cast<uint32_t>(std::ceil(
-                    ((distance - kParadropReleaseRadius) / speed + kParachuteSeconds) * 20.0f));
+                flight.arrive_tick = tick_ + transport::drop_flight_ticks(distance, kParadropReleaseRadius, speed);
             }
             ++index;
             continue;
@@ -1247,7 +1260,7 @@ void Simulation::deliver_inbound_forces() {
                     if (ship != INVALID_ENTITY) {
                         voyage.transport = ship;
                         int carried = 1;
-                        const uint32_t window = tick_ + static_cast<uint32_t>(kConvoyWindowSeconds * 20.0f);
+                        const uint32_t window = tick_ + kConvoyWindowTicks;
                         for (size_t other = 0; other < inbound_forces_.size() && carried < kShipCapacity; ++other) {
                             auto& candidate = inbound_forces_[other];
                             if (other == index || !same_voyage(candidate) || candidate.transport != INVALID_ENTITY ||
@@ -1273,12 +1286,14 @@ void Simulation::deliver_inbound_forces() {
                 ++index;
                 continue;
             }
-            const auto distance = motion::distance_between(position->x, position->y,
-                                                           to_coord(port->berth_x), to_coord(port->berth_y));
+            const auto distance = legacy::Single::from_fixed(motion::length(
+                transport::single_rounded(port->berth_x) - to_fixed(position->x),
+                transport::single_rounded(port->berth_y) - to_fixed(position->y)));
             const auto* data = component_manager_.get_component<UnitData>(ship);
-            const Coord speed = std::max(data ? data->speed : 7.0f, 1.0f);
-            const Coord berth_reach = to_coord(kPortBerthRadius);
-            voyage.arrive_tick = tick_ + static_cast<uint32_t>(std::ceil(std::max(0.0f, distance - berth_reach) / speed * 20.0f));
+            const legacy::Single speed = transport::speed_at_least_one(
+                data ? transport::single_from_bits(std::bit_cast<std::uint32_t>(data->speed)) : transport::single_whole(7));
+            const auto berth_reach = legacy::Single::from_fixed(kPortBerthRadius);
+            voyage.arrive_tick = tick_ + transport::sailing_ticks(distance, berth_reach, speed);
             // A ship waits at the berth until its side holds the port and there is room.
             if (distance <= berth_reach && port->owner == static_cast<int>(voyage.faction) && !port->destroyed) {
                 bool all_ashore = true;
@@ -1323,14 +1338,15 @@ void Simulation::deliver_inbound_forces() {
         }
         const int slot = landed[static_cast<size_t>(force.faction)]++;
         // Land in a loose block, spread so arrivals on one tick do not overlap.
-        const Coord spread_x = (static_cast<Coord>(slot % 6) - 2.5f) * 14.0f;
-        const Coord spread_y = static_cast<Coord>(slot / 6) * 14.0f;
+        const Fixed spread_x = Fixed::from_int((slot % 6) * 14 - 35);   // columns centred on the site
+        const Fixed spread_y = Fixed::from_int((slot / 6) * 14);
         // A force is only taken off the list once it is on the ground: if its
         // spot is refused, it tries the site itself, then circles and retries.
-        const Coord attempts[][2] = {{spread_x, spread_y}, {0.0f, 0.0f}, {spread_x, -spread_y}, {-30.0f, 30.0f}};
+        const Fixed attempts[][2] = {{spread_x, spread_y}, {Fixed::zero(), Fixed::zero()}, {spread_x, -spread_y},
+                                     {Fixed::from_int(-30), Fixed::from_int(30)}};
         bool landed_ok = false;
-        for (const auto& offset : attempts) {
-            if (create_unit_with_type(site_x + offset[0], site_y + offset[1], force.type, force.faction) >= 0) {
+        for (const auto& offset : attempts) {   // a new unit's place is still in Coord
+            if (create_unit_with_type(to_coord(site_x + offset[0]), to_coord(site_y + offset[1]), force.type, force.faction) >= 0) {
                 landed_ok = true;
                 break;
             }
@@ -1349,24 +1365,24 @@ void Simulation::deliver_inbound_forces() {
 // the drop is scattered but the same in every playback. A spot a unit cannot
 // stand on is passed over for the next one out, then the point itself.
 bool Simulation::land_paradrop(const InboundForce& force) {
-    constexpr Coord kGoldenAngle = 2.39996323f;
     // Each unit of a stick has its own place in the sequence; the first of a
     // drop keeps the drop's own number, so single drops land where they did.
     const uint32_t sequence = force.drop_sequence + static_cast<uint32_t>(force.dropped) * 5u;
     uint32_t hash = sequence * 2654435761u;
     hash ^= hash >> 15;
     for (int attempt = 0; attempt < 12; ++attempt) {
-        const Coord turn = static_cast<Coord>(sequence + static_cast<uint32_t>(attempt) * 7u);
-        const Coord spread = 0.35f + 0.65f * static_cast<Coord>((hash >> 8) % 1000u) / 1000.0f;
-        const Coord radius = kParadropScatterMeters * spread * std::min(1.0f, 0.4f + 0.1f * static_cast<Coord>(attempt));
-        const motion::Angle bearing = to_angle(turn * kGoldenAngle);
-        const Fixed reach = to_fixed(radius);
-        const Coord x = to_coord(to_fixed(force.drop_x) + mow::sim::cos(bearing) * reach);
-        const Coord y = to_coord(to_fixed(force.drop_y) + mow::sim::sin(bearing) * reach);
+        const motion::Angle bearing = motion::golden_spiral(sequence + static_cast<uint32_t>(attempt) * 7u);
+        // 0.35 to 1 of the scatter, in millionths by the hash; from 0.4 of that, a tenth more each
+        // try, up to all of it.
+        const std::int64_t spread = 350000 + 650 * std::int64_t{(hash >> 8) % 1000u};
+        const std::int64_t tenths = std::min(10, 4 + attempt);
+        const Fixed reach = mow::sim::mul_div(kParadropScatterMeters, spread * tenths, 10000000);
+        const Coord x = to_coord(force.drop_x + mow::sim::cos(bearing) * reach);
+        const Coord y = to_coord(force.drop_y + mow::sim::sin(bearing) * reach);
         if (!is_land_position(x, y) || !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
-    return create_unit_with_type(force.drop_x, force.drop_y, force.type, force.faction) >= 0;
+    return create_unit_with_type(to_coord(force.drop_x), to_coord(force.drop_y), force.type, force.faction) >= 0;
 }
 
 void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {

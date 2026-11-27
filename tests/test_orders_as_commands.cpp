@@ -167,7 +167,7 @@ TEST(a_unit_ordered_by_transport_is_paid_for_and_inbound_after_the_next_tick) {
     theatre(s);
     s.create_faction_base(kSide, -17500.0f, -1500.0f);
     s.set_forces_by_transport(true);
-    check(s.set_landing_zone(kSide, -16500.0f, -1500.0f), "a landing zone is set");
+    check(s.set_landing_zone(kSide, Fixed::from_int(-16500), Fixed::from_int(-1500)), "a landing zone is set");
     const UnitType type = UnitType::INDUSTRIAL_MBT;
     check(s.needs_delivery(type), "a ground unit is delivered when the transport rule is on");
     const std::string refusal = s.unit_order_refusal(kSide, type);

@@ -1387,8 +1387,8 @@ public:
         const auto route = rts::runtime_simulation()->transport_route(
             static_cast<rts::FactionId>(faction_id), static_cast<rts::Simulation::GroundTransport>(mode));
         result["enabled"] = route.enabled;
-        result["entry"] = Vector2(route.entry_x, route.entry_y);
-        result["terminal"] = Vector2(route.terminal_x, route.terminal_y);
+        result["entry"] = Vector2(rts::edge::to_float(route.entry_x), rts::edge::to_float(route.entry_y));
+        result["terminal"] = Vector2(rts::edge::to_float(route.terminal_x), rts::edge::to_float(route.terminal_y));
         return result;
     }
 
@@ -1462,8 +1462,10 @@ public:
     bool landing_zone_set(int64_t faction_id, double x, double y) const {
         if (faction_id < 0 || faction_id >= 3) return false;
         record_action("landing_zone_set", {static_cast<double>(faction_id), x, y});
-        return rts::runtime_simulation()->set_landing_zone(static_cast<rts::FactionId>(faction_id),
-            static_cast<float>(x), static_cast<float>(y));
+        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
+        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
+        if (!at_x || !at_y) return false;
+        return rts::runtime_simulation()->set_landing_zone(static_cast<rts::FactionId>(faction_id), *at_x, *at_y);
     }
 
     // Empty when this unit can be dropped at this point now, else why not.
@@ -1517,12 +1519,12 @@ public:
         const auto faction = static_cast<rts::FactionId>(faction_id);
         const auto& simulation = *rts::runtime_simulation();
         state["enabled"] = simulation.forces_by_transport();
-        float x = 0.0f, y = 0.0f;
-        const bool site = simulation.landing_site(faction, x, y);
+        rts::Fixed site_x, site_y;
+        const bool site = simulation.landing_site(faction, site_x, site_y);
         state["has_site"] = site;
         if (site) {
-            state["x"] = x;
-            state["y"] = y;
+            state["x"] = rts::edge::to_float(site_x);
+            state["y"] = rts::edge::to_float(site_y);
         }
         Array inbound;
         std::vector<rts::Simulation::InboundForce> own;
@@ -1539,13 +1541,13 @@ public:
             entry["count"] = force.count;
             entry["released"] = force.released;
             if (force.airdrop) {
-                entry["x"] = force.drop_x;
-                entry["y"] = force.drop_y;
+                entry["x"] = rts::edge::to_float(force.drop_x);
+                entry["y"] = rts::edge::to_float(force.drop_y);
             } else if (force.route_mode == 1 || force.route_mode == 2) {
                 const auto route = simulation.transport_route(faction,
                     static_cast<rts::Simulation::GroundTransport>(force.route_mode));
-                entry["entry"] = Vector2(route.entry_x, route.entry_y);
-                entry["terminal"] = Vector2(route.terminal_x, route.terminal_y);
+                entry["entry"] = Vector2(rts::edge::to_float(route.entry_x), rts::edge::to_float(route.entry_y));
+                entry["terminal"] = Vector2(rts::edge::to_float(route.terminal_x), rts::edge::to_float(route.terminal_y));
                 const auto elapsed = simulation.simulation_tick() > force.launch_tick
                     ? simulation.simulation_tick() - force.launch_tick : 0;
                 const auto duration = force.arrive_tick > force.launch_tick

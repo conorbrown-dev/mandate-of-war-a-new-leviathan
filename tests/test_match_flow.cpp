@@ -628,7 +628,8 @@ TEST(a_delivery_needs_a_landing_site_and_costs_nothing_without_one) {
 TEST(a_delivered_unit_pays_once_waits_out_its_flight_and_lands_at_the_site) {
     TransportFront front;
     front.simulation.set_forces_by_transport(true);
-    verify(front.simulation.set_landing_zone(FactionId::ELITE_PRECISION, 300.0f, 0.0f), "a landing zone on land is accepted");
+    verify(front.simulation.set_landing_zone(FactionId::ELITE_PRECISION, Fixed::from_int(300), Fixed::zero()),
+        "a landing zone on land is accepted");
     // Unit counts are refreshed by the economy phase, so let one tick pass first.
     front.simulation.step();
     const float before = front.materials();
@@ -637,7 +638,8 @@ TEST(a_delivered_unit_pays_once_waits_out_its_flight_and_lands_at_the_site) {
         "a ground unit can be ordered");
     const float price = before - front.materials();
     verify(price > 0.0f && front.simulation.inbound_count(FactionId::ELITE_PRECISION) == 1, "it was paid for and is in transit");
-    const float build_and_flight = get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).build_time_seconds + Simulation::kTransitSeconds;
+    const float build_and_flight = get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).build_time_seconds +
+                                   static_cast<float>(Simulation::kTransitSeconds);
     const int ticks = static_cast<int>(std::ceil(build_and_flight * 20.0f));
     for (int tick = 0; tick < ticks - 2; ++tick) front.simulation.step();
     verify(front.tanks() == units_before, "the unit has not landed before its flight is over");
@@ -668,7 +670,7 @@ TEST(units_in_transit_count_against_the_unit_cap) {
     TransportFront front;
     front.simulation.set_forces_by_transport(true);
     front.simulation.set_unit_cap_per_player(front.tanks() + 2);
-    verify(front.simulation.set_landing_zone(FactionId::ELITE_PRECISION, 300.0f, 0.0f), "a landing zone is set");
+    verify(front.simulation.set_landing_zone(FactionId::ELITE_PRECISION, Fixed::from_int(300), Fixed::zero()), "a landing zone is set");
     verify(front.simulation.order_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, 0.0f, 0.0f), "first order");
     verify(front.simulation.order_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, 0.0f, 0.0f), "second order");
     verify(!front.simulation.order_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, 0.0f, 0.0f),
@@ -713,8 +715,7 @@ struct TransportMatch {
 
 TEST(the_ai_has_no_free_landing_site_under_the_transport_rule) {
     TransportMatch match;
-    float x = 0.0f;
-    float y = 0.0f;
+    Fixed x, y;
     verify(!match.front.simulation.landing_site(FactionId::MASS_WARFARE, x, y), "the AI starts with nowhere to land forces");
     verify(match.front.simulation.delivery_refusal(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK) == "AIRFIELD REQUIRED FOR REINFORCEMENTS",
            "so its ground orders are refused, as the player's are");
@@ -735,9 +736,9 @@ TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
     verify(simulation.delivery_refusal_via(FactionId::ELITE_PRECISION, type, Simulation::GroundTransport::ROAD) ==
            "ROAD ROUTE UNAVAILABLE", "road transport requires a configured corridor");
     verify(simulation.configure_transport_route(FactionId::ELITE_PRECISION, Simulation::GroundTransport::ROAD,
-           0.0f, 4000.0f, 0.0f, 600.0f), "road corridor is configured on land");
+           Fixed::zero(), Fixed::from_int(4000), Fixed::zero(), Fixed::from_int(600)), "road corridor is configured on land");
     verify(simulation.configure_transport_route(FactionId::ELITE_PRECISION, Simulation::GroundTransport::RAIL,
-           300.0f, 4000.0f, 300.0f, 600.0f), "rail corridor is configured on land");
+           Fixed::from_int(300), Fixed::from_int(4000), Fixed::from_int(300), Fixed::from_int(600)), "rail corridor is configured on land");
     const auto& navigation = simulation.pathfinding();
     verify(navigation.traversal_cost(navigation.to_grid_x(0.0f), navigation.to_grid_y(2000.0f)) <
            navigation.traversal_cost(navigation.to_grid_x(1000.0f), navigation.to_grid_y(2000.0f)),
@@ -790,9 +791,9 @@ TEST(the_ai_builds_its_own_airfield_and_its_forces_land_there) {
         return command.player_id == static_cast<uint8_t>(FactionId::MASS_WARFARE) && (command.extra & Simulation::STRUCTURE_ORDER_FLAG) != 0 &&
                simulation.is_construction_unit(command.entity_id);
     }), "the order came from its Field Engineer");
-    float site_x = 0.0f;
-    float site_y = 0.0f;
-    verify(simulation.landing_site(FactionId::MASS_WARFARE, site_x, site_y), "the airfield is a landing site");
+    Fixed landing_x, landing_y;
+    verify(simulation.landing_site(FactionId::MASS_WARFARE, landing_x, landing_y), "the airfield is a landing site");
+    const float site_x = to_coord(landing_x), site_y = to_coord(landing_y);
     Fixed airfield_x, airfield_y;
     simulation.territorial_control_manager().get_active_installation_position(FactionId::MASS_WARFARE, InstallationType::AIRFIELD, airfield_x, airfield_y);
     const float field_x = to_coord(airfield_x), field_y = to_coord(airfield_y);
@@ -870,8 +871,7 @@ TEST(a_paradrop_needs_a_scouted_drop_zone_and_a_unit_light_enough_to_drop) {
            "a main battle tank cannot be dropped");
     verify(!simulation.order_paradrop(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, DropFront::kDropX, DropFront::kDropY), "and is not flown");
     verify(drop.materials() == before && simulation.inbound_forces().empty(), "a refused drop costs nothing");
-    float site_x = 0.0f;
-    float site_y = 0.0f;
+    Fixed site_x, site_y;
     verify(!simulation.landing_site(FactionId::ELITE_PRECISION, site_x, site_y), "the player has no airfield");
     verify(simulation.paradrop_refusal(FactionId::ELITE_PRECISION, kScoutCar, DropFront::kDropX, DropFront::kDropY).empty(),
            "but a scout car can be dropped on watched ground without one");
@@ -896,7 +896,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
     verify(std::count_if(commands.begin(), commands.end(), [](const InputCommand& command) {
         return (command.extra & Simulation::PARADROP_ORDER_FLAG) != 0;
     }) == 3, "each drop is a recorded order");
-    const float seconds = simulation.paradrop_seconds(kScoutCar, DropFront::kDropX);
+    const float seconds = static_cast<float>(simulation.paradrop_ticks(kScoutCar, to_fixed(DropFront::kDropX))) / 20.0f;
     verify(seconds > 100.0f, "the transport flies all the way from the west map edge");
     const auto cargo_aircraft = [&simulation]() {
         int count = 0;
@@ -922,7 +922,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
         if (!drop.scout_cars().empty()) landed_tick = elapsed;
     }
     verify(released_tick > 0 && cargo_aircraft() == 0, "the aircraft release their loads over the zone and leave");
-    const int canopy = static_cast<int>(std::ceil(Simulation::kParachuteSeconds * 20.0f));
+    const int canopy = static_cast<int>(Simulation::kParachuteTicks);
     verify(landed_tick - released_tick >= canopy - 1 && landed_tick - released_tick <= canopy + 2,
            "the first lands after its time under canopy, not before");
     verify(std::abs(static_cast<float>(landed_tick) / 20.0f - seconds) < seconds * 0.1f, "close to the time Strategic Command gave");
@@ -935,7 +935,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
     for (size_t first = 0; first < landed.size(); ++first) {
         const float x = simulation.get_unit_x(landed[first]);
         const float y = simulation.get_unit_y(landed[first]);
-        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= Simulation::kParadropScatterMeters + 1.0f, "each lands around the drop point");
+        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= to_coord(Simulation::kParadropScatterMeters) + 1.0f, "each lands around the drop point");
         for (size_t second = first + 1; second < landed.size(); ++second) {
             nearest_pair = std::min(nearest_pair, std::hypot(x - simulation.get_unit_x(landed[second]), y - simulation.get_unit_y(landed[second])));
         }
@@ -1020,7 +1020,7 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
     for (size_t first = 0; first < landed.size(); ++first) {
         const float x = simulation.get_unit_x(landed[first]);
         const float y = simulation.get_unit_y(landed[first]);
-        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= Simulation::kParadropScatterMeters + 1.0f, "each lands around the drop point");
+        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= to_coord(Simulation::kParadropScatterMeters) + 1.0f, "each lands around the drop point");
         for (size_t second = first + 1; second < landed.size(); ++second) {
             nearest_pair = std::min(nearest_pair, std::hypot(x - simulation.get_unit_x(landed[second]), y - simulation.get_unit_y(landed[second])));
         }

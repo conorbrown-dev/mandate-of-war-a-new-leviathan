@@ -118,12 +118,12 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.boolean(forces_by_transport_);
     for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
         out.boolean(has_landing_zone_[faction]);
-        put_f32(out, landing_zones_[faction][0]);
-        put_f32(out, landing_zones_[faction][1]);
+        put_fixed(out, landing_zones_[faction][0]);
+        put_fixed(out, landing_zones_[faction][1]);
         for (const TransportRoute& route : transport_routes_[faction]) {
             out.boolean(route.enabled);
-            put_f32(out, route.entry_x); put_f32(out, route.entry_y);
-            put_f32(out, route.terminal_x); put_f32(out, route.terminal_y);
+            put_fixed(out, route.entry_x); put_fixed(out, route.entry_y);
+            put_fixed(out, route.terminal_x); put_fixed(out, route.terminal_y);
         }
     }
     out.u32(static_cast<uint32_t>(inbound_forces_.size()));
@@ -132,7 +132,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
         out.u8(static_cast<uint8_t>(force.type));
         out.u32(force.arrive_tick);
         out.boolean(force.airdrop);
-        put_f32(out, force.drop_x); put_f32(out, force.drop_y);
+        put_fixed(out, force.drop_x); put_fixed(out, force.drop_y);
         out.u32(force.drop_sequence);
         out.i32(force.count);
         out.i32(force.dropped);
@@ -437,23 +437,23 @@ bool Simulation::read_state_fields(ByteReader& in) {
     forces_by_transport_ = in.boolean();
     for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
         has_landing_zone_[faction] = in.boolean();
-        landing_zones_[faction][0] = get_f32(in);
-        landing_zones_[faction][1] = get_f32(in);
+        landing_zones_[faction][0] = get_fixed(in);
+        landing_zones_[faction][1] = get_fixed(in);
         for (TransportRoute& route : transport_routes_[faction]) {
             route.enabled = in.boolean();
-            route.entry_x = get_f32(in); route.entry_y = get_f32(in);
-            route.terminal_x = get_f32(in); route.terminal_y = get_f32(in);
+            route.entry_x = get_fixed(in); route.entry_y = get_fixed(in);
+            route.terminal_x = get_fixed(in); route.terminal_y = get_fixed(in);
         }
     }
     const uint32_t inbound = in.u32();
-    if (!plausible(in, inbound, 45)) return fail();
+    if (!plausible(in, inbound, 54)) return fail();
     for (uint32_t i = 0; i < inbound; ++i) {
         InboundForce force;
         if (!get_faction(in, force.faction)) return fail();
         force.type = static_cast<UnitType>(in.u8());   // unit types are data-driven
         force.arrive_tick = in.u32();
         force.airdrop = in.boolean();
-        force.drop_x = get_f32(in); force.drop_y = get_f32(in);
+        force.drop_x = get_fixed(in); force.drop_y = get_fixed(in);
         force.drop_sequence = in.u32();
         force.count = in.i32();
         force.dropped = in.i32();

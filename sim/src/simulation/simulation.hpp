@@ -31,6 +31,7 @@
 #include "power_grid.hpp"
 #include "ports.hpp"
 #include "off_road.hpp"
+#include "simulation/transport_timing.hpp"
 #include "ecs/components/off_road.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/harvester.hpp"
@@ -421,8 +422,8 @@ public:
         uint32_t arrive_tick;
         // A paratroop drop lands at its drop point instead of the landing site.
         bool airdrop = false;
-        Coord drop_x = 0.0f;
-        Coord drop_y = 0.0f;
+        Fixed drop_x;
+        Fixed drop_y;
         // Orders the drop count from, so each paratrooper lands on its own spot.
         uint32_t drop_sequence = 0;
         // A stick jumps together from one aircraft: units still to land, and
@@ -446,10 +447,11 @@ public:
     enum class GroundTransport : uint8_t { AIR = 0, ROAD = 1, RAIL = 2, SEA = 3 };
     struct TransportRoute {
         bool enabled = false;
-        Coord entry_x = 0.0f, entry_y = 0.0f;
-        Coord terminal_x = 0.0f, terminal_y = 0.0f;
+        Fixed entry_x, entry_y;
+        Fixed terminal_x, terminal_y;
     };
-    static constexpr Coord kTransitSeconds = 20.0f;
+    // The timings are in transport_timing.hpp.
+    static constexpr uint32_t kTransitSeconds = transport::kTransitSeconds;
     static constexpr int kMaxInboundForces = 24;
     void set_forces_by_transport(bool enabled) { forces_by_transport_ = enabled; }
     // Ground vehicles draw fuel from their side's store as they drive, at the
@@ -460,9 +462,9 @@ public:
     // Ground vehicles of this side held still last tick for want of fuel.
     int fuel_starved_units(FactionId faction) const { return fuel_starved_[static_cast<size_t>(faction)]; }
     bool forces_by_transport() const { return forces_by_transport_; }
-    bool set_landing_zone(FactionId faction, Coord x, Coord y);
+    bool set_landing_zone(FactionId faction, Fixed x, Fixed y);
     // Where a faction's ground forces land, if anywhere.
-    bool landing_site(FactionId faction, Coord& x, Coord& y) const;
+    bool landing_site(FactionId faction, Fixed& x, Fixed& y) const;
     bool needs_delivery(UnitType type) const;
     // Empty when the faction can order this unit now, else why not.
     std::string delivery_refusal(FactionId faction, UnitType type) const;
@@ -471,7 +473,7 @@ public:
     bool order_unit(FactionId faction, UnitType type, Coord x, Coord y);
     bool order_delivery(FactionId faction, UnitType type);
     bool configure_transport_route(FactionId faction, GroundTransport mode,
-                                   Coord entry_x, Coord entry_y, Coord terminal_x, Coord terminal_y);
+                                   Fixed entry_x, Fixed entry_y, Fixed terminal_x, Fixed terminal_y);
     TransportRoute transport_route(FactionId faction, GroundTransport mode) const;
     std::string delivery_refusal_via(FactionId faction, UnitType type, GroundTransport mode) const;
     bool order_delivery_via(FactionId faction, UnitType type, GroundTransport mode);
@@ -495,14 +497,14 @@ public:
     // so a shipment order is recorded and plays back like any other order.
     static constexpr uint32_t FUEL_SHIPMENT_ORDER_FLAG = 0x10000000u;
     size_t issue_fuel_shipment_command(FactionId faction, bool by_sea = false);
-    static constexpr Coord kParachuteSeconds = 12.0f;
+    static constexpr uint32_t kParachuteTicks = transport::kParachuteTicks;
     // The cargo aircraft releases the drop when it is this close to the zone.
-    static constexpr Coord kParadropReleaseRadius = 100.0f;
+    static constexpr Fixed kParadropReleaseRadius = Fixed::from_int(100);
     // Drops lost because their aircraft was shot down, since the match began.
     int paradrops_lost(FactionId faction) const { return paradrops_lost_[static_cast<size_t>(faction)]; }
     // The side's unarmed cargo aircraft, which flies shipments and drops in.
     std::optional<UnitType> cargo_aircraft_type(FactionId faction) const;
-    static constexpr Coord kParadropScatterMeters = 150.0f;
+    static constexpr Fixed kParadropScatterMeters = Fixed::from_int(150);
     // A stick is up to this many of one unit in a single sortie. Each pays the
     // catalog price and holds a unit-cap slot from the order; the one aircraft
     // carries them all, so shooting it down loses the whole stick.
@@ -515,8 +517,9 @@ public:
     std::string paradrop_refusal(FactionId faction, UnitType type, Coord x, Coord y, int count = 1) const;
     bool order_paradrop(FactionId faction, UnitType type, Coord x, Coord y, int count = 1);
     size_t issue_paradrop_command(FactionId faction, UnitType type, Coord x, Coord y, int count = 1);
-    // Seconds from the order until the unit is on the ground at this point.
-    Coord paradrop_seconds(UnitType type, Coord x) const;
+    // Ticks from the order until the unit is on the ground at a drop this far east, as first
+    // estimated; 0 for an unknown unit.
+    uint32_t paradrop_ticks(UnitType type, Fixed x) const;
     // Sorties and shipments in the air: what the in-air limit counts.
     int inbound_count(FactionId faction) const;
     // Units in the air: a stick of three counts three. What the unit cap counts.
@@ -550,9 +553,9 @@ public:
     int ships_lost(FactionId faction) const { return ships_lost_[static_cast<size_t>(faction)]; }
     static constexpr Fixed kSeaLaneClearance = Fixed::from_int(700);
     // A cargo ship carries up to this many orders for the same port. Orders
-    // placed within kConvoyWindowSeconds of its departure share its hold.
+    // placed within kConvoyWindowTicks of its departure share its hold.
     static constexpr int kShipCapacity = 4;
-    static constexpr Coord kConvoyWindowSeconds = 12.0f;
+    static constexpr uint32_t kConvoyWindowTicks = 12 * mow::sim::kTicksPerSecond;
     const std::vector<InboundForce>& inbound_forces() const { return inbound_forces_; }
 
     // Arms the win condition: a side loses when its command post is destroyed.
@@ -759,7 +762,7 @@ private:
      bool ground_fuel_burn_ = false;
      std::array<int, FACTION_COUNT> fuel_starved_{};
      std::array<bool, FACTION_COUNT> has_landing_zone_{};
-     std::array<std::array<Coord, 2>, FACTION_COUNT> landing_zones_{};
+     std::array<std::array<Fixed, 2>, FACTION_COUNT> landing_zones_{};
      std::vector<InboundForce> inbound_forces_;
      std::array<std::array<TransportRoute, 2>, FACTION_COUNT> transport_routes_{};
      uint32_t next_transport_order_id_ = 1;
@@ -768,6 +771,8 @@ private:
     std::array<int, FACTION_COUNT> ships_lost_{};
     EntityId launch_cargo_ship(FactionId faction, const Port& port);
     bool unload_at_port(const InboundForce& force, const Port& port);
+    // The paradrop's schedule from the order, in ticks (transport_timing.hpp).
+    transport::Schedule paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const;
     // The port of these nearest the side's command post's store, the first listed of any as near;
     // the first listed if the side has no store. 0 for none.
     uint32_t nearest_port_to_post(FactionId faction, const std::vector<uint32_t>& ids) const;

@@ -1,6 +1,7 @@
 // rts::legacy::Single against the compiler's own single precision, which it stands in for.
 
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -112,6 +113,27 @@ TEST(legacy_single_converts_whole_numbers_ratios_and_fixed_values_as_single_prec
     same(Single::from_ratio(1, 5), 0.20f, "0.2", 0);
     same(Single::from_ratio(1, 300), 1.0f / 300.0f, "1/300", 0);
     same(Single::from_ratio(1, 10000), 0.0001f, "0.0001", 0);
+}
+
+TEST(legacy_single_rounds_up_to_a_whole_number_as_ceil_does) {
+    Draws draws;
+    const auto check = [](float value, int round) {
+        const auto got = from_float(value).ceil_int();
+        const auto expected = static_cast<int64_t>(std::ceil(value));
+        if (got != expected) {
+            throw std::runtime_error("ceil of " + std::to_string(value) + " is " + std::to_string(got) + " in round " +
+                                     std::to_string(round));
+        }
+    };
+    for (int round = 0; round < 200000; ++round) check(draws.value(), round);   // sizes up to 2^30
+    // Around whole numbers, where a tick is won or lost.
+    for (int whole = -3000; whole <= 200000; whole += 7) {
+        const float at = static_cast<float>(whole);
+        check(at, whole);
+        check(std::nextafter(at, 1.0e9f), whole);
+        check(std::nextafter(at, -1.0e9f), whole);
+    }
+    for (const float edge : {0.0f, 0.5f, -0.5f, 1.0e-30f, -1.0e-30f, 8388607.5f, 16777216.0f, 1.0e18f}) check(edge, -1);
 }
 
 TEST(legacy_single_counts_a_countdown_in_ticks_as_the_old_code_did) {

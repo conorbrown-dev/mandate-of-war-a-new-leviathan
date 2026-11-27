@@ -29,11 +29,12 @@ void verify(bool condition, const std::string& what) {
 // ---- The only places that speak the transport API's own number type -------------------------
 
 void set_zone(Simulation& simulation, FactionId faction, float x, float y) {
-    verify(simulation.set_landing_zone(faction, x, y), "the landing zone is set");
+    verify(simulation.set_landing_zone(faction, to_fixed(x), to_fixed(y)), "the landing zone is set");
 }
 void set_route(Simulation& simulation, FactionId faction, Simulation::GroundTransport mode,
                float entry_x, float entry_y, float terminal_x, float terminal_y) {
-    verify(simulation.configure_transport_route(faction, mode, entry_x, entry_y, terminal_x, terminal_y),
+    verify(simulation.configure_transport_route(faction, mode, to_fixed(entry_x), to_fixed(entry_y),
+                                                to_fixed(terminal_x), to_fixed(terminal_y)),
            "the route is accepted: " + std::to_string(entry_y) + " to " + std::to_string(terminal_y));
 }
 

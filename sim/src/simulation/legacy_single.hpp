@@ -57,6 +57,24 @@ public:
         return rounded(value.raw() < 0, magnitude(value.raw()), -mow::sim::Fixed::kFractionBits, false);
     }
 
+    // The least whole number not below this one (std::ceil), saturating.
+    std::int64_t ceil_int() const noexcept {
+        if (mantissa_ == 0) return 0;
+        const std::uint64_t size = magnitude(mantissa_);
+        std::int64_t whole = 0;
+        bool part = false;   // something is left over below one
+        if (exponent_ >= 0) {
+            whole = exponent_ > 38 ? mow::sim::Fixed::kMaxRaw : static_cast<std::int64_t>(size << exponent_);
+        } else if (exponent_ > -kBits) {
+            whole = static_cast<std::int64_t>(size >> -exponent_);
+            part = (size & ((std::uint64_t{1} << -exponent_) - 1)) != 0;
+        } else {
+            part = true;
+        }
+        if (mantissa_ < 0) return -whole;
+        return part ? whole + 1 : whole;
+    }
+
     // The nearest Fixed, halves away from zero, saturating.
     mow::sim::Fixed to_fixed() const noexcept {
         const std::uint64_t size = magnitude(mantissa_);

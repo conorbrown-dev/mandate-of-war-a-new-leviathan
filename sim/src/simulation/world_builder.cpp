@@ -160,8 +160,12 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     if (scenario.forces_by_transport) {
         set_forces_by_transport(true);
         for (const ScenarioRoute& route : scenario.routes) {
-            if (!configure_transport_route(static_cast<FactionId>(route.faction), static_cast<GroundTransport>(route.mode),
-                                           route.entry_x, route.entry_y, route.terminal_x, route.terminal_y)) {
+            // The scenario is read in Coord; an end that is not a number is no route.
+            if (!is_finite(route.entry_x) || !is_finite(route.entry_y) || !is_finite(route.terminal_x) ||
+                !is_finite(route.terminal_y) ||
+                !configure_transport_route(static_cast<FactionId>(route.faction), static_cast<GroundTransport>(route.mode),
+                                           to_fixed(route.entry_x), to_fixed(route.entry_y),
+                                           to_fixed(route.terminal_x), to_fixed(route.terminal_y))) {
                 return "a transport route was refused";
             }
         }
