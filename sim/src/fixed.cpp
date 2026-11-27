@@ -43,6 +43,31 @@ std::int64_t mul_raw(std::int64_t a, std::int64_t b) noexcept {
     return negative ? -value : value;
 }
 
+std::uint64_t muldiv_u64(std::uint64_t a, std::uint64_t b, std::uint64_t d) noexcept {
+    const U128 product = mul_u64(a, b);
+    if (product.hi >= d) return UINT64_MAX;  // the quotient would need more than 64 bits
+    std::uint64_t quotient = 0, remainder = 0;
+    if (product.hi == 0) {
+        quotient = product.lo / d;
+        remainder = product.lo % d;
+    } else {
+        // Restoring long division of (hi:lo) by d. The remainder stays below d, but d may use all
+        // 64 bits, so the bit shifted out of it is kept.
+        remainder = product.hi;
+        for (int bit = 63; bit >= 0; --bit) {
+            const bool carry = (remainder >> 63) != 0;
+            remainder = (remainder << 1) | ((product.lo >> bit) & 1u);
+            quotient <<= 1;
+            if (carry || remainder >= d) {
+                remainder -= d;
+                quotient |= 1u;
+            }
+        }
+    }
+    if (remainder >= d - remainder && quotient != UINT64_MAX) ++quotient;
+    return quotient;
+}
+
 std::int64_t div_scaled(std::uint64_t num_mag, std::uint64_t den_mag, bool negative) noexcept {
     const std::uint64_t saturated = static_cast<std::uint64_t>(Fixed::kMaxRaw);
     const std::int64_t limit = negative ? Fixed::kMinRaw : Fixed::kMaxRaw;
@@ -91,6 +116,19 @@ std::uint64_t isqrt_u64(std::uint64_t n) noexcept {
         bit >>= 2;
     }
     return result;
+}
+
+Fixed mul_div(Fixed value, std::int64_t num, std::int64_t den) noexcept {
+    const auto magnitude = [](std::int64_t v) {
+        return v < 0 ? static_cast<std::uint64_t>(0) - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v);
+    };
+    const bool negative = ((value.raw() < 0) != (num < 0)) != (den < 0);
+    const Fixed limit = negative ? Fixed::min() : Fixed::max();
+    if (den == 0) return value.raw() == 0 || num == 0 ? Fixed::zero() : limit;
+    const std::uint64_t result = detail::muldiv_u64(magnitude(value.raw()), magnitude(num), magnitude(den));
+    if (result > static_cast<std::uint64_t>(Fixed::kMaxRaw)) return limit;
+    const std::int64_t raw = static_cast<std::int64_t>(result);
+    return Fixed::from_raw(negative ? -raw : raw);
 }
 
 Fixed sqrt(Fixed v) noexcept {

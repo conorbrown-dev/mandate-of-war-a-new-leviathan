@@ -200,3 +200,63 @@ TEST(a_point_part_of_the_way_along_a_line_matches_the_c_library) {
         check(motion::along(a, b, 0.0f) == a && std::abs(motion::along(a, b, 1.0f) - b) < 0.005f, "it starts and ends at the ends");
     }
 }
+
+TEST(along_gives_a_step_of_a_line_exactly) {
+    const Fixed a = whole(-20000), b = whole(20000);
+    check(motion::along(a, b, 0, 7) == a && motion::along(a, b, 7, 7) == b, "the ends are exact");
+    check(motion::along(a, b, 1, 7).raw() == -936228571, "a seventh of 40 km");
+    check(motion::along(a, b, 20000, 40000) == Fixed::zero(), "halfway");
+    check(motion::along(Fixed::zero(), whole(40000), 999999, 1000000).raw() == 2621437379,
+          "a millionth short of 40 km, which a 16-bit fraction cannot tell from 40 km");
+    check(motion::along(Fixed::zero(), whole(10), 1, 3).raw() == 218453, "a third of the way out");
+    check(motion::along(whole(10), Fixed::zero(), 1, 3).raw() == 436907, "and of the way back");
+    check(motion::along(raw(0), raw(-1), 1, 2) == raw(-1), "halves go away from the start");
+    check(motion::along(Fixed::zero(), whole(10), 2, 1) == whole(20), "past the end is not clamped");
+    check(motion::along(a, b, 3, 0) == b && motion::along(a, b, 3, -1) == b, "no steps to count: the end");
+}
+
+TEST(the_nearest_point_of_a_segment_is_exact_over_40_km) {
+    const auto at = [](motion::PlanarPoint point, std::int64_t x, std::int64_t y) {
+        return point.x.raw() == x && point.y.raw() == y;
+    };
+    const auto metres = [&](motion::PlanarPoint point, int x, int y) { return point.x == whole(x) && point.y == whole(y); };
+    const auto nearest = [](int px, int py, int ax, int ay, int bx, int by) {
+        return motion::nearest_on_segment(whole(px), whole(py), whole(ax), whole(ay), whole(bx), whole(by));
+    };
+    check(metres(nearest(12345, 500, -20000, 0, 20000, 0), 12345, 0), "straight down onto a 40 km line");
+    check(metres(nearest(0, 50000, 0, 0, 40000, 30000), 24000, 18000), "a 3-4-5 line, three fifths along");
+    // A skew 56 km diagonal. Through a 16-bit fraction the answer is 0.3 m out
+    // (131080000, 131043955); the values here are from unbounded integer arithmetic.
+    const auto skew = motion::nearest_on_segment(raw(whole(7000).raw() + 12345), raw(whole(-3000).raw() - 999),
+                                                 whole(-20000), whole(-20000), whole(20000), whole(19999));
+    check(at(skew, 131099792, 131063746), "the skew line");
+    check(metres(nearest(-30000, 5, -20000, 0, 20000, 0), -20000, 0), "before the start");
+    check(metres(nearest(30000, -5, -20000, 0, 20000, 0), 20000, 0), "past the end");
+    check(metres(nearest(-20000, 9000, -20000, 0, 20000, 0), -20000, 0), "square to the start");
+    check(metres(nearest(20000, 9000, -20000, 0, 20000, 0), 20000, 0), "square to the end");
+    check(metres(nearest(7, 8, 3, 4, 3, 4), 3, 4), "a segment of no length");
+    check(metres(nearest(-100, 300, 100, 200, -300, 200), -100, 200), "running the other way");
+    check(metres(nearest(12345, 7, -40000, 0, 40000, 0), 12345, 0), "80 km, past the exact limit");
+    check(metres(nearest(-7, 12345, 0, 40000, 0, -40000), 0, 12345), "80 km north to south");
+    const auto far = motion::nearest_on_segment(Fixed::max(), Fixed::max(), Fixed::min(), Fixed::zero(),
+                                                Fixed::max(), Fixed::zero());
+    check(far.x == Fixed::max() && far.y == Fixed::zero(), "the extremes of the type are defined");
+    // Anything inside a 40 km square: within half of 1/65536 of the real projection, per axis.
+    mow::sim::Pcg32 rng(24, 3);
+    const auto coordinate = [&rng] {
+        return raw(static_cast<std::int64_t>(rng.bounded(40000u * 65536u)) - std::int64_t{20000} * 65536);
+    };
+    for (int i = 0; i < 20000; ++i) {
+        const Fixed px = coordinate(), py = coordinate(), ax = coordinate(), ay = coordinate();
+        const Fixed bx = coordinate(), by = coordinate();
+        const double dx = real(bx) - real(ax), dy = real(by) - real(ay);
+        double t = ((real(px) - real(ax)) * dx + (real(py) - real(ay)) * dy) / (dx * dx + dy * dy);
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const auto got = motion::nearest_on_segment(px, py, ax, ay, bx, by);
+        const double tolerance = 0.501 / 65536.0;
+        if (std::abs(real(got.x) - (real(ax) + dx * t)) > tolerance ||
+            std::abs(real(got.y) - (real(ay) + dy * t)) > tolerance) {
+            throw std::runtime_error("a random segment, " + std::to_string(i));
+        }
+    }
+}

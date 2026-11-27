@@ -129,6 +129,18 @@ add_library(mow_sim_negative_godot OBJECT EXCLUDE_FROM_ALL tests/negative/includ
 target_link_libraries(mow_sim_negative_godot PRIVATE mow_sim mow_sim_legacy)
 mow_sim_apply_strict_flags(mow_sim_negative_godot)
 
+# log_message must refuse the number types. Each of these passes only when the compile fails with
+# log_message's own message, so a file that fails for some other reason (or compiles) is red.
+foreach(refused fixed amount)
+    add_library(mow_sim_negative_logs_${refused} OBJECT EXCLUDE_FROM_ALL tests/negative/logs_${refused}.cpp)
+    target_link_libraries(mow_sim_negative_logs_${refused} PRIVATE mow_sim mow_sim_legacy)
+    mow_sim_apply_strict_flags(mow_sim_negative_logs_${refused})
+    add_test(NAME sim_cannot_log_${refused}
+        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target mow_sim_negative_logs_${refused})
+    set_tests_properties(sim_cannot_log_${refused} PROPERTIES
+        PASS_REGULAR_EXPRESSION "log_message cannot print this argument")
+endforeach()
+
 add_test(NAME sim_negative_control
     COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target mow_sim_negative_control)
 add_test(NAME sim_cannot_include_godot

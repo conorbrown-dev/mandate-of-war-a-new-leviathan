@@ -12,6 +12,7 @@
 
 #include "mow/sim/amount.hpp"
 #include "mow/sim/bytes.hpp"
+#include "mow/sim/fixed.hpp"
 
 namespace rts::state_io {
 
@@ -28,6 +29,9 @@ inline float get_f32(mow::sim::ByteReader& in) {
     std::memcpy(&v, &bits, sizeof(v));
     return v;
 }
+
+inline void put_fixed(mow::sim::ByteWriter& out, mow::sim::Fixed v) { out.i64(v.raw()); }
+inline mow::sim::Fixed get_fixed(mow::sim::ByteReader& in) { return mow::sim::Fixed::from_raw(in.i64()); }
 
 inline void put_amount(mow::sim::ByteWriter& out, mow::sim::Amount v) { out.i64(v.raw()); }
 inline mow::sim::Amount get_amount(mow::sim::ByteReader& in) { return mow::sim::Amount::from_raw(in.i64()); }

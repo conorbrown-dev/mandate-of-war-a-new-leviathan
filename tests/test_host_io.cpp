@@ -1,7 +1,10 @@
 #include <map>
 #include <stdexcept>
+#include <string>
 
 #include "content/file_host_io.hpp"
+#include "mow/sim/amount.hpp"
+#include "mow/sim/trig.hpp"
 #include "simulation/terrain.hpp"
 #include "test_framework.hpp"
 #include "util/host_io.hpp"
@@ -30,6 +33,18 @@ struct RestoreFileHost {
     ~RestoreFileHost() { content::install_file_host_io(); }
 };
 }  // namespace
+
+// What log_message takes. The build also tries to log a Fixed and an Amount and must fail
+// (sim_cannot_log_fixed, sim_cannot_log_amount).
+namespace {
+enum class LogKind : unsigned char { ONE };
+}  // namespace
+static_assert(log_printable<int> && log_printable<unsigned long long> && log_printable<char> && log_printable<bool>);
+static_assert(log_printable<float> && log_printable<decltype(1.0)> && log_printable<LogKind>);
+static_assert(log_printable<const char*> && log_printable<char[8]> && log_printable<const void*> &&
+              log_printable<decltype(nullptr)> && log_printable<const int&>);
+static_assert(!log_printable<mow::sim::Fixed> && !log_printable<const mow::sim::Fixed&>);
+static_assert(!log_printable<mow::sim::Amount> && !log_printable<mow::sim::Angle> && !log_printable<std::string>);
 
 TEST(simulation_code_reads_writes_and_logs_only_through_the_host) {
     RestoreFileHost restore;

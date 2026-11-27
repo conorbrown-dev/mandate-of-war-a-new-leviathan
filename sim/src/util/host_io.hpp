@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <type_traits>
 
 namespace rts {
 
@@ -28,11 +29,28 @@ public:
 void set_host_io(HostIo* host);
 HostIo& host_io();
 
-// printf-style diagnostic, delivered to the installed host's log().
+// What printf can name: numbers, enums and pointers (an array passes as a pointer). Not Fixed, Amount
+// or any other class: a C variadic function takes their bytes and prints garbage.
+template <class T>
+inline constexpr bool log_printable =
+    std::is_arithmetic_v<std::decay_t<T>> || std::is_enum_v<std::decay_t<T>> ||
+    std::is_pointer_v<std::decay_t<T>> || std::is_null_pointer_v<std::decay_t<T>>;
+
+// printf-style diagnostic, delivered to the installed host's log(). This is the function a call with
+// printable arguments gets (so the compiler can still check them against the format, where it does).
 void log_message(const char* format, ...)
 #if defined(__GNUC__) || defined(__clang__)
     __attribute__((format(printf, 1, 2)))
 #endif
     ;
+
+// A call with any other argument gets this instead, an exact match where the function above would
+// take anything, and does not compile. Convert the value first (a Fixed or Amount to a number).
+template <class... Args>
+    requires(!(log_printable<Args> && ...))
+void log_message(const char*, const Args&...) {
+    static_assert((log_printable<Args> && ...),
+                  "log_message cannot print this argument: pass a number, an enum or a pointer");
+}
 
 }  // namespace rts

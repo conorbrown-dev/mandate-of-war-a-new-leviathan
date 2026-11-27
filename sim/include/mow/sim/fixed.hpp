@@ -27,6 +27,8 @@ U128 mul_u64(std::uint64_t a, std::uint64_t b) noexcept;
 // Raw result of round(num_mag * 2^16 / den_mag) with sign applied and saturation.
 std::int64_t div_scaled(std::uint64_t num_mag, std::uint64_t den_mag, bool negative) noexcept;
 std::int64_t mul_raw(std::int64_t a, std::int64_t b) noexcept;
+// round(a * b / d) with a 128-bit product, halves up; UINT64_MAX when it does not fit. d is not 0.
+std::uint64_t muldiv_u64(std::uint64_t a, std::uint64_t b, std::uint64_t d) noexcept;
 }  // namespace detail
 
 // floor(sqrt(n)).
@@ -99,6 +101,29 @@ private:
     }
     std::int64_t raw_ = 0;
 };
+
+// num / den as a constant, rounded as from_ratio rounds: fixed_ratio(11, 5) is 2.2 to the nearest
+// 1/65536. For constexpr values and tables, and compile time only: a zero denominator, or a value or
+// denominator too large for the sum, does not compile.
+consteval Fixed fixed_ratio(std::int64_t num, std::int64_t den) {
+    const auto magnitude = [](std::int64_t v) {
+        return v < 0 ? static_cast<std::uint64_t>(0) - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v);
+    };
+    const std::uint64_t n = magnitude(num), d = magnitude(den);
+    if (d == 0) throw "fixed_ratio: the denominator is zero";
+    if (d > (std::uint64_t{1} << 46)) throw "fixed_ratio: the denominator is too large";
+    const std::uint64_t whole = n / d, rest = n % d;
+    if (whole >= static_cast<std::uint64_t>(Fixed::kMaxRaw / Fixed::kOneRaw)) throw "fixed_ratio: out of range";
+    const std::uint64_t one = static_cast<std::uint64_t>(Fixed::kOneRaw);
+    // rest < d <= 2^46, so twice rest times 2^16, plus d, stays below 2^64.
+    const std::int64_t raw = static_cast<std::int64_t>(whole * one + (rest * one * 2 + d) / (d * 2));
+    return Fixed::from_raw((num < 0) != (den < 0) ? -raw : raw);
+}
+
+// value * num / den, rounded half away from zero. The product is held in 128 bits and divided once,
+// so nothing is lost to a rounded quotient first. Saturates; a zero den saturates by the sign of
+// value * num (and gives 0 when that is 0).
+Fixed mul_div(Fixed value, std::int64_t num, std::int64_t den) noexcept;
 
 constexpr Fixed abs(Fixed v) noexcept { return v < Fixed::zero() ? -v : v; }
 constexpr Fixed min(Fixed a, Fixed b) noexcept { return b < a ? b : a; }

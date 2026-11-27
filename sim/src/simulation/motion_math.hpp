@@ -108,6 +108,70 @@ inline bool in_reach(Coord ax, Coord ay, Coord bx, Coord by, Coord reach) {
 // every machine rounds alike; std::lerp's formula is the library's own and may not be.
 inline Coord along(Coord a, Coord b, Coord fraction) { return a + (b - a) * fraction; }
 
+// The point `step` of `count` equal steps from `a` to `b`, on one axis: a + (b - a) * step / count,
+// multiplied before it is divided and rounded once, to 1/65536 with halves away from zero. (A 16-bit
+// fraction times 40 km is out by up to 0.3 m.) Step 0 is `a` and step `count` is `b` exactly; other
+// steps are not clamped. With no steps to count (count <= 0) it is `b`.
+inline Fixed along(Fixed a, Fixed b, std::int64_t step, std::int64_t count) {
+    if (count <= 0) return b;
+    return a + mow::sim::mul_div(b - a, step, count);
+}
+
+struct PlanarPoint {
+    Fixed x, y;
+};
+
+namespace detail {
+using Wide = mow::sim::detail::U128;
+inline bool wide_less(Wide a, Wide b) { return a.hi < b.hi || (a.hi == b.hi && a.lo < b.lo); }
+inline Wide wide_add(Wide a, Wide b) {
+    const std::uint64_t lo = a.lo + b.lo;
+    return Wide{a.hi + b.hi + (lo < a.lo ? 1u : 0u), lo};
+}
+inline Wide wide_subtract(Wide a, Wide b) { return Wide{a.hi - b.hi - (a.lo < b.lo ? 1u : 0u), a.lo - b.lo}; }
+}  // namespace detail
+
+// The point of the segment from a to b nearest to p. Each axis is the offset delta * dot / length
+// squared, with that product held in 128 bits and divided once, so it is the exact answer rounded to
+// 1/65536 (halves away from a) for segments up to 46 km on each axis; longer ones give up low bits
+// of the ratio. Before the start it is a, past the end b, and a segment of no length is a. To test
+// how near p is, pass p minus this point to within() or length().
+inline PlanarPoint nearest_on_segment(Fixed px, Fixed py, Fixed ax, Fixed ay, Fixed bx, Fixed by) {
+    const Fixed dx = bx - ax, dy = by - ay, ox = px - ax, oy = py - ay;
+    // Above kExactLimit the squared length leaves 64 bits: both sides of dot / squared then drop
+    // the same low bits.
+    int shift = 0;
+    while ((magnitude_of(dx) >> shift) > kExactLimit || (magnitude_of(dy) >> shift) > kExactLimit) ++shift;
+    const std::uint64_t sx = magnitude_of(dx) >> shift, sy = magnitude_of(dy) >> shift;
+    const std::uint64_t squared = sx * sx + sy * sy;
+    if (squared == 0) return {ax, ay};
+
+    // dot = (p - a) . (b - a), as a sign and a 128-bit magnitude.
+    const detail::Wide term_x = mow::sim::detail::mul_u64(magnitude_of(ox) >> shift, sx);
+    const detail::Wide term_y = mow::sim::detail::mul_u64(magnitude_of(oy) >> shift, sy);
+    const bool minus_x = (ox < Fixed::zero()) != (dx < Fixed::zero());
+    const bool minus_y = (oy < Fixed::zero()) != (dy < Fixed::zero());
+    detail::Wide dot{};
+    bool negative = minus_x;
+    if (minus_x == minus_y) {
+        dot = detail::wide_add(term_x, term_y);
+    } else if (detail::wide_less(term_x, term_y)) {
+        dot = detail::wide_subtract(term_y, term_x);
+        negative = minus_y;
+    } else {
+        dot = detail::wide_subtract(term_x, term_y);
+    }
+    if (negative || (dot.hi == 0 && dot.lo == 0)) return {ax, ay};
+    if (dot.hi != 0 || dot.lo >= squared) return {bx, by};
+
+    const auto offset = [&](Fixed delta) {
+        // At most |delta|, as dot < squared.
+        const auto raw = static_cast<std::int64_t>(mow::sim::detail::muldiv_u64(magnitude_of(delta), dot.lo, squared));
+        return Fixed::from_raw(delta < Fixed::zero() ? -raw : raw);
+    };
+    return {ax + offset(dx), ay + offset(dy)};
+}
+
 // The smallest whole number not below `value`: how many steps cover a length.
 inline std::int64_t ceil_to_int(Coord value) { return -(-to_fixed_ceil(value)).floor_int(); }
 

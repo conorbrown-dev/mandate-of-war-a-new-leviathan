@@ -8,6 +8,7 @@
 #include "mow/sim/bytes.hpp"
 #include "simulation/off_road.hpp"
 #include "simulation/road_network.hpp"
+#include "util/state_io.hpp"
 #include "test_framework.hpp"
 
 using namespace rts;
@@ -189,4 +190,21 @@ TEST(the_spatial_grid_round_trips_and_refuses_a_state_that_cannot_exist) {
     SpatialGrid refused_huge;
     mow::sim::ByteReader huge_in(huge.data());
     check(!refused_huge.read(huge_in), "an absurd id is refused");
+}
+
+TEST(a_fixed_is_saved_as_its_raw_count_in_eight_little_endian_bytes) {
+    for (const std::int64_t value : {std::int64_t{0}, std::int64_t{1}, std::int64_t{-1}, std::int64_t{0x0102030405060708},
+                                     Fixed::kMaxRaw, Fixed::kMinRaw}) {
+        mow::sim::ByteWriter out;
+        rts::state_io::put_fixed(out, Fixed::from_raw(value));
+        const auto& bytes = out.data();
+        if (bytes.size() != 8) throw std::runtime_error("eight bytes");
+        for (std::size_t i = 0; i < 8; ++i) {
+            if (bytes[i] != static_cast<std::uint8_t>(static_cast<std::uint64_t>(value) >> (8 * i)))
+                throw std::runtime_error("little-endian");
+        }
+        mow::sim::ByteReader in(bytes);
+        if (rts::state_io::get_fixed(in).raw() != value || !in.ok() || in.remaining() != 0)
+            throw std::runtime_error("read back unchanged");
+    }
 }
