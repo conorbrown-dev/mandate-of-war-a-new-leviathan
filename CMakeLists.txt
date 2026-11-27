@@ -72,11 +72,12 @@ target_link_libraries(rts_simulation INTERFACE mow_sim_legacy mow_sim)
 # === Lockstep networking (mow_net) ===
 
 # Moves commands and state hashes between peers, and nothing else (S26): the wire
-# format, the Transport interface and the in-memory loopback.
+# format, the Transport interface, the in-memory loopback and the lockstep session.
 # No sockets and no src/ here. It depends on the simulation, never the reverse; the
 # net_purity test below keeps floating point, clocks and sockets out of it.
 add_library(mow_net STATIC
     net/src/wire.cpp
+    net/src/lockstep.cpp
     net/src/loopback.cpp
 )
 set_target_properties(mow_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -305,6 +306,7 @@ add_executable(rts_integration_tests
     tests/test_world_builder.cpp
     tests/test_world_layout.cpp
     tests/test_lockstep_wire.cpp
+    tests/test_lockstep.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_bridge_core rts_content rts_network rts_replay rts_simulation mow_net)
