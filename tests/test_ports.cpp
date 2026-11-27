@@ -206,6 +206,49 @@ TEST(a_hidden_enemy_ship_does_not_block_the_lane) {
            "a ship nobody can see does not give itself away by blocking the lane");
 }
 
+// The lane's squared length is taken as at least 1 square metre, so on a lane shorter than a metre
+// the nearest point of the lane to a ship falls short of the true one. No shipped lane is that
+// short; the figures here sit in the quarter-millimetre where the two answers differ.
+TEST(a_lane_shorter_than_a_metre_measures_to_a_point_short_of_the_nearest) {
+    constexpr uint32_t kStub = 3;
+    for (const auto& [boat_y, contested] : {std::pair{699.9993f, true}, std::pair{699.9997f, false}}) {
+        PortTheater theater;
+        auto& simulation = theater.simulation;
+        simulation.begin_match(theater.player_post, theater.enemy_post);
+        simulation.enable_ai(false);
+        // Half a metre of lane, from x = -5300 east to the berth.
+        simulation.add_port(kStub, kQuayX, 0.0f, -5299.5f, 0.0f, -5300.0f, 0.0f, 1);
+        const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX, 600.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE));
+        simulation.stop_unit(scout);
+        const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(-5299.0f, boat_y, UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
+        simulation.stop_unit(boat);
+        theater.run(40);
+        verify(simulation.get_unit_x(boat) == -5299.0f && simulation.get_unit_y(boat) == boat_y, "the boat has not moved");
+        verify(simulation.is_visible_to(FactionId::MASS_WARFARE, boat), "and the side can see it");
+        // 700 m from the point a quarter of a metre along; from the berth itself it would be
+        // inside 700 m both times.
+        verify(simulation.sea_lane_contested(FactionId::MASS_WARFARE, kStub) == contested, "contested as the floored length says");
+    }
+}
+
+// Of two ports exactly as near, a side ships through the one with the lower number, while a click
+// as near to two takes the higher.
+TEST(equally_near_ports_are_chosen_in_a_fixed_order) {
+    Simulation simulation;
+    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+    simulation.start();
+    simulation.enable_ai(false);
+    simulation.set_forces_by_transport(true);
+    simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
+    simulation.add_port(7, kQuayX, 3000.0f, kBerthX, 3000.0f, kBerthX, 5000.0f, 0);
+    simulation.add_port(4, kQuayX, -3000.0f, kBerthX, -3000.0f, kBerthX, -5000.0f, 0);
+    verify(simulation.choose_port(FactionId::ELITE_PRECISION) == 4, "the lower number of two as near the command post");
+    verify(simulation.order_naval_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_PATROL_BOAT), "a boat is ordered");
+    verify(simulation.inbound_forces().back().port_id == 4, "and built at the same one");
+    simulation.stop();
+}
+
 TEST(the_ai_sends_a_squad_to_take_a_port_and_holds_it) {
     PortTheater theater;
     auto& simulation = theater.simulation;
