@@ -724,6 +724,7 @@ size_t LogisticsManager::active_runway_operations(EntityId facility_id) const {
 }
 
 void LogisticsManager::remove_aircraft(EntityId aircraft_id) {
+    if (!component_manager_) return;
     bool carrier_capacity_changed = false;
     for (const EntityId facility_id : component_manager_->view<FlightDeckOperations>()) {
         FlightDeckOperations& operations = *deck_of(facility_id);
