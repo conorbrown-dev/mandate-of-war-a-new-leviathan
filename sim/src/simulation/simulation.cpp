@@ -386,7 +386,7 @@ bool Simulation::assign_move_target(EntityId entity, Fixed x, Fixed y, Fixed rou
         const auto* owner = component_manager_.get_component<Faction>(entity);
         Fixed ax, ay;
         if (owner && nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay) &&
-            motion::within(ax - position->x, ay - position->y, Fixed::from_int(300)) &&
+            motion::within(ax - position->x, ay - position->y, balance_rules().orders.takeoff_airfield_reach) &&
             aircraft->fuel > Amount::zero()) {
             aircraft->status = Aircraft::Status::AIRBORNE;
             aircraft->mission = Aircraft::Mission::PATROL;
@@ -516,7 +516,7 @@ void Simulation::return_unit(EntityId entity) {
         return;
     }
     
-    constexpr Fixed return_radius = Fixed::from_int(80);
+    const Fixed return_radius = balance_rules().orders.return_stop_radius;
     if (motion::within(get_unit_x(entity) - base_pos->x,
                        get_unit_y(entity) - base_pos->y, return_radius)) {
         stop_unit(entity);
@@ -610,7 +610,7 @@ std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const
     if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
     Fixed x, y;
     if (!landing_site(faction, x, y)) return "AIRFIELD REQUIRED FOR REINFORCEMENTS";
-    if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
+    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
     const auto line_it = production_manager_.production_lines().find(line);
@@ -654,7 +654,7 @@ bool Simulation::configure_transport_route(FactionId faction, GroundTransport mo
         paved.start_y = entry_y;
         paved.end_x = terminal_x;
         paved.end_y = terminal_y;
-        paved.width = Fixed::from_int(12);
+        paved.width = balance_rules().transport.route_road_width;
         paved.completed = true;
         apply_completed_road(paved);
     }
@@ -675,7 +675,7 @@ std::string Simulation::delivery_refusal_via(FactionId faction, UnitType type, G
     if (!forces_by_transport_ || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
         !needs_delivery(type)) return "UNKNOWN GROUND FORCE";
     if (!transport_route(faction, mode).enabled) return mode == GroundTransport::RAIL ? "RAIL ROUTE UNAVAILABLE" : "ROAD ROUTE UNAVAILABLE";
-    if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
+    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
     const auto line_it = production_manager_.production_lines().find(line);
@@ -695,7 +695,8 @@ bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTran
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto route = transport_route(faction, mode);
     const Fixed length = motion::length(route.terminal_x - route.entry_x, route.terminal_y - route.entry_y);
-    const std::int64_t speed = mode == GroundTransport::RAIL ? 45 : 25;   // metres a second
+    const TransportRules& rules = balance_rules().transport;
+    const std::int64_t speed = mode == GroundTransport::RAIL ? rules.rail_speed : rules.road_speed;   // metres a second
     int queued_on_route = 0;
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(mode)) ++queued_on_route;
@@ -763,7 +764,7 @@ bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
                                                 Fixed::zero(), Fixed::one());
             nearest = {port->entry_x + lane_x * along, port->entry_y + lane_y * along};
         }
-        if (motion::within(ship_x - nearest.x, ship_y - nearest.y, kSeaLaneClearance)) return true;
+        if (motion::within(ship_x - nearest.x, ship_y - nearest.y, balance_rules().transport.sea_lane_clearance)) return true;
     }
     return false;
 }
@@ -824,7 +825,7 @@ std::string Simulation::sea_delivery_refusal(FactionId faction, UnitType type, u
     } else if (choose_port(faction) == 0) {
         return "SEA LANE CONTESTED";
     }
-    if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
+    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
     const auto line_it = production_manager_.production_lines().find(line);
@@ -854,9 +855,9 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     int queued_by_sea = 0;
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
-    // Orders fill a ship four at a time; each further ship leaves a little later.
+    // Orders fill a ship at a time; each further ship leaves a little later.
     const transport::Schedule schedule = transport::by_sea(
-        get_unit_prototypes().at(type).build_time_seconds, queued_by_sea / kShipCapacity, lane, speed);
+        get_unit_prototypes().at(type).build_time_seconds, queued_by_sea / balance_rules().transport.ship_capacity, lane, speed);
     InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
@@ -877,7 +878,7 @@ std::string Simulation::naval_order_refusal(FactionId faction, UnitType type) co
         return "UNKNOWN WARSHIP";
     if (port_network_.owned_by(static_cast<int>(faction)).empty()) return "NO PORT HELD";
     if (port_network_.usable_by(static_cast<int>(faction)).empty()) return "PORT DESTROYED";
-    if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
+    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
     const auto line_it = production_manager_.production_lines().find(line);
@@ -1058,13 +1059,13 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed
     const auto proto = get_unit_prototypes().find(type);
     if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
     if (!forces_by_transport_ || !needs_delivery(type) || !proto->second.airdrop) return "CANNOT BE AIRDROPPED";
-    if (count < 1 || count > kMaxParadropStick) return "BAD STICK SIZE";
+    if (count < 1 || count > balance_rules().transport.max_paradrop_stick) return "BAD STICK SIZE";
     if (!cargo_aircraft_type(faction)) return "NO CARGO AIRCRAFT";
     if (!is_land_position(x, y) ||
         !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return "NO DROP ZONE THERE";
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
     if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
-    if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
+    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) + count > unit_cap_per_player()) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
     const auto line_it = production_manager_.production_lines().find(line);
@@ -1086,7 +1087,7 @@ transport::Schedule Simulation::paradrop_schedule(const UnitPrototype& prototype
     const legacy::Single speed = cargo ? legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed)
                                        : transport::single_whole(90);
     return transport::paradrop(prototype.build_time_seconds, drop_x,
-                               transport_entry_x(), kParadropReleaseRadius, speed);
+                               transport_entry_x(), balance_rules().transport.paradrop_release_radius, speed);
 }
 
 uint32_t Simulation::paradrop_ticks(UnitType type, Fixed x) const {
@@ -1145,7 +1146,7 @@ size_t Simulation::issue_fuel_shipment_command(FactionId faction, bool by_sea) {
 
 size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Fixed x, Fixed y, int count) {
     const EntityId post = production_manager_.faction_line(faction);
-    if (post == INVALID_ENTITY || count < 1 || count > kMaxParadropStick) return 0;
+    if (post == INVALID_ENTITY || count < 1 || count > balance_rules().transport.max_paradrop_stick) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, x, y,
         PARADROP_ORDER_FLAG | (static_cast<uint32_t>(count) << PARADROP_COUNT_SHIFT) | static_cast<uint32_t>(type));
 }
@@ -1176,15 +1177,15 @@ void Simulation::deliver_inbound_forces() {
             const auto* data = component_manager_.get_component<UnitData>(flight.transport);
             const legacy::Single speed = transport::speed_at_least_one(
                 data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(90));
-            if (distance <= legacy::Single::from_fixed(kParadropReleaseRadius)) {
+            if (distance <= legacy::Single::from_fixed(balance_rules().transport.paradrop_release_radius)) {
                 // Released over the zone: the unit comes down under canopy and
                 // the aircraft, unloaded, leaves the theatre.
                 flight.released = true;
-                flight.arrive_tick = tick_ + kParachuteTicks;
+                flight.arrive_tick = tick_ + transport::parachute_ticks();
                 destroy_unit(flight.transport);
                 flight.transport = INVALID_ENTITY;
             } else {
-                flight.arrive_tick = tick_ + transport::drop_flight_ticks(distance, kParadropReleaseRadius, speed);
+                flight.arrive_tick = tick_ + transport::drop_flight_ticks(distance, balance_rules().transport.paradrop_release_radius, speed);
             }
             ++index;
             continue;
@@ -1243,8 +1244,8 @@ void Simulation::deliver_inbound_forces() {
                     if (ship != INVALID_ENTITY) {
                         voyage.transport = ship;
                         int carried = 1;
-                        const uint32_t window = tick_ + kConvoyWindowTicks;
-                        for (size_t other = 0; other < inbound_forces_.size() && carried < kShipCapacity; ++other) {
+                        const uint32_t window = tick_ + balance_rules().transport.convoy_window_ticks;
+                        for (size_t other = 0; other < inbound_forces_.size() && carried < balance_rules().transport.ship_capacity; ++other) {
                             auto& candidate = inbound_forces_[other];
                             if (other == index || !same_voyage(candidate) || candidate.transport != INVALID_ENTITY ||
                                 candidate.launch_tick > window) continue;
@@ -1359,7 +1360,7 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         // try, up to all of it.
         const std::int64_t spread = 350000 + 650 * std::int64_t{(hash >> 8) % 1000u};
         const std::int64_t tenths = std::min(10, 4 + attempt);
-        const Fixed reach = mow::sim::mul_div(kParadropScatterMeters, spread * tenths, 10000000);
+        const Fixed reach = mow::sim::mul_div(balance_rules().transport.paradrop_scatter, spread * tenths, 10000000);
         const Fixed x = force.drop_x + mow::sim::cos(bearing) * reach;
         const Fixed y = force.drop_y + mow::sim::sin(bearing) * reach;
         if (!is_land_position(x, y) ||
@@ -1486,7 +1487,7 @@ void Simulation::defend_area(EntityId entity, Fixed spot_x, Fixed spot_y) {
     FactionId faction = FactionId::ELITE_PRECISION;
     auto* faction_comp = component_manager_.get_component<Faction>(entity);
     if (faction_comp) faction = faction_comp->faction_id;
-    const EntityId nearest_enemy = find_nearest_visible_enemy(faction, spot_x, spot_y, Fixed::from_int(80));
+    const EntityId nearest_enemy = find_nearest_visible_enemy(faction, spot_x, spot_y, balance_rules().orders.defend_search_radius);
     if (nearest_enemy == 0) {
         move_unit(entity, spot_x, spot_y);
     } else {
@@ -1495,8 +1496,8 @@ void Simulation::defend_area(EntityId entity, Fixed spot_x, Fixed spot_y) {
             const Fixed dx = enemy_pos->x - spot_x, dy = enemy_pos->y - spot_y;
             const Fixed dist = motion::length(dx, dy);
             if (dist > Fixed::zero()) {
-                // 30 m from the spot, toward the enemy.
-                const Fixed stand = Fixed::from_int(30);
+                // A little way from the spot, toward the enemy.
+                const Fixed stand = balance_rules().orders.defend_stand_distance;
                 move_unit(entity, spot_x + dx * stand / dist, spot_y + dy * stand / dist);
             }
         }
@@ -1715,7 +1716,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         // fly is decided when it runs, with the refusal rules above.
         const uint32_t stick = (cmd.extra >> PARADROP_COUNT_SHIFT) & 0xFFu;
         const bool ok = (cmd.extra & ~(PARADROP_ORDER_FLAG | (0xFFu << PARADROP_COUNT_SHIFT))) <= 255 &&
-                        stick <= static_cast<uint32_t>(kMaxParadropStick) &&
+                        stick <= static_cast<uint32_t>(balance_rules().transport.max_paradrop_stick) &&
                         production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
         if (!ok) log_message("VALIDATE_FAIL: paradrop order must come from the command post (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
@@ -1942,17 +1943,12 @@ size_t Simulation::issue_destroy_site_command(EntityId entity, FactionId faction
     return issue_commands({entity}, faction, CommandType::DESTROY_SITE, x, y);
 }
 
-namespace {
-// How near a picked place must be to a friendly airfield for reinforcements to go there.
-constexpr Fixed kAirfieldPickReach = Fixed::from_int(1000);
-}  // namespace
-
 std::string Simulation::reinforcement_zone_refusal(FactionId player, Fixed x, Fixed y) const {
     if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
     if (!reinforcement_delivery_.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
     Fixed airfield_x, airfield_y;
     if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
-                                                                    kAirfieldPickReach, airfield_x, airfield_y)) {
+                                                                    balance_rules().reinforcement.airfield_pick_reach, airfield_x, airfield_y)) {
         return "SELECT A FRIENDLY AIRFIELD";
     }
     return {};
@@ -1994,9 +1990,6 @@ size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId fac
 }
 
 namespace {
-constexpr Fixed kUnitSiteStandoffMeters = Fixed::from_int(7);    // from the centre of a unit's build site
-constexpr Fixed kStructureStandoffMargin = Fixed::from_int(10);  // beyond a structure's clearance edge
-constexpr Fixed kBuildArrivalMeters = Fixed::from_int(4);        // how close the engineer must be to place the order
 // Nearer the site than this (the root of 0.001 m), the engineer has no side it comes from.
 constexpr Fixed kNoDirectionMeters = Fixed::from_raw(2072);
 }  // namespace
@@ -2010,7 +2003,8 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     Fixed toward_y = target_y - position->y;
     Fixed length = motion::length(toward_x, toward_y);
     if (length < kNoDirectionMeters) { toward_x = Fixed::one(); toward_y = Fixed::zero(); length = Fixed::one(); }
-    Fixed standoff = kUnitSiteStandoffMeters;
+    // From the centre of a unit's build site; a structure's is worked out below.
+    Fixed standoff = balance_rules().orders.unit_build_standoff;
     if (build.build_type >= 100) {
         // Stand just past the structure's clearance, on the side the engineer comes from.
         const StructureSiteRules rules = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
@@ -2027,7 +2021,8 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
             };
             leaves_at(half_x, toward_x);
             leaves_at(half_y, toward_y);
-            standoff = edge + kStructureStandoffMargin;
+            // Beyond the structure's clearance edge.
+            standoff = edge + balance_rules().orders.structure_build_standoff_margin;
         }
     }
     // `standoff` back from the site along that direction, multiplied before it is divided.
@@ -2077,7 +2072,7 @@ void Simulation::update_engineer_builds() {
                 continue;
             }
             if (!motion::within(position->x - build.approach.x,
-                                position->y - build.approach.y, kBuildArrivalMeters)) break;
+                                position->y - build.approach.y, balance_rules().orders.build_arrival_distance)) break;
             // Arrived: hand the order to the production line, under its usual rules.
             const bool placed = build.build_type >= 100
                 ? queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
@@ -2368,7 +2363,9 @@ void Simulation::prediction_phase() {
                 const Fixed pace = motion::length(hx, hy);
                 if (pace < Fixed::from_ratio(1, 1000)) { hx = Fixed::one(); hy = Fixed::zero(); } else { hx /= pace; hy /= pace; }
                 AirOrbit created;
-                const Fixed radius = mow::sim::clamp(speed * Fixed::from_int(6), Fixed::from_int(400), Fixed::from_int(2500));
+                const AirRules& air = balance_rules().air;
+                const Fixed radius = mow::sim::clamp(speed * Fixed::from_int(air.orbit_radius_seconds),
+                                                     air.orbit_radius_min, air.orbit_radius_max);
                 created.radius = radius;
                 created.cx = pos->x - hy * radius;
                 created.cy = pos->y + hx * radius;
@@ -3127,7 +3124,8 @@ void Simulation::economy_phase() {
         if (runway_ferry) {
             Fixed field_x, field_y;
             if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
-                spawn_y = field_y + Fixed::from_int(field_y >= Fixed::zero() ? 4500 : -4500);
+                const int ingress = balance_rules().air.ferry_ingress_offset_meters;
+                spawn_y = field_y + Fixed::from_int(field_y >= Fixed::zero() ? ingress : -ingress);
             }
         }
         const auto spawned_id = create_unit_with_type(rally_x, spawn_y, comp.unit_type, comp.faction_id);
@@ -3229,12 +3227,12 @@ void Simulation::update_reinforcements() {
         const auto& package = reinforcement_delivery_.package();
         // Aircraft land at the selected airfield. Ground cargo deploys at a
         // deterministic egress point just beyond its runway footprint.
-        constexpr Fixed kEgress = Fixed::from_int(1000);
+        const Fixed egress = balance_rules().reinforcement.deploy_egress;
         const Fixed deploy_x = reinforcement_delivery_.selected_x();
-        Fixed deploy_y = reinforcement_delivery_.selected_y() + kEgress;
+        Fixed deploy_y = reinforcement_delivery_.selected_y() + egress;
         if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(deploy_x),
                                       pathfinding_.to_grid_y(deploy_y))) {
-            deploy_y = reinforcement_delivery_.selected_y() - kEgress;
+            deploy_y = reinforcement_delivery_.selected_y() - egress;
         }
         create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
     }
@@ -3338,8 +3336,7 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
 }
 
 void Simulation::update_recon_flights() {
-    constexpr Fixed kStationRadius = Fixed::from_int(500);
-    constexpr uint32_t kLegTicks = 20 * 8;
+    const AirRules& air = balance_rules().air;
     const Fixed map_edge = pathfinding_.west_centre();
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.recon_flights) {
@@ -3356,7 +3353,7 @@ void Simulation::update_recon_flights() {
             continue;
         }
         if (!flight.on_station) {
-            if (!motion::within(flight.x - position->x, flight.y - position->y, kStationRadius)) continue;
+            if (!motion::within(flight.x - position->x, flight.y - position->y, air.recon_station_radius)) continue;
             flight.on_station = true;
             flight.next_leg_tick = tick_;
         }
@@ -3367,8 +3364,9 @@ void Simulation::update_recon_flights() {
         } else if (tick_ >= flight.next_leg_tick) {
             constexpr std::array<std::array<int, 2>, 4> kLegs{{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}};
             const auto& leg = kLegs[static_cast<size_t>(flight.leg++ % 4)];
-            move_unit(plane, flight.x + Fixed::from_int(500 * leg[0]), flight.y + Fixed::from_int(500 * leg[1]));
-            flight.next_leg_tick = tick_ + kLegTicks;
+            move_unit(plane, flight.x + Fixed::from_int(air.recon_leg_meters * leg[0]),
+                      flight.y + Fixed::from_int(air.recon_leg_meters * leg[1]));
+            flight.next_leg_tick = tick_ + air.recon_leg_ticks;
         }
     }
     for (const auto plane : finished) orders_.recon_flights.erase(plane);
@@ -3421,10 +3419,9 @@ bool Simulation::begin_airfield_return(EntityId entity) {
 void Simulation::update_air_discipline() {
     // Send a plane home while it still has the fuel (and airframe hours) to
     // get there, with a margin for the leg it flies before the order lands.
-    constexpr Fixed kReserveDistance = Fixed::from_int(300);
-    constexpr int kPatternSeconds = 65, kReserveSeconds = 5, kMostApproachSpeed = 120;
+    const AirRules& air = balance_rules().air;
     // The sums are single precision, as they have always been: they decide the tick a plane turns.
-    const legacy::Single reserve_fraction = legacy::Single::from_ratio(11, 10);
+    const legacy::Single reserve_fraction = legacy::Single::from_ratio(air.return_reserve_factor.raw(), Amount::kOneRaw);
     for (const auto plane : component_manager_.entities_with<Aircraft>(entity_manager_.get_entities())) {
         const auto* aircraft = component_manager_.get_component<Aircraft>(plane);
         const auto* position = component_manager_.get_component<Position>(plane);
@@ -3439,11 +3436,11 @@ void Simulation::update_air_discipline() {
         const auto distance = legacy::Single::from_fixed(motion::length(
             transport::single_rounded(ax) - position->x, transport::single_rounded(ay) - position->y));
         const legacy::Single cruise = legacy::Single::from_fixed(aircraft->cruise_speed);
-        const legacy::Single most = transport::single_whole(kMostApproachSpeed);
+        const legacy::Single most = transport::single_whole(air.return_approach_speed);
         const legacy::Single approach = most < cruise ? most : cruise;
-        const legacy::Single seconds = (distance + legacy::Single::from_fixed(kReserveDistance)) / approach +
-                                       transport::single_whole(kPatternSeconds);
-        const legacy::Single with_margin = seconds * reserve_fraction + transport::single_whole(kReserveSeconds);
+        const legacy::Single seconds = (distance + legacy::Single::from_fixed(air.return_reserve_distance)) / approach +
+                                       transport::single_whole(air.return_pattern_seconds);
+        const legacy::Single with_margin = seconds * reserve_fraction + transport::single_whole(air.return_reserve_seconds);
         const Fixed reserve = with_margin.to_fixed();
         const bool low_fuel = aircraft->fuel <= mow::sim::times(aircraft->fuel_consumption_rate, reserve);
         const bool low_material = aircraft->material_consumption_rate > Amount::zero() &&
@@ -4263,7 +4260,7 @@ bool Simulation::select_reinforcement_delivery_zone(FactionId player, Fixed x, F
     if (player != reinforcement_delivery_.owner()) return false;
     Fixed airfield_x, airfield_y;
     if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
-                                                                    kAirfieldPickReach, airfield_x, airfield_y)) {
+                                                                    balance_rules().reinforcement.airfield_pick_reach, airfield_x, airfield_y)) {
         reinforcement_delivery_.require_airfield_selection();
         return false;
     }

@@ -1,3 +1,4 @@
+#include "data/balance_rules.hpp"
 #include "logistics/logistics.hpp"
 
 #include <algorithm>
@@ -157,7 +158,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     // Reserve, speed and time are single-precision sums: the flight time decides the airborne-time
     // test above to the tick, and the costs are the rates over the same figure.
     const legacy::Single distance = legacy::Single::from_fixed(travel_distance) +
-                                    legacy::Single::from_fixed(SAFE_RETURN_DISTANCE_RESERVE);
+                                    legacy::Single::from_fixed(balance_rules().air.safe_return_distance_reserve);
     const legacy::Single seconds = distance / legacy::Single::from_fixed(aircraft->cruise_speed);
     estimate.distance = distance.to_fixed();
     estimate.flight_time_ms = (seconds * legacy::Single::from_int(1000)).to_fixed();
@@ -980,7 +981,7 @@ void LogisticsManager::update_flight_deck_operations() {
                 ? Aircraft::Status::TAKING_OFF
                 : Aircraft::Status::LANDING;
             aircraft->queue_slot = -1;
-            operations.active.push_back({aircraft_id, type, RUNWAY_OPERATION_TICKS});
+            operations.active.push_back({aircraft_id, type, balance_rules().air.runway_operation_ticks});
         }
         update_queue_slots(operations);
         sync_carrier_diagnostics(facility_id, operations);

@@ -24,7 +24,7 @@ public:
     void spawn(Fixed x, Fixed y, Fixed vel_x, Fixed vel_y, Fixed speed,
                Amount damage, Fixed aoe_radius, std::uint32_t lifetime_ticks, FactionId faction_id,
                bool hits_ground = true, bool hits_air = false,
-               Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS);
+               Fixed max_target_altitude = default_weapon_ceiling());
     
     void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
     

@@ -6,9 +6,9 @@
 
 namespace rts {
 
-// A weapon reaches this altitude unless its unit data says otherwise. Ordinary
-// aircraft fly below it; only strategic recon flies above it.
-inline constexpr Fixed DEFAULT_WEAPON_CEILING_METERS = Fixed::from_int(15000);
+// A weapon reaches this altitude unless its unit data says otherwise (balance.json,
+// weapons.default_ceiling_m). Ordinary aircraft fly below it; only strategic recon flies above it.
+Fixed default_weapon_ceiling();
 
 struct Weapon {
     Amount damage;
@@ -24,7 +24,7 @@ struct Weapon {
     bool hits_ground = true;
     bool hits_air = false;
     // Highest target altitude this weapon can engage, in metres.
-    Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
+    Fixed max_target_altitude = default_weapon_ceiling();
 };
 
 } // namespace rts

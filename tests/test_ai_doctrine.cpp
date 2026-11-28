@@ -129,7 +129,7 @@ TEST(ai_styles_and_difficulties_load_from_data) {
     verify(doctrine("swarm").paradrop_stick > doctrine("balanced").paradrop_stick &&
            doctrine("balanced").paradrop_stick > doctrine("turtle").paradrop_stick, "swarm drops the biggest stick and turtle the smallest");
     for (const auto& style : catalog.doctrines) {
-        verify(style.paradrop_stick >= 1 && style.paradrop_stick <= Simulation::kMaxParadropStick, "every style's stick is within the native limit");
+        verify(style.paradrop_stick >= 1 && style.paradrop_stick <= balance_rules().transport.max_paradrop_stick, "every style's stick is within the native limit");
     }
 }
 

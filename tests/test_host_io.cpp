@@ -127,6 +127,7 @@ TEST(the_terrain_takes_a_heightfield_definition_without_any_file) {
 
 TEST(the_content_definitions_read_the_data_through_the_host_and_refuse_bad_files) {
     RestoreFileHost restore;
+    const std::string balance_figures = read_game_data("balance.json");
     MemoryHost memory;
     set_host_io(&memory);
     content::install_content_definitions();
@@ -141,6 +142,7 @@ TEST(the_content_definitions_read_the_data_through_the_host_and_refuse_bad_files
     memory.files["memory/research_projects.json"] = "{";
     check(refusal([&] { source.research_projects(); }) == "Failed to parse JSON from memory/research_projects.json", "research");
     memory.files["memory/unit_faction_stats.json"] = "{\"unit_types\": [1e400]}";
+    memory.files["memory/balance.json"] = balance_figures;
     check(refusal([&] { source.unit_catalog(); }) == "Unit data is not valid JSON", "a number too large to read spoils the file");
 
     // Road figures: what is given is held within limits, and anything unusable keeps the built-in one.

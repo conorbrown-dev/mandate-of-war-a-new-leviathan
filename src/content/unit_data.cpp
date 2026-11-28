@@ -48,7 +48,7 @@ const Number& zero() { static const Number value = Number::whole(0); return valu
 Number whole_number(std::int64_t value) { return Number::whole(value); }
 const Number& half() { static const Number value = Number::parse("0.5").value(); return value; }
 
-UnitPrototype parse_unit_prototype(const JsonValue& obj) {
+UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& balance) {
     auto name_opt = obj.get("name");
     auto type_opt = obj.get("type");
     auto faction_opt = obj.get("faction");
@@ -166,6 +166,7 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj) {
                         combat::data_seconds(amount(weapon_number("fire_rate"))),
                         geometry(weapon_number("projectile_speed")), geometry(weapon_number("aoe_radius")),
                         geometry(weapon_number("lead_bias"))};
+    prototype.weapon.max_target_altitude = balance.weapons.default_ceiling;
     prototype.weapon.damage = amount(weapon_number("damage"));
     // "targets": which domains the weapon can engage, as real systems do. A
     // tank gun cannot engage a jet; a surface-to-air missile cannot engage a tank.
@@ -300,6 +301,10 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj) {
 } // namespace
 
 UnitCatalog parse_unit_catalog(const std::string& json) {
+    return parse_unit_catalog(json, parse_balance_rules(read_game_data("balance.json")));
+}
+
+UnitCatalog parse_unit_catalog(const std::string& json, const BalanceRules& balance) {
     auto parsed = data::JsonParser::parse(json);
     if (!parsed) {
         throw std::runtime_error("Unit data is not valid JSON");
@@ -317,7 +322,7 @@ UnitCatalog parse_unit_catalog(const std::string& json) {
         if (proto_obj.type() != JsonValue::Type::Object) {
             throw std::runtime_error("Invalid unit prototype at index " + std::to_string(i));
         }
-        auto proto = parse_unit_prototype(proto_obj);
+        auto proto = parse_unit_prototype(proto_obj, balance);
         if (prototypes.count(proto.type) > 0 || !keys.insert(proto.key).second) {
             throw std::runtime_error("Duplicate unit id or key: " + proto.key);
         }

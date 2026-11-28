@@ -76,8 +76,9 @@ struct WeaponProfile {
     Fixed lead_bias;
     bool hits_ground = true;
     bool hits_air = false;
-    // Highest target altitude, in metres, this weapon can engage.
-    Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
+    // Highest target altitude, in metres, this weapon can engage. The unit reader gives every
+    // prototype one: the data's, or the balance figures' default ceiling.
+    Fixed max_target_altitude;
 };
 
 // Money, health, stores and rates are the data's decimal figures (Amount). Lengths, speeds and

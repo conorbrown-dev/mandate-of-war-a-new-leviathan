@@ -189,7 +189,7 @@ TEST(road_and_rail_forces_launch_and_are_due_on_the_same_ticks) {
         yard.renew(faction);
         set_route(yard.simulation, faction, Simulation::GroundTransport::ROAD, route[0], route[1], route[2], route[3]);
         const float measured = old_length(route[0], route[1], route[2], route[3]);
-        for (int queued = 0; queued < Simulation::kMaxInboundForces; ++queued) {
+        for (int queued = 0; queued < balance_rules().transport.max_inbound_forces; ++queued) {
             const UnitType type = types[static_cast<std::size_t>(queued) % types.size()];
             verify(yard.simulation.order_delivery_via(faction, type, Simulation::GroundTransport::ROAD), "ordered by road");
             const Due got{yard.after(yard.newest().launch_tick), yard.after(yard.newest().arrive_tick)};
@@ -303,7 +303,7 @@ TEST(paradrops_launch_and_are_first_estimated_on_the_same_ticks) {
         std::size_t next = 0;
         for (const float x : points) {
             const UnitType type = drops[next++ % drops.size()];
-            if (range.simulation.inbound_count(faction) >= Simulation::kMaxInboundForces) break;
+            if (range.simulation.inbound_count(faction) >= balance_rules().transport.max_inbound_forces) break;
             verify(range.simulation.order_paradrop(faction, type, fx(x), fx(50.0f), 1),
                    "the drop at " + std::to_string(x) + ": " + range.simulation.paradrop_refusal(faction, type, fx(x), fx(50.0f), 1));
             const auto& force = range.simulation.inbound_forces().back();

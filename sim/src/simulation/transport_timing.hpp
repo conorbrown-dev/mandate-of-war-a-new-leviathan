@@ -9,20 +9,19 @@
 
 #include <cstdint>
 
+#include "data/balance_rules.hpp"
 #include "mow/sim/fixed.hpp"
 #include "mow/sim/ticks.hpp"
 #include "simulation/legacy_single.hpp"
 
 namespace rts::transport {
 
-// An airlift flies for this long after the unit is built.
-inline constexpr std::uint32_t kTransitSeconds = 20;
-// How long a paratrooper is under canopy.
-inline constexpr std::uint32_t kParachuteSeconds = 12;
-inline constexpr std::uint32_t kParachuteTicks = kParachuteSeconds * mow::sim::kTicksPerSecond;
-// Each order already on a road or rail route, and each full ship already ordered, puts the next
-// one's departure back this much.
-inline constexpr std::uint32_t kDepartureSpacingSeconds = 8;
+// The airlift's flight, the time under canopy and the spacing of departures are
+// data/balance.json's (transport), in whole seconds.
+// How long a paratrooper is under canopy, in ticks.
+inline std::uint32_t parachute_ticks() {
+    return static_cast<std::uint32_t>(balance_rules().transport.parachute_seconds) * mow::sim::kTicksPerSecond;
+}
 
 // A build time arrives as the data's seconds in single precision (UnitPrototype). A speed arrives
 // as the unit's Fixed, which for every shipped ship and aircraft is the data's figure exactly
@@ -52,18 +51,18 @@ struct Schedule {
 };
 
 // Built, then flown in.
-inline std::uint32_t airlift_ticks(legacy::Single build) { return ticks_for(build + single_whole(kTransitSeconds)); }
+inline std::uint32_t airlift_ticks(legacy::Single build) { return ticks_for(build + single_whole(balance_rules().transport.airlift_seconds)); }
 
 // By road or rail: built, held back behind the `queued` orders already on this route, then the
 // route at its speed in whole metres a second.
 inline Schedule overland(legacy::Single build, int queued, mow::sim::Fixed length, std::int64_t speed) {
-    const legacy::Single departure = build + single_whole(std::int64_t{queued} * kDepartureSpacingSeconds);
+    const legacy::Single departure = build + single_whole(std::int64_t{queued} * balance_rules().transport.departure_spacing_seconds);
     return {ticks_for(departure), ticks_for(departure + legacy::Single::from_fixed(length) / single_whole(speed))};
 }
 
 // By sea: built, held back behind the `ships_ahead` full ships already ordered, then the lane.
 inline Schedule by_sea(legacy::Single build, int ships_ahead, mow::sim::Fixed lane, legacy::Single ship_speed) {
-    const legacy::Single departure = build + single_whole(std::int64_t{ships_ahead} * kDepartureSpacingSeconds);
+    const legacy::Single departure = build + single_whole(std::int64_t{ships_ahead} * balance_rules().transport.departure_spacing_seconds);
     return {ticks_for(departure), ticks_for(departure + legacy::Single::from_fixed(lane) / ship_speed)};
 }
 
@@ -73,13 +72,13 @@ inline Schedule paradrop(legacy::Single build, mow::sim::Fixed drop_x, legacy::S
                          legacy::Single aircraft_speed) {
     legacy::Single run = legacy::Single::from_fixed(drop_x) - entry_x - legacy::Single::from_fixed(release);
     if (run < legacy::Single()) run = legacy::Single();
-    return {ticks_for(build), ticks_for(build + run / aircraft_speed + single_whole(kParachuteSeconds))};
+    return {ticks_for(build), ticks_for(build + run / aircraft_speed + single_whole(balance_rules().transport.parachute_seconds))};
 }
 
 // A drop in the air, `distance` from its zone and not yet over it: the rest of the flight to the
 // release point, then the canopy.
 inline std::uint32_t drop_flight_ticks(legacy::Single distance, mow::sim::Fixed release, legacy::Single aircraft_speed) {
-    return ticks_for((distance - legacy::Single::from_fixed(release)) / aircraft_speed + single_whole(kParachuteSeconds));
+    return ticks_for((distance - legacy::Single::from_fixed(release)) / aircraft_speed + single_whole(balance_rules().transport.parachute_seconds));
 }
 
 // A cargo ship under way, `distance` from the berth, which it has reached at `reach`.

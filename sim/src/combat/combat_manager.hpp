@@ -97,7 +97,7 @@ public:
         EntityId explicit_target = 0,
         bool hits_ground = true,
         bool hits_air = false,
-        Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS
+        Fixed max_target_altitude = default_weapon_ceiling()
     );
     
     FireSolution calculate_fire_solution(

@@ -642,7 +642,7 @@ TEST(a_delivered_unit_pays_once_waits_out_its_flight_and_lands_at_the_site) {
     const float price = before - front.materials();
     verify(price > 0.0f && front.simulation.inbound_count(FactionId::ELITE_PRECISION) == 1, "it was paid for and is in transit");
     const float build_and_flight = fl(get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).build_time_seconds.to_fixed()) +
-                                   static_cast<float>(Simulation::kTransitSeconds);
+                                   static_cast<float>(balance_rules().transport.airlift_seconds);
     const int ticks = static_cast<int>(std::ceil(build_and_flight * 20.0f));
     for (int tick = 0; tick < ticks - 2; ++tick) front.simulation.step();
     verify(front.tanks() == units_before, "the unit has not landed before its flight is over");
@@ -926,7 +926,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
         if (!drop.scout_cars().empty()) landed_tick = elapsed;
     }
     verify(released_tick > 0 && cargo_aircraft() == 0, "the aircraft release their loads over the zone and leave");
-    const int canopy = static_cast<int>(Simulation::kParachuteTicks);
+    const int canopy = static_cast<int>(transport::parachute_ticks());
     verify(landed_tick - released_tick >= canopy - 1 && landed_tick - released_tick <= canopy + 2,
            "the first lands after its time under canopy, not before");
     verify(std::abs(static_cast<float>(landed_tick) / 20.0f - seconds) < seconds * 0.1f, "close to the time Strategic Command gave");
@@ -939,7 +939,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
     for (size_t first = 0; first < landed.size(); ++first) {
         const float x = fl(simulation.get_unit_x(landed[first]));
         const float y = fl(simulation.get_unit_y(landed[first]));
-        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= fl(Simulation::kParadropScatterMeters) + 1.0f, "each lands around the drop point");
+        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= fl(balance_rules().transport.paradrop_scatter) + 1.0f, "each lands around the drop point");
         for (size_t second = first + 1; second < landed.size(); ++second) {
             nearest_pair = std::min(nearest_pair, std::hypot(x - fl(simulation.get_unit_x(landed[second])), y - fl(simulation.get_unit_y(landed[second]))));
         }
@@ -963,10 +963,10 @@ TEST(a_paradrop_stick_is_validated_priced_per_unit_and_holds_a_cap_slot_each) {
     const float x = DropFront::kDropX;
     const float y = DropFront::kDropY;
     verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), 0) == "BAD STICK SIZE", "an empty stick is refused");
-    verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), Simulation::kMaxParadropStick + 1) == "BAD STICK SIZE", "an oversized stick is refused");
-    verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), Simulation::kMaxParadropStick).empty(), "a full stick is allowed");
+    verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), balance_rules().transport.max_paradrop_stick + 1) == "BAD STICK SIZE", "an oversized stick is refused");
+    verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), balance_rules().transport.max_paradrop_stick).empty(), "a full stick is allowed");
     verify(simulation.issue_paradrop_command(elite, kScoutCar, fx(x), fx(y), 0) == 0 &&
-           simulation.issue_paradrop_command(elite, kScoutCar, fx(x), fx(y), Simulation::kMaxParadropStick + 1) == 0, "and an absurd stick never becomes an order");
+           simulation.issue_paradrop_command(elite, kScoutCar, fx(x), fx(y), balance_rules().transport.max_paradrop_stick + 1) == 0, "and an absurd stick never becomes an order");
     const float price = fl(simulation.production_manager().get_unit_metal_cost(elite, kScoutCar));
 
     // The price is per unit, and a stick the side cannot pay for is refused whole.
@@ -1024,7 +1024,7 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
     for (size_t first = 0; first < landed.size(); ++first) {
         const float x = fl(simulation.get_unit_x(landed[first]));
         const float y = fl(simulation.get_unit_y(landed[first]));
-        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= fl(Simulation::kParadropScatterMeters) + 1.0f, "each lands around the drop point");
+        verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= fl(balance_rules().transport.paradrop_scatter) + 1.0f, "each lands around the drop point");
         for (size_t second = first + 1; second < landed.size(); ++second) {
             nearest_pair = std::min(nearest_pair, std::hypot(x - fl(simulation.get_unit_x(landed[second])), y - fl(simulation.get_unit_y(landed[second]))));
         }

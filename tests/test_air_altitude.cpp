@@ -58,7 +58,7 @@ TEST(strategic_recon_unit_data_flies_above_the_default_ceiling) {
     const auto& recon = prototypes.at(STRATEGIC_RECON);
     require(recon.is_aircraft && recon.recon_loiter_ticks > 0, "strategic recon is a flight-plan recon plane");
     require(recon.flight_altitude == Fixed::from_int(24000), "strategic recon cruises at 24,000 m");
-    require(recon.flight_altitude > DEFAULT_WEAPON_CEILING_METERS, "strategic recon flies above the default weapon ceiling");
+    require(recon.flight_altitude > default_weapon_ceiling(), "strategic recon flies above the default weapon ceiling");
     require(prototypes.at(LONGSIGHT_RECON).flight_altitude == DEFAULT_FLIGHT_ALTITUDE_METERS,
             "ordinary recon keeps the default altitude");
     require(prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.hits_air &&

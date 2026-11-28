@@ -66,8 +66,6 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    // A unit alone takes a neutral point in about this long; more take it that many times faster.
-    static constexpr int kCaptureSecondsPerUnit = 5;
     static constexpr uint32_t kMostHoldTicks = 1000000000u;
 
     // `hold_duration_ticks` is how long all the points must be held to win: 1 to kMostHoldTicks.

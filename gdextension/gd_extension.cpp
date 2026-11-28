@@ -1465,7 +1465,7 @@ public:
     }
 
     // Empty when this unit can be dropped at this point now, else why not.
-    // `count` is the stick size, 1 to Simulation::kMaxParadropStick.
+    // `count` is the stick size, 1 to balance_rules().transport.max_paradrop_stick.
     String paradrop_refusal(int64_t faction_id, int64_t unit_type, double x, double y, int64_t count = 1) const {
         if (faction_id < 0 || faction_id > 2 || unit_type < 0 || unit_type > 255) return String("UNKNOWN UNIT");
         const int stick = static_cast<int>(std::clamp<int64_t>(count, -1, 255));

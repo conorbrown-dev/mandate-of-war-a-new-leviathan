@@ -460,9 +460,8 @@ public:
         Fixed entry_x, entry_y;
         Fixed terminal_x, terminal_y;
     };
-    // The timings are in transport_timing.hpp.
-    static constexpr uint32_t kTransitSeconds = transport::kTransitSeconds;
-    static constexpr int kMaxInboundForces = 24;
+    // The timings are in transport_timing.hpp; the figures (flight times, the most forces a side
+    // may have in the air, paradrop and sea-lane reaches, ship capacity) are balance.json's.
     void set_forces_by_transport(bool enabled) { forces_by_transport_ = enabled; }
     // Ground vehicles draw fuel from their side's store as they drive, at the
     // unit data's fuel_per_km. A vehicle whose side cannot pay for the next
@@ -507,18 +506,13 @@ public:
     // so a shipment order is recorded and plays back like any other order.
     static constexpr uint32_t FUEL_SHIPMENT_ORDER_FLAG = 0x10000000u;
     size_t issue_fuel_shipment_command(FactionId faction, bool by_sea = false);
-    static constexpr uint32_t kParachuteTicks = transport::kParachuteTicks;
-    // The cargo aircraft releases the drop when it is this close to the zone.
-    static constexpr Fixed kParadropReleaseRadius = Fixed::from_int(100);
     // Drops lost because their aircraft was shot down, since the match began.
     int paradrops_lost(FactionId faction) const { return paradrops_lost_[static_cast<size_t>(faction)]; }
     // The side's unarmed cargo aircraft, which flies shipments and drops in.
     std::optional<UnitType> cargo_aircraft_type(FactionId faction) const;
-    static constexpr Fixed kParadropScatterMeters = Fixed::from_int(150);
-    // A stick is up to this many of one unit in a single sortie. Each pays the
+    // A stick is up to balance.json's max_paradrop_stick of one unit in a single sortie. Each pays the
     // catalog price and holds a unit-cap slot from the order; the one aircraft
     // carries them all, so shooting it down loses the whole stick.
-    static constexpr int kMaxParadropStick = 6;
     // The stick size rides in bits 8 to 15 of a paradrop order, the unit type
     // in the low byte. Zero there means one unit, as orders recorded before
     // sticks existed read.
@@ -561,11 +555,8 @@ public:
     size_t issue_naval_command(FactionId faction, UnitType type);
     // Cargo ships shot down on their way, since the match began.
     int ships_lost(FactionId faction) const { return ships_lost_[static_cast<size_t>(faction)]; }
-    static constexpr Fixed kSeaLaneClearance = Fixed::from_int(700);
-    // A cargo ship carries up to this many orders for the same port. Orders
-    // placed within kConvoyWindowTicks of its departure share its hold.
-    static constexpr int kShipCapacity = 4;
-    static constexpr uint32_t kConvoyWindowTicks = 12 * mow::sim::kTicksPerSecond;
+    // A cargo ship carries up to balance.json's ship_capacity orders for the same port. Orders
+    // placed within the convoy window of its departure share its hold.
     const std::vector<InboundForce>& inbound_forces() const { return inbound_forces_; }
 
     // Arms the win condition: a side loses when its command post is destroyed.

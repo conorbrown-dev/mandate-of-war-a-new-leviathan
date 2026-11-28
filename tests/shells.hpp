@@ -8,7 +8,7 @@
 #include "fx.hpp"
 
 // The tick of its flight on which a shell that lasts this long expires, counted as the game has
-// always counted it: 0.05f added each tick, so 3 s is the 61st (combat::kShellLifetimeTicks).
+// always counted it: 0.05f added each tick, so 3 s is the 61st (combat::shell_lifetime_ticks()).
 inline std::uint32_t flight_ticks(float seconds) {
     float alive = 0.0f;
     std::uint32_t ticks = 0;

@@ -19,6 +19,7 @@
 
 #include <cstdint>
 
+#include "data/balance_rules.hpp"
 #include "mow/sim/amount.hpp"
 #include "mow/sim/fixed.hpp"
 #include "simulation/legacy_single.hpp"
@@ -28,9 +29,10 @@ namespace rts::combat {
 // An hour of ticks: no reload is longer, and a nonsense value cannot loop for ever.
 inline constexpr std::uint32_t kMostTimerTicks = 72000;
 
-// The tick of its flight on which a shell expires (it moves on the ones before): the count of
-// 0.05 first reaches 3 s on the 61st.
-inline constexpr std::uint32_t kShellLifetimeTicks = 61;
+// How many ticks a shell flies at most: one more than its nominal flight time (balance.json,
+// weapons.shell_flight_seconds), because the float countdown made a 3 s shell expire on its 61st
+// tick, and the user chose to keep that.
+inline std::uint32_t shell_lifetime_ticks() { return balance_rules().weapons.shell_flight_ticks + 1; }
 
 // A time in seconds as unit data writes it (up to six decimals), as single precision holds it:
 // what the old countdown started from.

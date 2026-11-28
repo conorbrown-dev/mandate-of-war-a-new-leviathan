@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "data/definition_source.hpp"
+#include "ecs/components/weapon.hpp"
 
 namespace rts {
 
@@ -66,5 +67,7 @@ const BalanceRules& balance_rules() {
     }();
     return rules;
 }
+
+Fixed default_weapon_ceiling() { return balance_rules().weapons.default_ceiling; }
 
 }  // namespace rts

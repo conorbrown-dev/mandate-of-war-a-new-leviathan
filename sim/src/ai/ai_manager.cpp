@@ -725,8 +725,9 @@ void AIManager::produce_for_assault(EntityId base) {
     // the air route is nearly full.
     if (simulation_->needs_delivery(choice) && simulation_->sea_delivery_refusal(state_.faction_id, choice, 0).empty()) {
         const bool air_open = simulation_->delivery_refusal(state_.faction_id, choice).empty();
-        constexpr int kAirQueueBeforeSea = Simulation::kMaxInboundForces - 2;
-        if ((!air_open && !airfield_expected()) || simulation_->inbound_count(state_.faction_id) >= kAirQueueBeforeSea) {
+        const int air_queue_before_sea =
+            balance_rules().transport.max_inbound_forces - balance_rules().ai.air_queue_headroom;
+        if ((!air_open && !airfield_expected()) || simulation_->inbound_count(state_.faction_id) >= air_queue_before_sea) {
             if (simulation_->issue_sea_delivery_command(state_.faction_id, choice, 0) > 0) {
                 ++state_.sea_orders;
                 ++state_.mixed_cursor;
@@ -769,7 +770,7 @@ void AIManager::order_paradrop(EntityId base) {
             const Fixed x = transport::single_rounded(at.x + mow::sim::cos(bearing) * kDropOffset);
             const Fixed y = transport::single_rounded(at.y + mow::sim::sin(bearing) * kDropOffset);
             const Amount price = simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
-            for (int stick = std::min(state_.doctrine.paradrop_stick, Simulation::kMaxParadropStick); stick >= 1; --stick) {
+            for (int stick = std::min(state_.doctrine.paradrop_stick, balance_rules().transport.max_paradrop_stick); stick >= 1; --stick) {
                 // A bigger stick must not eat the money a fuel shipment is waiting for.
                 if (stick > 1 && holding_for_fuel(price * stick)) continue;
                 if (!simulation_->paradrop_refusal(state_.faction_id, *scout, x, y, stick).empty()) continue;

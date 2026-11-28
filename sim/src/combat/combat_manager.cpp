@@ -376,7 +376,7 @@ void CombatManager::resolve_fire(
                     const auto spawned_before = projectile_manager_.total_spawned();
                     projectile_manager_.spawn(
                         at_x, at_y, vel_x, vel_y, fire.projectile_speed,
-                        fire.damage, fire.aoe_radius, combat::kShellLifetimeTicks, faction->faction_id,
+                        fire.damage, fire.aoe_radius, combat::shell_lifetime_ticks(), faction->faction_id,
                         weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
                     );
                     

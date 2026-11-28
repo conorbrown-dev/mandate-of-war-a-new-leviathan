@@ -1,4 +1,5 @@
 #include "simulation/reinforcement_delivery.hpp"
+#include "data/balance_rules.hpp"
 #include "simulation/number_types.hpp"
 
 
@@ -63,6 +64,8 @@ bool ReinforcementDelivery::update() {
 }
 
 void ReinforcementDelivery::reset() {
+    const ReinforcementRules& rules = balance_rules().reinforcement;
+    package_ = {rules.unit_type, rules.material_cost, rules.delivery_ticks};
     state_ = ReinforcementDeliveryState::INACTIVE;
     elapsed_ticks_ = 0;
     delivery_completed_ = false;

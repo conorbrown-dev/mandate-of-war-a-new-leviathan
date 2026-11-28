@@ -15,6 +15,9 @@ namespace rts {
 std::string read_game_data(const char* filename);
 
 // Parse the contents of a data file. These throw on invalid content.
+// A unit's figures the data leaves out are the balance figures' (unit_defaults, and the weapons'
+// default ceiling); the second form reads balance.json for them.
+UnitCatalog parse_unit_catalog(const std::string& json, const BalanceRules& balance);
 UnitCatalog parse_unit_catalog(const std::string& json);
 AIDoctrineCatalog parse_ai_doctrines(const std::string& json);
 // Every figure must be there, of its kind and inside its limits, and nothing else but a version

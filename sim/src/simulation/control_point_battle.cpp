@@ -1,4 +1,5 @@
 #include "simulation/control_point_battle.hpp"
+#include "data/balance_rules.hpp"
 #include "simulation/motion_math.hpp"
 
 #include <algorithm>
@@ -12,7 +13,7 @@ using legacy::Single;
 // second, times the tick's twentieth of a second, each rounded to single precision before they are
 // multiplied and the product rounded again.
 Single capture_per_unit_per_tick() {
-    return Single::from_ratio(1, ControlPointBattle::kCaptureSecondsPerUnit) *
+    return Single::from_ratio(1, balance_rules().control_points.capture_seconds_per_unit) *
            Single::from_ratio(1, mow::sim::kTicksPerSecond);
 }
 // Progress smaller than this on an empty point is what is left over from undoing it: nothing.

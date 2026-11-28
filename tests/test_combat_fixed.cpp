@@ -65,7 +65,7 @@ TEST(reloads_and_shell_flights_last_as_long_as_the_float_countdown_made_them) {
     for (const auto& [seconds, ticks] : played) {
         check(combat::reload_ticks(written(seconds)) == ticks, ("reload of " + std::to_string(seconds) + " s").c_str());
     }
-    check(combat::kShellLifetimeTicks == 61 && flight_ticks(3.0f) == combat::kShellLifetimeTicks,
+    check(combat::shell_lifetime_ticks() == 61 && flight_ticks(3.0f) == combat::shell_lifetime_ticks(),
           "a 3 s shell expires on its 61st tick");
     // Any value the data can write counts exactly as the old loop did, and so does any unit's
     // first-shot delay from it.

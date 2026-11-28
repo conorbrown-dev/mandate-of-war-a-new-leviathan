@@ -74,7 +74,8 @@ AIDoctrine parse_doctrine(const JsonValue& entry) {
     else if (preference == "mixed") doctrine.unit_preference = AIDoctrine::UnitPreference::MIXED;
     else throw std::runtime_error("ai_doctrines.json: " + where + " has unknown unit_preference " + preference);
     doctrine.scouts_wanted = whole(entry, "scouts_wanted", where, 0, 20);
-    // The native limit is Simulation::kMaxParadropStick (6); the simulation refuses more.
+    // The simulation drops no more than balance.json's max_paradrop_stick in one sortie; the AI asks for
+    // the smaller of the two.
     doctrine.paradrop_stick = whole(entry, "paradrop_stick", where, 1, 6);
     doctrine.first_recon_flight_ticks = ai_ticks(number(entry, "first_recon_flight_seconds", where, 0, 3600));
     doctrine.recon_flight_interval_ticks = ai_ticks(number(entry, "recon_flight_interval_seconds", where, 1, 3600));

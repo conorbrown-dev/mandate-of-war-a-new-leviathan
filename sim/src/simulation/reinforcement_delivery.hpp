@@ -14,10 +14,12 @@ namespace rts {
 
 enum class ReinforcementDeliveryState : uint8_t { INACTIVE = 0, READY = 1, SELECTED = 2, INCOMING = 3, COMPLETED = 4, REJECTED = 5 };
 
+// What a delivery brings, what it costs and how long it takes: balance.json's (reinforcement),
+// taken when the delivery is reset, as Simulation::start() does. Before that it is empty.
 struct ReinforcementPackage {
-    UnitType unit_type = UnitType::INDUSTRIAL_MBT;
-    Amount material_cost = Amount::from_int(260);
-    uint32_t delivery_ticks = 4 * mow::sim::kTicksPerSecond;
+    UnitType unit_type{};
+    Amount material_cost;
+    uint32_t delivery_ticks = 0;
 };
 
 class ReinforcementDelivery {

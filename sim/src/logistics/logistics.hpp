@@ -209,10 +209,8 @@ private:
     static bool has_safe_return_reserves(const Aircraft& aircraft, const SafeReturnEstimate& estimate);
     void apply_safe_return_diagnostics(Aircraft& aircraft, const SafeReturnEstimate& estimate) const;
 
-    static constexpr uint32_t RUNWAY_OPERATION_TICKS = mow::sim::kTicksPerSecond;
     static constexpr int FACILITY_LOOKUP_CELL_METRES = 128;
     static constexpr Fixed SAFE_RETURN_CACHE_DISTANCE = Fixed::from_int(25);
-    static constexpr Fixed SAFE_RETURN_DISTANCE_RESERVE = Fixed::from_int(25);
 
     // Counter for verification
     size_t crashed_aircraft_count_ = 0;
