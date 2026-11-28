@@ -1,7 +1,10 @@
 # Architecture audit (Phase 0)
 
 Written 2026-11-25 against `main` at `c059436`. Read-only: nothing was moved or
-changed to produce this. Everything below was found by reading the repository,
+changed to produce this. Sections 1 to 6 are kept as written then: their paths,
+line numbers and counts are those of that commit (the rules code has since moved
+from `src/` to `sim/src/`). Section 7 gives each finding's status today.
+Everything below was found by reading the repository,
 not assumed. Where a number is a count of grep matches it says so, because a
 match is not always a violation.
 
@@ -127,7 +130,7 @@ These are worth preserving; they make the migration cheaper than it looks.
 | 13 | Direct mutation from the bridge bypasses commands | In `gdextension/gd_extension.cpp` and called from `main.gd`: `create_unit_with_type` (main.gd:610, 615, 1956, 3029), `create_unit` (1915), `economy_add_resource_node` and `economy_assign_fuel_depot` (2017-2019), `add_public_road` (2621), `queue_road` (5024), `queue_faction_structure` (5146), `queue_faction_unit` (830), `destroy_resource_site` (2932, 2945), `set_game_speed` (3470) | A peer that does these locally will diverge from the other peers, and a replay will not contain them. Scenario set-up is a legitimate "tick 0" input but must be expressed as commands or as content, not as live calls. Several (`queue_*`, `destroy_resource_site`) are in-match actions and must become real commands. |
 | 14 | Game rules in GDScript | `main.gd:4590-4610` `_process_pending_build_order`: the engineer must be within 4 m of the site (`dx*dx+dz*dz > 16`) before the structure is queued in the sim. That is a rule and it lives in the view, so different clients would act differently. Also the build queue (`queued_build_orders`) and the "advance to next order" step in `main.gd:4620-4640` | Moves the decision of when an order takes effect out of the sim. Becomes a "move then build" order inside `mow_sim`. |
 | 15 | World generation in GDScript with Godot's RNG feeds the rules | `main.gd:2596-2625` builds the public road network (`RandomNumberGenerator`, seed `7700 + map_size_km`) and calls `add_public_road`; `main.gd:2658-2684` places generated settlements (seed `91000 + map_size_km`) | Godot's seeded generator is stable in practice, but this is a Godot facility deciding gameplay-relevant layout (roads change movement), and each peer would generate it independently from floats. Cosmetic uses (vegetation at 2766, 3908, 4007) are fine and stay in Godot. |
-| 16 | Balance numbers in code | Named constants: FOB costs (`simulation.cpp:1419-1420`: 500 metal, 250 energy), FOB build time (`territorial_control.cpp:522`: 10,000 ms), installation radius (`territorial_control.cpp:148`), claim radius 8 and extractor tolerance 5 (`production_manager.cpp:244-323`), runway operation time and safe-return reserve (`logistics.hpp:186-189`), default flight altitude 1,500 m (`factions.hpp:62`), default weapon ceiling 15,000 m (`weapon.hpp:9`), movement tuning (`movement_tuning.hpp`), AI thresholds in `ai_manager.cpp`. 38 named constants were found; inline numeric literals were not counted. In GDScript: `SKIRMISH_PRESENTATION_STARTING_MATERIALS := 5000.0` (`main.gd:5`) and the starting-fuel counterpart | The target keeps balance in data files. The unit table is already data; these are not. |
+| 16 | Balance numbers in code | *(Paths as on 2026-11-25; these files have moved under `sim/src/`: see section 7, row 16.)* Named constants: FOB costs (`simulation.cpp:1419-1420`: 500 metal, 250 energy), FOB build time (`territorial_control.cpp:522`: 10,000 ms), installation radius (`territorial_control.cpp:148`), claim radius 8 and extractor tolerance 5 (`production_manager.cpp:244-323`), runway operation time and safe-return reserve (`logistics.hpp:186-189`), default flight altitude 1,500 m (`factions.hpp:62`), default weapon ceiling 15,000 m (`weapon.hpp:9`), movement tuning (`movement_tuning.hpp`), AI thresholds in `ai_manager.cpp`. 38 named constants were found; inline numeric literals were not counted. In GDScript: `SKIRMISH_PRESENTATION_STARTING_MATERIALS := 5000.0` (`main.gd:5`) and the starting-fuel counterpart | The target keeps balance in data files. The unit table is already data; these are not. |
 | 17 | Command position encoding is limited and uses floats | `network/types.hpp:67-86`, `Simulation::issue_commands`: `round(value * scale)` into `int16_t`, scaled back with a float divide. Range at the default scale of 100 is plus or minus 327 m, with `command_position_scale_` adjustable per world | Round-trip through float is the only float in the command path. Commands should carry fixed-point or integer cell coordinates. Whether the current scale covers the 26 km maps was not verified. |
 | 18 | God object | `Simulation`: 767-line header, 5,652-line source, well over a hundred public members that mix commands, queries, scenario set-up, rendering, replay, networking | Not a rule violation by itself but it is what blocks the strangler migration; each rule slice must be cut out of it. |
 | 19 | Dead or misplaced code | `src/gdextension/` (not built), `src/render/` (dummy renderer; `AGENTS.md` says it is not real rendering), `test_dl.cpp`, `test_dl2.cpp` at the repository root | Remove or relocate before the layers are enforced. |
@@ -156,3 +159,36 @@ edits to `src/ai/ai_manager.cpp`, `src/combat/combat_manager.cpp`,
 on committed `main`, so it does not include that work. Those are exactly the
 files the migration will touch first, so they should be committed or merged
 before any code moves. Raised again in the migration plan.
+
+## 7. Status of each finding (2026-11-28, after step S27)
+
+Checked against the code on branch `arch-ecs-restructure`. "Resolved" means the
+finding no longer holds; step names are rows of `migration-plan.md`. The fuller
+list of what still breaks the rules is in `README.md`.
+
+| # | Status | What is true today |
+|---|---|---|
+| 1 | Resolved (S4 to S6) | The renderer is gone; `Simulation` has no `NetworkManager` or replay writer, only a `NetworkPort` pointer (`sim/src/simulation/network_port.hpp`). `simulation.hpp` still includes the simulation's own old snapshot type, `sim/src/network/portable_snapshot.hpp`. |
+| 2 | Resolved (S5) | Sockets and `ws2_32` are in `rts_network` (`src/network/`). |
+| 3 | Resolved (S6, S14a) | No clock under `sim/`. Tick timing is in `src/bridge/frame_clock.cpp`; clocks remain in `src/network/`. |
+| 4 | Partly (S14a, S23b) | `Simulation::step()` is one tick and timers are ticks. The accumulator is `bridge::FrameClock`. `Skirmish::update(float)` in `src/content/skirmish.cpp` is a second float accumulator. |
+| 5 | Partly (S15 to S24) | Rules use `Fixed`, `Amount` and ticks. Left: the kept single-precision outcomes, reproduced in whole numbers, and floating point in the old snapshot and command codec (`sim/src/network/types.hpp`, `portable_snapshot.{hpp,cpp}`). See `sim/purity_allowlist.txt`. |
+| 6 | Resolved for the rules (S15 to S24) | The one `<cmath>` include under `sim/` is in `sim/src/network/types.hpp`, for the old input-command codec, which only `tests/test_network.cpp` was found to call. |
+| 7 | Resolved (S8, S9, S25a) | No unordered container under `sim/`; the purity check refuses new ones. |
+| 8 | Resolved (S11, S24) | Every `std::sort` under `sim/src/` carries a `total-order` note (the check verifies the note, not the claim). The airfield exit candidates use `std::stable_sort`. |
+| 9 | Resolved (S7, S25a) | Data is read by `src/content/` and handed over through `DefinitionSource`. `sim/src/util/host_io.hpp` still declares file calls (the rules use it for logging only), and `host_io.cpp` uses `<cstdio>` to format messages. |
+| 10 | Partly (S9, S13) | All deciding state is written, read and hashed by `write_full_state`. It is still held by managers, plain state structs and `Simulation` members, not by components or declared world resources. |
+| 11 | Resolved for the new paths (S9 to S13, S27) | `full_state_hash()` covers the whole state. The partial `state_hash()`, `Skirmish::checksum()` and `NetworkManager`'s snapshot digest still exist. |
+| 12 | Open (waits for the bridge to use `mow_net`) | The old float portable snapshot is still used by `src/network/` and `src/replay/`. It is not the save format. |
+| 13 | Partly (S12a to S12j) | `BYPASS` is 0. 15 `DEBUG` bridge methods change the world directly, some called by `main.gd` in non-default modes; `Skirmish` still changes the world with direct calls; C++ hosts are not restricted. |
+| 14 | Partly (S12e, S12f) | The engineer's approach rule and build queue are in the simulation. Structure-site snapping and the pending-order overlap check (`_resolve_build_target`, `_build_site_occupied` in `godot/project/main.gd`) are still GDScript. |
+| 15 | Resolved (S12g to S12i) | Roads, villages and buildings come from `sim/src/simulation/world_layout.cpp` with `Pcg32`. Godot's generator remains for vegetation. |
+| 16 | Partly (S25b) | Most figures are in `data/balance.json`, declared in `sim/src/data/balance_rules.hpp`; the unused GDScript starting-resource constants are gone. Still in code: search and placement patterns, airfield approach and taxi geometry, `create_unit`'s placeholder body and weapon, unused logistics and territory figures, fallbacks for incomplete rosters, and `Skirmish`'s airbase figures (see the S25b row and `README.md`). The files this row names are now `sim/src/simulation/simulation.cpp`, `sim/src/ecs/components/territorial_control.cpp`, `sim/src/production/production_manager.cpp`, `sim/src/logistics/logistics.hpp`, `sim/src/ecs/components/factions.hpp`, `sim/src/ecs/components/weapon.hpp`, `sim/src/simulation/movement_tuning.hpp` and `sim/src/ai/ai_manager.cpp`; the old line numbers no longer apply. |
+| 17 | Partly (S24b-3 5C) | The command still carries two `int16` positions at 100 steps a metre (theatres of 327 m or less) or 1 (larger), so orders on larger maps are rounded to a metre. No floating point is used (`encode_command_steps` keeps the old rounding in whole numbers). The planned codec with raw `Fixed` values was not built. |
+| 18 | Open | `sim/src/simulation/simulation.hpp` is 846 lines and `simulation.cpp` 5,214. Files and wrappers moved out; the class was not broken up. |
+| 19 | Resolved (S4) | `src/gdextension/`, `src/render/` and `test_dl*.cpp` are deleted. Other stale material remains: `tests/economy/` and `tests/faction/` are built by nothing. |
+| 20 | Partly (S13a) | Runtime component type numbers are still given in first-use order, at most 64 (`sim/src/ecs/component_manager.hpp`). Saves and hashes use their own fixed list (`component_state.cpp`). |
+
+Since section 5 was written the build and tests have been run, and MSVC and GCC
+have been compared: both reproduce `tests/golden/scripted_match.hashes` (S27
+row). The infantry work of section 6 was merged before step S4.
