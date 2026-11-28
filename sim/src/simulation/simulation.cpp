@@ -9,6 +9,13 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "economy/site_status.hpp"
+#include "economy/site_capture_system.hpp"
+#include "economy/fuel_depot_capture_system.hpp"
+#include "economy/fuel_shipment_system.hpp"
+#include "economy/unit_slot_system.hpp"
+#include "economy/harvest_system.hpp"
+#include "production/construction_system.hpp"
 #include "combat/combat_system.hpp"
 #include "combat/casualty_system.hpp"
 #include "territory/control_point_system.hpp"
@@ -84,6 +91,13 @@ transport::TransportOrderWorld Simulation::transport_order_world() {
 transport::LaunchWorld Simulation::launch_world() { return {spawn_world(), movement_world()}; }
 transport::DeliverySystemWorld Simulation::delivery_system_world() {
     return {transport_, launch_world(), removal_world(), transport_view(), tick_};
+}
+
+economy::HarvestOrderWorld Simulation::harvest_order_world() {
+    return {production_manager_, component_manager_, fuel_, sites_, movement_world()};
+}
+economy::FuelOrderWorld Simulation::fuel_order_world() {
+    return {{fuel_, transport_view()}, production_manager_, launch_world()};
 }
 
 Simulation::Simulation() {
@@ -234,7 +248,16 @@ void Simulation::run_system(SystemId id) {
         case SystemId::Reinforcements:
             transport::reinforcement_system({delivery_rule_, reinforcement_delivery_, territorial_control_, grids_, spawn_world()});
             break;
-        case SystemId::FuelSupply: update_fuel_supply(); break;
+        case SystemId::SiteCaptures:
+            economy::site_capture_system({sites_, production_manager_, component_manager_, orders_});
+            break;
+        case SystemId::FuelDepotCaptures:
+            economy::fuel_depot_capture_system({fuel_, production_manager_, component_manager_, orders_, radio_event_world()});
+            break;
+        case SystemId::FuelShipments:
+            economy::fuel_shipment_system({fuel_, transport_, port_network_, territorial_control_, production_manager_,
+                                           removal_world()});
+            break;
         case SystemId::PowerWork:
             environment::power_work_system({power_grid_, power_work_, component_manager_, production_manager_, orders_});
             break;
@@ -254,7 +277,19 @@ void Simulation::run_system(SystemId id) {
         case SystemId::VisionRefresh: refresh_vision_when_due(); break;
         case SystemId::PlayerIntelligence: update_player_intelligence(); break;
         case SystemId::Logistics: logistics_phase(); break;
-        case SystemId::Economy: economy_phase(); break;
+        case SystemId::UnitSlots:
+            economy::unit_slot_system({roster_, component_manager_, entity_manager_, reinforcement_delivery_, transport_,
+                                       production_manager_});
+            break;
+        case SystemId::Production: production_manager_.update_all(); break;
+        // Needs the whole Simulation: RequisitionManager asks it which orders could be carried out.
+        case SystemId::Requisition: requisition_manager_.update(production_manager_, *this); break;
+        case SystemId::Harvest: economy::harvest_system(production_manager_, component_manager_, entity_manager_); break;
+        case SystemId::Construction:
+            construction::construction_system({production_manager_, sites_, terrain_, sight_, power_grid_, territorial_control_,
+                                               spawn_world(), movement_world()});
+            break;
+        case SystemId::Deliveries: transport::delivery_system(delivery_system_world()); break;
         case SystemId::Ai: if (ai_enabled_) ai_manager_->update(); break;
         case SystemId::MatchRecord: record_match_tick(); break;
         case SystemId::NetworkUpdate: if (network_) network_->end_tick(); break;
@@ -541,93 +576,6 @@ void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType un
     if (line_id == INVALID_ENTITY) return;
     
     production_manager_.queue_requisition(line_id, faction->faction_id, unit_type, x, y);
-}
-
-void Simulation::harvest_resource(EntityId entity, Fixed at_x, Fixed at_y) {
-    if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
-        // A depot changes hands when a unit reaches it, not when one is ordered to.
-        std::erase_if(fuel_.captures, [entity](const FuelCapture& capture) { return capture.unit == entity; });
-        std::erase_if(sites_.captures, [entity](const SiteCapture& capture) { return capture.unit == entity; });
-        if (component_manager_.get_component<Faction>(entity)) {
-            const auto& node = production_manager_.resource_nodes().at(depot);
-            fuel_.captures.push_back({entity, depot});
-            move_unit(entity, node.x, node.y);
-        }
-        return;
-    }
-    EntityId extractor_id, node_id;
-    if (!production_manager_.find_or_create_extractor(at_x, at_y, extractor_id, node_id)) {
-        return;
-    }
-    const auto* faction = component_manager_.get_component<Faction>(entity);
-    if (!faction || production_manager_.faction_line(faction->faction_id) == INVALID_ENTITY) return;
-    if (production_manager_.extractors().find(extractor_id) == production_manager_.extractors().end()) return;
-    // A field facility is a territorial objective. It changes hands when the
-    // unit reaches it (update_site_captures), and a redirected unit gives up.
-    std::erase_if(fuel_.captures, [entity](const FuelCapture& capture) { return capture.unit == entity; });
-    std::erase_if(sites_.captures, [entity](const SiteCapture& capture) { return capture.unit == entity; });
-    sites_.captures.push_back({entity, node_id, extractor_id});
-    move_unit(entity, at_x, at_y);
-}
-
-// Claiming a site reroutes its single shared Materials output to the
-// claimant's command storage.
-void Simulation::update_site_captures() {
-    std::erase_if(sites_.captures, [this](const SiteCapture& capture) {
-        const auto node = production_manager_.resource_nodes().find(capture.node);
-        const auto extractor = production_manager_.extractors().find(capture.extractor);
-        const auto* position = component_manager_.get_component<Position>(capture.unit);
-        const auto* faction = component_manager_.get_component<Faction>(capture.unit);
-        const auto* health = component_manager_.get_component<Health>(capture.unit);
-        if (node == production_manager_.resource_nodes().end() || extractor == production_manager_.extractors().end() ||
-            !position || !faction || (health && health->is_dead)) return true;
-        if (motion::within(node->second.x - position->x, node->second.y - position->y, balance_rules().economy.site_capture_radius)) {
-            extractor->second.storage_id = production_manager_.faction_line(faction->faction_id);
-            component_manager_.add_component(capture.unit, Harvester{capture.node, 0u, Amount::zero()});
-            return true;
-        }
-        const auto target = orders_.move_targets.find(capture.unit);
-        return target == orders_.move_targets.end() ||
-            !motion::within(node->second.x - target->second.arrival.x,
-                            node->second.y - target->second.arrival.y, balance_rules().economy.site_capture_radius);
-    });
-}
-
-std::vector<MaterialSiteStatus> Simulation::material_sites() const {
-    std::vector<MaterialSiteStatus> sites;
-    for (const auto& [id, node] : production_manager_.resource_nodes()) {
-        if (node.type == ResourceNode::Type::ENERGY) continue;
-        MaterialSiteStatus status{id, node.x, node.y};
-        for (const auto& [extractor_id, extractor] : production_manager_.extractors()) {
-            (void)extractor_id;
-            if (extractor.resource_node_id != id || extractor.storage_id == INVALID_ENTITY) continue;
-            for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
-                if (production_manager_.faction_line(static_cast<FactionId>(faction)) == extractor.storage_id) status.owner = static_cast<int>(faction);
-            }
-        }
-        for (const auto& capture : sites_.captures) {
-            const auto* faction = component_manager_.get_component<Faction>(capture.unit);
-            if (capture.node != id || !faction) continue;
-            status.capturing = true;
-            status.capturing_faction = static_cast<int>(faction->faction_id);
-        }
-        sites.push_back(status);
-    }
-    std::sort(sites.begin(), sites.end(), [](const auto& a, const auto& b) { return a.id < b.id; });   // total-order: one per node id
-    return sites;
-}
-
-bool Simulation::destroy_resource_site(EntityId entity, Fixed at_x, Fixed at_y) {
-    if (!component_manager_.get_component<Faction>(entity)) return false;
-    if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const auto& node = production_manager_.resource_nodes().at(depot);
-        if (!position || !motion::within(node.x - position->x, node.y - position->y,
-                                         balance_rules().fuel.depot_capture_radius)) {
-            return false;
-        }
-    }
-    return production_manager_.destroy_resource_site(at_x, at_y);
 }
 
 void Simulation::defend_area(EntityId entity, Fixed spot_x, Fixed spot_y) {
@@ -1379,142 +1327,6 @@ void Simulation::logistics_phase() {
     }
 }
 
-void Simulation::economy_phase() {
-     refresh_unit_counts();
-     for (size_t index = 0; index < FACTION_COUNT; ++index) {
-         const auto faction = static_cast<FactionId>(index);
-         // An inbound delivery was paid for, so production must leave it a slot.
-         const int reserved = (reinforcement_delivery_.state() == ReinforcementDeliveryState::INCOMING &&
-             reinforcement_delivery_.owner() == faction ? 1 : 0) + inbound_unit_count(faction);
-         production_manager_.set_unit_slots(faction, unit_cap_per_player() - roster_.counts[index] - reserved);
-     }
-     production_manager_.update_all();
-     requisition_manager_.update(production_manager_, *this);
-     update_harvesters();
-    
-    // Spawn units for completed constructions
-    auto& completed = production_manager_.get_completed_constructions();
-    for (size_t index = 0; index < completed.size(); ++index) {
-        const auto& comp = completed[index];
-        if (comp.is_structure && comp.structure_type == EARTHWORKS_JOB) {
-            for (const auto& claim : sites_.claims) {
-                if (claim.x == comp.x && claim.y == comp.y) {
-                    terrain_.flatten_rect(claim.x, claim.y, claim.half_x, claim.half_y, claim.pad_height);
-                    break;
-                }
-            }
-            continue;
-        }
-        if (comp.is_structure) {
-			// Block the same footprint placement claimed, then move out any ground
-			// unit standing on it: pathfinding cannot start from a blocked cell.
-			const StructureSiteRules rules = structure_site_rules(comp.structure_type);
-			constexpr Fixed kUnknownHalf = Fixed::from_int(30);
-			const Fixed half_width = rules.footprint_x > Fixed::zero() ? rules.footprint_x / Fixed::from_int(2) : kUnknownHalf;
-			const Fixed half_height = rules.footprint_y > Fixed::zero() ? rules.footprint_y / Fixed::from_int(2) : kUnknownHalf;
-			grids_.ground.block_world_rectangle(comp.x, comp.y, half_width, half_height);
-			evict_ground_units(comp.x, comp.y, half_width, half_height);
-			sight_.sources.push_back({comp.faction_id, comp.x, comp.y,
-			                           structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
-			if (power_grid_.active())
-				power_grid_.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
-            if (comp.structure_type == 2)
-                territorial_control_.add_installation(comp.x, comp.y, InstallationType::AIRFIELD, comp.faction_id);
-            continue;
-        }
-        // Factories report their storage position, but a unit spawned at that
-        // exact point would be hidden inside the commander model.  Use a
-        // deterministic rally line so completed units are immediately visible
-        // and remain separated when several jobs finish on one tick.
-        const auto proto = get_unit_prototypes().find(comp.unit_type);
-        const bool arriving_aircraft = proto != get_unit_prototypes().end() && proto->second.is_aircraft && proto->second.requires_runway;
-        const bool naval_unit = proto != get_unit_prototypes().end() && proto->second.is_naval;
-        Fixed spawn_x = comp.x;
-        Fixed spawn_y = comp.y;
-        if (theater_.water_rules && !arriving_aircraft && !naval_unit && !is_land_position(spawn_x, spawn_y)) {
-            const auto line_id = production_manager_.faction_line(comp.faction_id);
-            const auto line_it = production_manager_.production_lines().find(line_id);
-            if (line_it != production_manager_.production_lines().end()) {
-                const auto storage_it = production_manager_.storages().find(line_it->second.storage_id);
-                if (storage_it != production_manager_.storages().end()) {
-                    spawn_x = storage_it->second.x;
-                    spawn_y = storage_it->second.y;
-                }
-            }
-        }
-        const Fixed rally_x = arriving_aircraft ? grids_.ground.west_centre() - grids_.ground.cell_extent()
-            : naval_unit ? spawn_x : spawn_x + Fixed::from_int(5 + static_cast<std::int64_t>(index) * 3);
-        // Arriving winged aircraft enter well north/south of their runway,
-        // already flying east. Recon flights retain their existing ingress.
-        const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_ticks == 0;
-        if (runway_ferry) {
-            Fixed field_x, field_y;
-            if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
-                const int ingress = balance_rules().air.ferry_ingress_offset_meters;
-                spawn_y = field_y + Fixed::from_int(field_y >= Fixed::zero() ? ingress : -ingress);
-            }
-        }
-        const auto spawned_id = create_unit_with_type(rally_x, spawn_y, comp.unit_type, comp.faction_id);
-        if (arriving_aircraft && spawned_id >= 0) {
-            // This aircraft was manufactured at an external strategic airfield
-            // and paid an operational ferry cost. It therefore enters the
-            // tactical simulation already airborne; routing it through a local
-            // takeoff queue strands it beyond the map boundary it must cross.
-            if (auto* aircraft = component_manager_.get_component<Aircraft>(static_cast<EntityId>(spawned_id))) {
-                aircraft->status = Aircraft::Status::AIRBORNE;
-                aircraft->mission = Aircraft::Mission::PATROL;
-                if (proto->second.recon_loiter_ticks > 0) {
-                    // The flight plan covers the whole trip, so there is no base
-                    // to return to and no airborne limit to crash against.
-                    aircraft->mission = Aircraft::Mission::RECON;
-                    aircraft->max_airborne_ticks = 0;
-                    aircraft->fuel_consumption_rate = Amount::zero();
-                    aircraft->material_consumption_rate = Amount::zero();
-                }
-            }
-            const bool flight_plan = proto->second.recon_loiter_ticks > 0;
-            Fixed destination_x = flight_plan
-                ? mow::sim::clamp(comp.x, grids_.ground.west_centre(), grids_.ground.east_centre()) : comp.x;
-            Fixed destination_y = flight_plan
-                ? mow::sim::clamp(comp.y, grids_.ground.north_centre(), grids_.ground.south_centre()) : comp.y;
-            if (!flight_plan) {
-                // A ferried aircraft flies to its own airfield and lands there. update_ferry_flights
-                // compares FerryFlight's airfield for equality, so both take the territory's
-                // position as it is.
-                Fixed field_x, field_y;
-                if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
-                    destination_x = field_x;
-                    destination_y = field_y;
-                }
-                auto& flight = orders_.ferry_flights[static_cast<EntityId>(spawned_id)];
-                flight = {};
-                flight.airfield_x = destination_x;
-                flight.airfield_y = destination_y;
-                // Entering due east.
-                flight.approach.emplace(rally_x, spawn_y, motion::Angle::from_raw(0x40000000u),
-                                        destination_x, destination_y, proto->second.speed);
-            }
-            if (flight_plan) {
-                orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_ticks};
-            }
-            move_unit(static_cast<EntityId>(spawned_id), destination_x, destination_y);
-        }
-    }
-    production_manager_.clear_completed_constructions();
-    transport::delivery_system(delivery_system_world());
-}
-
-void Simulation::update_harvesters() {
-    auto harvesters = component_manager_.entities_with<Harvester>(entity_manager_.get_entities());
-    
-    for (auto entity_id : harvesters) {
-        auto* harvester = component_manager_.get_component<Harvester>(entity_id);
-        if (!harvester) continue;
-        
-        production_manager_.extract_resource(harvester->node_id);
-    }
-}
-
 void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     match_.player_post = player_post;
     match_.enemy_post = enemy_post;
@@ -2024,220 +1836,6 @@ void Simulation::update_match_result() {
     }
 }
 
-void Simulation::update_fuel_supply() {
-    update_site_captures();
-    std::erase_if(fuel_.captures, [this](const FuelCapture& capture) {
-        const auto depot = production_manager_.resource_nodes().find(capture.depot);
-        const auto* position = component_manager_.get_component<Position>(capture.unit);
-        const auto* faction = component_manager_.get_component<Faction>(capture.unit);
-        const auto* health = component_manager_.get_component<Health>(capture.unit);
-        if (depot == production_manager_.resource_nodes().end() || !position || !faction ||
-            (health && health->is_dead)) return true;
-        const Fixed depot_x = depot->second.x, depot_y = depot->second.y;
-        if (motion::within(depot_x - position->x, depot_y - position->y, balance_rules().fuel.depot_capture_radius)) {
-            // Both sides know this without sight: one is standing on the depot
-            // and the other has just stopped receiving its fuel.
-            const EntityId previous = production_manager_.fuel_depot_holder(capture.depot);
-            if (previous != production_manager_.faction_storage(faction->faction_id)) {
-                record_radio_event(RadioEventKind::FUEL_DEPOT_SECURED, faction->faction_id, depot_x, depot_y,
-                                   1, capture.depot);
-                for (size_t side = 0; side < FACTION_COUNT && previous != INVALID_ENTITY; ++side) {
-                    if (production_manager_.faction_storage(static_cast<FactionId>(side)) == previous) {
-                        record_radio_event(RadioEventKind::FUEL_DEPOT_LOST, static_cast<FactionId>(side), depot_x,
-                                           depot_y, 1, capture.depot);
-                    }
-                }
-            }
-            production_manager_.assign_fuel_depot(capture.depot, production_manager_.faction_storage(faction->faction_id), true);
-            return true;
-        }
-        const auto target = orders_.move_targets.find(capture.unit);
-        return target == orders_.move_targets.end() ||
-            !motion::within(depot_x - target->second.arrival.x, depot_y - target->second.arrival.y,
-                            balance_rules().fuel.depot_capture_radius);
-    });
-
-    std::erase_if(fuel_.shipments, [this](FuelShipment& shipment) {
-        auto& reason = fuel_.reasons[static_cast<size_t>(shipment.faction)];
-        const auto* position = component_manager_.get_component<Position>(shipment.transport);
-        if (!position || get_unit_is_dead(shipment.transport)) {
-            reason = shipment.port_id != 0 ? "FUEL SHIPMENT SUNK" : "FUEL SHIPMENT SHOT DOWN";
-            if (shipment.port_id != 0) ++transport_.ships_lost[static_cast<size_t>(shipment.faction)];
-            return true;
-        }
-        if (shipment.port_id != 0) {
-            const Port* port = port_network_.port(shipment.port_id);
-            if (!port) return true;
-            const auto distance = legacy::Single::from_fixed(motion::length(
-                transport::single_rounded(port->berth_x) - position->x,
-                transport::single_rounded(port->berth_y) - position->y));
-            const auto* ship = component_manager_.get_component<UnitData>(shipment.transport);
-            const auto berth_reach = legacy::Single::from_fixed(balance_rules().ports.berth_radius);
-            shipment.remaining_ticks = transport::estimate_ticks(distance - berth_reach, transport::speed_at_least_one(
-                ship ? legacy::Single::from_fixed(ship->speed) : transport::single_whole(20)));
-            // The ship waits at the berth until its side holds the port.
-            if (distance > berth_reach || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
-            destroy_unit(shipment.transport);
-            production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), Amount::zero(), balance_rules().fuel.shipment_load);
-            reason = "FUEL SHIPMENT DELIVERED";
-            return true;
-        }
-        const auto distance = legacy::Single::from_fixed(motion::length(
-            shipment.x - position->x, shipment.y - position->y));
-        const auto* data = component_manager_.get_component<UnitData>(shipment.transport);
-        const auto landing = legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius);
-        shipment.remaining_ticks = transport::estimate_ticks(distance - landing, transport::speed_at_least_one(
-            data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(90)));
-        if (distance > landing) return false;
-        // Landed: the aircraft is unloaded and leaves the theatre.
-        destroy_unit(shipment.transport);
-        if (territorial_control_.active_installation_count(shipment.faction, InstallationType::AIRFIELD) == 0) {
-            reason = "FUEL SHIPMENT LOST // NO AIRFIELD";
-            return true;
-        }
-        production_manager_.update_storage(production_manager_.faction_storage(shipment.faction), Amount::zero(), balance_rules().fuel.shipment_load);
-        reason = "FUEL SHIPMENT DELIVERED";
-        return true;
-    });
-}
-
-std::string Simulation::fuel_shipment_refusal(FactionId player, bool by_sea) const {
-    if (fuel_shipment(player)) return "FUEL SHIPMENT ALREADY INBOUND";
-    Fixed x, y;
-    if (!by_sea && !territorial_control_.get_active_installation_position(player, InstallationType::AIRFIELD, x, y)) {
-        return "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
-    }
-    const auto storage = production_manager_.storages().find(production_manager_.faction_storage(player));
-    if (storage == production_manager_.storages().end()) return "NO FUEL STORE";
-    const auto& funds = storage->second.tactical;
-    if (by_sea) {
-        if (!cargo_ship_type(player)) return "NO CARGO SHIP";
-        if (port_network_.owned_by(static_cast<int>(player)).empty()) return "NO PORT HELD";
-        if (port_network_.usable_by(static_cast<int>(player)).empty()) return "PORT DESTROYED";
-        if (choose_port(player) == 0) return "SEA LANE CONTESTED";
-    }
-    if (funds.fuel.capacity - funds.fuel.current < balance_rules().fuel.shipment_load) return "FUEL STORAGE FULL";
-    if (!by_sea && !cargo_aircraft_type(player)) return "NO CARGO AIRCRAFT";
-    if (at_unit_cap(player)) return "UNIT CAP REACHED";
-    if (funds.materials.current < balance_rules().fuel.shipment_material_cost) return "INSUFFICIENT MATERIALS";
-    return {};
-}
-
-bool Simulation::request_fuel_shipment(FactionId player) {
-    auto& reason = fuel_.reasons[static_cast<size_t>(player)];
-    if (fuel_shipment(player)) {
-        reason = "FUEL SHIPMENT ALREADY INBOUND";
-        return false;
-    }
-    Fixed field_x, field_y;
-    if (!territorial_control_.get_active_installation_position(player, InstallationType::AIRFIELD, field_x, field_y)) {
-        reason = "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
-        return false;
-    }
-    const auto storage = production_manager_.storages().find(production_manager_.faction_storage(player));
-    if (storage == production_manager_.storages().end()) return false;
-    const auto& funds = storage->second.tactical;
-    if (funds.fuel.capacity - funds.fuel.current < balance_rules().fuel.shipment_load) {
-        reason = "FUEL STORAGE FULL";
-        return false;
-    }
-    const auto cargo = cargo_aircraft_type(player);
-    if (!cargo) {
-        reason = "NO CARGO AIRCRAFT";
-        return false;
-    }
-    if (at_unit_cap(player)) {
-        reason = "UNIT CAP REACHED";
-        return false;
-    }
-    if (funds.materials.current < balance_rules().fuel.shipment_material_cost ||
-        !production_manager_.deduct_faction_resources(player, balance_rules().fuel.shipment_material_cost, Amount::zero())) {
-        reason = "INSUFFICIENT MATERIALS";
-        return false;
-    }
-    // The cargo aircraft enters at the west map edge level with its airfield and
-    // flies straight there, so anything under its path can shoot at it.
-    const EntityId transport = transport::launch_cargo_aircraft(launch_world(), player, field_x, field_y);
-    if (transport == INVALID_ENTITY) {
-        production_manager_.update_storage(production_manager_.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
-        reason = "UNIT CAP REACHED";
-        return false;
-    }
-    const Fixed bound_x = transport::single_rounded(field_x), bound_y = transport::single_rounded(field_y);
-    const uint32_t total = transport::estimate_ticks(
-        legacy::Single::from_fixed(field_x) - transport::transport_entry_x(grids_.ground) - legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius),
-        legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed));
-    fuel_.shipments.push_back({player, bound_x, bound_y, total, transport, total});
-    reason = "FUEL SHIPMENT INBOUND";
-    return true;
-}
-
-bool Simulation::request_sea_fuel_shipment(FactionId player) {
-    auto& reason = fuel_.reasons[static_cast<size_t>(player)];
-    if (fuel_shipment(player)) {
-        reason = "FUEL SHIPMENT ALREADY INBOUND";
-        return false;
-    }
-    const auto storage = production_manager_.storages().find(production_manager_.faction_storage(player));
-    if (storage == production_manager_.storages().end()) return false;
-    const auto& funds = storage->second.tactical;
-    if (!cargo_ship_type(player)) {
-        reason = "NO CARGO SHIP";
-        return false;
-    }
-    if (port_network_.owned_by(static_cast<int>(player)).empty()) {
-        reason = "NO PORT HELD";
-        return false;
-    }
-    if (port_network_.usable_by(static_cast<int>(player)).empty()) {
-        reason = "PORT DESTROYED";
-        return false;
-    }
-    const uint32_t port_id = choose_port(player);
-    if (port_id == 0) {
-        reason = "SEA LANE CONTESTED";
-        return false;
-    }
-    if (funds.fuel.capacity - funds.fuel.current < balance_rules().fuel.shipment_load) {
-        reason = "FUEL STORAGE FULL";
-        return false;
-    }
-    if (at_unit_cap(player)) {
-        reason = "UNIT CAP REACHED";
-        return false;
-    }
-    if (funds.materials.current < balance_rules().fuel.shipment_material_cost ||
-        !production_manager_.deduct_faction_resources(player, balance_rules().fuel.shipment_material_cost, Amount::zero())) {
-        reason = "INSUFFICIENT MATERIALS";
-        return false;
-    }
-    const Port& port = *port_network_.port(port_id);
-    const EntityId ship = transport::launch_cargo_ship(launch_world(), player, port);
-    if (ship == INVALID_ENTITY) {
-        production_manager_.update_storage(production_manager_.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
-        reason = "UNIT CAP REACHED";
-        return false;
-    }
-    const legacy::Single speed = transport::speed_at_least_one(
-        legacy::Single::from_fixed(get_unit_prototypes().at(*cargo_ship_type(player)).speed));
-    const Fixed berth_x = transport::single_rounded(port.berth_x), berth_y = transport::single_rounded(port.berth_y);
-    const Fixed lane = motion::length(berth_x - transport::single_rounded(port.entry_x),
-                                      berth_y - transport::single_rounded(port.entry_y));
-    const uint32_t total = transport::estimate_ticks(legacy::Single::from_fixed(lane), speed);
-    FuelShipment shipment{player, berth_x, berth_y, total, ship, total};
-    shipment.port_id = port_id;
-    fuel_.shipments.push_back(shipment);
-    reason = "FUEL SHIPMENT INBOUND BY SEA";
-    return true;
-}
-
-const FuelShipment* Simulation::fuel_shipment(FactionId faction) const {
-    for (const auto& shipment : fuel_.shipments) {
-        if (shipment.faction == faction) return &shipment;
-    }
-    return nullptr;
-}
-
 size_t Simulation::issue_power_command(EntityId unit, FactionId faction, PowerOrder order, uint32_t target) {
     if (!power_order_refusal(unit, order, target).empty()) return 0;
     return issue_commands({unit}, faction, CommandType::HARVEST, Fixed::zero(), Fixed::zero(), power_order_extra(order, target));
@@ -2245,51 +1843,6 @@ size_t Simulation::issue_power_command(EntityId unit, FactionId faction, PowerOr
 
 const std::string& Simulation::fuel_supply_reason(FactionId faction) const {
     return fuel_.reasons[static_cast<size_t>(faction)];
-}
-
-bool Simulation::assign_fuel_depot(EntityId depot, FactionId holder) {
-    const auto node = production_manager_.resource_nodes().find(depot);
-    const EntityId storage = production_manager_.faction_storage(holder);
-    if (node == production_manager_.resource_nodes().end() || storage == INVALID_ENTITY ||
-        node->second.type != ResourceNode::Type::ENERGY) return false;
-    production_manager_.assign_fuel_depot(depot, storage, false);
-    return true;
-}
-
-bool Simulation::assign_material_site(EntityId site, FactionId holder) {
-    const auto node = production_manager_.resource_nodes().find(site);
-    const EntityId line = production_manager_.faction_line(holder);
-    if (node == production_manager_.resource_nodes().end() || line == INVALID_ENTITY ||
-        node->second.type == ResourceNode::Type::ENERGY) return false;
-    EntityId extractor_id = INVALID_ENTITY;
-    EntityId node_id = INVALID_ENTITY;
-    if (!production_manager_.find_or_create_extractor(node->second.x, node->second.y, extractor_id, node_id) || node_id != site) return false;
-    production_manager_.extractors().at(extractor_id).storage_id = line;
-    return true;
-}
-
-std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
-    std::vector<FuelDepotStatus> depots;
-    for (const auto& [id, node] : production_manager_.resource_nodes()) {
-        if (node.type != ResourceNode::Type::ENERGY) continue;
-        FuelDepotStatus status{id, node.x, node.y, node.amount, node.max_amount};
-        const EntityId holder = production_manager_.fuel_depot_holder(id);
-        for (size_t faction = 0; faction < FACTION_COUNT && holder != INVALID_ENTITY; ++faction) {
-            if (production_manager_.faction_storage(static_cast<FactionId>(faction)) == holder) {
-                status.owner = static_cast<int>(faction);
-            }
-        }
-        for (const auto& capture : fuel_.captures) {
-            const auto* faction = component_manager_.get_component<Faction>(capture.unit);
-            if (capture.depot != id || !faction) continue;
-            status.capturing = true;
-            status.capturing_faction = static_cast<int>(faction->faction_id);
-        }
-        depots.push_back(status);
-    }
-    std::sort(depots.begin(), depots.end(),   // total-order: one per node id
-        [](const FuelDepotStatus& a, const FuelDepotStatus& b) { return a.id < b.id; });
-    return depots;
 }
 
 bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
@@ -2529,53 +2082,6 @@ bool Simulation::add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixe
     if (!road_network_.add_completed(start_x, start_y, end_x, end_y, get_road_settings().width)) return false;
     environment::apply_completed_road(grids_.ground, road_network_.segments().back());
     return true;
-}
-
-void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
-    // block_world_rectangle also takes half a cell beyond the footprint.
-    const Fixed cell = grids_.ground.cell_extent();
-    const Fixed reach_x = half_x + cell;
-    const Fixed reach_y = half_y + cell;
-    const auto entities = component_manager_.entities_with<Position, GroundSteering>(entity_manager_.get_entities());
-    for (const auto entity : entities) {
-        if (component_manager_.get_component<Aircraft>(entity) || component_manager_.get_component<NavalVessel>(entity)) continue;
-        auto* position = component_manager_.get_component<Position>(entity);
-        if (!position) continue;
-        const Fixed at_x = position->x, at_y = position->y;
-        if (mow::sim::abs(at_x - x) > reach_x || mow::sim::abs(at_y - y) > reach_y) continue;
-        if (grids_.ground.is_walkable(grids_.ground.to_grid_x(position->x),
-                                     grids_.ground.to_grid_y(position->y))) continue;
-        // Try the closest side first, then the others, stepping a little further
-        // out each ring in case the edge itself is water or another building.
-        struct Way { Fixed distance, exit_x, exit_y; int side_x, side_y; };
-        Way ways[4] = {
-            {x + reach_x - at_x, x + reach_x + cell, at_y, 1, 0},
-            {at_x - (x - reach_x), x - reach_x - cell, at_y, -1, 0},
-            {y + reach_y - at_y, at_x, y + reach_y + cell, 0, 1},
-            {at_y - (y - reach_y), at_x, y - reach_y - cell, 0, -1},
-        };
-        // Stable: of two sides equally near, the one listed first.
-        std::stable_sort(std::begin(ways), std::end(ways), [](const Way& a, const Way& b) { return a.distance < b.distance; });
-        bool moved = false;
-        for (int ring = 0; ring < 8 && !moved; ++ring) {
-            for (const auto& way : ways) {
-                const Fixed push = cell * Fixed::from_int(ring);
-                // The axis along the side is left exactly as it was.
-                const Fixed out_x = way.side_x == 0 ? position->x
-                    : way.side_x > 0 ? way.exit_x + push : way.exit_x - push;
-                const Fixed out_y = way.side_y == 0 ? position->y
-                    : way.side_y > 0 ? way.exit_y + push : way.exit_y - push;
-                if (!grids_.ground.is_walkable(grids_.ground.to_grid_x(out_x),
-                                              grids_.ground.to_grid_y(out_y))) continue;
-                position->x = out_x;
-                position->y = out_y;
-                spatial_grid_.update(entity, out_x, out_y);
-                if (auto* steering = component_manager_.get_component<GroundSteering>(entity)) steering->current_speed = Fixed::zero();
-                moved = true;
-                break;
-            }
-        }
-    }
 }
 
 EntityId Simulation::create_faction_base(FactionId faction, Fixed x, Fixed y) {
@@ -3049,5 +2555,34 @@ bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
 }
 bool Simulation::order_paradrop(FactionId faction, UnitType type, Fixed drop_x, Fixed drop_y, int count) {
     return transport::order_paradrop(transport_order_world(), faction, type, drop_x, drop_y, count);
+}
+// Economy: sites, depots and fuel (economy/).
+void Simulation::harvest_resource(EntityId entity, Fixed x, Fixed y) {
+    economy::harvest_resource(harvest_order_world(), entity, x, y);
+}
+bool Simulation::destroy_resource_site(EntityId entity, Fixed x, Fixed y) {
+    return economy::destroy_resource_site(production_manager_, component_manager_, entity, x, y);
+}
+bool Simulation::assign_fuel_depot(EntityId depot, FactionId holder) {
+    return economy::assign_fuel_depot(production_manager_, depot, holder);
+}
+bool Simulation::assign_material_site(EntityId site, FactionId holder) {
+    return economy::assign_material_site(production_manager_, site, holder);
+}
+std::vector<MaterialSiteStatus> Simulation::material_sites() const {
+    return economy::material_sites(production_manager_, sites_, component_manager_);
+}
+std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
+    return economy::fuel_depots(production_manager_, fuel_, component_manager_);
+}
+const FuelShipment* Simulation::fuel_shipment(FactionId faction) const { return economy::fuel_shipment(fuel_, faction); }
+std::string Simulation::fuel_shipment_refusal(FactionId player, bool by_sea) const {
+    return economy::fuel_shipment_refusal({fuel_, transport_view()}, player, by_sea);
+}
+bool Simulation::request_fuel_shipment(FactionId player) {
+    return economy::request_fuel_shipment(fuel_order_world(), player);
+}
+bool Simulation::request_sea_fuel_shipment(FactionId player) {
+    return economy::request_sea_fuel_shipment(fuel_order_world(), player);
 }
 }  // namespace rts

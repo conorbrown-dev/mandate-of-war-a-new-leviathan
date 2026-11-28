@@ -127,6 +127,15 @@ set(MOW_SIM_LEGACY_SOURCES
     src/transport/carrier_launch.cpp
     src/transport/delivery_orders.cpp
     src/transport/delivery_system.cpp
+    src/economy/site_status.cpp
+    src/economy/site_orders.cpp
+    src/economy/fuel_orders.cpp
+    src/economy/site_capture_system.cpp
+    src/economy/fuel_depot_capture_system.cpp
+    src/economy/fuel_shipment_system.cpp
+    src/economy/unit_slot_system.cpp
+    src/economy/harvest_system.cpp
+    src/production/construction_system.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})

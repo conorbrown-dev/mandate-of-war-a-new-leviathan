@@ -6,7 +6,7 @@ namespace rts {
 
 namespace {
 
-constexpr std::array<ScheduledSystem, 32> kSchedule{{
+constexpr std::array<ScheduledSystem, 39> kSchedule{{
     {SystemId::AdvanceTick, "advance_tick"},
     {SystemId::ReceivePackets, "receive_packets"},
     {SystemId::FeedPlayback, "feed_playback"},
@@ -22,7 +22,9 @@ constexpr std::array<ScheduledSystem, 32> kSchedule{{
     {SystemId::Territory, "territory"},
     {SystemId::ControlPoints, "control_points"},
     {SystemId::Reinforcements, "reinforcements"},
-    {SystemId::FuelSupply, "fuel_supply"},
+    {SystemId::SiteCaptures, "site_captures"},
+    {SystemId::FuelDepotCaptures, "fuel_depot_captures"},
+    {SystemId::FuelShipments, "fuel_shipments"},
     {SystemId::PowerWork, "power_work"},
     {SystemId::PowerGrid, "power_grid"},
     {SystemId::PortControl, "port_control"},
@@ -35,7 +37,12 @@ constexpr std::array<ScheduledSystem, 32> kSchedule{{
     {SystemId::VisionRefresh, "vision_refresh"},
     {SystemId::PlayerIntelligence, "player_intelligence"},
     {SystemId::Logistics, "logistics"},
-    {SystemId::Economy, "economy"},
+    {SystemId::UnitSlots, "unit_slots"},
+    {SystemId::Production, "production"},
+    {SystemId::Requisition, "requisition"},
+    {SystemId::Harvest, "harvest"},
+    {SystemId::Construction, "construction"},
+    {SystemId::Deliveries, "deliveries"},
     {SystemId::Ai, "ai"},
     {SystemId::MatchRecord, "match_record"},
     {SystemId::NetworkUpdate, "network_update"},

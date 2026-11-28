@@ -32,6 +32,8 @@
 #include "environment/road_system.hpp"
 #include "units/unit_roster.hpp"
 #include "units/unit_removal.hpp"
+#include "economy/site_orders.hpp"
+#include "economy/fuel_orders.hpp"
 #include "transport/transport_rules.hpp"
 #include "transport/delivery_orders.hpp"
 #include "transport/carrier_launch.hpp"
@@ -717,8 +719,6 @@ private:
     void feed_playback();
     void record_match_tick();
     MatchSample sample_factions() const;
-    void update_fuel_supply();
-    void update_site_captures();
     RoadNetwork road_network_;
     PowerGrid power_grid_;
     TerritorialControlManager territorial_control_;
@@ -731,6 +731,8 @@ private:
 
     // What each module is given of the world: each struct names what it reads and writes.
     movement::MovementWorld movement_world();
+    economy::HarvestOrderWorld harvest_order_world();
+    economy::FuelOrderWorld fuel_order_world();
     transport::TransportView transport_view() const;
     transport::TransportOrderWorld transport_order_world();
     transport::LaunchWorld launch_world();
@@ -765,11 +767,6 @@ private:
     void update_player_intelligence();
     void generate_layout(const ScenarioDefinition& scenario);
     void logistics_phase();
-    void economy_phase();
-    void update_harvesters();
-    // Ground units caught inside a finished structure step out to the nearest
-    // walkable ground beyond its footprint, so a builder is never sealed in.
-    void evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y);
 };
 
 Simulation* runtime_simulation();

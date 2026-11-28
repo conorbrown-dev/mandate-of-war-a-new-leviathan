@@ -29,10 +29,11 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
     const std::vector<std::string> expected{
         "advance_tick", "receive_packets", "feed_playback", "process_network_commands", "process_commands",
         "contact_grid", "movement", "separation", "engineer_builds", "combat", "casualties",
-        "roads", "territory", "control_points", "reinforcements", "fuel_supply", "power_work", "power_grid",
+        "roads", "territory", "control_points", "reinforcements", "site_captures", "fuel_depot_captures", "fuel_shipments", "power_work", "power_grid",
         "port_control", "port_repairs", "port_facilities",
         "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh", "player_intelligence",
-        "logistics", "economy", "ai", "match_record", "network_update"};
+        "logistics",
+        "unit_slots", "production", "requisition", "harvest", "construction", "deliveries", "ai", "match_record", "network_update"};
     std::vector<std::string> actual;
     for (const ScheduledSystem& system : tick_schedule()) actual.push_back(system.name);
     check(actual == expected, "the schedule matches the order the simulation has always run in");
@@ -57,11 +58,18 @@ TEST(orders_come_in_before_the_world_moves_and_decisions_come_last) {
     check(position_of(SystemId::Movement) + 1 == position_of(SystemId::Separation), "overlaps are resolved right after the step");
     check(position_of(SystemId::Separation) < position_of(SystemId::Combat), "units move, then shoot");
     check(position_of(SystemId::Combat) + 1 == position_of(SystemId::Casualties), "the dead leave right after the shooting");
-    check(position_of(SystemId::Casualties) < position_of(SystemId::Economy), "the dead are removed before the unit cap is counted");
+    check(position_of(SystemId::Casualties) < position_of(SystemId::UnitSlots), "the dead are removed before the unit cap is counted");
     check(position_of(SystemId::PowerWork) + 1 == position_of(SystemId::PowerGrid), "work done reaches the grid the same tick");
     check(position_of(SystemId::PortControl) + 1 == position_of(SystemId::PortRepairs) &&
           position_of(SystemId::PortRepairs) + 1 == position_of(SystemId::PortFacilities), "ports change hands, are mended, then stand");
-    check(position_of(SystemId::Logistics) < position_of(SystemId::Economy), "aircraft recovery precedes production");
+    check(position_of(SystemId::Logistics) < position_of(SystemId::UnitSlots), "aircraft recovery precedes production");
+    check(position_of(SystemId::UnitSlots) + 1 == position_of(SystemId::Production), "production sees the free slots");
+    check(position_of(SystemId::Production) + 1 == position_of(SystemId::Requisition) &&
+          position_of(SystemId::Requisition) + 1 == position_of(SystemId::Harvest) &&
+          position_of(SystemId::Harvest) + 1 == position_of(SystemId::Construction), "what lines finished is built after they ran");
+    check(position_of(SystemId::Construction) + 1 == position_of(SystemId::Deliveries), "deliveries land after construction");
+    check(position_of(SystemId::SiteCaptures) + 1 == position_of(SystemId::FuelDepotCaptures) &&
+          position_of(SystemId::FuelDepotCaptures) + 1 == position_of(SystemId::FuelShipments), "captures before shipments");
     check(position_of(SystemId::MatchResult) < position_of(SystemId::Ai), "the AI sees a decided match");
     check(position_of(SystemId::Ai) < position_of(SystemId::MatchRecord), "the record includes the AI's orders");
     check(position_of(SystemId::MatchRecord) < position_of(SystemId::NetworkUpdate), "the network update closes the tick");
