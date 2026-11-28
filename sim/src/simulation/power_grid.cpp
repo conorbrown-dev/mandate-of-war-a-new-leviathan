@@ -124,7 +124,7 @@ Amount PowerGrid::repair_cost(uint32_t id) const {
 legacy::Single PowerGrid::repair_time(const PowerLine& line) const {
     const PowerLineRules rules = power_line_rules(line.kind);
     return legacy::Single::from_int(rules.repair_base_seconds) +
-           legacy::Single::from_ratio(1, rules.repair_metres_per_second) * legacy::Single::from_fixed(line.length);
+           legacy::Single::from_ratio(1, rules.repair_meters_per_second) * legacy::Single::from_fixed(line.length);
 }
 
 uint32_t PowerGrid::repair_ticks(uint32_t id) const {

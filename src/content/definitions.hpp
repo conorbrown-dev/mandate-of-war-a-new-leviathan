@@ -17,6 +17,9 @@ std::string read_game_data(const char* filename);
 // Parse the contents of a data file. These throw on invalid content.
 UnitCatalog parse_unit_catalog(const std::string& json);
 AIDoctrineCatalog parse_ai_doctrines(const std::string& json);
+// Every figure must be there, of its kind and inside its limits, and nothing else but a version
+// (1) and "notes" strings.
+BalanceRules parse_balance_rules(const std::string& json);
 
 }  // namespace rts
 

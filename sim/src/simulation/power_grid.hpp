@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "data/balance_rules.hpp"
 #include "simulation/number_types.hpp"
 #include "simulation/legacy_single.hpp"
 
@@ -25,14 +26,6 @@ enum class PowerLineKind : uint8_t { WOOD = 0, STEEL = 1 };
 
 // A unit takes, cuts or repairs a line or station when it is this close.
 inline constexpr Fixed kPowerWorkRadius = Fixed::from_int(40);
-
-struct PowerLineRules {
-    Amount material_base;
-    Amount material_per_meter;
-    // A repair takes the base time and a second for every so many metres.
-    std::int64_t repair_base_seconds = 0;
-    std::int64_t repair_metres_per_second = 1;
-};
 
 constexpr PowerLineRules power_line_rules(PowerLineKind kind) {
     return kind == PowerLineKind::STEEL

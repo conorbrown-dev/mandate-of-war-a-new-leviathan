@@ -8,6 +8,7 @@ namespace {
 
 class NoDefinitions final : public DefinitionSource {
 public:
+    BalanceRules balance() override { throw missing("balance.json"); }
     UnitCatalog unit_catalog() override { throw missing("unit_faction_stats.json"); }
     FactionStartCatalog faction_start_data() override { throw missing("unit_faction_stats.json"); }
     ResearchCatalog research_projects() override { return {}; }

@@ -97,6 +97,7 @@ TEST(with_no_definition_source_the_simulation_has_no_data_but_its_own_figures) {
     set_definition_source(nullptr);
     DefinitionSource& none = definition_source();
     check(refusal([&] { none.unit_catalog(); }) == "Required game data is missing: unit_faction_stats.json", "units");
+    check(refusal([&] { none.balance(); }) == "Required game data is missing: balance.json", "balance figures");
     check(refusal([&] { none.faction_start_data(); }) == "Required game data is missing: unit_faction_stats.json", "factions");
     check(refusal([&] { none.ai_doctrines(); }) == "Required game data is missing: ai_doctrines.json", "AI styles");
     check(refusal([&] { none.heightfield("hills"); }) == "Heightfield file unavailable: hills", "heightfields");
@@ -133,6 +134,7 @@ TEST(the_content_definitions_read_the_data_through_the_host_and_refuse_bad_files
 
     check(refusal([&] { source.unit_catalog(); }) == "Required game data is missing: memory/unit_faction_stats.json", "units");
     check(refusal([&] { source.ai_doctrines(); }) == "Required game data is missing: memory/ai_doctrines.json", "AI styles");
+    check(refusal([&] { source.balance(); }) == "Required game data is missing: memory/balance.json", "balance figures");
     check(source.research_projects().empty() &&
               memory.logged == "Warning: memory/research_projects.json not found, using empty research data\n",
           "no research file means no research, with a warning");

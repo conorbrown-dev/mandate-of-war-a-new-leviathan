@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 
+#include "data/balance_rules.hpp"
 #include "simulation/number_types.hpp"
 #include "simulation/legacy_single.hpp"
 
@@ -12,22 +13,6 @@ namespace rts {
 inline constexpr uint8_t EARTHWORKS_JOB = 4;
 inline constexpr Fixed kCommandPostFootprintX = Fixed::from_int(56);
 inline constexpr Fixed kCommandPostFootprintY = Fixed::from_int(42);
-
-struct StructureSiteRules {
-    Fixed footprint_x;
-    Fixed footprint_y;
-    // Ground inside these limits takes the structure as it stands. A slope is rise over run, held
-    // as exact millionths (0.45 has no exact binary fraction).
-    Amount direct_slope;
-    Fixed direct_height_variation;
-    // Ground inside these limits can be levelled first. Beyond them it is a
-    // cliff or mountainside and stays unbuildable.
-    Amount earthworks_slope;
-    Fixed earthworks_height_variation;
-    // For each metre of mean depth to be cut or filled.
-    Amount earthworks_material_per_meter;
-    Amount earthworks_fuel_per_meter;
-};
 
 constexpr StructureSiteRules structure_site_rules(uint8_t structure_type) {
     switch (structure_type) {
@@ -40,7 +25,8 @@ constexpr StructureSiteRules structure_site_rules(uint8_t structure_type) {
             return {Fixed::from_int(250), Fixed::from_int(750), Amount::from_raw(400000), Fixed::from_int(180),
                     Amount::from_raw(700000), Fixed::from_int(300), Amount::from_int(12), Amount::from_int(8)};
         default:
-            return {};
+            return {Fixed::zero(), Fixed::zero(), Amount::zero(), Fixed::zero(),
+                    Amount::zero(), Fixed::zero(), Amount::zero(), Amount::zero()};
     }
 }
 

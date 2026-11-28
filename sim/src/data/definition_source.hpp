@@ -8,6 +8,7 @@
 #include <string>
 
 #include "ai/ai_doctrine.hpp"
+#include "data/balance_rules.hpp"
 #include "ecs/components/factions.hpp"
 #include "simulation/off_road.hpp"
 #include "simulation/road_network.hpp"
@@ -21,6 +22,7 @@ namespace rts {
 class DefinitionSource {
 public:
     virtual ~DefinitionSource() = default;
+    virtual BalanceRules balance() = 0;
     virtual UnitCatalog unit_catalog() = 0;
     virtual FactionStartCatalog faction_start_data() = 0;
     virtual ResearchCatalog research_projects() = 0;

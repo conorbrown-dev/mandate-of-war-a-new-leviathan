@@ -24,6 +24,7 @@ namespace {
 
 class DataFileDefinitions final : public DefinitionSource {
 public:
+    BalanceRules balance() override { return parse_balance_rules(read_game_data("balance.json")); }
     UnitCatalog unit_catalog() override { return parse_unit_catalog(read_game_data("unit_faction_stats.json")); }
     FactionStartCatalog faction_start_data() override {
         return parse_faction_start_data(read_game_data("unit_faction_stats.json"));

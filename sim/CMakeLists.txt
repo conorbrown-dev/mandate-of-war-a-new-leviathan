@@ -87,6 +87,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/ecs/components/factions.cpp
     src/ecs/components/territorial_control.cpp
     src/data/definition_source.cpp
+    src/data/balance_rules.cpp
     src/ai/ai_manager.cpp
     src/ai/ai_state.cpp
     src/ai/ai_doctrine.cpp
