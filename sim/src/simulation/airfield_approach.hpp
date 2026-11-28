@@ -92,7 +92,7 @@ public:
             lengths_[i] = lengths_[i - 1] + mow::sim::length(point.x - before.x, point.y - before.y);
             before = point;
         }
-        pose = {x, y, kCruiseHeight, heading, Angle::zero(), Angle::zero(), legacy::held(cruise_), false};
+        pose = {x, y, kCruiseHeight, heading, Angle::zero(), Angle::zero(), cruise_, false};
     }
 
     // Every field, so a flight in progress can be hashed and saved: the Fixed state as raw
@@ -193,8 +193,8 @@ public:
             pitch = mow::sim::atan2(-kCruiseHeight * Fixed::from_int(6) * t * (Fixed::one() - t) / kFinalLength, Fixed::one());
         }
         const bool finished = roll_time_ >= roll_total;
-        pose = {legacy::held(point.x), legacy::held(point.y), legacy::held(altitude), legacy::held_angle(heading),
-                legacy::held_angle(pitch), legacy::held_angle(bank), legacy::held(speed), finished};
+        pose = {legacy::held(point.x), legacy::held(point.y), altitude, legacy::held_angle(heading),
+                legacy::held_angle(pitch), legacy::held_angle(bank), speed, finished};
     }
 };
 } // namespace rts

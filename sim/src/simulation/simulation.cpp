@@ -2385,8 +2385,8 @@ void Simulation::prediction_phase() {
             circle.angle = legacy::held_angle(angle);
             // The velocity that carries the plane to its next point on the circle in one tick.
             const Fixed per_second = Fixed::from_int(static_cast<int64_t>(mow::sim::kTicksPerSecond));
-            vel->x = legacy::held((circle.cx + mow::sim::cos(angle) * radius - pos->x) * per_second);
-            vel->y = legacy::held((circle.cy + mow::sim::sin(angle) * radius - pos->y) * per_second);
+            vel->x = (circle.cx + mow::sim::cos(angle) * radius - pos->x) * per_second;
+            vel->y = (circle.cy + mow::sim::sin(angle) * radius - pos->y) * per_second;
             vel->z = Fixed::zero();
         }
 
@@ -3174,7 +3174,7 @@ void Simulation::economy_phase() {
                 flight.airfield_y = destination_y;
                 // Entering due east.
                 flight.approach.emplace(rally_x, spawn_y, legacy::held_angle(motion::Angle::from_raw(0x40000000u)),
-                                        destination_x, destination_y, legacy::held(proto->second.speed));
+                                        destination_x, destination_y, proto->second.speed);
             }
             if (flight_plan) {
                 orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_ticks};
@@ -3558,7 +3558,7 @@ void Simulation::update_ferry_flights() {
             const motion::Angle heading = flight.sortie ? get_unit_heading(plane)
                 : legacy::held_angle(motion::Angle::from_raw(0x40000000u));
             flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
-                                    legacy::held(data ? data->speed : aircraft->cruise_speed));
+                                    data ? data->speed : aircraft->cruise_speed);
             flight.airfield_x = airfield_x;
             flight.airfield_y = airfield_y;
             orders_.air_orbits.erase(plane);
@@ -3573,8 +3573,8 @@ void Simulation::update_ferry_flights() {
         aircraft->x = pose.x;
         aircraft->y = pose.y;
         if (auto* velocity = component_manager_.get_component<Velocity>(plane)) {
-            velocity->x = legacy::held(mow::sim::sin(pose.heading) * pose.speed);
-            velocity->y = legacy::held(mow::sim::cos(pose.heading) * pose.speed);
+            velocity->x = mow::sim::sin(pose.heading) * pose.speed;
+            velocity->y = mow::sim::cos(pose.heading) * pose.speed;
             velocity->z = Fixed::zero();
         }
         spatial_grid_.update(plane, pose.x, pose.y);
@@ -4922,20 +4922,19 @@ int rts::Simulation::create_unit_with_type(Fixed x, Fixed y, rts::UnitType unit_
     component_manager_.add_component(entity.id, wep);
     component_manager_.add_component(entity.id, UnitData{proto.speed, proto.view_range, static_cast<int>(unit_type), proto.intel_range, proto.flight_altitude});
     if (!proto.is_aircraft && !proto.is_naval) {
-        // The unit's tuning as single precision holds the data's figures.
         GroundSteering steering{};
-        steering.acceleration = legacy::held(proto.steering_acceleration);
-        steering.deceleration = legacy::held(proto.steering_deceleration);
-        steering.turn_rate = legacy::held(proto.steering_turn_rate);
-        steering.turn_rate_at_speed = legacy::held(proto.steering_turn_rate_at_speed);
-        steering.minimum_turn_radius = legacy::held(proto.steering_minimum_turn_radius);
-        steering.max_reverse_speed = legacy::held(proto.steering_max_reverse_speed);
+        steering.acceleration = proto.steering_acceleration;
+        steering.deceleration = proto.steering_deceleration;
+        steering.turn_rate = proto.steering_turn_rate;
+        steering.turn_rate_at_speed = proto.steering_turn_rate_at_speed;
+        steering.minimum_turn_radius = proto.steering_minimum_turn_radius;
+        steering.max_reverse_speed = proto.steering_max_reverse_speed;
         steering.reverse_preference_threshold = proto.steering_reverse_preference_threshold;
         steering.reverse_preference_angle = proto.steering_reverse_preference_angle;
-        steering.steering_response = legacy::held(proto.steering_response);
-        steering.maneuver_turn_rate = legacy::held(proto.steering_maneuver_turn_rate);
+        steering.steering_response = proto.steering_response;
+        steering.maneuver_turn_rate = proto.steering_maneuver_turn_rate;
         steering.can_pivot_turn = proto.steering_can_pivot_turn;
-        steering.footprint_radius = legacy::held(proto.footprint_radius);
+        steering.footprint_radius = proto.footprint_radius;
         component_manager_.add_component(entity.id, steering);
         component_manager_.add_component(entity.id, OffRoadWear{Amount::zero(), Fixed::zero(), unit_type});
     }
