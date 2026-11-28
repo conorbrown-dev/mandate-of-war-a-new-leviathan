@@ -11,31 +11,31 @@
 namespace rts {
 
 void Simulation::attack_unit(EntityId entity, EntityId target_id) {
-    combat_manager_.start_attack(entity, target_id, component_manager_);
+    combat_manager_.start_attack(entity, target_id, world_.components);
 }
 
 void Simulation::patrol_unit(EntityId entity, Fixed x, Fixed y) {
-    auto* position = component_manager_.get_component<Position>(entity);
+    auto* position = world_.components.get_component<Position>(entity);
     if (!position) return;
     stop_unit(entity);
-    component_manager_.add_component(entity, PatrolOrder{*position, {x, y, position->z}, false});
+    world_.components.add_component(entity, PatrolOrder{*position, {x, y, position->z}, false});
     move_unit(entity, x, y);
 }
 
 void Simulation::return_unit(EntityId entity) {
-    const auto* owner = component_manager_.get_component<Faction>(entity);
+    const auto* owner = world_.components.get_component<Faction>(entity);
     if (!owner) return;
     const auto base = production_manager_.faction_line(owner->faction_id);
     if (base == INVALID_ENTITY) return;
     
-    const auto* base_pos = component_manager_.get_component<Position>(base);
+    const auto* base_pos = world_.components.get_component<Position>(base);
     if (!base_pos) return;
     
-    if (auto* vessel = component_manager_.get_component<NavalVessel>(entity)) {
+    if (auto* vessel = world_.components.get_component<NavalVessel>(entity)) {
         const EntityId naval_base = logistics_manager_.find_nearest_recovery_facility(
             vessel->x, vessel->y, RecoveryFacility::Type::NAVAL_BASE, entity
         );
-        const auto* facility = component_manager_.get_component<RecoveryFacility>(naval_base);
+        const auto* facility = world_.components.get_component<RecoveryFacility>(naval_base);
         if (!facility) return;
         if (!motion::within(vessel->x - facility->x, vessel->y - facility->y,
                             facility->max_recovery_distance)) return;
@@ -56,8 +56,8 @@ void Simulation::return_unit(EntityId entity) {
         return;
     }
 
-    if (component_manager_.get_component<Aircraft>(entity)) {
-        auto estimate = logistics_manager_.estimate_safe_return(entity, grids_.ground);
+    if (world_.components.get_component<Aircraft>(entity)) {
+        auto estimate = logistics_manager_.estimate_safe_return(entity, world_.grids.ground);
         if (estimate.facility_id != INVALID_ENTITY) {
             stop_unit(entity);
             logistics_manager_.order_aircraft_return(entity, estimate.facility_id);
@@ -77,12 +77,12 @@ void Simulation::return_unit(EntityId entity) {
 }
 
 void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
-    auto* faction = component_manager_.get_component<Faction>(entity);
+    auto* faction = world_.components.get_component<Faction>(entity);
     if (faction) order_unit(faction->faction_id, unit_type, x, y);
 }
 
 void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {
-    auto* faction = component_manager_.get_component<Faction>(entity);
+    auto* faction = world_.components.get_component<Faction>(entity);
     if (!faction) return;
     
     const ForwardBaseRules& forward_base = balance_rules().forward_base;
@@ -93,11 +93,11 @@ void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType
     }
     
     // Add installation with construction tracking
-    territorial_control_.add_installation(x, y, installation_type, faction->faction_id);
+    world_.territory.add_installation(x, y, installation_type, faction->faction_id);
 }
 
 void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
-    auto* faction = component_manager_.get_component<Faction>(entity);
+    auto* faction = world_.components.get_component<Faction>(entity);
     if (!faction) return;
     
     auto line_id = production_manager_.faction_line(faction->faction_id);
@@ -109,13 +109,13 @@ void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType un
 void Simulation::defend_area(EntityId entity, Fixed spot_x, Fixed spot_y) {
     stop_unit(entity);
     FactionId faction = FactionId::ELITE_PRECISION;
-    auto* faction_comp = component_manager_.get_component<Faction>(entity);
+    auto* faction_comp = world_.components.get_component<Faction>(entity);
     if (faction_comp) faction = faction_comp->faction_id;
     const EntityId nearest_enemy = find_nearest_visible_enemy(faction, spot_x, spot_y, balance_rules().orders.defend_search_radius);
     if (nearest_enemy == 0) {
         move_unit(entity, spot_x, spot_y);
     } else {
-        const auto* enemy_pos = component_manager_.get_component<Position>(nearest_enemy);
+        const auto* enemy_pos = world_.components.get_component<Position>(nearest_enemy);
         if (enemy_pos) {
             const Fixed dx = enemy_pos->x - spot_x, dy = enemy_pos->y - spot_y;
             const Fixed dist = motion::length(dx, dy);

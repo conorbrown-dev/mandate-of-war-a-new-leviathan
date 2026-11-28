@@ -13,9 +13,9 @@ namespace rts {
 
 SimulationState Simulation::get_state() const {
     SimulationState state;
-    state.tick_number = tick_;
+    state.tick_number = world_.run.tick;
     
-    const auto& entities = entity_manager_.get_entities();
+    const auto& entities = world_.entities.get_entities();
     
     std::vector<EntityId> temp_entities;
     std::vector<Fixed> temp_pos_x, temp_pos_y;
@@ -33,9 +33,9 @@ SimulationState Simulation::get_state() const {
     temp_is_dead.reserve(entities.size());
     
     for (EntityId eid : entities) {
-        auto* pos = component_manager_.get_component<Position>(eid);
-        auto* vel = component_manager_.get_component<Velocity>(eid);
-        auto* hp = component_manager_.get_component<Health>(eid);
+        auto* pos = world_.components.get_component<Position>(eid);
+        auto* vel = world_.components.get_component<Velocity>(eid);
+        auto* hp = world_.components.get_component<Health>(eid);
         
         if (pos) {
             temp_entities.push_back(eid);
@@ -97,23 +97,23 @@ SimulationState Simulation::get_state() const {
 
 std::vector<std::pair<Fixed, Fixed>> Simulation::get_unit_waypoints(EntityId entity) const {
     std::vector<std::pair<Fixed, Fixed>> waypoints;
-    const auto* target = component_manager_.get_component<MoveTarget>(entity);
+    const auto* target = world_.components.get_component<MoveTarget>(entity);
     if (!target) return waypoints;
     waypoints.emplace_back(target->arrival.x, target->arrival.y);
-    if (const auto* queue = component_manager_.get_component<MoveQueue>(entity)) {
+    if (const auto* queue = world_.components.get_component<MoveQueue>(entity)) {
         for (const auto& waypoint : queue->legs) waypoints.emplace_back(waypoint.arrival.x, waypoint.arrival.y);
     }
     return waypoints;
 }
 
 std::size_t Simulation::queued_waypoint_count(EntityId entity) const {
-    const auto* queue = component_manager_.get_component<MoveQueue>(entity);
+    const auto* queue = world_.components.get_component<MoveQueue>(entity);
     return queue ? queue->legs.size() : 0;
 }
 
 std::vector<EntityId> Simulation::get_entity_list() const {
-    auto entities = entity_manager_.get_entities();
-    std::erase_if(entities, [this](EntityId entity) { return component_manager_.get_component<PortFacility>(entity) != nullptr; });
+    auto entities = world_.entities.get_entities();
+    std::erase_if(entities, [this](EntityId entity) { return world_.components.get_component<PortFacility>(entity) != nullptr; });
     return entities;
 }
 
@@ -132,45 +132,45 @@ bool Simulation::structure_queued(FactionId faction, uint8_t structure_type) con
 
 int Simulation::recon_flights_in_air(FactionId faction) const {
     int flights = 0;
-    for (const EntityId plane : component_manager_.view<ReconFlight>()) {
-        const auto* owner = component_manager_.get_component<Faction>(plane);
+    for (const EntityId plane : world_.components.view<ReconFlight>()) {
+        const auto* owner = world_.components.get_component<Faction>(plane);
         if (owner && owner->faction_id == faction) ++flights;
     }
     return flights;
 }
 
 const std::string& Simulation::fuel_supply_reason(FactionId faction) const {
-    return fuel_.reasons[static_cast<size_t>(faction)];
+    return world_.fuel.reasons[static_cast<size_t>(faction)];
 }
 
 Fixed Simulation::get_unit_x(EntityId entity) const {
-    auto* pos = component_manager_.get_component<Position>(entity);
+    auto* pos = world_.components.get_component<Position>(entity);
     return pos ? pos->x : Fixed::zero();
 }
 
 Fixed Simulation::get_unit_y(EntityId entity) const {
-    auto* pos = component_manager_.get_component<Position>(entity);
+    auto* pos = world_.components.get_component<Position>(entity);
     return pos ? pos->y : Fixed::zero();
 }
 
 bool Simulation::has_move_target(EntityId entity) const {
-    return component_manager_.get_component<MoveTarget>(entity) != nullptr;
+    return world_.components.get_component<MoveTarget>(entity) != nullptr;
 }
 
 bool Simulation::is_making_room(EntityId entity) const {
-    const auto* steering = component_manager_.get_component<GroundSteering>(entity);
-    return steering && steering->yielding && component_manager_.get_component<MoveTarget>(entity);
+    const auto* steering = world_.components.get_component<GroundSteering>(entity);
+    return steering && steering->yielding && world_.components.get_component<MoveTarget>(entity);
 }
 
 bool Simulation::get_unit_route(EntityId entity, std::vector<std::pair<Fixed, Fixed>>& out) const {
     out.clear();
-    const auto* target = component_manager_.get_component<MoveTarget>(entity);
-    const auto* position = component_manager_.get_component<Position>(entity);
+    const auto* target = world_.components.get_component<MoveTarget>(entity);
+    const auto* position = world_.components.get_component<Position>(entity);
     if (!target || !position) return false;
     out.emplace_back(position->x, position->y);
     if (!trace_route_leg(entity, position->x, position->y, *target, out)) return true;
     // Each queued leg starts where the previous one arrives.
-    if (const auto* queue = component_manager_.get_component<MoveQueue>(entity)) {
+    if (const auto* queue = world_.components.get_component<MoveQueue>(entity)) {
         for (const auto& waypoint : queue->legs) {
             const auto [from_x, from_y] = out.back();
             if (!trace_route_leg(entity, from_x, from_y, waypoint, out)) break;
@@ -230,7 +230,7 @@ bool Simulation::trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, co
 
 bool Simulation::get_aircraft_approach_pose(EntityId entity, Fixed& altitude, mow::sim::Angle& pitch,
                                             mow::sim::Angle& bank) const {
-    const auto* ferry = component_manager_.get_component<FerryFlight>(entity);
+    const auto* ferry = world_.components.get_component<FerryFlight>(entity);
     if (!ferry || !ferry->approach || ferry->leaving) return false;
     const auto& pose = ferry->approach->pose;
     altitude = pose.altitude;
@@ -241,7 +241,7 @@ bool Simulation::get_aircraft_approach_pose(EntityId entity, Fixed& altitude, mo
 
 bool Simulation::get_unit_off_road_state(EntityId entity, Amount& wear, Fixed& distance,
                                           Fixed& speed_multiplier) const {
-    const auto* off_road = component_manager_.get_component<OffRoadWear>(entity);
+    const auto* off_road = world_.components.get_component<OffRoadWear>(entity);
     if (!off_road) return false;
     // For the view. The penalty is the one movement applies.
     const auto& settings = get_off_road_settings();
@@ -254,7 +254,7 @@ bool Simulation::get_unit_off_road_state(EntityId entity, Amount& wear, Fixed& d
 
 bool Simulation::get_unit_steering_state(EntityId entity, mow::sim::Angle& heading, mow::sim::Angle& desired_heading,
                                          Fixed& speed) const {
-    const auto* steering = component_manager_.get_component<GroundSteering>(entity);
+    const auto* steering = world_.components.get_component<GroundSteering>(entity);
     if (!steering) return false;
     heading = steering->heading;
     desired_heading = steering->desired_heading;
@@ -263,7 +263,7 @@ bool Simulation::get_unit_steering_state(EntityId entity, mow::sim::Angle& headi
 }
 
 bool Simulation::get_unit_health(EntityId entity, Amount& current, Amount& max) const {
-    const auto* health = component_manager_.get_component<Health>(entity);
+    const auto* health = world_.components.get_component<Health>(entity);
     if (!health) return false;
     current = health->current;
     max = health->max;
@@ -271,27 +271,27 @@ bool Simulation::get_unit_health(EntityId entity, Amount& current, Amount& max) 
 }
 
 bool Simulation::may_see_orders(FactionId viewer, EntityId entity) const {
-    const auto* faction = component_manager_.get_component<Faction>(entity);
+    const auto* faction = world_.components.get_component<Faction>(entity);
     return faction && faction->faction_id == viewer;
 }
 
 int Simulation::intelligence_age_ticks(EntityId entity) {
     const Intelligence* record = logistics_manager_.get_intelligence(entity);
-    return record ? static_cast<int>(tick_ - record->last_seen_tick) : -1;
+    return record ? static_cast<int>(world_.run.tick - record->last_seen_tick) : -1;
 }
 
 bool Simulation::is_intelligence_stale(EntityId entity) {
     const Intelligence* record = logistics_manager_.get_intelligence(entity);
-    return record && tick_ - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
+    return record && world_.run.tick - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
 }
 
 bool Simulation::get_unit_is_dead(EntityId entity) {
-    auto* health = component_manager_.get_component<Health>(entity);
+    auto* health = world_.components.get_component<Health>(entity);
     return health ? health->is_dead : true;
 }
 
 bool Simulation::get_unit_faction_id(EntityId entity, FactionId& faction_id) {
-    auto* faction = component_manager_.get_component<Faction>(entity);
+    auto* faction = world_.components.get_component<Faction>(entity);
     if (!faction) return false;
     faction_id = faction->faction_id;
     return true;

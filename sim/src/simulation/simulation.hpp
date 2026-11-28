@@ -23,7 +23,7 @@
 #include "simulation/scenario_definition.hpp"
 #include "simulation/order_state.hpp"
 #include "simulation/schedule.hpp"
-#include "simulation/world_state.hpp"
+#include "simulation/world.hpp"
 #include "fog_of_war/sight.hpp"
 #include "simulation/presentation_events.hpp"
 #include "movement/movement_orders.hpp"
@@ -83,8 +83,8 @@ struct SimulationState {
 
 class WorldSetup;
 
-// A facade over one match: it holds the world (components, the managers and the resources of
-// world_state.hpp), applies commands (command_application.cpp), runs the tick's schedule
+// A facade over one match: it holds the world (MatchWorld, world.hpp: the components and every
+// resource) and the managers bound to it, applies commands (command_application.cpp), runs the tick's schedule
 // (simulation.cpp, run_system) and answers queries. The rules are in the modules' files; a
 // system or an order there takes a struct naming what it reads and writes (world_access.cpp
 // fills them in).
@@ -102,19 +102,19 @@ public:
     // start() or after stop(). Real time, game speed and the catch-up cap are not here: they are
     // the frame clock's (src/bridge/frame_clock.hpp), which calls this once per tick it owes.
     void step();
-    bool is_running() const { return running_; }
+    bool is_running() const { return world_.run.running; }
     // A tick has run in this world: the set-up path (world_setup.hpp) is closed to it.
-    bool match_has_started() const { return tick_ > 0; }
+    bool match_has_started() const { return world_.run.tick > 0; }
     // And it can still run: no other world may take its place until it is stopped.
-    bool match_under_way() const { return running_ && tick_ > 0; }
+    bool match_under_way() const { return world_.run.running && world_.run.tick > 0; }
 
 
     SimulationState get_state() const;
     static constexpr size_t MAX_COMBAT_EVENTS = presentation::kMaxCombatEvents;
-    uint64_t combat_event_cursor() const { return events_.combat_sequence; }
+    uint64_t combat_event_cursor() const { return world_.events.combat_sequence; }
     uint64_t combat_event_cursor(FactionId viewer) const {
         const auto index = static_cast<unsigned>(viewer);
-        return index < 3 ? events_.combat_viewer_sequences[index] : 0;
+        return index < 3 ? world_.events.combat_viewer_sequences[index] : 0;
     }
     std::vector<CombatPresentationEvent> combat_events_after(uint64_t cursor, FactionId viewer) const;
     // Command-network reports for one side (see radio_events.hpp). Reading
@@ -122,7 +122,7 @@ public:
     static constexpr size_t MAX_RADIO_EVENTS = presentation::kMaxRadioEvents;
     uint64_t radio_event_cursor(FactionId listener) const {
         const auto index = static_cast<unsigned>(listener);
-        return index < 3 ? events_.radio_sequences[index] : 0;
+        return index < 3 ? world_.events.radio_sequences[index] : 0;
     }
     std::vector<RadioEvent> radio_events_after(uint64_t cursor, FactionId listener) const;
 
@@ -265,11 +265,11 @@ public:
         InstallationType installation_type
     );
 
-    size_t entity_count() const { return entity_manager_.entity_count(); }
+    size_t entity_count() const { return world_.entities.entity_count(); }
     // Changes whenever an entity is created or destroyed (ids are never reused in a match), and
     // otherwise stays put. A cheap token for presentation caches; it is not saved or hashed.
     uint64_t entity_epoch() const {
-        return (static_cast<uint64_t>(entity_manager_.next_id()) << 32) | static_cast<uint64_t>(entity_manager_.entity_count());
+        return (static_cast<uint64_t>(world_.entities.next_id()) << 32) | static_cast<uint64_t>(world_.entities.entity_count());
     }
     // Every unit and structure. A port's facility entity is not one: it exists
     // only so weapons can shoot at a held port.
@@ -315,27 +315,27 @@ public:
     bool apply_damage(EntityId entity, Amount damage);
     bool get_unit_faction_id(EntityId entity, FactionId& faction_id);
 
-    Pathfinding& pathfinding() { return grids_.ground; }
-    Pathfinding& naval_pathfinding() { return grids_.naval; }
+    Pathfinding& pathfinding() { return world_.grids.ground; }
+    Pathfinding& naval_pathfinding() { return world_.grids.naval; }
     Pathfinding& navigation_for(EntityId entity);
     const Pathfinding& navigation_for(EntityId entity) const;
      LogisticsManager& logistics_manager() { return logistics_manager_; }
      CombatManager& combat_manager() { return combat_manager_; }
-     SpatialGrid& spatial_grid() { return spatial_grid_; }
-     const SpatialGrid& spatial_grid() const { return spatial_grid_; }
+     SpatialGrid& spatial_grid() { return world_.spatial; }
+     const SpatialGrid& spatial_grid() const { return world_.spatial; }
      ProductionManager& production_manager() { return production_manager_; }
      RequisitionManager& requisition_manager() { return requisition_manager_; }
      // The transport is owned outside the simulation (see network_port.hpp). Null means a local match.
      void set_network_port(NetworkPort* port) { network_ = port; }
      NetworkPort* network_port() const { return network_; }
      bool is_multiplayer_session() const { return network_ && network_->is_multiplayer_session(); }
-     CommandManager& command_manager() { return command_manager_; }
-     ComponentManager& component_manager() { return component_manager_; }
+     CommandManager& command_manager() { return world_.commands; }
+     ComponentManager& component_manager() { return world_.components; }
      AIManager& ai_manager() { return *ai_manager_; }
-     Terrain& terrain() { return terrain_; }
-     const Terrain& terrain() const { return terrain_; }
-     TerritorialControlManager& territorial_control() { return territorial_control_; }
-     const TerritorialControlManager& territorial_control() const { return territorial_control_; }
+     Terrain& terrain() { return world_.terrain; }
+     const Terrain& terrain() const { return world_.terrain; }
+     TerritorialControlManager& territorial_control() { return world_.territory; }
+     const TerritorialControlManager& territorial_control() const { return world_.territory; }
 
      // A caller with a finer position than this rounds it down, so it never crosses into another cell.
      bool is_position_visible_to(FactionId faction, Fixed x, Fixed y) const;
@@ -345,7 +345,7 @@ public:
      size_t submit_commands(const std::vector<InputCommand>& commands);
      size_t issue_commands(const std::vector<EntityId>& entities, FactionId player,
                            CommandType type, Fixed x = Fixed(), Fixed y = Fixed(), uint32_t extra = 0);
-    TerritorialControlManager& territorial_control_manager() { return territorial_control_; }
+    TerritorialControlManager& territorial_control_manager() { return world_.territory; }
 
 
     // Called after every tick step() runs, with the clock already advanced.
@@ -378,7 +378,7 @@ public:
     // A finished public road, drawn and driven on from the start. It must lie
     // wholly on walkable land and be 50 m to 20 km long.
     bool add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y);
-    const RoadNetwork& road_network() const { return road_network_; }
+    const RoadNetwork& road_network() const { return world_.roads; }
 
     // Faction initialization
     EntityId create_faction_base(FactionId faction, Fixed x, Fixed y);
@@ -386,35 +386,35 @@ public:
     // Returns -1 without creating anything when the faction is at its unit cap.
     int create_unit_with_type(Fixed x, Fixed y, UnitType unit_type, FactionId faction_id);
     int unit_count(FactionId faction_id) const;
-    int unit_cap_per_player() const { return units::unit_cap(roster_); }
+    int unit_cap_per_player() const { return units::unit_cap(world_.roster); }
     // Benchmarks raise this to probe beyond the gameplay limit.
-    void set_unit_cap_per_player(int cap) { roster_.cap_override = cap; }
+    void set_unit_cap_per_player(int cap) { world_.roster.cap_override = cap; }
     bool at_unit_cap(FactionId faction_id) const { return unit_count(faction_id) >= unit_cap_per_player(); }
     void set_unit_faction(EntityId entity, FactionId faction_id);
 
     
-    uint32_t simulation_tick() const { return tick_; }
-    void enable_ai(bool enabled) { ai_enabled_ = enabled; }
+    uint32_t simulation_tick() const { return world_.run.tick; }
+    void enable_ai(bool enabled) { world_.run.ai_enabled = enabled; }
     // The observing side's last-known record of enemy units. While tracking is on, a
     // system in the tick schedule keeps it: a contact in sight refreshes its last-known
     // position, and one that leaves sight becomes a stale record. It used to be done by
     // whoever polled the bridge, so it depended on how often the presentation asked.
-    void track_player_intelligence(FactionId observer, bool enabled) { intelligence_tracking_ = enabled; intelligence_observer_ = observer; }
-    bool tracking_player_intelligence() const { return intelligence_tracking_; }
+    void track_player_intelligence(FactionId observer, bool enabled) { world_.run.intelligence_tracking = enabled; world_.run.intelligence_observer = observer; }
+    bool tracking_player_intelligence() const { return world_.run.intelligence_tracking; }
     // Builds a match's initial world from a scenario, in one fixed order (world_builder.cpp).
     // Returns empty on success, or why it could not. This replaces main.gd's set-up calls.
     // It starts a new match, and refuses while one is under way (see world_setup.hpp).
     std::string build_world(const ScenarioDefinition& scenario, const WorldBuildOptions& options = {});
     // What the layout generator made: the civilian buildings in the order they were placed.
-    const LayoutState& layout() const { return layout_; }
-    const WorldSummary& world_summary() const { return world_summary_; }
+    const LayoutState& layout() const { return world_.layout; }
+    const WorldSummary& world_summary() const { return world_.summary; }
     // What the world builder (or a test that builds the same world by hand) reports it made.
-    void record_world_summary(const WorldSummary& summary) { world_summary_ = summary; }
-    bool ai_enabled() const { return ai_enabled_; }
+    void record_world_summary(const WorldSummary& summary) { world_.summary = summary; }
+    bool ai_enabled() const { return world_.run.ai_enabled; }
 
     // Match recording. begin_match starts a record; it closes when the match ends.
-    MatchRecord& match_record() { return match_record_; }
-    const MatchRecord& match_record() const { return match_record_; }
+    MatchRecord& match_record() { return world_.match_record; }
+    const MatchRecord& match_record() const { return world_.match_record; }
     // A presentation-layer call that changed the match outside the command queue.
     void record_external_action(std::string name, std::vector<std::optional<Amount>> args);
     // A hash of everything that decides the match. Two runs that agree on every
@@ -438,28 +438,28 @@ public:
     const std::string& load_error() const { return load_error_; }
     // What engineers have handed to the production line, oldest first. (Standing orders are
     // components: component_manager().)
-    const std::vector<PlacedBuild>& placed_builds() const { return build_log_.placed; }
+    const std::vector<PlacedBuild>& placed_builds() const { return world_.build_log.placed; }
     uint64_t full_state_hash() const;
     // Feeds recorded orders back in at the tick each one originally ran.
     // Turn the AI off first: its orders are already in the recording.
     void play_back_commands(std::vector<InputCommand> commands);
-    bool playing_back() const { return playback_.cursor < playback_.orders.size(); }
-    const std::vector<InputCommand>& command_log() const { return command_log_; }
+    bool playing_back() const { return world_.playback.cursor < world_.playback.orders.size(); }
+    const std::vector<InputCommand>& command_log() const { return world_.command_log; }
 
     bool begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
                                     FactionId player, FactionId enemy, uint32_t hold_duration_ticks);
     template <std::floating_point Time>
     bool begin_control_point_battle(const std::vector<ControlPointDefinition>&, FactionId, FactionId, Time) = delete;
-    const ControlPointBattle& control_point_battle() const { return control_point_battle_; }
+    const ControlPointBattle& control_point_battle() const { return world_.control_points; }
     bool configure_reinforcement_delivery(Fixed x, Fixed y, Fixed radius, FactionId owner);
     bool select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y);
     bool request_reinforcement_delivery(FactionId player);
     void set_reinforcement_resources(FactionId faction, Amount material, Amount energy);
-    const ReinforcementDelivery& reinforcement_delivery() const { return reinforcement_delivery_; }
-    const DeliveryRule& delivery_rule() const { return delivery_rule_; }
+    const ReinforcementDelivery& reinforcement_delivery() const { return world_.reinforcement_delivery; }
+    const DeliveryRule& delivery_rule() const { return world_.delivery_rule; }
     // Declares which side's delivery opens when its first airfield completes (build_world does
     // this from the scenario; a test that builds the same world by hand does it directly).
-    void set_delivery_rule(const DeliveryRule& rule) { delivery_rule_ = rule; }
+    void set_delivery_rule(const DeliveryRule& rule) { world_.delivery_rule = rule; }
 
     // Forces arrive by transport. With this on, ground units are not built in
     // the theatre: an order pays for the unit, waits out its build and flight
@@ -471,15 +471,15 @@ public:
     using TransportRoute = rts::TransportRoute;
     // The timings are in transport_timing.hpp; the figures (flight times, the most forces a side
     // may have in the air, paradrop and sea-lane reaches, ship capacity) are balance.json's.
-    void set_forces_by_transport(bool enabled) { transport_.by_transport = enabled; }
+    void set_forces_by_transport(bool enabled) { world_.transport.by_transport = enabled; }
     // Ground vehicles draw fuel from their side's store as they drive, at the
     // unit data's fuel_per_km. A vehicle whose side cannot pay for the next
     // step does not move; it can still turn its gun and fire.
-    void set_ground_fuel_burn(bool enabled) { fuel_.ground_burn = enabled; }
-    bool ground_fuel_burn() const { return fuel_.ground_burn; }
+    void set_ground_fuel_burn(bool enabled) { world_.fuel.ground_burn = enabled; }
+    bool ground_fuel_burn() const { return world_.fuel.ground_burn; }
     // Ground vehicles of this side held still last tick for want of fuel.
-    int fuel_starved_units(FactionId faction) const { return fuel_.starved[static_cast<size_t>(faction)]; }
-    bool forces_by_transport() const { return transport_.by_transport; }
+    int fuel_starved_units(FactionId faction) const { return world_.fuel.starved[static_cast<size_t>(faction)]; }
+    bool forces_by_transport() const { return world_.transport.by_transport; }
     bool set_landing_zone(FactionId faction, Fixed x, Fixed y);
     // Where a faction's ground forces land, if anywhere.
     bool landing_site(FactionId faction, Fixed& x, Fixed& y) const;
@@ -516,7 +516,7 @@ public:
     static constexpr uint32_t FUEL_SHIPMENT_ORDER_FLAG = 0x10000000u;
     size_t issue_fuel_shipment_command(FactionId faction, bool by_sea = false);
     // Drops lost because their aircraft was shot down, since the match began.
-    int paradrops_lost(FactionId faction) const { return transport_.paradrops_lost[static_cast<size_t>(faction)]; }
+    int paradrops_lost(FactionId faction) const { return world_.transport.paradrops_lost[static_cast<size_t>(faction)]; }
     // The side's unarmed cargo aircraft, which flies shipments and drops in.
     std::optional<UnitType> cargo_aircraft_type(FactionId faction) const;
     // A stick is up to balance.json's max_paradrop_stick of one unit in a single sortie. Each pays the
@@ -542,8 +542,8 @@ public:
     // an armed enemy ship it can see in the lane blocks the order. Cargo ships
     // are real unarmed vessels: shoot one down and its load is lost.
     bool add_port(uint32_t id, Fixed x, Fixed y, Fixed berth_x, Fixed berth_y, Fixed entry_x, Fixed entry_y, int owner);
-    PortNetwork& port_network() { return port_network_; }
-    const PortNetwork& port_network() const { return port_network_; }
+    PortNetwork& port_network() { return world_.ports; }
+    const PortNetwork& port_network() const { return world_.ports; }
     std::optional<UnitType> cargo_ship_type(FactionId faction) const;
     // The held port with a clear lane nearest the side's command post, or 0.
     uint32_t choose_port(FactionId faction) const;
@@ -563,42 +563,42 @@ public:
     bool order_naval_unit(FactionId faction, UnitType type);
     size_t issue_naval_command(FactionId faction, UnitType type);
     // Cargo ships shot down on their way, since the match began.
-    int ships_lost(FactionId faction) const { return transport_.ships_lost[static_cast<size_t>(faction)]; }
+    int ships_lost(FactionId faction) const { return world_.transport.ships_lost[static_cast<size_t>(faction)]; }
     // A cargo ship carries up to balance.json's ship_capacity orders for the same port. Orders
     // placed within the convoy window of its departure share its hold.
-    const std::vector<InboundForce>& inbound_forces() const { return transport_.inbound; }
+    const std::vector<InboundForce>& inbound_forces() const { return world_.transport.inbound; }
 
     // Arms the win condition: a side loses when its command post is destroyed.
     void begin_match(EntityId player_post, EntityId enemy_post);
     bool configure_key_site_victory(const std::vector<EntityId>& sites, int required, uint32_t hold_ticks);
-    int match_result() const { return match_.result; } // -1 playing, 0 player won, 1 enemy won, 2 draw
-    int match_victory_reason() const { return match_.victory_reason; } // 0 command post, 1 key sites
-    int key_sites_required() const { return match_.key_sites_required; }
-    uint32_t key_site_hold_ticks_required() const { return match_.key_site_hold_ticks_required; }
+    int match_result() const { return world_.match.result; } // -1 playing, 0 player won, 1 enemy won, 2 draw
+    int match_victory_reason() const { return world_.match.victory_reason; } // 0 command post, 1 key sites
+    int key_sites_required() const { return world_.match.key_sites_required; }
+    uint32_t key_site_hold_ticks_required() const { return world_.match.key_site_hold_ticks_required; }
     int key_sites_held(FactionId faction) const {
         const auto index = static_cast<size_t>(faction);
-        return index < match_.key_sites_held.size() ? match_.key_sites_held[index] : 0;
+        return index < world_.match.key_sites_held.size() ? world_.match.key_sites_held[index] : 0;
     }
     uint32_t key_site_hold_ticks(FactionId faction) const {
         const auto index = static_cast<size_t>(faction);
-        return index < match_.key_site_hold_ticks.size() ? match_.key_site_hold_ticks[index] : 0;
+        return index < world_.match.key_site_hold_ticks.size() ? world_.match.key_site_hold_ticks[index] : 0;
     }
-    uint32_t match_ticks() const { return tick_ - match_.start_tick; }
+    uint32_t match_ticks() const { return world_.run.tick - world_.match.start_tick; }
 
-    const VisionMap& vision_map() const { return sight_.vision; }
+    const VisionMap& vision_map() const { return world_.sight.vision; }
     const std::vector<std::array<Fixed, 2>>& radar_contacts(FactionId faction) const {
         static const std::vector<std::array<Fixed, 2>> empty;
         const auto index = static_cast<size_t>(faction);
-        return index < sight_.radar_contacts.size() ? sight_.radar_contacts[index] : empty;
+        return index < world_.sight.radar_contacts.size() ? world_.sight.radar_contacts[index] : empty;
     }
-    uint32_t vision_revision() const { return sight_.revision; }
+    uint32_t vision_revision() const { return world_.sight.revision; }
     // Positions are rounded down by a caller that holds them finer, as for is_position_visible_to.
-    bool can_see(FactionId faction, Fixed x, Fixed y) const { return sight_.vision.visible(faction, x, y); }
-    bool can_see_sky(FactionId faction, Fixed x, Fixed y) const { return sight_.vision.visible_in_sky(faction, x, y); }
-    bool vision_active() const { return sight_.active; }
-    const SightingLog& last_known(FactionId faction) const { return sight_.sightings[static_cast<size_t>(faction)]; }
+    bool can_see(FactionId faction, Fixed x, Fixed y) const { return world_.sight.vision.visible(faction, x, y); }
+    bool can_see_sky(FactionId faction, Fixed x, Fixed y) const { return world_.sight.vision.visible_in_sky(faction, x, y); }
+    bool vision_active() const { return world_.sight.active; }
+    const SightingLog& last_known(FactionId faction) const { return world_.sight.sightings[static_cast<size_t>(faction)]; }
     int recon_flights_in_air(FactionId faction) const;
-    bool on_recon_flight(EntityId entity) const { return component_manager_.get_component<ReconFlight>(entity) != nullptr; }
+    bool on_recon_flight(EntityId entity) const { return world_.components.get_component<ReconFlight>(entity) != nullptr; }
     std::vector<EntityId> seen_enemies(FactionId faction) const;
 
     bool request_fuel_shipment(FactionId player);
@@ -607,7 +607,7 @@ public:
     const FuelShipment* fuel_shipment(FactionId faction) const;
     const std::string& fuel_supply_reason(FactionId faction) const;
     // The HUD text for a side's last fuel order. Presentation only: never read by a rule.
-    void note_fuel_supply_reason(FactionId faction, std::string text) { fuel_.reasons[static_cast<size_t>(faction)] = std::move(text); }
+    void note_fuel_supply_reason(FactionId faction, std::string text) { world_.fuel.reasons[static_cast<size_t>(faction)] = std::move(text); }
     bool assign_fuel_depot(EntityId depot, FactionId holder);
     // Scenario setup: a Materials site that starts the match in a side's hands.
     bool assign_material_site(EntityId site, FactionId holder);
@@ -617,8 +617,8 @@ public:
 
     // The power grid. A scenario adds its stations, loads and lines before the
     // match; from then on each side's Power state is what the grid delivers.
-    PowerGrid& power_grid() { return power_grid_; }
-    const PowerGrid& power_grid() const { return power_grid_; }
+    PowerGrid& power_grid() { return world_.power_grid; }
+    const PowerGrid& power_grid() const { return world_.power_grid; }
     // Work on the grid is a HARVEST command with this bit, the kind of work
     // and the station or line id in `extra`, so it is recorded and plays back.
     // The unit drives to the target and acts when it arrives.
@@ -631,69 +631,44 @@ public:
     std::string power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const;
     size_t issue_power_command(EntityId unit, FactionId faction, PowerOrder order, uint32_t target);
     using PowerTask = rts::PowerTask;
-    const std::vector<PowerTask>& power_tasks() const { return power_work_.tasks; }
+    const std::vector<PowerTask>& power_tasks() const { return world_.power_work.tasks; }
     // The last thing that went wrong with a side's grid work, for its HUD.
-    const std::string& power_notice(FactionId faction) const { return power_work_.notices[static_cast<size_t>(faction)]; }
+    const std::string& power_notice(FactionId faction) const { return world_.power_work.notices[static_cast<size_t>(faction)]; }
 
 private:
     friend class WorldSetup;
+    // Reaches the world to check the resource list (tests/test_world_resources.cpp defines it).
+    friend struct WorldResourcesProbe;
+    // Everything a match is made of (world.hpp).
+    MatchWorld world_;
     // Empties the world's entities, as part of start().
     void clear_entities();
     // The orders queued on this host and those from the network, as systems of the tick.
     void process_commands();
     void process_network_commands();
     void process_command_internal(const InputCommand& cmd);
-    bool running_{false};
-    LayoutState layout_;
-    WorldSummary world_summary_;
-    DeliveryRule delivery_rule_;
     std::string load_error_;   // diagnostic of the last read_full_state; not state
     bool read_state_fields(mow::sim::ByteReader& in);
-    bool intelligence_tracking_ = false;
-    FactionId intelligence_observer_ = FactionId::ELITE_PRECISION;
-    bool ai_enabled_ = true;
-    std::vector<InputCommand> command_log_;
-    uint32_t tick_{0};
-    // Steps to the metre in a command's positions: kFineCommandScale in a theatre of 327 m or less,
-    // which a 16-bit count of hundredths spans, and 1 in a larger one.
-    static constexpr int32_t kFineCommandScale = 100;
-    int32_t command_position_scale_{kFineCommandScale};
     // A position or spacing as a command's whole steps; false if 16 bits do not hold it. The product
     // with the scale is rounded to single precision and then to a step, halves away from zero, as
     // it always has been: what an order puts on the wire has not changed.
     bool encode_command_steps(Fixed metres, int16_t& steps) const;
     // A command's steps read back: over the scale, to the nearest 1/65536, which is where the
     // order then sends the unit.
-    Fixed command_metres(int64_t steps) const { return Fixed::from_ratio(steps, command_position_scale_); }
+    Fixed command_metres(int64_t steps) const { return Fixed::from_ratio(steps, world_.run.command_position_scale); }
 
-    // The world's resources, by subject (world_state.hpp).
-    TheaterState theater_;
-    UnitRoster roster_;
-    NavigationGrids grids_;
-    SiteState sites_;
-    FuelState fuel_;
-    PowerWorkState power_work_;
-    TransportState transport_;
-    MatchState match_;
-    SightState sight_;
-    CombatObservers observers_;
-    ContactGrid contacts_;
-    PresentationEvents events_;
-    PlaybackScript playback_;
-
-    EntityManager entity_manager_{false}; // Match references never alias a later spawn.
-    ComponentManager component_manager_;
-    SpatialGrid spatial_grid_{Fixed::from_int(100)};
-    LogisticsManager logistics_manager_;
-    CombatManager combat_manager_;
-    ProductionManager production_manager_;
+    // Systems and managers. None of these holds any of a match's state: each manager is bound to
+    // its resource in world_.
+    LogisticsManager logistics_manager_{world_.logistics};
+    CombatManager combat_manager_{world_.combat, world_.projectiles};
+    ProductionManager production_manager_{world_.production};
+    RequisitionManager requisition_manager_{world_.requisitions};
+    std::unique_ptr<AIManager> ai_manager_;
+    // The host: not part of a match.
     NetworkPort* network_ = nullptr;
-    CommandManager command_manager_;
     std::function<void(Simulation&)> tick_observer_;
-    BuildLog build_log_;
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
-    Terrain terrain_;
     void refresh_vision();
     // Sizes both sight grids to the world, and takes their ground heights from the terrain.
     void configure_sight_grids();
@@ -705,17 +680,6 @@ private:
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).
     bool retasks_recon_flight(const InputCommand& cmd) const;
     bool retask_recon_flight(const InputCommand& cmd);
-    MatchRecord match_record_;
-    RoadNetwork road_network_;
-    PowerGrid power_grid_;
-    TerritorialControlManager territorial_control_;
-     ControlPointBattle control_point_battle_;
-     ReinforcementDelivery reinforcement_delivery_;
-    PortNetwork port_network_;
-     RequisitionManager requisition_manager_;
-    
-    std::unique_ptr<AIManager> ai_manager_;
-
     // What each module is given of the world: each struct names what it reads and writes.
     movement::MovementWorld movement_world();
     fog::VisionRefreshWorld vision_refresh_world();

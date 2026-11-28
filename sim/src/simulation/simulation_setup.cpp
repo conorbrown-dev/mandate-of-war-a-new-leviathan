@@ -14,9 +14,9 @@
 namespace rts {
 
 Entity Simulation::create_unit(Fixed x, Fixed y) {
-    if (theater_.water_rules && !is_land_position(x, y)) return Entity{};
+    if (world_.theater.water_rules && !is_land_position(x, y)) return Entity{};
 
-    Entity entity = entity_manager_.create_entity();
+    Entity entity = world_.entities.create_entity();
     logistics_manager_.clear_intelligence_memory(entity.id);
     
     Position pos = {x, y, Fixed::zero()};
@@ -30,14 +30,14 @@ Entity Simulation::create_unit(Fixed x, Fixed y) {
     Weapon wep = {Amount::from_int(10), Fixed::from_int(100), mow::sim::kTicksPerSecond, Fixed::from_int(200),
                   Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     
-    component_manager_.add_component(entity.id, pos);
-    component_manager_.add_component(entity.id, vel);
-    component_manager_.add_component(entity.id, hp);
-    component_manager_.add_component(entity.id, mat);
-    component_manager_.add_component(entity.id, faction);
-    component_manager_.add_component(entity.id, wep);
+    world_.components.add_component(entity.id, pos);
+    world_.components.add_component(entity.id, vel);
+    world_.components.add_component(entity.id, hp);
+    world_.components.add_component(entity.id, mat);
+    world_.components.add_component(entity.id, faction);
+    world_.components.add_component(entity.id, wep);
     
-    spatial_grid_.insert(entity.id, x, y);
+    world_.spatial.insert(entity.id, x, y);
     
     return entity;
 }
@@ -52,74 +52,74 @@ bool Simulation::add_port(uint32_t id, Fixed x, Fixed y, Fixed berth_x, Fixed be
     port.entry_x = entry_x;
     port.entry_y = entry_y;
     port.owner = owner;
-    return port_network_.add(port);
+    return world_.ports.add(port);
 }
 
 void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
-    match_.player_post = player_post;
-    match_.enemy_post = enemy_post;
-    match_.result = -1;
-    match_.victory_reason = 0;
-    match_.key_sites.clear();
-    match_.key_sites_required = 0;
-    match_.key_site_hold_ticks_required = 0;
-    match_.key_sites_held.fill(0);
-    match_.key_site_hold_ticks.fill(0);
-    if (const auto* owner = component_manager_.get_component<Faction>(player_post)) match_.player_faction = owner->faction_id;
-    if (const auto* owner = component_manager_.get_component<Faction>(enemy_post)) match_.enemy_faction = owner->faction_id;
-    match_.start_tick = tick_;
-    match_record_.begin(tick_, Fixed::from_int(command_position_scale_));
-    match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
-    match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
-    match_record_.set_info("player_post", std::to_string(player_post));
-    match_record_.set_info("enemy_post", std::to_string(enemy_post));
+    world_.match.player_post = player_post;
+    world_.match.enemy_post = enemy_post;
+    world_.match.result = -1;
+    world_.match.victory_reason = 0;
+    world_.match.key_sites.clear();
+    world_.match.key_sites_required = 0;
+    world_.match.key_site_hold_ticks_required = 0;
+    world_.match.key_sites_held.fill(0);
+    world_.match.key_site_hold_ticks.fill(0);
+    if (const auto* owner = world_.components.get_component<Faction>(player_post)) world_.match.player_faction = owner->faction_id;
+    if (const auto* owner = world_.components.get_component<Faction>(enemy_post)) world_.match.enemy_faction = owner->faction_id;
+    world_.match.start_tick = world_.run.tick;
+    world_.match_record.begin(world_.run.tick, Fixed::from_int(world_.run.command_position_scale));
+    world_.match_record.set_info("ai_doctrine", ai_manager_->doctrine().key);
+    world_.match_record.set_info("ai_difficulty", ai_manager_->difficulty().key);
+    world_.match_record.set_info("player_post", std::to_string(player_post));
+    world_.match_record.set_info("enemy_post", std::to_string(enemy_post));
     for (const EntityId post : {player_post, enemy_post}) {
-        const auto* position = component_manager_.get_component<Position>(post);
-        const auto* faction = component_manager_.get_component<Faction>(post);
-        if (position && faction) sight_.sources.push_back({faction->faction_id, position->x, position->y,
+        const auto* position = world_.components.get_component<Position>(post);
+        const auto* faction = world_.components.get_component<Faction>(post);
+        if (position && faction) world_.sight.sources.push_back({faction->faction_id, position->x, position->y,
                                                             balance_rules().structures.observers.command_post_view_range, balance_rules().structures.observers.command_post_eye_height});
     }
     configure_sight_grids();
     sample_sight_terrain();
-    sight_.active = true;
+    world_.sight.active = true;
     combat_manager_.set_sight_check(
             [this](FactionId faction, EntityId target) { return fog::is_visible_to(sight_view(), faction, target); });
     refresh_vision();
 }
 
 bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, int required, uint32_t hold_ticks) {
-    if (match_.player_post == INVALID_ENTITY || match_.result != -1 || sites.empty() ||
+    if (world_.match.player_post == INVALID_ENTITY || world_.match.result != -1 || sites.empty() ||
         required <= 0 || required > static_cast<int>(sites.size()) || hold_ticks == 0 ||
-        match_.player_faction == match_.enemy_faction) return false;
+        world_.match.player_faction == world_.match.enemy_faction) return false;
     std::vector<EntityId> unique = sites;
     std::sort(unique.begin(), unique.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(unique.begin(), unique.end()) != unique.end()) return false;
     for (const auto id : unique) {
         if (!production_manager_.resource_nodes().contains(id)) return false;
     }
-    match_.key_sites = std::move(unique);
-    match_.key_sites_required = required;
-    match_.key_site_hold_ticks_required = hold_ticks;
-    match_.key_sites_held.fill(0);
-    match_.key_site_hold_ticks.fill(0);
-    match_record_.set_info("key_site_victory", std::to_string(required) + "/" +
+    world_.match.key_sites = std::move(unique);
+    world_.match.key_sites_required = required;
+    world_.match.key_site_hold_ticks_required = hold_ticks;
+    world_.match.key_sites_held.fill(0);
+    world_.match.key_site_hold_ticks.fill(0);
+    world_.match_record.set_info("key_site_victory", std::to_string(required) + "/" +
         std::to_string(sites.size()) + " for " + std::to_string(hold_ticks) + " ticks");
     return true;
 }
 
 void Simulation::record_external_action(std::string name, std::vector<std::optional<Amount>> args) {
-    match_record_.add_action(tick_, std::move(name), std::move(args));
+    world_.match_record.add_action(world_.run.tick, std::move(name), std::move(args));
 }
 
 void Simulation::play_back_commands(std::vector<InputCommand> commands) {
     std::stable_sort(commands.begin(), commands.end(), [](const InputCommand& a, const InputCommand& b) { return a.tick_id < b.tick_id; });
-    playback_.orders = std::move(commands);
-    playback_.cursor = 0;
+    world_.playback.orders = std::move(commands);
+    world_.playback.cursor = 0;
 }
 
 bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
                                             FactionId player, FactionId enemy, uint32_t hold_duration_ticks) {
-    return control_point_battle_.begin(points, player, enemy, hold_duration_ticks);
+    return world_.control_points.begin(points, player, enemy, hold_duration_ticks);
 }
 
 void Simulation::set_reinforcement_resources(FactionId faction, Amount material, Amount energy) {
@@ -134,7 +134,7 @@ void Simulation::set_reinforcement_resources(FactionId faction, Amount material,
 }
 
 bool Simulation::apply_damage(EntityId entity, Amount damage) {
-    auto* health = component_manager_.get_component<Health>(entity);
+    auto* health = world_.components.get_component<Health>(entity);
     if (!health) return false;
     health->current -= damage;
     health->is_dead = health->current <= Amount::zero();
@@ -143,17 +143,17 @@ bool Simulation::apply_damage(EntityId entity, Amount damage) {
 
 void Simulation::configure_world_size(Fixed width, Fixed height) {
     if (width < Fixed::one() || height < Fixed::one()) return;
-    theater_.width = width;
-    theater_.height = height;
+    world_.theater.width = width;
+    world_.theater.height = height;
 
-    command_position_scale_ = std::max(width, height) > Fixed::from_int(327) ? 1 : kFineCommandScale;
+    world_.run.command_position_scale = std::max(width, height) > Fixed::from_int(327) ? 1 : kFineCommandScale;
 
-    terrain_.set_world_bounds(width, height);
+    world_.terrain.set_world_bounds(width, height);
     // Navigation stays at the 320 cell strategic resolution of the authored heightmap.
     const Pathfinding grid = Pathfinding::over_theater(width, height);
-    grids_.ground = grid;
-    grids_.naval = grid;
-    grids_.air = grid;
+    world_.grids.ground = grid;
+    world_.grids.naval = grid;
+    world_.grids.air = grid;
 }
 
 void Simulation::configure_theater_landmasses(
@@ -166,45 +166,45 @@ void Simulation::configure_theater_landmasses(
     };
     for (int y = 0; y < 320; ++y) {
         for (int x = 0; x < 320; ++x) {
-            const Fixed world_x = grids_.ground.to_world_x(x);
-            const Fixed world_y = grids_.ground.to_world_y(y);
+            const Fixed world_x = world_.grids.ground.to_world_x(x);
+            const Fixed world_y = world_.grids.ground.to_world_y(y);
             const bool land = inside(world_x, world_y, first_center_x, first_center_y, first_width, first_height) ||
                 inside(world_x, world_y, second_center_x, second_center_y, second_width, second_height);
-            grids_.ground.set_cell(x, y, land);
-            grids_.naval.set_cell(x, y, !land);
+            world_.grids.ground.set_cell(x, y, land);
+            world_.grids.naval.set_cell(x, y, !land);
         }
     }
-    theater_.water_rules = true;
+    world_.theater.water_rules = true;
 }
 
 void Simulation::block_civilian_area(Fixed x, Fixed y, Fixed radius) {
     if (!is_land_position(x, y) || radius < Fixed::zero()) return;
-    grids_.ground.block_world_area(x, y, radius);
+    world_.grids.ground.block_world_area(x, y, radius);
 }
 
 bool Simulation::add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) {
     const Fixed length = motion::length(end_x - start_x, end_y - start_y);
     if (length < Fixed::from_int(50) || length > Fixed::from_int(20000)) return false;
-    const std::int64_t count = std::max<std::int64_t>(1, environment::half_cell_steps(length, grids_.ground.cell_extent()));
+    const std::int64_t count = std::max<std::int64_t>(1, environment::half_cell_steps(length, world_.grids.ground.cell_extent()));
     for (std::int64_t sample = 0; sample <= count; ++sample) {
         if (!is_land_position(motion::along(start_x, end_x, sample, count), motion::along(start_y, end_y, sample, count))) return false;
     }
-    if (!road_network_.add_completed(start_x, start_y, end_x, end_y, get_road_settings().width)) return false;
-    environment::apply_completed_road(grids_.ground, road_network_.segments().back());
+    if (!world_.roads.add_completed(start_x, start_y, end_x, end_y, get_road_settings().width)) return false;
+    environment::apply_completed_road(world_.grids.ground, world_.roads.segments().back());
     return true;
 }
 
 EntityId Simulation::create_faction_base(FactionId faction, Fixed x, Fixed y) {
     const auto data = get_faction_start_data().find(faction);
     if (data == get_faction_start_data().end() ||
-        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y)) ||
+        !world_.grids.ground.is_walkable(world_.grids.ground.to_grid_x(x), world_.grids.ground.to_grid_y(y)) ||
         production_manager_.faction_line(faction) != INVALID_ENTITY) return INVALID_ENTITY;
     const auto id = create_unit(x, y).id;
     set_unit_faction(id, faction);
-    component_manager_.remove_component<Weapon>(id);
+    world_.components.remove_component<Weapon>(id);
     const EconomyRules& economy = balance_rules().economy;
-    component_manager_.add_component(id, UnitData{economy.command_post_speed, economy.command_post_sight});
-    component_manager_.add_component(id, Health{economy.command_post_health, economy.command_post_health});
+    world_.components.add_component(id, UnitData{economy.command_post_speed, economy.command_post_sight});
+    world_.components.add_component(id, Health{economy.command_post_health, economy.command_post_health});
     const auto& start = data->second;
     production_manager_.add_storage(id, Storage{x, y, start.start_material, start.start_energy,
         economy.storage_capacity, economy.storage_capacity});
@@ -261,7 +261,7 @@ void Simulation::initialize_faction(FactionId faction_id, Fixed x, Fixed y) {
 }
 
 void Simulation::set_unit_faction(EntityId entity, FactionId faction_id) {
-    auto* faction = component_manager_.get_component<Faction>(entity);
+    auto* faction = world_.components.get_component<Faction>(entity);
     if (faction) {
         faction->faction_id = faction_id;
     }

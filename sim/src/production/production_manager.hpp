@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <vector>
 #include <queue>
 
@@ -24,7 +25,8 @@ std::uint32_t build_ticks(legacy::Single seconds);
 
 class ProductionManager {
 public:
-    ProductionManager() = default;
+    ProductionManager() : own_(std::make_unique<ProductionState>()), state_(*own_) {}
+    explicit ProductionManager(ProductionState& state) : state_(state) {}
     
     void add_resource_node(EntityId node_id, const ResourceNode& node);
     void extract_resource(EntityId extractor_id);   // one tick
@@ -116,8 +118,10 @@ public:
     void assign_fuel_depot(EntityId depot_id, EntityId storage_id, bool drawing);
 
 private:
-    // The manager is a system: it keeps no state of its own. All of it is here.
-    ProductionState state_;
+    // The manager is a system: it keeps no state of its own. It is bound to the world's; one made
+    // by itself (as tests do) holds one for itself.
+    std::unique_ptr<ProductionState> own_;
+    ProductionState& state_;
 
     void update_extractors();
     void update_construction_queues();

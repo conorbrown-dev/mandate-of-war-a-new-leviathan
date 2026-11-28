@@ -22,19 +22,19 @@ bool Simulation::is_position_visible_to(FactionId faction, Fixed x, Fixed y) con
 std::vector<EntityId> Simulation::seen_enemies(FactionId faction) const { return fog::seen_enemies(sight_view(), faction); }
 
 std::vector<CombatPresentationEvent> Simulation::combat_events_after(uint64_t cursor, FactionId viewer) const {
-    return presentation::combat_events_after(events_, cursor, viewer);
+    return presentation::combat_events_after(world_.events, cursor, viewer);
 }
 
 std::vector<RadioEvent> Simulation::radio_events_after(uint64_t cursor, FactionId listener) const {
-    return presentation::radio_events_after(events_, cursor, listener);
+    return presentation::radio_events_after(world_.events, cursor, listener);
 }
 
 // Where a unit finds its way, and the orders that move it (movement/movement_orders.hpp).
 const Pathfinding& Simulation::navigation_for(EntityId entity) const {
-    return movement::navigation_for(component_manager_, grids_, entity);
+    return movement::navigation_for(world_.components, world_.grids, entity);
 }
 
-Pathfinding& Simulation::navigation_for(EntityId entity) { return movement::navigation_for(component_manager_, grids_, entity); }
+Pathfinding& Simulation::navigation_for(EntityId entity) { return movement::navigation_for(world_.components, world_.grids, entity); }
 
 void Simulation::move_unit(EntityId entity, Fixed x, Fixed y) { movement::move_unit(movement_world(), entity, x, y); }
 
@@ -51,13 +51,13 @@ void Simulation::move_units_formation(const std::vector<EntityId>& entities, Fix
     movement::move_units_formation(movement_world(), entities, center_x, center_y, spacing, queued);
 }
 
-void Simulation::stop_unit(EntityId entity) { movement::stop_unit(combat_manager_, component_manager_, entity); }
+void Simulation::stop_unit(EntityId entity) { movement::stop_unit(combat_manager_, world_.components, entity); }
 
 mow::sim::Angle Simulation::get_unit_heading(EntityId entity) const {
-    return movement::unit_heading(component_manager_, entity);
+    return movement::unit_heading(world_.components, entity);
 }
 
-void Simulation::release_recon_flight(EntityId entity) { air::release_recon_flight(component_manager_, entity); }
+void Simulation::release_recon_flight(EntityId entity) { air::release_recon_flight(world_.components, entity); }
 
 bool Simulation::begin_airfield_return(EntityId entity) { return air::begin_airfield_return(movement_world(), entity); }
 
@@ -68,10 +68,10 @@ int Simulation::create_unit_with_type(Fixed x, Fixed y, UnitType unit_type, Fact
     return units::create_unit_with_type(spawn_world(), x, y, unit_type, faction_id);
 }
 
-int Simulation::unit_count(FactionId faction_id) const { return units::unit_count(roster_, faction_id); }
+int Simulation::unit_count(FactionId faction_id) const { return units::unit_count(world_.roster, faction_id); }
 
 bool Simulation::is_construction_unit(EntityId entity) const {
-    return units::is_construction_unit(component_manager_, entity);
+    return units::is_construction_unit(world_.components, entity);
 }
 
 // Building ground (production/construction_sites.hpp) and roads (environment/road_system.hpp).
@@ -87,7 +87,7 @@ bool Simulation::structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y
 }
 
 bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
-    return construction::queue_structure(sites_, production_manager_, site_view(), line, faction, structure_type, x, y);
+    return construction::queue_structure(world_.sites, production_manager_, site_view(), line, faction, structure_type, x, y);
 }
 
 bool Simulation::validate_engineer_placement(Fixed x, Fixed y) const {
@@ -105,15 +105,15 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, Fixed start_x, F
 // The reinforcement delivery's orders (transport/reinforcement_system.hpp). The zone's centre is one
 // of the owner's airfields, never the place passed in.
 bool Simulation::configure_reinforcement_delivery(Fixed /*x*/, Fixed /*y*/, Fixed radius, FactionId owner) {
-    return transport::configure_reinforcement_delivery(reinforcement_delivery_, territorial_control_, radius, owner);
+    return transport::configure_reinforcement_delivery(world_.reinforcement_delivery, world_.territory, radius, owner);
 }
 
 bool Simulation::select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y) {
-    return transport::select_reinforcement_delivery_zone(reinforcement_delivery_, territorial_control_, player, x, y);
+    return transport::select_reinforcement_delivery_zone(world_.reinforcement_delivery, world_.territory, player, x, y);
 }
 
 bool Simulation::request_reinforcement_delivery(FactionId player) {
-    return transport::request_reinforcement_delivery(reinforcement_delivery_, production_manager_, roster_, player);
+    return transport::request_reinforcement_delivery(world_.reinforcement_delivery, production_manager_, world_.roster, player);
 }
 
 std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const {
@@ -122,14 +122,14 @@ std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uin
 
 // Forces by transport: the questions (transport/transport_rules.hpp) and the orders
 // (transport/delivery_orders.hpp).
-bool Simulation::needs_delivery(UnitType type) const { return transport::needs_delivery(transport_, type); }
+bool Simulation::needs_delivery(UnitType type) const { return transport::needs_delivery(world_.transport, type); }
 
-int Simulation::inbound_count(FactionId faction) const { return transport::inbound_count(transport_, faction); }
+int Simulation::inbound_count(FactionId faction) const { return transport::inbound_count(world_.transport, faction); }
 
-int Simulation::inbound_unit_count(FactionId faction) const { return transport::inbound_unit_count(transport_, faction); }
+int Simulation::inbound_unit_count(FactionId faction) const { return transport::inbound_unit_count(world_.transport, faction); }
 
 bool Simulation::set_landing_zone(FactionId faction, Fixed x, Fixed y) {
-    return transport::set_landing_zone(transport_, map_view(), faction, x, y);
+    return transport::set_landing_zone(world_.transport, map_view(), faction, x, y);
 }
 
 bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
@@ -142,12 +142,12 @@ std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const
 
 bool Simulation::configure_transport_route(FactionId faction, GroundTransport mode, Fixed entry_x, Fixed entry_y,
                                            Fixed terminal_x, Fixed terminal_y) {
-    return transport::configure_transport_route(transport_, grids_.ground, map_view(), faction, mode, entry_x, entry_y,
+    return transport::configure_transport_route(world_.transport, world_.grids.ground, map_view(), faction, mode, entry_x, entry_y,
                                                 terminal_x, terminal_y);
 }
 
 Simulation::TransportRoute Simulation::transport_route(FactionId faction, GroundTransport mode) const {
-    return transport::transport_route(transport_, faction, mode);
+    return transport::transport_route(world_.transport, faction, mode);
 }
 
 std::string Simulation::delivery_refusal_via(FactionId faction, UnitType type, GroundTransport mode) const {
@@ -185,7 +185,7 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed
 }
 
 uint32_t Simulation::paradrop_ticks(UnitType type, Fixed x) const {
-    return transport::paradrop_ticks(grids_.ground, type, x);
+    return transport::paradrop_ticks(world_.grids.ground, type, x);
 }
 
 bool Simulation::order_unit(FactionId faction, UnitType type, Fixed x, Fixed y) {
@@ -218,7 +218,7 @@ void Simulation::harvest_resource(EntityId entity, Fixed x, Fixed y) {
 }
 
 bool Simulation::destroy_resource_site(EntityId entity, Fixed x, Fixed y) {
-    return economy::destroy_resource_site(production_manager_, component_manager_, entity, x, y);
+    return economy::destroy_resource_site(production_manager_, world_.components, entity, x, y);
 }
 
 bool Simulation::assign_fuel_depot(EntityId depot, FactionId holder) {
@@ -230,17 +230,17 @@ bool Simulation::assign_material_site(EntityId site, FactionId holder) {
 }
 
 std::vector<MaterialSiteStatus> Simulation::material_sites() const {
-    return economy::material_sites(production_manager_, sites_, component_manager_);
+    return economy::material_sites(production_manager_, world_.sites, world_.components);
 }
 
 std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
-    return economy::fuel_depots(production_manager_, fuel_, component_manager_);
+    return economy::fuel_depots(production_manager_, world_.fuel, world_.components);
 }
 
-const FuelShipment* Simulation::fuel_shipment(FactionId faction) const { return economy::fuel_shipment(fuel_, faction); }
+const FuelShipment* Simulation::fuel_shipment(FactionId faction) const { return economy::fuel_shipment(world_.fuel, faction); }
 
 std::string Simulation::fuel_shipment_refusal(FactionId player, bool by_sea) const {
-    return economy::fuel_shipment_refusal({fuel_, transport_view()}, player, by_sea);
+    return economy::fuel_shipment_refusal({world_.fuel, transport_view()}, player, by_sea);
 }
 
 bool Simulation::request_fuel_shipment(FactionId player) {
@@ -255,9 +255,9 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
 uint64_t Simulation::state_hash() const { return matchflow::match_state_hash(match_digest_view()); }
 
 // Sight, drawn at once (fog_of_war/vision_refresh_system.hpp).
-void Simulation::configure_sight_grids() { fog::configure_sight_grids(sight_, theater_); }
+void Simulation::configure_sight_grids() { fog::configure_sight_grids(world_.sight, world_.theater); }
 
-void Simulation::sample_sight_terrain() { fog::sample_sight_terrain(sight_, terrain_); }
+void Simulation::sample_sight_terrain() { fog::sample_sight_terrain(world_.sight, world_.terrain); }
 
 void Simulation::refresh_vision() { fog::refresh_vision(vision_refresh_world()); }
 

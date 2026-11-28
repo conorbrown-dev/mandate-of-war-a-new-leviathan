@@ -12,7 +12,7 @@ namespace rts {
 bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_tick) const {
     // A cargo aircraft flies straight to its destination and takes no orders.
     // A recon plane's flight plan is only its default: an order replaces it.
-    if (const auto* cargo = component_manager_.get_component<UnitData>(cmd.entity_id)) {
+    if (const auto* cargo = world_.components.get_component<UnitData>(cmd.entity_id)) {
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(cargo->unit_type));
         if (prototype != get_unit_prototypes().end() && prototype->second.cargo_transport) return false;
     }
@@ -22,8 +22,8 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         log_message("VALIDATE_FAIL: tick_id mismatch or invalid player_id/cmd_type (entity=%u player=%u tick=%u exec=%u type=%u)\n", cmd.entity_id, cmd.player_id, cmd.tick_id, execution_tick, cmd.cmd_type);
         return false;
     }
-    const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id);
-    const auto* health = component_manager_.get_component<Health>(cmd.entity_id);
+    const auto* owner = world_.components.get_component<Faction>(cmd.entity_id);
+    const auto* health = world_.components.get_component<Health>(cmd.entity_id);
     if (!owner) {
         log_message("VALIDATE_FAIL: no Faction component (entity=%u)\n", cmd.entity_id);
         return false;
@@ -73,19 +73,19 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         return ok;
     }
     if (type == CommandType::QUEUE_ROAD) {
-        const bool ok = component_manager_.get_component<GroundSteering>(cmd.entity_id) != nullptr;
+        const bool ok = world_.components.get_component<GroundSteering>(cmd.entity_id) != nullptr;
         if (!ok) log_message("VALIDATE_FAIL: road order needs a ground unit (entity=%u)\n", cmd.entity_id);
         return ok;
     }
     if (type == CommandType::DESTROY_SITE) return cmd.extra == 0;
-    const auto* unit = component_manager_.get_component<UnitData>(cmd.entity_id);
+    const auto* unit = world_.components.get_component<UnitData>(cmd.entity_id);
     if (type == CommandType::ATTACK) {
-        const auto* target = component_manager_.get_component<Faction>(cmd.extra);
-        const auto* hp = component_manager_.get_component<Health>(cmd.extra);
+        const auto* target = world_.components.get_component<Faction>(cmd.extra);
+        const auto* hp = world_.components.get_component<Health>(cmd.extra);
         // A weapon is only ordered onto what it can engage: no tank guns at jets.
-        const auto* weapon = component_manager_.get_component<Weapon>(cmd.entity_id);
+        const auto* weapon = world_.components.get_component<Weapon>(cmd.entity_id);
         return target && hp && !hp->is_dead && hp->current > Amount::zero() && target->faction_id != owner->faction_id &&
-               weapon && weapon_reaches(weapon->hits_ground, weapon->hits_air, is_air_target(component_manager_, cmd.extra)) &&
+               weapon && weapon_reaches(weapon->hits_ground, weapon->hits_air, is_air_target(world_.components, cmd.extra)) &&
                is_visible_to(owner->faction_id, cmd.extra);
     }
     if (type == CommandType::STOP) {
@@ -100,10 +100,10 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             log_message("VALIDATE_FAIL: RETURN extra != 0 (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
-        if (const auto* vessel=component_manager_.get_component<NavalVessel>(cmd.entity_id)) {
+        if (const auto* vessel=world_.components.get_component<NavalVessel>(cmd.entity_id)) {
             const auto base=production_manager_.faction_line(owner->faction_id);
-            const auto* base_hp=component_manager_.get_component<Health>(base);
-            const auto* position=component_manager_.get_component<Position>(base);
+            const auto* base_hp=world_.components.get_component<Health>(base);
+            const auto* position=world_.components.get_component<Position>(base);
             const auto funds=production_manager_.storages().find(base);
             if(!base_hp || base_hp->is_dead || !position || funds==production_manager_.storages().end()) {
                 log_message("VALIDATE_FAIL: RETURN naval base check failed (entity=%u base=%u)\n", cmd.entity_id, base);
@@ -112,7 +112,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             const EntityId naval_base=const_cast<LogisticsManager&>(logistics_manager_).find_nearest_recovery_facility(
                 vessel->x, vessel->y, RecoveryFacility::Type::NAVAL_BASE, cmd.entity_id
             );
-            const auto* facility=component_manager_.get_component<RecoveryFacility>(naval_base);
+            const auto* facility=world_.components.get_component<RecoveryFacility>(naval_base);
             // The same reach test the order makes when it runs (return_unit).
             const Fixed dx=facility ? vessel->x-facility->x : Fixed::zero();
             const Fixed dy=facility ? vessel->y-facility->y : Fixed::zero();
@@ -126,7 +126,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             return ok;
         }
 
-        const auto* aircraft = component_manager_.get_component<Aircraft>(cmd.entity_id);
+        const auto* aircraft = world_.components.get_component<Aircraft>(cmd.entity_id);
         bool ok = aircraft && aircraft->status != Aircraft::Status::CRASHED;
         if (!ok) log_message("VALIDATE_FAIL: RETURN aircraft check failed (entity=%u has_aircraft=%d status=%d)\n", cmd.entity_id, !!aircraft, aircraft ? (int)aircraft->status : -1);
         return ok;
@@ -184,13 +184,13 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(cmd.extra));
         if (ok && prototype != get_unit_prototypes().end() && prototype->second.is_aircraft && prototype->second.requires_runway &&
             prototype->second.recon_loiter_ticks == 0)
-            ok = territorial_control_.has_active_installation(owner->faction_id, InstallationType::AIRFIELD);
+            ok = world_.territory.has_active_installation(owner->faction_id, InstallationType::AIRFIELD);
         if (!ok) log_message("VALIDATE_FAIL: BUILD check failed (entity=%u extra=%u type=%u)\n", cmd.entity_id, cmd.extra, static_cast<unsigned>(cmd.extra));
         return ok;
     }
     if (type == CommandType::INSTALL) {
         if (cmd.extra != static_cast<uint32_t>(InstallationType::FORWARD_OPERATING_BASE) ||
-            !territorial_control_.has_capability(Entity{cmd.entity_id}, SeizureCapability::CONSTRUCT_FOB)) {
+            !world_.territory.has_capability(Entity{cmd.entity_id}, SeizureCapability::CONSTRUCT_FOB)) {
             log_message("VALIDATE_FAIL: INSTALL requires FOB capability (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
@@ -214,8 +214,8 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     }
     if (type == CommandType::MOVE) {
         if ((cmd.extra & MOVE_QUEUE_FLAG) != 0) {
-            const auto* queue = component_manager_.get_component<MoveQueue>(cmd.entity_id);
-            const std::size_t held = (component_manager_.get_component<MoveTarget>(cmd.entity_id) ? 1u : 0u) +
+            const auto* queue = world_.components.get_component<MoveQueue>(cmd.entity_id);
+            const std::size_t held = (world_.components.get_component<MoveTarget>(cmd.entity_id) ? 1u : 0u) +
                 (queue ? queue->legs.size() : 0u);
             if (held >= MAX_MOVE_WAYPOINTS) {
                 log_message("VALIDATE_FAIL: MOVE queue full (entity=%u)\n", cmd.entity_id);

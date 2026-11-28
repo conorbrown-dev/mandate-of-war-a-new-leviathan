@@ -4,6 +4,7 @@
 #include <set>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "ecs/component_manager.hpp"
@@ -36,6 +37,7 @@ public:
 class CombatManager {
 public:
     CombatManager();
+    CombatManager(CombatState& state, ProjectileState& shells) : projectile_manager_(shells), state_(state) {}
 
     using SightCheck = std::function<bool(FactionId, EntityId)>;
     // Set during a match so nothing fires at a target its side cannot see.
@@ -81,8 +83,11 @@ private:
 
     ProjectileManager projectile_manager_;
     InterceptCalculator intercept_calculator_;
-    // The manager keeps no state of its own that decides a match.
-    CombatState state_;
+    // The manager keeps no state of its own that decides a match. It is bound to the world's; one
+    // made by itself (as tests do) holds one for itself. (The target index above is rebuilt from
+    // the components for each pass.)
+    std::unique_ptr<CombatState> own_;
+    CombatState& state_;
 
 public:
     const CombatState& state() const { return state_; }

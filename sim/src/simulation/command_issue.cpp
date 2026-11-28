@@ -64,22 +64,22 @@ size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Fixe
 
 size_t Simulation::submit_commands(const std::vector<InputCommand>& commands) {
     if (commands.empty() || commands.size() > MAX_COMMANDS_PER_TICK) return 0;
-    if (command_manager_.local_command_count() + commands.size() > MAX_COMMANDS_PER_TICK * 2) return 0;
+    if (world_.commands.local_command_count() + commands.size() > MAX_COMMANDS_PER_TICK * 2) return 0;
     std::vector<EntityId> ids;
     ids.reserve(commands.size());
     for (const auto& command : commands) {
-        if (!validate_command(command, tick_ + 1)) return 0;
+        if (!validate_command(command, world_.run.tick + 1)) return 0;
         ids.push_back(command.entity_id);
     }
     std::sort(ids.begin(), ids.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) return 0;
-    bool success = command_manager_.inject_local_commands(commands);
+    bool success = world_.commands.inject_local_commands(commands);
     return success ? commands.size() : 0;
 }
 
 bool Simulation::encode_command_steps(Fixed metres, int16_t& steps) const {
     const std::int64_t scaled =
-        (legacy::Single::from_fixed(metres) * legacy::Single::from_int(command_position_scale_)).round_int();
+        (legacy::Single::from_fixed(metres) * legacy::Single::from_int(world_.run.command_position_scale)).round_int();
     if (scaled < std::numeric_limits<int16_t>::min() || scaled > std::numeric_limits<int16_t>::max()) return false;
     steps = static_cast<int16_t>(scaled);
     return true;
@@ -96,7 +96,7 @@ size_t Simulation::issue_commands(const std::vector<EntityId>& entities, Faction
         command.entity_id = id;
         command.player_id = static_cast<uint8_t>(player);
         command.cmd_type = static_cast<uint8_t>(type);
-        command.tick_id = tick_ + 1;
+        command.tick_id = world_.run.tick + 1;
         command.target_x = encoded_x;
         command.target_y = encoded_y;
         command.extra = extra;
@@ -172,10 +172,10 @@ size_t Simulation::issue_queue_unit_command(FactionId faction, UnitType type, Fi
 
 std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y,
                                            Fixed end_x, Fixed end_y) const {
-    if (!entity_manager_.is_alive(engineer) || component_manager_.get_component<GroundSteering>(engineer) == nullptr) {
+    if (!world_.entities.is_alive(engineer) || world_.components.get_component<GroundSteering>(engineer) == nullptr) {
         return "NO AVAILABLE ENGINEER";
     }
-    const auto* faction = component_manager_.get_component<Faction>(engineer);
+    const auto* faction = world_.components.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
     if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
     const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
@@ -194,9 +194,9 @@ size_t Simulation::issue_queue_road_command(EntityId engineer, FactionId owner, 
 }
 
 std::string Simulation::destroy_site_refusal(EntityId entity, Fixed at_x, Fixed at_y) const {
-    if (!component_manager_.get_component<Faction>(entity)) return "NO SUCH UNIT";
+    if (!world_.components.get_component<Faction>(entity)) return "NO SUCH UNIT";
     if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
-        const auto* position = component_manager_.get_component<Position>(entity);
+        const auto* position = world_.components.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
         if (!position || !motion::within(node.x - position->x, node.y - position->y,
                                          balance_rules().fuel.depot_capture_radius)) return "TOO FAR FROM THE DEPOT";
@@ -211,10 +211,10 @@ size_t Simulation::issue_destroy_site_command(EntityId entity, FactionId faction
 }
 
 std::string Simulation::reinforcement_zone_refusal(FactionId player, Fixed x, Fixed y) const {
-    if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
-    if (!reinforcement_delivery_.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
+    if (player != world_.reinforcement_delivery.owner()) return "NOT THIS SIDE'S DELIVERY";
+    if (!world_.reinforcement_delivery.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
     Fixed airfield_x, airfield_y;
-    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
+    if (!world_.territory.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
                                                                     balance_rules().reinforcement.airfield_pick_reach, airfield_x, airfield_y)) {
         return "SELECT A FRIENDLY AIRFIELD";
     }
@@ -227,13 +227,13 @@ size_t Simulation::issue_reinforcement_zone_command(FactionId player, Fixed x, F
 }
 
 std::string Simulation::reinforcement_request_refusal(FactionId player) const {
-    if (player != reinforcement_delivery_.owner()) return "NOT THIS SIDE'S DELIVERY";
-    const auto& package = reinforcement_delivery_.package();
+    if (player != world_.reinforcement_delivery.owner()) return "NOT THIS SIDE'S DELIVERY";
+    const auto& package = world_.reinforcement_delivery.package();
     const EntityId line = production_manager_.faction_line(player);
     const auto storage = production_manager_.storages().find(line);
     const bool funded = storage != production_manager_.storages().end() &&
         storage->second.tactical.materials.current >= package.material_cost;
-    return reinforcement_delivery_.request_refusal(funded, !at_unit_cap(player));
+    return world_.reinforcement_delivery.request_refusal(funded, !at_unit_cap(player));
 }
 
 size_t Simulation::issue_reinforcement_request_command(FactionId player) {
@@ -243,12 +243,12 @@ size_t Simulation::issue_reinforcement_request_command(FactionId player) {
 
 std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Fixed x, Fixed y) const {
     if (!is_construction_unit(engineer)) return "NOT A CONSTRUCTION UNIT";
-    const auto* owner = component_manager_.get_component<Faction>(engineer);
+    const auto* owner = world_.components.get_component<Faction>(engineer);
     if (!owner || owner->faction_id != faction) return "NOT THIS SIDE'S ENGINEER";
     if (build_type >= 100) {
         const std::string refusal = structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), x, y);
         if (!refusal.empty()) return refusal;
-        if (construction::overlaps_builds(grids_.ground, waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
+        if (construction::overlaps_builds(world_.grids.ground, waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
             return "SITE TAKEN BY A WAITING BUILD";
         }
         return {};
@@ -265,9 +265,9 @@ size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId fac
 
 std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
     std::deque<PendingBuild> waiting;
-    if (const auto* builds = component_manager_.get_component<EngineerBuilds>(engineer))
+    if (const auto* builds = world_.components.get_component<EngineerBuilds>(engineer))
         waiting.assign(builds->list.begin(), builds->list.end());
-    for (const InputCommand& cmd : command_manager_.get_local_commands()) {
+    for (const InputCommand& cmd : world_.commands.get_local_commands()) {
         if (static_cast<EntityId>(cmd.entity_id) != engineer ||
             cmd.cmd_type != static_cast<uint8_t>(CommandType::ENGINEER_BUILD)) continue;
         if ((cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) == 0) waiting.clear();
@@ -281,7 +281,7 @@ std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
 
 bool Simulation::structure_site_occupied(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y) const {
     return structure_site_claimed(structure_type, x, y) ||
-           construction::overlaps_builds(grids_.ground, waiting_builds(engineer), structure_type, x, y, Fixed::zero());
+           construction::overlaps_builds(world_.grids.ground, waiting_builds(engineer), structure_type, x, y, Fixed::zero());
 }
 
 std::optional<Simulation::SitePlace> Simulation::resolve_structure_site(EntityId engineer, uint8_t structure_type,
@@ -290,7 +290,7 @@ std::optional<Simulation::SitePlace> Simulation::resolve_structure_site(EntityId
     const std::deque<PendingBuild> waiting = waiting_builds(engineer);
     const auto occupied = [&](Fixed at_x, Fixed at_y) {
         return structure_site_claimed(structure_type, at_x, at_y) ||
-               construction::overlaps_builds(grids_.ground, waiting, structure_type, at_x, at_y, Fixed::zero());
+               construction::overlaps_builds(world_.grids.ground, waiting, structure_type, at_x, at_y, Fixed::zero());
     };
     // An occupied spot stays under the cursor: the player is pointing at a structure.
     if (occupied(x, y)) return std::nullopt;

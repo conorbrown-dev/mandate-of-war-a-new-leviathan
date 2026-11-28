@@ -137,9 +137,9 @@ void ReinforcementDelivery::write(ByteWriter& out) const {
 }
 
 void RequisitionManager::write(ByteWriter& out) const {
-    out.u32(next_order_id_);
-    out.u32(static_cast<uint32_t>(orders_.size()));
-    for (const RequisitionOrder& order : orders_) {  // order of request is the state
+    out.u32(state_.next_order_id);
+    out.u32(static_cast<uint32_t>(state_.orders.size()));
+    for (const RequisitionOrder& order : state_.orders) {  // order of request is the state
         out.u32(order.order_id);
         out.u8(static_cast<uint8_t>(order.unit_type));
         out.u8(static_cast<uint8_t>(order.faction_id));
@@ -218,8 +218,8 @@ void LogisticsManager::write(ByteWriter& out) const {
         out.u32(static_cast<uint32_t>(queue.size()));
         for (const EntityId id : queue) out.u32(id);
     };
-    out.u32(static_cast<uint32_t>(flight_deck_operations_.size()));
-    for (const auto& [facility, operations] : flight_deck_operations_) {
+    out.u32(static_cast<uint32_t>(state_.flight_deck_operations.size()));
+    for (const auto& [facility, operations] : state_.flight_deck_operations) {
         out.u32(facility);
         put_queue(operations.takeoff_queue);
         put_queue(operations.landing_queue);
@@ -232,13 +232,13 @@ void LogisticsManager::write(ByteWriter& out) const {
         state_io::put_ids(out, operations.recovering);
         state_io::put_ids(out, operations.stored_aircraft);
     }
-    out.u32(static_cast<uint32_t>(recovery_facilities_by_type_.size()));
-    for (const auto& [type, facilities] : recovery_facilities_by_type_) {
+    out.u32(static_cast<uint32_t>(state_.recovery_facilities_by_type.size()));
+    for (const auto& [type, facilities] : state_.recovery_facilities_by_type) {
         out.i32(static_cast<int32_t>(type));
         state_io::put_ids(out, facilities);
     }
-    out.u32(static_cast<uint32_t>(intelligence_memory_.size()));
-    for (const auto& [id, intel] : intelligence_memory_) {
+    out.u32(static_cast<uint32_t>(state_.intelligence_memory.size()));
+    for (const auto& [id, intel] : state_.intelligence_memory) {
         out.u32(id);
         out.u32(intel.entity_id);
         put_fixed(out, intel.last_x); put_fixed(out, intel.last_y);
@@ -247,15 +247,15 @@ void LogisticsManager::write(ByteWriter& out) const {
         out.i32(static_cast<int32_t>(intel.confidence));
         out.boolean(intel.currently_observed);
     }
-    out.u64(facility_revision_);
-    out.u64(crashed_aircraft_count_);
-    out.u64(stranded_naval_count_);
+    out.u64(state_.facility_revision);
+    out.u64(state_.crashed_aircraft_count);
+    out.u64(state_.stranded_naval_count);
     // These two caches are NOT pure memoization: an estimate is reused while
     // the aircraft stays within SAFE_RETURN_CACHE_DISTANCE, so a cold cache can
     // answer differently from a warm one. Until that is removed or made exact
     // they are state.
-    out.u32(static_cast<uint32_t>(facility_lookup_cache_.size()));
-    for (const auto& [key, entry] : facility_lookup_cache_) {
+    out.u32(static_cast<uint32_t>(state_.facility_lookup_cache.size()));
+    for (const auto& [key, entry] : state_.facility_lookup_cache) {
         out.i32(key.x); out.i32(key.y);
         out.i32(static_cast<int32_t>(key.type));
         out.i32(key.faction);
@@ -264,8 +264,8 @@ void LogisticsManager::write(ByteWriter& out) const {
         put_fixed(out, entry.origin_x); put_fixed(out, entry.origin_y);
         state_io::put_optional_fixed(out, entry.stable_radius);
     }
-    out.u32(static_cast<uint32_t>(safe_return_cache_.size()));
-    for (const auto& [id, entry] : safe_return_cache_) {
+    out.u32(static_cast<uint32_t>(state_.safe_return_cache.size()));
+    for (const auto& [id, entry] : state_.safe_return_cache) {
         out.u32(id);
         put_fixed(out, entry.x); put_fixed(out, entry.y);
         put_fixed(out, entry.facility_x); put_fixed(out, entry.facility_y);
@@ -449,8 +449,8 @@ bool ReinforcementDelivery::read(ByteReader& in) {
 }
 
 bool RequisitionManager::read(ByteReader& in) {
-    orders_.clear();
-    next_order_id_ = in.u32();
+    state_.orders.clear();
+    state_.next_order_id = in.u32();
     const uint32_t count = in.u32();
     if (!plausible(in, count, 41)) return false;
     for (uint32_t i = 0; i < count; ++i) {
@@ -466,7 +466,7 @@ bool RequisitionManager::read(ByteReader& in) {
         order.in_progress = in.boolean();
         order.completed = in.boolean();
         order.cancelled = in.boolean();
-        orders_.push_back(order);
+        state_.orders.push_back(order);
     }
     return in.ok();
 }
@@ -572,13 +572,13 @@ bool TerritorialControlManager::read(ByteReader& in) {
 }
 
 bool LogisticsManager::read(ByteReader& in) {
-    flight_deck_operations_.clear();
-    recovery_facilities_by_type_.clear();
-    intelligence_memory_.clear();
-    facility_lookup_cache_.clear();
-    safe_return_cache_.clear();
-    safe_return_cache_hits_ = safe_return_cache_misses_ = 0;
-    facility_lookup_cache_hits_ = facility_lookup_cache_misses_ = 0;
+    state_.flight_deck_operations.clear();
+    state_.recovery_facilities_by_type.clear();
+    state_.intelligence_memory.clear();
+    state_.facility_lookup_cache.clear();
+    state_.safe_return_cache.clear();
+    state_.safe_return_cache_hits = state_.safe_return_cache_misses = 0;
+    state_.facility_lookup_cache_hits = state_.facility_lookup_cache_misses = 0;
     const auto get_queue = [&in](std::deque<EntityId>& queue) {
         queue.clear();
         const uint32_t size = in.u32();
@@ -602,7 +602,7 @@ bool LogisticsManager::read(ByteReader& in) {
             operations.active.push_back(operation);
         }
         if (!get_ids(in, operations.recovering) || !get_ids(in, operations.stored_aircraft)) return false;
-        if (!flight_deck_operations_.emplace(facility, std::move(operations)).second) return false;
+        if (!state_.flight_deck_operations.emplace(facility, std::move(operations)).second) return false;
     }
     const uint32_t types = in.u32();
     if (!plausible(in, types, 8)) return false;
@@ -611,7 +611,7 @@ bool LogisticsManager::read(ByteReader& in) {
         if (raw < 0 || raw > 2) return false;
         std::vector<EntityId> facilities;
         if (!get_ids(in, facilities)) return false;
-        if (!recovery_facilities_by_type_.emplace(static_cast<RecoveryFacility::Type>(raw), std::move(facilities)).second) return false;
+        if (!state_.recovery_facilities_by_type.emplace(static_cast<RecoveryFacility::Type>(raw), std::move(facilities)).second) return false;
     }
     const uint32_t memories = in.u32();
     if (!plausible(in, memories, 37)) return false;
@@ -627,11 +627,11 @@ bool LogisticsManager::read(ByteReader& in) {
         if (confidence < 0 || confidence > 2) return false;
         intel.confidence = static_cast<Intelligence::Confidence>(confidence);
         intel.currently_observed = in.boolean();
-        if (!in.ok() || !intelligence_memory_.emplace(key, intel).second) return false;
+        if (!in.ok() || !state_.intelligence_memory.emplace(key, intel).second) return false;
     }
-    facility_revision_ = in.u64();
-    crashed_aircraft_count_ = static_cast<size_t>(in.u64());
-    stranded_naval_count_ = static_cast<size_t>(in.u64());
+    state_.facility_revision = in.u64();
+    state_.crashed_aircraft_count = static_cast<size_t>(in.u64());
+    state_.stranded_naval_count = static_cast<size_t>(in.u64());
     const uint32_t lookups = in.u32();
     if (!plausible(in, lookups, 53)) return false;
     for (uint32_t i = 0; i < lookups; ++i) {
@@ -646,7 +646,7 @@ bool LogisticsManager::read(ByteReader& in) {
         entry.facility_revision = in.u64();
         entry.origin_x = get_fixed(in); entry.origin_y = get_fixed(in);
         entry.stable_radius = state_io::get_optional_fixed(in);
-        if (!in.ok() || !facility_lookup_cache_.emplace(key, entry).second) return false;
+        if (!in.ok() || !state_.facility_lookup_cache.emplace(key, entry).second) return false;
     }
     const uint32_t returns = in.u32();
     if (!plausible(in, returns, 107)) return false;
@@ -664,7 +664,7 @@ bool LogisticsManager::read(ByteReader& in) {
         entry.estimate.material_cost = get_amount(in);
         entry.estimate.flight_time_ms = state_io::get_optional_fixed(in);
         entry.estimate.safe = in.boolean();
-        if (!in.ok() || !safe_return_cache_.emplace(id, entry).second) return false;
+        if (!in.ok() || !state_.safe_return_cache.emplace(id, entry).second) return false;
     }
     return in.ok();
 }

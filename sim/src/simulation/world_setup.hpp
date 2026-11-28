@@ -35,7 +35,7 @@ public:
     // under way. The theatre's size and navigation are what they were.
     bool new_world(const std::string& terrain_path = {}) {
         if (simulation_.match_under_way()) return false;
-        if (!terrain_path.empty()) simulation_.terrain_.load_from_file(terrain_path);
+        if (!terrain_path.empty()) simulation_.world_.terrain.load_from_file(terrain_path);
         simulation_.start();
         return true;
     }
@@ -43,14 +43,14 @@ public:
     // One navigation cell: ground for vehicles, or else water for ships.
     bool set_ground(int grid_x, int grid_y, bool ground) {
         if (!open()) return false;
-        simulation_.grids_.ground.set_cell(grid_x, grid_y, ground);
-        simulation_.grids_.naval.set_cell(grid_x, grid_y, !ground);
+        simulation_.world_.grids.ground.set_cell(grid_x, grid_y, ground);
+        simulation_.world_.grids.naval.set_cell(grid_x, grid_y, !ground);
         return true;
     }
     // Only ground set as land counts as land.
     bool enable_theater_water_rules() {
         if (!open()) return false;
-        simulation_.theater_.water_rules = true;
+        simulation_.world_.theater.water_rules = true;
         return true;
     }
     // The side whose last-known record of the enemy the tick keeps.
@@ -92,7 +92,7 @@ public:
     }
     // The aircraft's tank holds this much and starts full.
     bool set_aircraft_tank(EntityId aircraft, Amount fuel) {
-        Aircraft* found = open() ? simulation_.component_manager_.get_component<Aircraft>(aircraft) : nullptr;
+        Aircraft* found = open() ? simulation_.world_.components.get_component<Aircraft>(aircraft) : nullptr;
         if (!found) return false;
         found->fuel = found->max_fuel = fuel;
         return true;

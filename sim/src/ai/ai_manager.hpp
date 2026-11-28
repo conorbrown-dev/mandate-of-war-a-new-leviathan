@@ -2,6 +2,7 @@
 
 #include "simulation/number_types.hpp"
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -19,7 +20,8 @@ class Simulation;
 
 class AIManager {
 public:
-    AIManager() = default;
+    AIManager() : own_(std::make_unique<AiState>()), state_(*own_) {}
+    explicit AIManager(AiState& state) : state_(state) {}
     ~AIManager() = default;
 
     const AiState& state() const { return state_; }
@@ -83,8 +85,10 @@ public:
 
 private:
     Simulation* simulation_ = nullptr;
-    // The manager is a system: everything it remembers is in the state.
-    AiState state_;
+    // The manager is a system: everything it remembers is in the state. It is bound to the
+    // world's; one made by itself (as tests do) holds one for itself.
+    std::unique_ptr<AiState> own_;
+    AiState& state_;
 
     void apply_wave_plan();
     void take_default_style_if_none();

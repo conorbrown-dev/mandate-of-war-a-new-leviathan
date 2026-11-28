@@ -2,10 +2,12 @@
 
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <tuple>
 
 #include "simulation/number_types.hpp"
+#include "logistics/logistics_state.hpp"
 #include "simulation/legacy_single.hpp"
 #include "mow/sim/ticks.hpp"
 #include "ecs/entity.hpp"
@@ -24,18 +26,6 @@ namespace rts {
 
 class ComponentManager;
 
-struct SafeReturnEstimate {
-    EntityId facility_id = INVALID_ENTITY;
-    // The way home with its reserve; unset when there is none.
-    std::optional<Fixed> distance;
-    // Amount::max() when there is no way home.
-    Amount energy_cost = Amount::max();
-    Amount material_cost = Amount::max();
-    // The single-precision milliseconds of the flight, held exactly; unset when there is none.
-    std::optional<Fixed> flight_time_ms;
-    bool safe = false;
-};
-
 // A count of ticks as the single-precision milliseconds the airborne-time sums are made in.
 inline legacy::Single single_ms_of_ticks(std::uint32_t ticks) {
     return legacy::Single::from_int(ticks) * legacy::Single::from_int(mow::sim::kTickMilliseconds);
@@ -50,7 +40,8 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    LogisticsManager() = default;
+    LogisticsManager() : own_(std::make_unique<LogisticsState>()), state_(*own_) {}
+    explicit LogisticsManager(LogisticsState& state) : state_(state) {}
     void set_component_manager(ComponentManager* cm) { component_manager_ = cm; }
 
     // Safe-return calculation
@@ -99,10 +90,10 @@ public:
     size_t carrier_recovery_reservations(EntityId carrier_id) const;
     void remove_aircraft(EntityId aircraft_id);
 
-    size_t safe_return_cache_hits() const { return safe_return_cache_hits_; }
-    size_t safe_return_cache_misses() const { return safe_return_cache_misses_; }
-    size_t facility_lookup_cache_hits() const { return facility_lookup_cache_hits_; }
-    size_t facility_lookup_cache_misses() const { return facility_lookup_cache_misses_; }
+    size_t safe_return_cache_hits() const { return state_.safe_return_cache_hits; }
+    size_t safe_return_cache_misses() const { return state_.safe_return_cache_misses; }
+    size_t facility_lookup_cache_hits() const { return state_.facility_lookup_cache_hits; }
+    size_t facility_lookup_cache_misses() const { return state_.facility_lookup_cache_misses; }
 
     // ECS convenience methods for simulation.cpp
     void add_aircraft(EntityId airbase_id, Fixed x, Fixed y, Amount fuel);
@@ -114,9 +105,9 @@ public:
     void reset();
 
     // Counters for state verification
-    size_t crashed_aircraft_count() const { return crashed_aircraft_count_; }
-    size_t stranded_naval_count() const { return stranded_naval_count_; }
-    void reset_counters() { crashed_aircraft_count_ = 0; stranded_naval_count_ = 0; }
+    size_t crashed_aircraft_count() const { return state_.crashed_aircraft_count; }
+    size_t stranded_naval_count() const { return state_.stranded_naval_count; }
+    void reset_counters() { state_.crashed_aircraft_count = 0; state_.stranded_naval_count = 0; }
 
     // Verification/assertion methods for testing
     bool verify_safe_return_calculation(EntityId aircraft_id, const Pathfinding& pathfinding,
@@ -129,70 +120,10 @@ public:
     int count_stranded_naval();
 
 private:
-    enum class RunwayOperationType {
-        TAKEOFF,
-        LANDING
-    };
-
-    struct RunwayOperation {
-        EntityId aircraft_id = INVALID_ENTITY;
-        RunwayOperationType type = RunwayOperationType::TAKEOFF;
-        uint32_t remaining_ticks = 0;
-    };
-
-    struct FlightDeckOperations {
-        std::deque<EntityId> takeoff_queue;
-        std::deque<EntityId> landing_queue;
-        std::vector<RunwayOperation> active;
-        std::vector<EntityId> recovering;
-        std::vector<EntityId> stored_aircraft;
-    };
-
-    struct FacilityLookupKey {
-        int x = 0;
-        int y = 0;
-        RecoveryFacility::Type type = RecoveryFacility::Type::AIRBASE;
-        int faction = -1;
-
-        bool operator<(const FacilityLookupKey& other) const {
-            return std::tie(type, faction, x, y) < std::tie(other.type, other.faction, other.x, other.y);
-        }
-    };
-
-    struct FacilityLookupCacheEntry {
-        EntityId facility_id = INVALID_ENTITY;
-        uint64_t facility_revision = 0;
-        // Where the lookup was asked from: a unit's place.
-        Fixed origin_x;
-        Fixed origin_y;
-        // The answer holds this far from there; unset when it holds anywhere.
-        std::optional<Fixed> stable_radius = Fixed();
-    };
-
-    struct SafeReturnCacheEntry {
-        // Where the aircraft was.
-        Fixed x;
-        Fixed y;
-        Fixed facility_x;
-        Fixed facility_y;
-        Fixed cruise_speed;
-        Amount energy_rate;
-        Amount material_rate;
-        uint64_t facility_revision = 0;
-        SafeReturnEstimate estimate;
-    };
-
+    // Its own state when it is made by itself (as tests do); a match's is in MatchWorld.
+    std::unique_ptr<LogisticsState> own_;
+    LogisticsState& state_;
     ComponentManager* component_manager_ = nullptr;
-    std::map<EntityId, FlightDeckOperations> flight_deck_operations_;
-    std::map<RecoveryFacility::Type, std::vector<EntityId>> recovery_facilities_by_type_;
-    std::map<FacilityLookupKey, FacilityLookupCacheEntry> facility_lookup_cache_;
-    std::map<EntityId, SafeReturnCacheEntry> safe_return_cache_;
-    std::map<EntityId, Intelligence> intelligence_memory_;
-    uint64_t facility_revision_ = 0;
-    size_t safe_return_cache_hits_ = 0;
-    size_t safe_return_cache_misses_ = 0;
-    size_t facility_lookup_cache_hits_ = 0;
-    size_t facility_lookup_cache_misses_ = 0;
 
     void update_flight_deck_operations();
     void update_recovering_aircraft(EntityId facility_id, FlightDeckOperations& operations);
@@ -211,10 +142,6 @@ private:
 
     static constexpr int FACILITY_LOOKUP_CELL_METRES = 128;
     static constexpr Fixed SAFE_RETURN_CACHE_DISTANCE = Fixed::from_int(25);
-
-    // Counter for verification
-    size_t crashed_aircraft_count_ = 0;
-    size_t stranded_naval_count_ = 0;
 };
 
 } // namespace rts

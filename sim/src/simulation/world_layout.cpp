@@ -96,7 +96,7 @@ struct Village {
 
 void Simulation::generate_layout(const ScenarioDefinition& scenario) {
     const LayoutDefinition& layout = scenario.layout;
-    layout_ = LayoutState{};
+    world_.layout = LayoutState{};
     const uint64_t seed = layout.seed + static_cast<uint64_t>(layout.map_size_km);
 
     // Points the layout keeps clear of, in a fixed order: the spawns, the Materials sites and
@@ -158,7 +158,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
             villages.push_back(village);
             ++generated;
         }
-        layout_.villages_generated = generated;
+        world_.layout.villages_generated = generated;
     }
 
     // 2. Public roads. Points are the villages, then the anchors.
@@ -206,7 +206,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
     const auto build_road = [&](const Edge& edge) {
         const PlanarPoint from = nodes[edge.a], to = nodes[edge.b];
         if (!add_public_road(from.x, from.y, to.x, to.y)) return false;
-        ++layout_.roads_built;
+        ++world_.layout.roads_built;
         const int steps = pieces_for(from, to, 60);
         for (int step = 0; step <= steps; ++step) road_points.push_back(between_ends(from, to, step, steps));
         return true;
@@ -227,10 +227,10 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
 
     // 3. Power feeders, nearest first, like Prim's algorithm from the grid's own nodes. Each
     // village joins by exactly one line, so a feeder opens no new route between existing nodes.
-    if (!power_grid_.nodes().empty()) {
+    if (!world_.power_grid.nodes().empty()) {
         struct Joined { uint32_t id; PlanarPoint at; bool station; };
         std::vector<Joined> joined;
-        for (const auto& [id, node] : power_grid_.nodes()) {
+        for (const auto& [id, node] : world_.power_grid.nodes()) {
             joined.push_back({id, {node.x, node.y}, node.kind == PowerNodeKind::STATION});
         }
         std::vector<size_t> remaining(villages.size());
@@ -261,17 +261,17 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
             node.x = at.x;
             node.y = at.y;
             node.owner = -1;
-            if (!power_grid_.add_node(node)) break;
+            if (!world_.power_grid.add_node(node)) break;
             // Steel leaves a station or crosses water, as the scenario's own lines do.
             bool steel = joined[join].station;
             const int steps = pieces_for(at, joined[join].at, 30);
             for (int step = 0; step <= steps && !steel; ++step) {
                 const PlanarPoint sample = between_ends(joined[join].at, at, step, steps);
-                steel = terrain_.height_at(sample.x, sample.y) < Fixed::zero();
+                steel = world_.terrain.height_at(sample.x, sample.y) < Fixed::zero();
             }
-            if (!power_grid_.add_line(next_id, joined[join].id, next_id, steel ? PowerLineKind::STEEL : PowerLineKind::WOOD, -1, {})) break;
-            ++layout_.feeders_built;
-            layout_.feeder_ids.push_back(next_id);
+            if (!world_.power_grid.add_line(next_id, joined[join].id, next_id, steel ? PowerLineKind::STEEL : PowerLineKind::WOOD, -1, {})) break;
+            ++world_.layout.feeders_built;
+            world_.layout.feeder_ids.push_back(next_id);
             joined.push_back({next_id, at, false});
             remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(pick));
             ++next_id;
@@ -285,7 +285,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
     }
     if (cycle.empty()) return;
     // The ground's height as the footprint test has always compared it, at single precision.
-    const auto height_under = [this](PlanarPoint at) { return transport::single_rounded(terrain_.height_at(at.x, at.y)); };
+    const auto height_under = [this](PlanarPoint at) { return transport::single_rounded(world_.terrain.height_at(at.x, at.y)); };
     for (const Village& village : villages) {
         mow::sim::Pcg32 rng(layout.seed + village.seed, 3);
         int placed = 0;
@@ -322,7 +322,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
             building.scale_permille = static_cast<uint16_t>(layout.scale_min_permille +
                 static_cast<int>(rng.bounded(static_cast<uint32_t>(layout.scale_max_permille - layout.scale_min_permille + 1))));
             building.yaw_turns = static_cast<uint16_t>(rng.bounded(65536));
-            layout_.buildings.push_back(building);
+            world_.layout.buildings.push_back(building);
             const Single radius = single(mow::sim::max(kind.size_x, kind.size_z)) * single_int(layout.block_radius_permille) / single_int(1000);
             block_civilian_area(rounded_down(candidate.x), rounded_down(candidate.y), rounded_up(radius));
             ++placed;

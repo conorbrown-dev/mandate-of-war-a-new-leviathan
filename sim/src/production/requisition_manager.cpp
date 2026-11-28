@@ -7,7 +7,7 @@ namespace rts {
 
 void RequisitionManager::add_requisition_order(FactionId faction_id, UnitType unit_type, Fixed destination_x, Fixed destination_y, EntityId destination_entity_id) {
     RequisitionOrder order;
-    order.order_id = next_order_id_;
+    order.order_id = state_.next_order_id;
     order.unit_type = unit_type;
     order.faction_id = faction_id;
     order.destination_x = destination_x;
@@ -19,12 +19,12 @@ void RequisitionManager::add_requisition_order(FactionId faction_id, UnitType un
     order.completed = false;
     order.cancelled = false;
     
-    orders_.push_back(order);
-    next_order_id_++;
+    state_.orders.push_back(order);
+    state_.next_order_id++;
 }
 
 void RequisitionManager::complete_requisition(EntityId order_id, EntityId produced_unit_id) {
-    for (auto& order : orders_) {
+    for (auto& order : state_.orders) {
         if (order.order_id == order_id) {
             order.completed = true;
             order.in_progress = false;
@@ -35,7 +35,7 @@ void RequisitionManager::complete_requisition(EntityId order_id, EntityId produc
 }
 
 void RequisitionManager::cancel_requisition(EntityId order_id) {
-    for (auto& order : orders_) {
+    for (auto& order : state_.orders) {
         if (order.order_id == order_id) {
             order.cancelled = true;
             if (!order.completed) {
@@ -64,7 +64,7 @@ bool RequisitionManager::validate_destination(Simulation& simulation, FactionId 
 }
 
 void RequisitionManager::update(ProductionManager& production_manager, Simulation& simulation) {
-    for (auto& order : orders_) {
+    for (auto& order : state_.orders) {
         if (!order.in_progress && !order.completed && !order.cancelled) {
             if (!validate_destination(simulation, order.faction_id, order.unit_type)) {
                 order.cancelled = true;
@@ -79,8 +79,8 @@ void RequisitionManager::update(ProductionManager& production_manager, Simulatio
 }
 
 void RequisitionManager::reset() {
-    orders_.clear();
-    next_order_id_ = 0;
+    state_.orders.clear();
+    state_.next_order_id = 0;
 }
 
 } // namespace rts

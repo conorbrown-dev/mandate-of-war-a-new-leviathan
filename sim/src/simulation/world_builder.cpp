@@ -35,7 +35,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                                  east.center_x, east.center_y, east.width, east.height);
     if (!scenario.terrain_path.empty()) {
         try {
-            terrain_.load_from_file(scenario.terrain_path, scenario.terrain_scale);
+            world_.terrain.load_from_file(scenario.terrain_path, scenario.terrain_scale);
         } catch (const std::exception& problem) {
             return std::string("terrain could not be loaded: ") + problem.what();
         }
@@ -49,8 +49,8 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         const auto faction = static_cast<FactionId>(side.faction);
         bases[index] = create_faction_base(faction, side.spawn_x, side.spawn_y);
         if (bases[index] == INVALID_ENTITY) return "a faction base could not be placed at its spawn";
-        world_summary_.faction[index] = side.faction;
-        world_summary_.base[index] = bases[index];
+        world_.summary.faction[index] = side.faction;
+        world_.summary.base[index] = bases[index];
         bool placed = false;
         const ScenarioEngineerSearch& search = side.engineer_search;
         for (int ring = 0; ring <= search.rings && !placed; ++ring) {
@@ -67,7 +67,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                 if (!validate_engineer_placement(x, y)) continue;
                 const int engineer = create_unit_with_type(x, y, static_cast<UnitType>(side.engineer_type), faction);
                 if (engineer <= 0) return "an engineer could not be created";
-                world_summary_.engineer[index] = static_cast<uint32_t>(engineer);
+                world_.summary.engineer[index] = static_cast<uint32_t>(engineer);
                 placed = true;
             }
         }
@@ -109,14 +109,14 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         node.owner = definition.owner;
         node.output_mw = definition.output_mw;
         node.demand_mw = definition.demand_mw;
-        if (!power_grid_.add_node(node)) return "a power node was refused";
+        if (!world_.power_grid.add_node(node)) return "a power node was refused";
     }
     for (const ScenarioPowerLine& definition : scenario.power_lines) {
         std::vector<std::array<Fixed, 2>> via;
         for (size_t index = 0; index + 1 < definition.via.size(); index += 2) {
             via.push_back({definition.via[index], definition.via[index + 1]});
         }
-        if (!power_grid_.add_line(definition.id, definition.from, definition.to, static_cast<PowerLineKind>(definition.kind),
+        if (!world_.power_grid.add_line(definition.id, definition.from, definition.to, static_cast<PowerLineKind>(definition.kind),
                                   definition.owner, via)) {
             return "a power line was refused";
         }
@@ -142,10 +142,10 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     }
     ai_manager_->set_doctrine(*doctrine);
     ai_manager_->set_difficulty(*difficulty);
-    match_record_.set_info("ai_doctrine", doctrine->key);
-    match_record_.set_info("ai_difficulty", difficulty->key);
+    world_.match_record.set_info("ai_doctrine", doctrine->key);
+    world_.match_record.set_info("ai_difficulty", difficulty->key);
     begin_match(bases[0], bases[1]);
-    match_record_.set_info("scenario", scenario.id);
+    world_.match_record.set_info("scenario", scenario.id);
     if (!scenario.victory.key_sites.empty()) {
         std::vector<EntityId> key_sites(scenario.victory.key_sites.begin(), scenario.victory.key_sites.end());
         if (!configure_key_site_victory(key_sites, scenario.victory.required,
@@ -169,9 +169,9 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                                        assault.first_wave, assault.wave_growth, assault.max_wave);
     }
     if (scenario.reinforcement_zone_radius > Fixed::zero()) {
-        delivery_rule_ = DeliveryRule{true, scenario.sides[0].faction, scenario.reinforcement_zone_radius};
+        world_.delivery_rule = DeliveryRule{true, scenario.sides[0].faction, scenario.reinforcement_zone_radius};
     }
-    world_summary_.built = true;
+    world_.summary.built = true;
     return {};
 }
 

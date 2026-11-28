@@ -1,5 +1,5 @@
 #pragma once
-// The world's resources: what a match holds beside its components and its managers.
+// Plain structs for the world's resources (the list of all of them is in world.hpp).
 //
 // Plain data, one struct to a subject, so that a system can say which of them it reads and which
 // it writes. Simulation owns one of each. What decides anything is written, field by field, by
@@ -30,6 +30,24 @@
 namespace rts {
 
 inline constexpr std::size_t kSideCount = 3;
+
+// Steps to the metre in a command's positions: kFineCommandScale in a theatre of 327 m or less,
+// which a 16-bit count of hundredths spans, and 1 in a larger one.
+inline constexpr int32_t kFineCommandScale = 100;
+
+// The clock, and the switches of a run.
+struct RunState {
+    uint32_t tick = 0;
+    bool running = false;
+    bool ai_enabled = true;
+    // The system that keeps the observing side's last-known records (track_player_intelligence).
+    bool intelligence_tracking = false;
+    FactionId intelligence_observer = FactionId::ELITE_PRECISION;
+    int32_t command_position_scale = kFineCommandScale;
+};
+
+// Every command the match has run, oldest first.
+using CommandLog = std::vector<InputCommand>;
 
 // Navigation, one grid each for the ground, the sea and the air.
 struct NavigationGrids {

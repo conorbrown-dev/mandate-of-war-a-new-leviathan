@@ -13,7 +13,8 @@
 
 namespace rts {
 
-ProjectileManager::ProjectileManager(size_t max_projectiles) {
+ProjectileManager::ProjectileManager(size_t max_projectiles)
+    : own_(std::make_unique<ProjectileState>()), state_(*own_) {
     state_.max_projectiles = max_projectiles;
 }
 

@@ -67,7 +67,7 @@ InterceptSolution InterceptCalculator::calculate_intercept(
     return solution;
 }
 
-CombatManager::CombatManager() {}
+CombatManager::CombatManager() : own_(std::make_unique<CombatState>()), state_(*own_) {}
 
 void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager) {
     resolve_fire(spatial_grid, component_manager);

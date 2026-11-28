@@ -1,8 +1,10 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include "simulation/number_types.hpp"
+#include "production/requisition_state.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/components/production.hpp"
 #include "ecs/components/factions.hpp"
@@ -16,21 +18,6 @@ namespace rts {
 class ProductionManager;
 class Simulation;
 
-struct RequisitionOrder {
-    EntityId order_id;
-    UnitType unit_type;
-    FactionId faction_id;
-    Fixed destination_x;
-    Fixed destination_y;
-    EntityId destination_entity_id;
-    EntityId produced_unit_id;
-    uint32_t tick_ordered = 0;
-    uint32_t tick_estimated_completion = 0;
-    bool in_progress = false;
-    bool completed = false;
-    bool cancelled = false;
-};
-
 class RequisitionManager {
 public:
     // Every field that can change what happens next, in a fixed order, for the
@@ -40,7 +27,8 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    RequisitionManager() = default;
+    RequisitionManager() : own_(std::make_unique<RequisitionState>()), state_(*own_) {}
+    explicit RequisitionManager(RequisitionState& state) : state_(state) {}
     
     void add_requisition_order(FactionId faction_id, UnitType unit_type, Fixed destination_x, Fixed destination_y, EntityId destination_entity_id);
     void complete_requisition(EntityId order_id, EntityId produced_unit_id);
@@ -48,18 +36,18 @@ public:
     
     void update(ProductionManager& production_manager, Simulation& simulation);
     
-    std::vector<RequisitionOrder>& orders() { return orders_; }
-    const std::vector<RequisitionOrder>& orders() const { return orders_; }
+    std::vector<RequisitionOrder>& orders() { return state_.orders; }
+    const std::vector<RequisitionOrder>& orders() const { return state_.orders; }
     
-    void clear_completed() { orders_.clear(); }
+    void clear_completed() { state_.orders.clear(); }
     void reset();
 
 private:
     bool validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type) const;
     
-    std::vector<RequisitionOrder> orders_;
-    
-    EntityId next_order_id_ = 0;
+    // Its own state when it is made by itself (as tests do); a match's is in MatchWorld.
+    std::unique_ptr<RequisitionState> own_;
+    RequisitionState& state_;
 };
 
 } // namespace rts

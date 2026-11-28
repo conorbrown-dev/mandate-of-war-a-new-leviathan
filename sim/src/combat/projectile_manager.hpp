@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 #include <cstdint>
 #include "simulation/number_types.hpp"
@@ -18,6 +19,8 @@ class SpatialGrid;
 class ProjectileManager {
 public:
     explicit ProjectileManager(size_t max_projectiles = 1000);
+    // Bound to the world's shells, which are as they are.
+    explicit ProjectileManager(ProjectileState& state) : state_(state) {}
 
     // A shell leaving (x, y) toward (vel_x, vel_y) at `speed` metres a second, which expires on
     // the `lifetime_ticks`-th tick of its flight.
@@ -41,8 +44,10 @@ public:
 
 private:
     CombatEventSink event_sink_;
-    // The manager keeps no shells of its own; they are all in the state.
-    ProjectileState state_;
+    // The manager keeps no shells of its own; they are all in the state. It is bound to the
+    // world's; one made by itself (as tests do) holds one for itself.
+    std::unique_ptr<ProjectileState> own_;
+    ProjectileState& state_;
     
     void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager);
     void apply_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager);
