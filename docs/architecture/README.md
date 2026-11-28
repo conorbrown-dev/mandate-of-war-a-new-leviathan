@@ -33,11 +33,14 @@ Related: `audit.md` (what was wrong at the start, with each finding's status),
 
 `rts_simulation` is an interface target (the two simulation libraries plus the
 `src/` include path), kept so that older target names link. The module folders in
-`sim/src/` keep their old names: `ai`, `combat`, `data`, `ecs`, `logistics`,
-`network` (command types, their byte codec and the old snapshot), `pathfinding`,
-`production` (economy and production together), `simulation` (the tick, orders,
-world building, fog of war, power, ports, roads, territory, saves, replays),
-`spatial`, `util`.
+`sim/src/` are `ai`, `combat`, `data`, `ecs`, `logistics`, `network` (command
+types, their byte codec and the old snapshot), `pathfinding`, `production`
+(building ground, engineer builds, construction, and the older production and
+requisition managers), `spatial`, `util`, and, made in step R3a, `economy`,
+`environment` (roads, power, ports), `fog_of_war`, `match`, `movement`,
+`territory`, `transport`, `units`. `simulation` keeps the facade, the schedule,
+the world-state structs, world building, saves, replays and the older classes for
+terrain, roads, power, ports, control points and reinforcement delivery.
 
 There is no separate replay-runner or determinism program: `tools/mow_runner`
 and the test programs do both.
@@ -66,18 +69,44 @@ their include path, so a wrong header include compiles.
   no time argument. There are 20 ticks a second
   (`mow::sim::kTicksPerSecond`, `sim/include/mow/sim/ticks.hpp`).
 - The order of systems is `kSchedule` in `sim/src/simulation/schedule.cpp`;
-  `tests/test_schedule.cpp` pins it. `Simulation::run_system` is a switch with no
-  default over the ids.
-- The 26 systems, in order: `advance_tick`, `receive_packets`, `feed_playback`,
-  `process_network_commands`, `process_commands`, `prediction`,
-  `engineer_builds`, `combat`, `roads`, `territory`, `control_points`,
-  `reinforcements`, `fuel_supply`, `power_grid`, `ports`, `recon_flights`,
-  `ferry_flights`, `air_discipline`, `match_result`, `vision_refresh`,
-  `player_intelligence`, `logistics`, `economy`, `ai`, `match_record`,
-  `network_update`.
-- A "system" here is mostly a member function of `Simulation` or a call into a
-  manager. `prediction`, `combat`, `logistics` and `economy` are large phases
-  that were not split.
+  `tests/test_schedule.cpp` pins it. `Simulation::run_system`
+  (`simulation.cpp`) is a switch with no default over the ids.
+- The 43 systems, in order: `advance_tick`, `receive_packets`, `feed_playback`,
+  `process_network_commands`, `process_commands`, `contact_grid`, `movement`,
+  `separation`, `engineer_builds`, `combat`, `casualties`, `roads`, `territory`,
+  `control_points`, `reinforcements`, `site_captures`, `fuel_depot_captures`,
+  `fuel_shipments`, `power_work`, `power_grid`, `port_control`, `port_repairs`,
+  `port_facilities`, `recon_flights`, `ferry_flights`, `air_discipline`,
+  `match_result`, `vision_refresh`, `player_intelligence`, `return_legs`,
+  `logistics`, `safe_return_check`, `grounded_aircraft`, `aircraft_crashes`,
+  `unit_slots`, `production`, `requisition`, `harvest`, `construction`,
+  `deliveries`, `ai`, `match_record`, `network_update`. Step R3a split the old
+  `prediction`, `combat`, `fuel_supply`, `power_grid`, `ports`, `logistics` and
+  `economy` entries into consecutive systems doing the same work in the same order.
+- Most systems are a free function in a `*_system.cpp` file of its module. Each
+  is handed the state it reads and writes, as arguments or as a struct that names
+  them (`simulation/world_state.hpp` has the world's resources by subject).
+  Exceptions:
+  - `requisition` still takes the whole `Simulation`
+    (`RequisitionManager::update` asks it what could be carried out), and so does
+    `ai` (`AIManager` holds a `Simulation*`).
+  - `process_commands` and `process_network_commands` are command application,
+    members of the facade (`command_application.cpp`).
+  - `territory`, `logistics`, `safe_return_check`, `production` and `ai` are one
+    call into a manager, which still holds both state and rules; `advance_tick`,
+    `receive_packets` and `network_update` are one line.
+  - `combat` runs `CombatManager`, which calls back into `Simulation` through two
+    hooks set on it (the sight check and the combat event sink).
+- `movement`, `separation`, `ferry_flights` and `deliveries` are still long
+  functions: each does one pass whose steps interleave per unit.
+- `Simulation` is a facade over the world. `simulation.cpp` has the lifecycle,
+  `step` and the dispatch; beside it are `command_application.cpp`,
+  `command_validation.cpp`, `command_issue.cpp` (issuers and refusals),
+  `command_orders.cpp` (return, defend, patrol, install, requisition and the other
+  plain unit orders, which are still members), `simulation_queries.cpp`,
+  `simulation_setup.cpp`, `simulation_facade.cpp` (one-line forwards into the
+  modules) and `world_access.cpp` (which state each module's struct holds). Its
+  public interface is what it was.
 - Real time becomes ticks outside the simulation, in `bridge::FrameClock`
   (`src/bridge/frame_clock.cpp`): it accumulates frame time, clamps a stall,
   caps ticks per frame and owns the game speed. `bridge::SnapshotHistory`
@@ -178,8 +207,11 @@ is at its zoom.
 - **Much state is not in components.** `ProductionState`, `CombatState`,
   `AiState` and `OrderState` are plain structs of ordered tables. The logistics,
   territory, power, port, road, control-point, delivery, requisition, vision,
-  pathfinding, spatial and terrain classes each own private tables. `Simulation`
-  holds many more members of its own.
+  pathfinding, spatial and terrain classes each own private tables. The rest of
+  what `Simulation` holds is grouped by subject in the plain structs of
+  `simulation/world_state.hpp` (theatre, unit roster, navigation grids, site
+  claims, fuel, power work, transport, match, sight, contact grid, and the unsaved
+  combat observers, presentation events and playback script).
 - All of it that decides anything is written by `Simulation::write_full_state`
   (`sim/src/simulation/simulation_state.cpp`, `manager_state.cpp`,
   `component_state.cpp`). Both files list what is left out and why (presentation
@@ -345,11 +377,15 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
    debug methods can, in a run that asked for them.
 2. **Rules outside the simulation:** `Skirmish`'s end rule in
    `src/content/skirmish.cpp`.
-3. **Not ECS-shaped.** Managers and `Simulation` hold state and behaviour;
-   `sim/src/simulation/simulation.cpp` is about 5,200 lines; systems are member
-   functions, some with per-unit methods. The world and `view<>` design in
-   section 3 of the plan was not built. Component type numbers are still assigned
-   by first use (saves use a fixed list instead).
+3. **Not ECS-shaped.** The tick is split into system files with named inputs, but
+   almost all state is still in managers, ordered tables and world resources, not
+   components; many system inputs are whole managers or the whole
+   `ComponentManager`; the structs systems take name what a module is given, and
+   nothing but review checks that a system uses only that. `RequisitionManager`
+   and `AIManager` still take the whole `Simulation`. The world and `view<>` design
+   in section 3 of the plan was not built, entity ids have no generation, and
+   component type numbers are still assigned by first use (saves use a fixed list
+   instead).
 4. **The strict flags are only partly checked here.** Every file under
    `sim/src` (both targets) is built with warnings as errors and strict floating
    point (`mow_sim_apply_strict_flags` in `sim/CMakeLists.txt`). `-Wfloat-equal`,
