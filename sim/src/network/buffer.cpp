@@ -102,8 +102,8 @@ void SnapshotBuffer::store_legacy_buffer(const uint8_t* data, size_t size, uint3
         // Remove [oldest_offset, oldest_offset + oldest_size) from legacy_buffer_data_
         if (oldest_offset + oldest_size <= legacy_buffer_data_.size()) {
             legacy_buffer_data_.erase(
-                legacy_buffer_data_.begin() + oldest_offset,
-                legacy_buffer_data_.begin() + oldest_offset + oldest_size
+                legacy_buffer_data_.begin() + static_cast<std::ptrdiff_t>(oldest_offset),
+                legacy_buffer_data_.begin() + static_cast<std::ptrdiff_t>(oldest_offset + oldest_size)
             );
             
             // Adjust all offsets after the removed range

@@ -186,12 +186,12 @@ rts::SnapshotError rts::decode_portable_snapshot(const uint8_t* buffer, size_t b
         
         uint8_t dead = (state_flags >> 1) & 0x01;
         
-        int32_t pos_x = read_uint32_le(entity_ptr + 8);
-        int32_t pos_y = read_uint32_le(entity_ptr + 12);
-        int32_t pos_z = read_uint32_le(entity_ptr + 16);
-        int32_t vel_x = read_uint32_le(entity_ptr + 20);
-        int32_t vel_y = read_uint32_le(entity_ptr + 24);
-        int32_t vel_z = read_uint32_le(entity_ptr + 28);
+        uint32_t pos_x = read_uint32_le(entity_ptr + 8);
+        uint32_t pos_y = read_uint32_le(entity_ptr + 12);
+        uint32_t pos_z = read_uint32_le(entity_ptr + 16);
+        uint32_t vel_x = read_uint32_le(entity_ptr + 20);
+        uint32_t vel_y = read_uint32_le(entity_ptr + 24);
+        uint32_t vel_z = read_uint32_le(entity_ptr + 28);
         
         float pos_x_f = std::bit_cast<float>(pos_x);
         float pos_y_f = std::bit_cast<float>(pos_y);
@@ -212,8 +212,8 @@ rts::SnapshotError rts::decode_portable_snapshot(const uint8_t* buffer, size_t b
             return SnapshotError::NONFINITE_FLOAT;
         }
         
-        int32_t hp_curr = read_uint32_le(entity_ptr + 32);
-        int32_t hp_max = read_uint32_le(entity_ptr + 36);
+        uint32_t hp_curr = read_uint32_le(entity_ptr + 32);
+        uint32_t hp_max = read_uint32_le(entity_ptr + 36);
         
         float current_hp = std::bit_cast<float>(hp_curr);
         float max_hp = std::bit_cast<float>(hp_max);
@@ -347,14 +347,14 @@ rts::SnapshotError rts::encode_portable_snapshot(const uint32_t* entity_ids, con
          write_uint8(ptr + 5, 0x01 | (sorted_is_dead[i] ? 0x02 : 0x00));
          std::memset(ptr + 6, 0, 2);
          
-         int32_t pos_x_bits = std::bit_cast<int32_t>(sorted_pos_x[i]);
-         int32_t pos_y_bits = std::bit_cast<int32_t>(sorted_pos_y[i]);
-         int32_t pos_z_bits = std::bit_cast<int32_t>(sorted_pos_z[i]);
-         int32_t vel_x_bits = std::bit_cast<int32_t>(sorted_vel_x[i]);
-         int32_t vel_y_bits = std::bit_cast<int32_t>(sorted_vel_y[i]);
-         int32_t vel_z_bits = std::bit_cast<int32_t>(sorted_vel_z[i]);
-         int32_t hp_curr_bits = std::bit_cast<int32_t>(sorted_health_curr[i]);
-         int32_t hp_max_bits = std::bit_cast<int32_t>(sorted_health_max[i]);
+         uint32_t pos_x_bits = std::bit_cast<uint32_t>(sorted_pos_x[i]);
+         uint32_t pos_y_bits = std::bit_cast<uint32_t>(sorted_pos_y[i]);
+         uint32_t pos_z_bits = std::bit_cast<uint32_t>(sorted_pos_z[i]);
+         uint32_t vel_x_bits = std::bit_cast<uint32_t>(sorted_vel_x[i]);
+         uint32_t vel_y_bits = std::bit_cast<uint32_t>(sorted_vel_y[i]);
+         uint32_t vel_z_bits = std::bit_cast<uint32_t>(sorted_vel_z[i]);
+         uint32_t hp_curr_bits = std::bit_cast<uint32_t>(sorted_health_curr[i]);
+         uint32_t hp_max_bits = std::bit_cast<uint32_t>(sorted_health_max[i]);
          
          write_uint32_le(ptr + 8, pos_x_bits);
          write_uint32_le(ptr + 12, pos_y_bits);

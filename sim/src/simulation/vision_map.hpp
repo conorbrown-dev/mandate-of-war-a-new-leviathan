@@ -52,7 +52,7 @@ public:
         half_height_ = height / Fixed::from_int(2);
         width_ = std::max(1, cells_to_cover(width));
         height_ = std::max(1, cells_to_cover(height));
-        const size_t cell_count = static_cast<size_t>(width_) * height_;
+        const size_t cell_count = static_cast<size_t>(width_) * static_cast<size_t>(height_);
         for (auto& cells : cells_) cells.assign(cell_count, 0);
         for (auto& cells : sky_) cells.assign(cell_count, 0);
         heights_.assign(cell_count, Fixed::zero());
@@ -66,7 +66,7 @@ public:
         for (int cell_y = 0; cell_y < height_; ++cell_y) {
             const Fixed y = cell_centre(cell_y, half_height_);
             for (int cell_x = 0; cell_x < width_; ++cell_x) {
-                heights_[static_cast<size_t>(cell_y) * width_ + cell_x] = height_at(cell_centre(cell_x, half_width_), y);
+                heights_[cell_at(cell_x, cell_y)] = height_at(cell_centre(cell_x, half_width_), y);
             }
         }
     }
@@ -131,7 +131,7 @@ public:
                 // rise / distance >= crest_rise / crest_run, with both runs positive. Heights are
                 // kilometres at most and runs tens of kilometres: the products fit in 64 bits.
                 if (!crest || (above_eye + clearance.raw()) * crest_run >= crest_rise * distance) {
-                    cells[static_cast<size_t>(v >> 32) * width_ + static_cast<size_t>(u >> 32)] = 255;
+                    cells[cell_at(static_cast<int>(u >> 32), static_cast<int>(v >> 32))] = 255;
                 }
                 if (!crest || above_eye * crest_run > crest_rise * distance) {
                     crest = true;
@@ -152,6 +152,11 @@ public:
 
 private:
     static size_t index(FactionId faction) { return static_cast<size_t>(faction); }
+
+    // Where a cell on the map is stored. Neither number may be negative.
+    size_t cell_at(int cell_x, int cell_y) const {
+        return static_cast<size_t>(cell_y) * static_cast<size_t>(width_) + static_cast<size_t>(cell_x);
+    }
 
     static int64_t floor_cells(Fixed offset) {
         constexpr int64_t cell = int64_t{kCellSize} * Fixed::kOneRaw;
@@ -185,11 +190,11 @@ private:
 
     bool read(const std::vector<uint8_t>& cells, Fixed x, Fixed y) const {
         if (cells.empty() || !inside(x, y)) return false;
-        return cells[static_cast<size_t>(row(y)) * width_ + column(x)] != 0;
+        return cells[cell_at(column(x), row(y))] != 0;
     }
 
     void mark(std::vector<uint8_t>& cells, Fixed x, Fixed y) const {
-        if (inside(x, y)) cells[static_cast<size_t>(row(y)) * width_ + column(x)] = 255;
+        if (inside(x, y)) cells[cell_at(column(x), row(y))] = 255;
     }
 
     void reveal_sky(FactionId faction, Fixed x, Fixed y, Fixed radius) {
@@ -205,7 +210,7 @@ private:
             for (int cell_x = std::max(0, center_x - reach); cell_x <= std::min(width_ - 1, center_x + reach); ++cell_x) {
                 const Fixed dx = cell_centre(cell_x, half_width_) - x;
                 const uint64_t ax = motion::magnitude_of(dx), ay = motion::magnitude_of(dy);
-                if (ax * ax + ay * ay <= limit) cells[static_cast<size_t>(cell_y) * width_ + cell_x] = 255;
+                if (ax * ax + ay * ay <= limit) cells[cell_at(cell_x, cell_y)] = 255;
             }
         }
     }
@@ -223,8 +228,8 @@ private:
         const int bottom = std::min(top + 1, height_ - 1);
         const int64_t blend_x = column_position & (Fixed::kOneRaw - 1);
         const int64_t blend_y = row_position & (Fixed::kOneRaw - 1);
-        const Fixed* upper_row = heights_.data() + static_cast<size_t>(top) * width_;
-        const Fixed* lower_row = heights_.data() + static_cast<size_t>(bottom) * width_;
+        const Fixed* upper_row = heights_.data() + cell_at(0, top);
+        const Fixed* lower_row = heights_.data() + cell_at(0, bottom);
         const int64_t upper = upper_row[left].raw() + part(upper_row[right].raw() - upper_row[left].raw(), blend_x);
         const int64_t lower = lower_row[left].raw() + part(lower_row[right].raw() - lower_row[left].raw(), blend_x);
         return upper + part(lower - upper, blend_y);

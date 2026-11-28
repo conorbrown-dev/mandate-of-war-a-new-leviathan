@@ -59,6 +59,10 @@ std::uint64_t magnitude(std::int64_t value) {
     return value < 0 ? static_cast<std::uint64_t>(-value) : static_cast<std::uint64_t>(value);
 }
 
+// A cell number as a place in the per-cell arrays. It is one index() gave for a cell on the grid,
+// so it is never negative.
+constexpr std::size_t at(int cell) { return static_cast<std::size_t>(cell); }
+
 } // namespace
 
 Pathfinding::Pathfinding(int grid_width, int grid_height, Fixed cell_size, Fixed origin_x, Fixed origin_y)
@@ -112,8 +116,8 @@ void Pathfinding::set_cell(int x, int y, bool walkable) {
     }
 
     const int cell_index = index(x, y);
-    if (walkable_[cell_index] != walkable) {
-        walkable_[cell_index] = walkable;
+    if (walkable_[at(cell_index)] != walkable) {
+        walkable_[at(cell_index)] = walkable;
         clear_cache();
     }
 }
@@ -122,8 +126,8 @@ void Pathfinding::set_traversal_cost(int x, int y, Fixed cost) {
     if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_ || cost <= Fixed::zero()) return;
     const Fixed bounded_cost = mow::sim::clamp(cost, least_traversal_cost(), most_traversal_cost());
     const int cell_index = index(x, y);
-    if (traversal_costs_[cell_index] != bounded_cost) {
-        traversal_costs_[cell_index] = bounded_cost;
+    if (traversal_costs_[at(cell_index)] != bounded_cost) {
+        traversal_costs_[at(cell_index)] = bounded_cost;
         clear_cache();
     }
 }
@@ -135,7 +139,7 @@ void Pathfinding::clear_traversal_costs() {
 
 Fixed Pathfinding::cost_at(int x, int y) const {
     if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) return Fixed::one();
-    return traversal_costs_[index(x, y)];
+    return traversal_costs_[at(index(x, y))];
 }
 
 Fixed Pathfinding::traversal_cost(int x, int y) const { return cost_at(x, y); }
@@ -187,7 +191,7 @@ bool Pathfinding::is_walkable(int x, int y) const {
     if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) {
         return false;
     }
-    return walkable_[index(x, y)];
+    return walkable_[at(index(x, y))];
 }
 
 void Pathfinding::clear_blocks() {
@@ -243,27 +247,27 @@ std::vector<GridPoint> Pathfinding::find_path(Fixed sx, Fixed sy, Fixed dx, Fixe
     std::vector<bool> closed(static_cast<std::size_t>(cell_count), false);
     std::priority_queue<OpenNode, std::vector<OpenNode>, LowerScoreFirst> open_set;
 
-    g_scores[start_cell] = Fixed::zero();
+    g_scores[at(start_cell)] = Fixed::zero();
     open_set.push({start_cell, Fixed::zero(), heuristic(sx_grid, sy_grid, dx_grid, dy_grid)});
 
     while (!open_set.empty()) {
         const OpenNode current = open_set.top();
         open_set.pop();
 
-        if (closed[current.cell] || current.g_score != g_scores[current.cell]) {
+        if (closed[at(current.cell)] || current.g_score != g_scores[at(current.cell)]) {
             continue;
         }
 
         if (current.cell == destination_cell) {
             std::vector<GridPoint> path;
-            for (int cell = destination_cell; cell != -1; cell = came_from[cell]) {
+            for (int cell = destination_cell; cell != -1; cell = came_from[at(cell)]) {
                 path.push_back({to_world_x(cell % grid_width_), to_world_y(cell / grid_width_)});
             }
             std::reverse(path.begin(), path.end());
             return path;
         }
 
-        closed[current.cell] = true;
+        closed[at(current.cell)] = true;
         const int current_x = current.cell % grid_width_;
         const int current_y = current.cell / grid_width_;
         for (int direction = 0; direction < 4; ++direction) {
@@ -274,14 +278,14 @@ std::vector<GridPoint> Pathfinding::find_path(Fixed sx, Fixed sy, Fixed dx, Fixe
             }
 
             const int neighbor_cell = index(neighbor_x, neighbor_y);
-            if (closed[neighbor_cell]) {
+            if (closed[at(neighbor_cell)]) {
                 continue;
             }
 
             const Fixed tentative_g = current.g_score + cost_at(neighbor_x, neighbor_y);
-            if (tentative_g < g_scores[neighbor_cell]) {
-                g_scores[neighbor_cell] = tentative_g;
-                came_from[neighbor_cell] = current.cell;
+            if (tentative_g < g_scores[at(neighbor_cell)]) {
+                g_scores[at(neighbor_cell)] = tentative_g;
+                came_from[at(neighbor_cell)] = current.cell;
                 open_set.push({
                     neighbor_cell,
                     tentative_g,
@@ -337,13 +341,13 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
     std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<QueueEntry>> queue;
     const int destination_cell = index(dx_grid, dy_grid);
     queue.push({0, destination_cell});
-    distance[destination_cell] = Fixed::zero();
+    distance[at(destination_cell)] = Fixed::zero();
 
     while (!queue.empty()) {
         const auto [current_raw, current_cell] = queue.top();
         queue.pop();
         const Fixed current_distance = Fixed::from_raw(current_raw);
-        if (current_distance != distance[current_cell]) continue;
+        if (current_distance != distance[at(current_cell)]) continue;
 
         const int x = current_cell % grid_width_;
         const int y = current_cell / grid_width_;
@@ -356,9 +360,9 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
 
             const int neighbor_cell = index(neighbor_x, neighbor_y);
             const Fixed candidate_distance = current_distance + cost_at(neighbor_x, neighbor_y);
-            if (candidate_distance < distance[neighbor_cell]) {
-                distance[neighbor_cell] = candidate_distance;
-                came_from[neighbor_cell] = current_cell;
+            if (candidate_distance < distance[at(neighbor_cell)]) {
+                distance[at(neighbor_cell)] = candidate_distance;
+                came_from[at(neighbor_cell)] = current_cell;
                 queue.push({candidate_distance.raw(), neighbor_cell});
             }
         }
@@ -371,14 +375,14 @@ const Pathfinding::CachedFlowField* Pathfinding::ensure_flow_field(int dx_grid, 
                 continue;
             }
 
-            if (distance[cell] == unreached) {
+            if (distance[at(cell)] == unreached) {
                 continue;
             }
 
-            const int next_cell = came_from[cell];
+            const int next_cell = came_from[at(cell)];
             const int next_x = next_cell % grid_width_;
             const int next_y = next_cell / grid_width_;
-            flow_field[cell] = {
+            flow_field[at(cell)] = {
                 static_cast<std::int8_t>(next_x - x),
                 static_cast<std::int8_t>(next_y - y)
             };
@@ -429,7 +433,7 @@ GridStep Pathfinding::flow_direction(Fixed x, Fixed y, Fixed dx, Fixed dy) const
                 if (!is_walkable(neighbor_x, neighbor_y)) {
                     continue;
                 }
-                const CachedDirection neighbor_direction = (*cached)[index(neighbor_x, neighbor_y)];
+                const CachedDirection neighbor_direction = (*cached)[at(index(neighbor_x, neighbor_y))];
                 if (neighbor_direction.x != 0 || neighbor_direction.y != 0) {
                     return {NEIGHBOR_X[direction], NEIGHBOR_Y[direction]};
                 }
@@ -438,7 +442,7 @@ GridStep Pathfinding::flow_direction(Fixed x, Fixed y, Fixed dx, Fixed dy) const
         return nowhere;
     }
 
-    const CachedDirection direction = (*cached)[index(x_grid, y_grid)];
+    const CachedDirection direction = (*cached)[at(index(x_grid, y_grid))];
     return {direction.x, direction.y};
 }
 

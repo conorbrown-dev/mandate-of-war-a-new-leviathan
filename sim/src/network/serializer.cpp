@@ -470,7 +470,7 @@ size_t serialize_frame_command_batch(const FrameCommandBatch& batch, uint8_t* bu
     ptr += sizeof(uint16_t);
     
     for (uint32_t i = 0; i < batch.command_count; ++i) {
-        ptr += serialize_input_command(batch.commands[i], ptr, buffer_size - (ptr - buffer));
+        ptr += serialize_input_command(batch.commands[i], ptr, buffer_size - static_cast<size_t>(ptr - buffer));
     }
     
     return sizeof(FrameCommandBatch);
@@ -498,7 +498,7 @@ size_t deserialize_frame_command_batch(const uint8_t* buffer, size_t buffer_size
     ptr += sizeof(uint16_t);
     
     for (uint32_t i = 0; i < batch.command_count; ++i) {
-        ptr += deserialize_input_command(ptr, buffer_size - (ptr - buffer), batch.commands[i]);
+        ptr += deserialize_input_command(ptr, buffer_size - static_cast<size_t>(ptr - buffer), batch.commands[i]);
     }
     
     return sizeof(FrameCommandBatch);

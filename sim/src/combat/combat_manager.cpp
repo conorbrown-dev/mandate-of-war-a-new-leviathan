@@ -154,8 +154,8 @@ FireSolution CombatManager::find_target(
     uint64_t best_squared = std::numeric_limits<uint64_t>::max();
     for (int row = first_row; row <= last_row; ++row) {
         const size_t row_offset = static_cast<size_t>(row) * static_cast<size_t>(target_columns_);
-        const uint32_t begin = target_cell_starts_[row_offset + first_column];
-        const uint32_t end = target_cell_starts_[row_offset + last_column + 1];
+        const uint32_t begin = target_cell_starts_[row_offset + static_cast<size_t>(first_column)];
+        const uint32_t end = target_cell_starts_[row_offset + static_cast<size_t>(last_column + 1)];
         for (uint32_t index = begin; index < end; ++index) {
             const auto& candidate = target_candidates_[index];
             if (candidate.faction == faction || !weapon_reaches(hits_ground, hits_air, candidate.in_air) ||
@@ -231,7 +231,7 @@ void CombatManager::build_target_index(const std::vector<EntityId>& entities, Co
         const auto row = static_cast<size_t>(floor_cells(candidate.y - target_min_y_));
         return row * static_cast<size_t>(target_columns_) + column;
     };
-    target_cell_starts_.assign(static_cast<size_t>(target_columns_) * target_rows_ + 1, 0);
+    target_cell_starts_.assign(static_cast<size_t>(target_columns_) * static_cast<size_t>(target_rows_) + 1, 0);
     for (const auto& candidate : target_candidates_) ++target_cell_starts_[cell_of(candidate) + 1];
     for (size_t cell = 1; cell < target_cell_starts_.size(); ++cell) target_cell_starts_[cell] += target_cell_starts_[cell - 1];
     target_cell_cursor_.assign(target_cell_starts_.begin(), target_cell_starts_.end() - 1);

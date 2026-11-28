@@ -2225,7 +2225,7 @@ void Simulation::refresh_contact_grid() {
                                             (movement::kContactGridCells - 1));
         const int cell_y = static_cast<int>(motion::grid_cell(position->y, cell_metres) &
                                             (movement::kContactGridCells - 1));
-        contact_grid_[cell_y * movement::kContactGridCells + cell_x] |= static_cast<uint8_t>(1u << static_cast<int>(faction->faction_id));
+        contact_grid_[static_cast<size_t>(cell_y * movement::kContactGridCells + cell_x)] |= static_cast<uint8_t>(1u << static_cast<int>(faction->faction_id));
     }
 }
 
@@ -2238,7 +2238,7 @@ bool Simulation::near_enemy(Fixed x, Fixed y, FactionId faction) const {
         for (int column = cell_x - 2; column <= cell_x + 2; ++column) {
             const int index = (row & (movement::kContactGridCells - 1)) * movement::kContactGridCells +
                 (column & (movement::kContactGridCells - 1));
-            if (contact_grid_[index] & ~own) return true;
+            if (contact_grid_[static_cast<size_t>(index)] & ~own) return true;
         }
     }
     return false;
