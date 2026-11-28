@@ -2,6 +2,11 @@
 // that holds the rule.
 #include "simulation/simulation.hpp"
 #include "economy/site_status.hpp"
+#include "ecs/components/faction.hpp"
+#include "logistics/return_order.hpp"
+#include "movement/unit_orders.hpp"
+#include "production/requisition_order.hpp"
+#include "territory/forward_base_order.hpp"
 #include "transport/reinforcement_system.hpp"
 
 namespace rts {
@@ -52,6 +57,36 @@ void Simulation::move_units_formation(const std::vector<EntityId>& entities, Fix
 }
 
 void Simulation::stop_unit(EntityId entity) { movement::stop_unit(combat_manager_, world_.components, entity); }
+
+// The other unit orders: patrol and defend (movement/unit_orders.hpp), attack, return
+// (logistics/return_order.hpp), forward bases and requisitions.
+void Simulation::attack_unit(EntityId entity, EntityId target_id) {
+    combat_manager_.start_attack(entity, target_id, world_.components);
+}
+
+void Simulation::patrol_unit(EntityId entity, Fixed x, Fixed y) {
+    movement::patrol_unit(movement_world(), combat_manager_, entity, x, y);
+}
+
+void Simulation::defend_area(EntityId entity, Fixed x, Fixed y) {
+    movement::defend_area({movement_world(), combat_manager_, sight_view()}, entity, x, y);
+}
+
+void Simulation::return_unit(EntityId entity) {
+    air::return_unit({movement_world(), combat_manager_, production_manager_}, entity);
+}
+
+void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
+    if (const auto* faction = world_.components.get_component<Faction>(entity)) order_unit(faction->faction_id, unit_type, x, y);
+}
+
+void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {
+    territory::install_forward_base(world_.components, production_manager_, world_.territory, entity, x, y, installation_type);
+}
+
+void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
+    construction::requisition_unit(world_.components, production_manager_, entity, x, y, unit_type);
+}
 
 mow::sim::Angle Simulation::get_unit_heading(EntityId entity) const {
     return movement::unit_heading(world_.components, entity);

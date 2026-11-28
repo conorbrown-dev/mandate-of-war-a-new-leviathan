@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <vector>
 #include "production/engineer_orders.hpp"
-#include "ecs/components/aircraft.hpp"
+#include "logistics/flight_orders.hpp"
 #include "ecs/components/faction.hpp"
 #include "simulation/number_types.hpp"
 #include "spatial/spatial_grid.hpp"
@@ -71,15 +71,8 @@ bool Simulation::retasks_recon_flight(const InputCommand& cmd) const {
 
 bool Simulation::retask_recon_flight(const InputCommand& cmd) {
     if (!retasks_recon_flight(cmd)) return false;
-    const auto plane = static_cast<EntityId>(cmd.entity_id);
-    ReconFlight& flight = *world_.components.get_component<ReconFlight>(plane);
-    const Fixed x = mow::sim::clamp(command_metres(cmd.target_x), world_.grids.ground.west_centre(), world_.grids.ground.east_centre());
-    const Fixed y = mow::sim::clamp(command_metres(cmd.target_y), world_.grids.ground.north_centre(), world_.grids.ground.south_centre());
-    flight.x = x;
-    flight.y = y;
-    flight.on_station = false;
-    flight.leg = 0;
-    move_unit(plane, x, y);
+    air::retask_recon_flight(movement_world(), static_cast<EntityId>(cmd.entity_id),
+                             command_metres(cmd.target_x), command_metres(cmd.target_y));
     return true;
 }
 
@@ -88,12 +81,7 @@ void Simulation::process_command_internal(const InputCommand& cmd) {
     if (retask_recon_flight(cmd)) return;
     switch (cmd.cmd_type) {
         case static_cast<uint8_t>(CommandType::MOVE): {
-            if (auto* aircraft=world_.components.get_component<Aircraft>(cmd.entity_id);
-                aircraft && aircraft->status==Aircraft::Status::ON_GROUND) {
-                if (aircraft->type==Aircraft::Type::VTOL) logistics_manager_.launch_vtol(cmd.entity_id);
-                else logistics_manager_.queue_aircraft_for_takeoff(cmd.entity_id,
-                    logistics_manager_.find_nearest_aircraft_recovery_facility(aircraft->x,aircraft->y,cmd.entity_id));
-            }
+            air::launch_if_parked(movement_world(), cmd.entity_id);
             const Fixed target_x = command_metres(cmd.target_x);
             const Fixed target_y = command_metres(cmd.target_y);
 

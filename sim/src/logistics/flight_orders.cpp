@@ -50,4 +50,21 @@ bool begin_airfield_return(const movement::MovementWorld& w, EntityId entity) {
     return true;
 }
 
+void launch_if_parked(const movement::MovementWorld& w, EntityId entity) {
+    auto* aircraft = w.components.get_component<Aircraft>(entity);
+    if (!aircraft || aircraft->status != Aircraft::Status::ON_GROUND) return;
+    if (aircraft->type == Aircraft::Type::VTOL) w.logistics.launch_vtol(entity);
+    else w.logistics.queue_aircraft_for_takeoff(entity,
+             w.logistics.find_nearest_aircraft_recovery_facility(aircraft->x, aircraft->y, entity));
+}
+
+void retask_recon_flight(const movement::MovementWorld& w, EntityId plane, Fixed x, Fixed y) {
+    ReconFlight& flight = *w.components.get_component<ReconFlight>(plane);
+    flight.x = mow::sim::clamp(x, w.grids.ground.west_centre(), w.grids.ground.east_centre());
+    flight.y = mow::sim::clamp(y, w.grids.ground.north_centre(), w.grids.ground.south_centre());
+    flight.on_station = false;
+    flight.leg = 0;
+    movement::move_unit(w, plane, flight.x, flight.y);
+}
+
 }  // namespace rts::air

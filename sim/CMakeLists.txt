@@ -152,7 +152,10 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/playback_system.cpp
     src/simulation/command_application.cpp
     src/simulation/command_validation.cpp
-    src/simulation/command_orders.cpp
+    src/logistics/return_order.cpp
+    src/movement/unit_orders.cpp
+    src/production/requisition_order.cpp
+    src/territory/forward_base_order.cpp
     src/simulation/command_issue.cpp
     src/simulation/simulation_queries.cpp
     src/simulation/simulation_setup.cpp
