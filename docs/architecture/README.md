@@ -8,9 +8,8 @@ against the source on 2026-11-28. The rules the code is meant to meet are in
 **In short:** the rules run in a deterministic C++ simulation that builds and
 tests with no Godot, and a match can be hashed, saved, replayed and compared
 across compilers. The restructure is not complete as `CLAUDE.md` describes the
-target: almost all of the rules are not yet ECS-shaped and are built without the
-strict compiler flags, C++ does not stop a host writing to a running match, and
-the lockstep library is not used by the game.
+target: almost all of the rules are not yet ECS-shaped, C++ does not stop a host
+writing to a running match, and the lockstep library is not used by the game.
 
 Related: `audit.md` (what was wrong at the start, with each finding's status),
 `migration-plan.md` (each step and what is left), `../glossary.md` (words),
@@ -351,10 +350,12 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
    functions, some with per-unit methods. The world and `view<>` design in
    section 3 of the plan was not built. Component type numbers are still assigned
    by first use (saves use a fixed list instead).
-4. **Warnings and strict flags cover only a sliver.** `mow_sim` (five source
-   files) has warnings as errors and strict floating point. `mow_sim_legacy`,
-   which is nearly all the rules, has neither; only float equality is an error,
-   and only on GCC and Clang (`sim/CMakeLists.txt`).
+4. **The strict flags are only partly checked here.** Every file under
+   `sim/src` (both targets) is built with warnings as errors and strict floating
+   point (`mow_sim_apply_strict_flags` in `sim/CMakeLists.txt`). `-Wfloat-equal`,
+   `-Wdouble-promotion` and `-Wsign-conversion` exist only on GCC and Clang, so
+   an MSVC build does not catch what they would; no CI builds with either, and
+   Clang has not been tried. The other layers are not held to these flags.
 5. **Hot-path storage and allocation.** Much state is in `std::map` and
    `std::set`, not contiguous arrays, and queries such as `entities_with` return a
    new vector. `rules` code was not audited for per-tick allocation.

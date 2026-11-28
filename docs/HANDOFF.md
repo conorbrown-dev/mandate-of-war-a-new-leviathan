@@ -13,7 +13,7 @@ history. On this branch, where they differ, this section and
   `docs/architecture/migration-plan.md`. The branch is not merged into `main`.
 - **Not finished:** see "What is left" in that plan, and the gaps list in
   `docs/architecture/README.md`. In short, commands are not yet the only way to
-  change the world, the rules are not yet ECS-shaped or built with strict flags,
+  change the world, the rules are not yet ECS-shaped,
   one placement rule is still in `main.gd`, and the game does not use `mow_net`.
 - **Awaiting the user:** whether to re-record or retire the old golden. Until
   then CTest `legacy_golden` fails, on purpose.
