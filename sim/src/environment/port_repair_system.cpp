@@ -13,7 +13,7 @@ void port_repair_system(const PortRepairWorld& w) {
     for (const auto& [id, held] : w.ports.ports()) {
         if (held.owner < 0 || held.hp >= balance_rules().ports.max_health) continue;
         int engineers = 0;
-        for (const auto unit : w.components.entities_with<Position, Faction, GroundSteering>(w.entities.get_entities())) {
+        for (const auto unit : w.components.view<Position, Faction, GroundSteering>(w.entities.get_entities())) {
             const auto* position = w.components.get_component<Position>(unit);
             const auto* faction = w.components.get_component<Faction>(unit);
             const auto* health = w.components.get_component<Health>(unit);

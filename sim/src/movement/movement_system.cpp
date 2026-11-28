@@ -23,7 +23,6 @@
 namespace rts::movement {
 
 void movement_system(const MovementSystemWorld& w) {
-    const auto entities = w.moves.components.entities_with<Position, Velocity>(w.entities.get_entities());
     // Each side's fuel store and each ground unit type's burn, looked up once a tick.
     std::array<Storage*, kSideCount> fuel_stores{};
     std::array<Amount, 256> burn_per_meter{};
@@ -39,7 +38,7 @@ void movement_system(const MovementSystemWorld& w) {
         }
     }
 
-    for (auto entity_id : entities) {
+    for (const auto entity_id : w.moves.components.view<Position, Velocity>(w.entities.get_entities())) {
         auto* pos = w.moves.components.get_component<Position>(entity_id);
         auto* vel = w.moves.components.get_component<Velocity>(entity_id);
         if (!pos || !vel) {

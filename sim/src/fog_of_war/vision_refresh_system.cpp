@@ -46,7 +46,7 @@ void update_sightings(const VisionRefreshWorld& w, FactionId faction) {
 void update_air_threat_reports(const VisionRefreshWorld& w) {
     std::array<int, kSideCount> counts{};
     std::array<Fixed, kSideCount> sum_x{}, sum_y{};
-    for (const auto entity : w.view.components.entities_with<Aircraft, Position, Faction>(w.view.entities.get_entities())) {
+    for (const auto entity : w.view.components.view<Aircraft, Position, Faction>(w.view.entities.get_entities())) {
         if (!is_airborne(w.view.components, entity) || units::is_dead(w.view.components, entity)) continue;
         const auto* position = w.view.components.get_component<Position>(entity);
         const auto owner = w.view.components.get_component<Faction>(entity)->faction_id;
@@ -97,7 +97,7 @@ void refresh_vision(const VisionRefreshWorld& w) {
     w.sight.vision.clear();
     w.sight.intel.clear();
     for (const auto& source : w.sight.sources) w.sight.vision.reveal(source.faction, source.x, source.y, source.radius, source.eye_height);
-    for (const auto entity : w.view.components.entities_with<Position, Faction>(w.view.entities.get_entities())) {
+    for (const auto entity : w.view.components.view<Position, Faction>(w.view.entities.get_entities())) {
         const auto* sensor = w.view.components.get_component<UnitData>(entity);
         const auto* health = w.view.components.get_component<Health>(entity);
         if (!sensor || (sensor->view_range <= Fixed::zero() && sensor->intel_range <= Fixed::zero()) ||

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -51,6 +52,39 @@ public:
 
     void clear() { dirs_.clear(); }
 
+    // Which slots hold a component, one bit each. Only the component storages keep these.
+    static constexpr uint32_t kWords = kPageSize / 64;
+    void mark(EntityId id, bool present) {
+        if (auto* page = find_page(id)) {
+            const uint64_t bit = uint64_t{1} << (id & 63u);
+            uint64_t& word = page->present[(id & (kPageSize - 1)) >> 6];
+            word = present ? (word | bit) : (word & ~bit);
+        }
+    }
+    // The 64 presence bits of the ids from `id` (a multiple of 64).
+    uint64_t word_at(EntityId id) const {
+        const auto* page = const_cast<PagedArray*>(this)->find_page(id);
+        return page ? page->present[(id & (kPageSize - 1)) >> 6] : 0;
+    }
+    // The first id from `from` up that lies in an allocated page; kNoId if there is none.
+    static constexpr uint64_t kNoId = uint64_t{1} << 32;
+    uint64_t next_paged(uint64_t from) const {
+        while (from < kNoId) {
+            const auto top = static_cast<size_t>(from >> (kPageBits + kDirBits));
+            if (top >= dirs_.size()) return kNoId;
+            if (!dirs_[top]) {
+                from = static_cast<uint64_t>(top + 1) << (kPageBits + kDirBits);
+                continue;
+            }
+            if (!dirs_[top]->pages[(from >> kPageBits) & (kDirPages - 1)]) {
+                from = ((from >> kPageBits) + 1) << kPageBits;
+                continue;
+            }
+            return from;
+        }
+        return kNoId;
+    }
+
     // Calls f(id, value) for every slot of every allocated page, ascending by id.
     // Callers skip slots they consider empty (a zero mask, for instance).
     template<typename F>
@@ -69,11 +103,18 @@ public:
 private:
     struct Page {
         std::array<V, kPageSize> values{};
+        std::array<uint64_t, kPageSize / 64> present{};
     };
     struct Dir {
         std::array<std::unique_ptr<Page>, kDirPages> pages;
     };
     std::vector<std::unique_ptr<Dir>> dirs_;
+
+    Page* find_page(EntityId id) {
+        const auto top = id >> (kPageBits + kDirBits);
+        if (top >= dirs_.size() || !dirs_[top]) return nullptr;
+        return dirs_[top]->pages[(id >> kPageBits) & (kDirPages - 1)].get();
+    }
 };
 
 }  // namespace detail
@@ -103,7 +144,9 @@ public:
     template<typename T>
         requires is_component<T>
     void add_component(EntityId entity, const T& value) {
-        storage_for<T>().values.ensure(entity) = value;
+        auto& values = storage_for<T>().values;
+        values.ensure(entity) = value;
+        values.mark(entity, true);
         masks_.ensure(entity) |= mask_of<T>();
     }
 
@@ -112,9 +155,7 @@ public:
     void remove_component(EntityId entity) {
         auto* mask = masks_.find(entity);
         if (!mask || (*mask & mask_of<T>()) == 0) return;
-        if (auto* storage = find_storage<T>()) {
-            if (auto* slot = storage->values.find(entity)) *slot = T{};
-        }
+        if (auto* storage = find_storage<T>()) storage->erase(entity);
         *mask &= ~mask_of<T>();
     }
 
@@ -163,6 +204,92 @@ public:
         return mask ? *mask : 0;
     }
 
+    // The entities that have all of A and Rest, in ascending id order, found as the walk goes: it
+    // allocates nothing. Each step looks for the next higher id that has them NOW. So a loop may
+    // change component values, and what it adds or takes away counts only for ids it has not
+    // reached. A system that must not see its own changes queues them (ecs/command_buffer.hpp).
+    template<typename A, typename... Rest>
+        requires (is_component<A> && (is_component<Rest> && ...))
+    auto view() const { return AscendingView<A, Rest...>{this}; }
+
+    // Those of `order` that have all of A and Rest, in that order, without a list being made.
+    // `order` must not change while it is walked: a loop that makes or ends entities takes
+    // entities_with() instead. Whether an entity has them is asked when the walk reaches it.
+    template<typename A, typename... Rest>
+        requires (is_component<A> && (is_component<Rest> && ...))
+    auto view(const std::vector<EntityId>& order) const {
+        return OrderedView{this, &order, mask_of<A, Rest...>()};
+    }
+    template<typename A, typename... Rest>
+    auto view(const std::vector<EntityId>&& order) const = delete;   // the list must outlive the walk
+
+    // The first entity with id `from` or higher that has all of A and Rest; kNoEntity if none.
+    static constexpr uint64_t kNoEntity = detail::PagedArray<ComponentMask>::kNoId;
+    template<typename A, typename... Rest>
+        requires (is_component<A> && (is_component<Rest> && ...))
+    uint64_t first_with(uint64_t from) const {
+        const auto* first = find_storage<A>();
+        if (!first || (!find_storage<Rest>() || ...)) return kNoEntity;
+        while (from < kNoEntity) {
+            from = first->values.next_paged(from);
+            if (from >= kNoEntity) break;
+            const auto base = static_cast<EntityId>(from & ~uint64_t{63});
+            uint64_t word = first->values.word_at(base);
+            ((word &= find_storage<Rest>()->values.word_at(base)), ...);
+            word &= ~uint64_t{0} << (from & 63u);
+            if (word != 0) return uint64_t{base} + static_cast<uint64_t>(std::countr_zero(word));
+            from = uint64_t{base} + 64;
+        }
+        return kNoEntity;
+    }
+
+    template<typename... Ts>
+    struct AscendingView {
+        const BasicComponentStore* store;
+        struct End {};
+        struct Iterator {
+            const BasicComponentStore* store;
+            uint64_t at;
+            EntityId operator*() const { return static_cast<EntityId>(at); }
+            Iterator& operator++() {
+                at = store->template first_with<Ts...>(at + 1);
+                return *this;
+            }
+            bool operator!=(End) const { return at < kNoEntity; }
+        };
+        Iterator begin() const { return {store, store->template first_with<Ts...>(0)}; }
+        End end() const { return {}; }
+        bool empty() const { return begin().at >= kNoEntity; }
+    };
+
+    struct OrderedView {
+        const BasicComponentStore* store;
+        const std::vector<EntityId>* order;
+        ComponentMask required;
+        struct End {};
+        struct Iterator {
+            const OrderedView* view;
+            std::size_t at;
+            EntityId operator*() const { return (*view->order)[at]; }
+            Iterator& operator++() {
+                ++at;
+                skip();
+                return *this;
+            }
+            bool operator!=(End) const { return at < view->order->size(); }
+            void skip() {
+                while (at < view->order->size() &&
+                       (view->store->get_mask((*view->order)[at]) & view->required) != view->required) ++at;
+            }
+        };
+        Iterator begin() const {
+            Iterator first{this, 0};
+            first.skip();
+            return first;
+        }
+        End end() const { return {}; }
+    };
+
     // In the order of `active_entities`, which the caller owns.
     template<typename... Components>
         requires (is_component<Components> && ...)
@@ -206,6 +333,7 @@ private:
         detail::PagedArray<T> values;
         void erase(EntityId entity) override {
             if (auto* slot = values.find(entity)) *slot = T{};
+            values.mark(entity, false);
         }
     };
 

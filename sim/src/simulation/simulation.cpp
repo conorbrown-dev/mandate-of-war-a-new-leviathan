@@ -231,8 +231,9 @@ void Simulation::run_system(SystemId id) {
         case SystemId::ReturnLegs: air::return_leg_system({component_manager_, entity_manager_, logistics_manager_}); break;
         case SystemId::Logistics: logistics_manager_.update_all(); break;
         case SystemId::SafeReturnCheck:
-            logistics_manager_.batch_safe_return_check(component_manager_.entities_with<Aircraft>(entity_manager_.get_entities()),
-                                                       grids_.ground);
+            // In the allocator's order, which is the order the lookups fill their caches in.
+            for (const EntityId plane : component_manager_.view<Aircraft>(entity_manager_.get_entities()))
+                logistics_manager_.is_safe_return(plane, grids_.ground);
             break;
         case SystemId::GroundedAircraft:
             air::grounded_aircraft_system(component_manager_, entity_manager_, spatial_grid_);

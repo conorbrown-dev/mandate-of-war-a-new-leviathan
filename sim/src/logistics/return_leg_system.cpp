@@ -11,9 +11,8 @@
 namespace rts::air {
 
 void return_leg_system(const ReturnLegWorld& w) {
-    const auto aircraft = w.components.entities_with<Aircraft>(w.entities.get_entities());
     // Return orders transfer motion to recovery guidance until touchdown.
-    for (auto id : aircraft) {
+    for (const auto id : w.components.view<Aircraft>(w.entities.get_entities())) {
         auto* plane=w.components.get_component<Aircraft>(id);
         if (!plane || plane->status != Aircraft::Status::RETURNING) continue;
         const auto* facility=w.components.get_component<RecoveryFacility>(plane->target_base);

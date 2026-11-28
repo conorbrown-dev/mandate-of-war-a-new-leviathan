@@ -7,9 +7,9 @@
 namespace rts::air {
 
 void aircraft_crash_system(const units::UnitRemovalWorld& w) {
-    const auto aircraft = w.components.entities_with<Aircraft>(w.entities.get_entities());
+    // The planes are ended after the walk: ending one changes the list being walked.
     std::vector<EntityId> crashed;
-    for (EntityId entity_id : aircraft) {
+    for (const EntityId entity_id : w.components.view<Aircraft>(w.entities.get_entities())) {
         auto* aircraft_component = w.components.get_component<Aircraft>(entity_id);
         if (aircraft_component && aircraft_component->status == Aircraft::Status::CRASHED) {
             crashed.push_back(entity_id);

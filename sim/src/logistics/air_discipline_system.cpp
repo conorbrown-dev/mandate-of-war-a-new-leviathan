@@ -18,7 +18,7 @@ void air_discipline_system(const AirDisciplineWorld& w) {
     const AirRules& air = balance_rules().air;
     // The sums are single precision, as they have always been: they decide the tick a plane turns.
     const legacy::Single reserve_fraction = legacy::Single::from_ratio(air.return_reserve_factor.raw(), Amount::kOneRaw);
-    for (const auto plane : w.movement.components.entities_with<Aircraft>(w.entities.get_entities())) {
+    for (const auto plane : w.movement.components.view<Aircraft>(w.entities.get_entities())) {
         const auto* aircraft = w.movement.components.get_component<Aircraft>(plane);
         const auto* position = w.movement.components.get_component<Position>(plane);
         const auto* owner = w.movement.components.get_component<Faction>(plane);

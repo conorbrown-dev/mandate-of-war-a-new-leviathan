@@ -5,8 +5,7 @@
 namespace rts::air {
 
 void grounded_aircraft_system(ComponentManager& components, const EntityManager& alive, SpatialGrid& spatial) {
-    const auto aircraft = components.entities_with<Aircraft>(alive.get_entities());
-    for (auto id : aircraft) {
+    for (const auto id : components.view<Aircraft>(alive.get_entities())) {
         auto* plane = components.get_component<Aircraft>(id);
         auto* position = components.get_component<Position>(id);
         if (plane && position && plane->status != Aircraft::Status::AIRBORNE) {

@@ -5,9 +5,7 @@
 namespace rts::economy {
 
 void harvest_system(ProductionManager& production, ComponentManager& components, const EntityManager& alive) {
-    auto harvesters = components.entities_with<Harvester>(alive.get_entities());
-    
-    for (auto entity_id : harvesters) {
+    for (const auto entity_id : components.view<Harvester>(alive.get_entities())) {
         auto* harvester = components.get_component<Harvester>(entity_id);
         if (!harvester) continue;
         

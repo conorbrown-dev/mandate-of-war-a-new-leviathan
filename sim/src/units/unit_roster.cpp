@@ -15,7 +15,7 @@ namespace rts::units {
 // Counts each side's living units afresh.
 void refresh_unit_counts(UnitRoster& roster, const ComponentManager& components, const EntityManager& entities) {
     roster.counts.fill(0);
-    for (const auto entity : components.entities_with<Faction, UnitData>(entities.get_entities())) {
+    for (const auto entity : components.view<Faction, UnitData>(entities.get_entities())) {
         const auto index = static_cast<size_t>(components.get_component<Faction>(entity)->faction_id);
         const auto* health = components.get_component<Health>(entity);
         if (index < kSideCount && (!health || !health->is_dead)) ++roster.counts[index];

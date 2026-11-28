@@ -1109,22 +1109,19 @@ void LogisticsManager::update_all() {
     }
     
     // Update endurance for all aircraft
-    auto aircraft_entities = component_manager_->entities_with<Aircraft>();
-    for (auto entity_id : aircraft_entities) {
+    for (const auto entity_id : component_manager_->view<Aircraft>()) {
         update_aircraft_endurance(entity_id);
     }
 
     update_flight_deck_operations();
     
     // Update endurance for all naval vessels
-    auto naval_entities = component_manager_->entities_with<NavalVessel>();
-    for (auto entity_id : naval_entities) {
+    for (const auto entity_id : component_manager_->view<NavalVessel>()) {
         update_naval_endurance(entity_id);
     }
     
     // A contact out of sight fades, one tick of its freshness each tick.
-    auto intel_entities = component_manager_->entities_with<Intelligence>();
-    for (auto entity_id : intel_entities) {
+    for (const auto entity_id : component_manager_->view<Intelligence>()) {
         auto* intel = component_manager_->get_component<Intelligence>(entity_id);
         if (intel && !intel->currently_observed && intel->fresh_ticks_left > 0) --intel->fresh_ticks_left;
     }

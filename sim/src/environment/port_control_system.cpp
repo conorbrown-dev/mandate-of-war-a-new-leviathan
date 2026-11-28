@@ -10,9 +10,8 @@ namespace rts::environment {
 void port_control_system(PortNetwork& ports, const ComponentManager& components, const EntityManager& alive) {
     if (!ports.active()) return;
     std::vector<PortPresence> presence;
-    const auto entities = components.entities_with<Position, Faction, GroundSteering>(alive.get_entities());
-    presence.reserve(entities.size());
-    for (const auto entity : entities) {
+    presence.reserve(alive.entity_count());
+    for (const auto entity : components.view<Position, Faction, GroundSteering>(alive.get_entities())) {
         const auto* position = components.get_component<Position>(entity);
         const auto* faction = components.get_component<Faction>(entity);
         const auto* health = components.get_component<Health>(entity);

@@ -32,7 +32,7 @@ void separation_system(const SeparationWorld& w) {
     };
     std::vector<Body> bodies;
     Fixed max_radius;
-    for (const auto id : w.moves.components.entities_with<Position, GroundSteering>(w.entities.get_entities())) {
+    for (const auto id : w.moves.components.view<Position, GroundSteering>(w.entities.get_entities())) {
         const auto* health = w.moves.components.get_component<Health>(id);
         if (health && (health->is_dead || health->current <= Amount::zero())) continue;
         auto* pos = w.moves.components.get_component<Position>(id);

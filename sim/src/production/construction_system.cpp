@@ -21,8 +21,7 @@ void evict_ground_units(const ConstructionWorld& w, Fixed x, Fixed y, Fixed half
     const Fixed cell = w.movement.grids.ground.cell_extent();
     const Fixed reach_x = half_x + cell;
     const Fixed reach_y = half_y + cell;
-    const auto entities = w.spawn.components.entities_with<Position, GroundSteering>(w.spawn.entities.get_entities());
-    for (const auto entity : entities) {
+    for (const auto entity : w.spawn.components.view<Position, GroundSteering>(w.spawn.entities.get_entities())) {
         if (w.spawn.components.get_component<Aircraft>(entity) || w.spawn.components.get_component<NavalVessel>(entity)) continue;
         auto* position = w.spawn.components.get_component<Position>(entity);
         if (!position) continue;

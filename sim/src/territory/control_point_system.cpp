@@ -10,9 +10,8 @@ namespace rts::territory {
 void control_point_system(ControlPointBattle& battle, const ComponentManager& components, const EntityManager& alive) {
     if (battle.active()) {
         std::vector<ControlPointUnitPresence> unit_presence;
-        const auto entities = components.entities_with<Position, Faction, GroundSteering>(alive.get_entities());
-        unit_presence.reserve(entities.size());
-        for (const auto entity : entities) {
+        unit_presence.reserve(alive.entity_count());
+        for (const auto entity : components.view<Position, Faction, GroundSteering>(alive.get_entities())) {
             const auto* position = components.get_component<Position>(entity);
             const auto* faction = components.get_component<Faction>(entity);
             const auto* health = components.get_component<Health>(entity);

@@ -27,7 +27,7 @@ void contact_grid_system(ContactGrid& contacts, const ComponentManager& componen
                          uint32_t tick) {
     if (tick % movement::tuning().contact_refresh_ticks != 1) return;
     contacts.cells.fill(0);
-    for (const auto entity : components.entities_with<Position, Faction>(entities.get_entities())) {
+    for (const auto entity : components.view<Position, Faction>(entities.get_entities())) {
         const auto* position = components.get_component<Position>(entity);
         const auto* faction = components.get_component<Faction>(entity);
         const auto* health = components.get_component<Health>(entity);
