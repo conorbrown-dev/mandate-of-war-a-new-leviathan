@@ -2584,9 +2584,7 @@ void Simulation::separate_ground_units() {
         }
     };
     const auto walkable = [this](Fixed fx, Fixed fy) {
-        // The cell of the spot as a unit would hold it.
-        const Fixed x = legacy::held(fx), y = legacy::held(fy);
-        return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) && is_land_position(x, y);
+        return pathfinding_.is_walkable(pathfinding_.to_grid_x(fx), pathfinding_.to_grid_y(fy)) && is_land_position(fx, fy);
     };
     // Whether a hull of this radius fits at a point: no other hull, nor spot
     // someone is driving to, within `slack` times contact. Returning home asks
@@ -2818,8 +2816,7 @@ void Simulation::separate_ground_units() {
                 }
             }
             if (found) {
-                const Fixed to_x = legacy::held(best_x), to_y = legacy::held(best_y);
-                if (assign_move_target(mover.id, to_x, to_y, to_x, to_y)) {
+                if (assign_move_target(mover.id, best_x, best_y, best_x, best_y)) {
                     GroundSteering& gs = *mover.steering;
                     // Home is the spot the unit was sent to when it is standing
                     // on it, so a unit shouldered aside several times does not
