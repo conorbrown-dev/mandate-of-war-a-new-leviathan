@@ -5102,10 +5102,10 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             if ((cmd.extra & MOVE_QUEUE_FLAG) != 0) {
                 queue_unit_move_with_route(static_cast<EntityId>(cmd.entity_id), target_x, target_y, target_x, target_y);
             } else if (cmd.extra != 0) {
-                // The route point is the target moved over by the spacing, a single-precision sum.
-                const legacy::Single spacing = command_single(cmd.extra);
-                const Fixed route_x = (command_single(cmd.target_x) + spacing).to_fixed();
-                const Fixed route_y = (command_single(cmd.target_y) + spacing).to_fixed();
+                // The route point is the target moved over by the spacing.
+                const Fixed spacing = command_metres(cmd.extra);
+                const Fixed route_x = target_x + spacing;
+                const Fixed route_y = target_y + spacing;
                 move_unit_with_route(static_cast<EntityId>(cmd.entity_id), target_x, target_y, route_x, route_y);
             } else {
                 move_unit(static_cast<EntityId>(cmd.entity_id), target_x, target_y);

@@ -679,10 +679,9 @@ private:
     // with the scale is rounded to single precision and then to a step, halves away from zero, as
     // it always has been: what an order puts on the wire has not changed.
     bool encode_command_steps(Fixed metres, int16_t& steps) const;
-    // A command's steps read back: over the scale at single precision, which is where the order
-    // then sends the unit, to the nearest 1/65536.
-    legacy::Single command_single(int64_t steps) const { return legacy::Single::from_ratio(steps, command_position_scale_); }
-    Fixed command_metres(int64_t steps) const { return command_single(steps).to_fixed(); }
+    // A command's steps read back: over the scale, to the nearest 1/65536, which is where the
+    // order then sends the unit.
+    Fixed command_metres(int64_t steps) const { return Fixed::from_ratio(steps, command_position_scale_); }
     bool theater_water_rules_enabled_{false};
 
     EntityManager entity_manager_{false}; // Match references never alias a later spawn.

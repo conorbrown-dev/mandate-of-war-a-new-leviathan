@@ -152,11 +152,13 @@ TEST(a_road_order_carries_its_far_end_as_two_more_such_numbers) {
           "the far end");
 }
 
-// A command read back: the step count over the scale, at single precision, which is where the unit
-// is then sent.
+// A command read back: the step count over the scale, to the nearest 1/65536, which is where the
+// unit is then sent.
 TEST(a_command_is_read_back_as_its_steps_over_the_scale) {
     struct Row { float world, x, y; int steps_x, steps_y, scale; };
     for (const Row& row : {Row{0.0f, 0.285f, -12.5f, 29, -1250, 100}, Row{0.0f, 150.014f, 3.07f, 15001, 307, 100},
+                           // 100.07 m is 6558187.52 of the 65536ths: up to 6558188, not down.
+                           Row{0.0f, -100.07f, 50.07f, -10007, 5007, 100},
                            Row{40000.0f, 1234.4f, -987.6f, 1234, -988, 1}}) {
         Orderer orderer(row.world);
         check(orderer.simulation.issue_commands({orderer.tank}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(row.x), fx(row.y)) == 1,
@@ -164,15 +166,13 @@ TEST(a_command_is_read_back_as_its_steps_over_the_scale) {
         const InputCommand command = orderer.simulation.command_manager().get_local_commands().at(0);
         check(command.target_x == row.steps_x && command.target_y == row.steps_y, "its steps");
         orderer.simulation.step();
-        const float x = static_cast<float>(row.steps_x) / static_cast<float>(row.scale);
-        const float y = static_cast<float>(row.steps_y) / static_cast<float>(row.scale);
-        // The order as movement holds it, to the last raw count (the nearest 1/65536 of that
-        // single), and as it is shown.
+        const Fixed x = Fixed::from_ratio(row.steps_x, row.scale);
+        const Fixed y = Fixed::from_ratio(row.steps_y, row.scale);
+        // The order as movement holds it, to the last raw count, and as it is shown.
         const auto& targets = orderer.simulation.order_state().move_targets;
-        check(targets.size() == 1 && targets.at(orderer.tank).arrival.x == to_fixed(x) &&
-                  targets.at(orderer.tank).arrival.y == to_fixed(y),
+        check(targets.size() == 1 && targets.at(orderer.tank).arrival.x == x && targets.at(orderer.tank).arrival.y == y,
               "where the unit is sent");
         const auto waypoints = orderer.simulation.get_unit_waypoints(orderer.tank);
-        check(waypoints.size() == 1 && waypoints[0].first == to_fixed(x) && waypoints[0].second == to_fixed(y), "as shown");
+        check(waypoints.size() == 1 && waypoints[0].first == x && waypoints[0].second == y, "as shown");
     }
 }
