@@ -506,7 +506,7 @@ void Simulation::return_unit(EntityId entity) {
         return;
     }
 
-    if (auto* aircraft = component_manager_.get_component<Aircraft>(entity)) {
+    if (component_manager_.get_component<Aircraft>(entity)) {
         auto estimate = logistics_manager_.estimate_safe_return(entity, pathfinding_);
         if (estimate.facility_id != INVALID_ENTITY) {
             stop_unit(entity);
@@ -2532,9 +2532,9 @@ void Simulation::prediction_phase() {
                 }
             }
         }
-        if (auto* aircraft = component_manager_.get_component<Aircraft>(entity_id)) {
-            aircraft->x = pos->x;
-            aircraft->y = pos->y;
+        if (auto* moved = component_manager_.get_component<Aircraft>(entity_id)) {
+            moved->x = pos->x;
+            moved->y = pos->y;
         }
         spatial_grid_.update(entity_id, pos->x, pos->y);
         if (vessel) { vessel->x = pos->x; vessel->y = pos->y; }
@@ -4335,7 +4335,8 @@ bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefini
     return control_point_battle_.begin(points, player, enemy, hold_duration_ticks);
 }
 
-bool Simulation::configure_reinforcement_delivery(Fixed x, Fixed y, Fixed radius, FactionId owner) {
+// The zone's centre is one of the owner's airfields, never the place passed in.
+bool Simulation::configure_reinforcement_delivery(Fixed /*x*/, Fixed /*y*/, Fixed radius, FactionId owner) {
     Fixed field_x, field_y;
     const size_t airfield_count = territorial_control_.active_installation_count(owner, InstallationType::AIRFIELD);
     if (airfield_count == 0 || !territorial_control_.get_active_installation_position(owner, InstallationType::AIRFIELD, field_x, field_y)) {

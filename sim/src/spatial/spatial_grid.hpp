@@ -41,9 +41,9 @@ struct UnitData {
     Fixed speed;        // metres a second
     Fixed view_range;   // metres
     int unit_type = -1;
-    Fixed intel_range;  // Unidentified contacts only; never grants sight.
+    Fixed intel_range{};  // Unidentified contacts only; never grants sight.
     // Cruise altitude in metres while flying; zero for ground units and ships.
-    Fixed flight_altitude;
+    Fixed flight_altitude{};
 };
 
 // Lightweight deterministic ground-motion state; no rigid bodies required.

@@ -182,7 +182,7 @@ void ProductionManager::add_to_queue(EntityId production_line_id, const Construc
     }
 }
 
-void ProductionManager::complete_construction(EntityId entity_id) {
+void ProductionManager::complete_construction(EntityId /*entity_id*/) {
     state_.construction_count++;
 }
 

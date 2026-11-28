@@ -31,8 +31,8 @@ struct RadioEvent {
     Fixed y;
     // The listener's command post, for a bearing. Absent outside a match.
     bool has_reference = false;
-    Fixed reference_x;
-    Fixed reference_y;
+    Fixed reference_x{};
+    Fixed reference_y{};
     // How many things the report covers (aircraft in sight); 1 otherwise.
     int count = 1;
     EntityId subject = INVALID_ENTITY;

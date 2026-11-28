@@ -88,7 +88,7 @@ bool TerritorialControlManager::can_progress_to(ZoneType from, ZoneType to) cons
     return to_idx == from_idx + 1;
 }
 
-Amount TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionId faction) const {
+Amount TerritorialControlManager::calculate_progress_rate(ZoneType zone, FactionId /*faction*/) const {
     // Faction-specific modifiers
     // TODO: Implement faction-specific progress rates
 
@@ -272,13 +272,13 @@ void TerritorialControlManager::remove_capability(Entity entity, SeizureCapabili
     }
 }
 
-void TerritorialControlManager::add_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction) {
+void TerritorialControlManager::add_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId /*faction*/) {
     // Zone management already handles this via update_zone_state
     // This method is for explicit combat presence tracking
     update_zone_state(x, y, radius, TerritorialControlState::SECURED);
 }
 
-void TerritorialControlManager::remove_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction) {
+void TerritorialControlManager::remove_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId /*faction*/) {
     // When combat presence is removed, zone may become contested or neutral
     update_zone_state(x, y, radius, TerritorialControlState::CONTESTED);
 }
@@ -380,7 +380,7 @@ void TerritorialControlManager::update_unit_zone_assignment(Entity entity, Fixed
     assign_unit_to_zone(entity, x, y);
 }
 
-void TerritorialControlManager::update_zone_progression(Fixed x, Fixed y, Fixed radius) {
+void TerritorialControlManager::update_zone_progression(Fixed x, Fixed y, Fixed /*radius*/) {
     // Update zones that contain this position
     for (auto& zone : zones_) {
         if (in_circle(zone.center_x - x, zone.center_y - y, zone.radius)) {

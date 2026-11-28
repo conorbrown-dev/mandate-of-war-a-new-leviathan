@@ -447,8 +447,8 @@ public:
         uint32_t arrive_tick;
         // A paratroop drop lands at its drop point instead of the landing site.
         bool airdrop = false;
-        Fixed drop_x;
-        Fixed drop_y;
+        Fixed drop_x{};
+        Fixed drop_y{};
         // Orders the drop count from, so each paratrooper lands on its own spot.
         uint32_t drop_sequence = 0;
         // A stick jumps together from one aircraft: units still to land, and

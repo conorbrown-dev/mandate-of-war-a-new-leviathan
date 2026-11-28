@@ -47,8 +47,8 @@ struct FerryFlight {
     bool taxiing = false;
     int parking_slot = -1;
     size_t taxi_leg = 0;
-    Fixed airfield_x, airfield_y;
-    std::optional<AirfieldApproach> approach;
+    Fixed airfield_x{}, airfield_y{};
+    std::optional<AirfieldApproach> approach{};
 };
 
 // A conventional aircraft cannot hold still: with no order it flies a wide

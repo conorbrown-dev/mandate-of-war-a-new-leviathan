@@ -45,7 +45,7 @@ struct ControlPointSnapshot {
     // -1 is fully enemy control, +1 is fully player control. It is summed in the old single
     // precision, because the ticks on which a point changes hands depend on how that sum rounds,
     // whatever mix of units and sides has been at work: one unit takes 101 ticks, not 100.
-    legacy::Single capture;
+    legacy::Single capture{};
     uint32_t friendly_units = 0;
     uint32_t enemy_units = 0;
 

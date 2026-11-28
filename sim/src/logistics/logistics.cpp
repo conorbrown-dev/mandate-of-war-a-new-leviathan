@@ -810,9 +810,9 @@ void LogisticsManager::remove_aircraft(EntityId aircraft_id) {
         update_queue_slots(operations);
         sync_carrier_diagnostics(facility_id, operations);
         carrier_capacity_changed = carrier_capacity_changed ||
-            component_manager_->get_component<Carrier>(facility_id) &&
-            (previous_reservations != carrier_recovery_reservations(facility_id) ||
-             previous_occupancy != operations.stored_aircraft.size());
+            (component_manager_->get_component<Carrier>(facility_id) &&
+             (previous_reservations != carrier_recovery_reservations(facility_id) ||
+              previous_occupancy != operations.stored_aircraft.size()));
     }
     safe_return_cache_.erase(aircraft_id);
     if (carrier_capacity_changed) {

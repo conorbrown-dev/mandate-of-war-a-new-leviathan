@@ -184,7 +184,6 @@ rts::SnapshotError rts::decode_portable_snapshot(const uint8_t* buffer, size_t b
             return SnapshotError::INVALID_RESERVED;
         }
         
-        uint8_t alive = state_flags & 0x01;
         uint8_t dead = (state_flags >> 1) & 0x01;
         
         int32_t pos_x = read_uint32_le(entity_ptr + 8);

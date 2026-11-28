@@ -74,7 +74,7 @@ void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& componen
     projectile_manager_.update(spatial_grid, component_manager);
 }
 
-void CombatManager::register_entity(EntityId entity) {
+void CombatManager::register_entity(EntityId /*entity*/) {
 }
 
 void CombatManager::unregister_entity(EntityId entity) {
