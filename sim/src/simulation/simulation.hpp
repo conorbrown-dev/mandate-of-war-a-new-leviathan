@@ -83,6 +83,11 @@ struct SimulationState {
 
 class WorldSetup;
 
+// A facade over one match: it holds the world (components, the managers and the resources of
+// world_state.hpp), applies commands (command_application.cpp), runs the tick's schedule
+// (simulation.cpp, run_system) and answers queries. The rules are in the modules' files; a
+// system or an order there takes a struct naming what it reads and writes (world_access.cpp
+// fills them in).
 class Simulation {
 public:
     Simulation();
@@ -637,11 +642,6 @@ private:
     void process_commands();
     void process_network_commands();
     void process_command_internal(const InputCommand& cmd);
-    void record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y,
-                            int count = 1, EntityId subject = INVALID_ENTITY);
-    void refresh_unit_counts();
-    static constexpr size_t FACTION_COUNT = kSideCount;
-
     bool running_{false};
     LayoutState layout_;
     WorldSummary world_summary_;
@@ -691,22 +691,16 @@ private:
     std::function<void(Simulation&)> tick_observer_;
     // Every standing movement order and flight plan: a world resource, not private memory.
     OrderState orders_;
-    bool assign_move_target(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y);
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
     Terrain terrain_;
     void refresh_vision();
-    bool is_airborne(EntityId entity) const;
-    bool is_watched(FactionId faction, EntityId entity, Fixed x, Fixed y) const;   // at a unit's own place
-    bool has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const;
     // Sizes both sight grids to the world, and takes their ground heights from the terrain.
     void configure_sight_grids();
     void sample_sight_terrain();
     // A player order takes a recon plane off its flight plan and under normal
     // aircraft rules (endurance, return to an airfield, orbiting when idle).
     void release_recon_flight(EntityId entity);
-    bool orbit_eligible(EntityId entity) const;
-    bool nearest_friendly_airfield(FactionId faction, Fixed x, Fixed y, Fixed& ax, Fixed& ay) const;
     bool begin_airfield_return(EntityId entity);
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).
     bool retasks_recon_flight(const InputCommand& cmd) const;

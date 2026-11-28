@@ -115,7 +115,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
 
     // Forces arriving by transport.
     out.boolean(transport_.by_transport);
-    for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
+    for (size_t faction = 0; faction < kSideCount; ++faction) {
         out.boolean(transport_.has_landing_zone[faction]);
         put_fixed(out, transport_.landing_zones[faction][0]);
         put_fixed(out, transport_.landing_zones[faction][1]);
@@ -441,7 +441,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // Forces arriving by transport.
     stage = "transport";
     transport_.by_transport = in.boolean();
-    for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
+    for (size_t faction = 0; faction < kSideCount; ++faction) {
         transport_.has_landing_zone[faction] = in.boolean();
         transport_.landing_zones[faction][0] = get_fixed(in);
         transport_.landing_zones[faction][1] = get_fixed(in);

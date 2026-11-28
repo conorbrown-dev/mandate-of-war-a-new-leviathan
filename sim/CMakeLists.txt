@@ -150,6 +150,14 @@ set(MOW_SIM_LEGACY_SOURCES
     src/match/match_record_system.cpp
     src/match/match_result_system.cpp
     src/simulation/playback_system.cpp
+    src/simulation/command_application.cpp
+    src/simulation/command_validation.cpp
+    src/simulation/command_orders.cpp
+    src/simulation/command_issue.cpp
+    src/simulation/simulation_queries.cpp
+    src/simulation/simulation_setup.cpp
+    src/simulation/simulation_facade.cpp
+    src/simulation/world_access.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})
