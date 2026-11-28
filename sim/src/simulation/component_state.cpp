@@ -272,15 +272,12 @@ template<> struct Codec<PortFacility> {
     static bool read(ByteReader& in, PortFacility& c) { c.port_id = in.u32(); return in.ok(); }
 };
 
-// The order components are written in. The position in this list is the bit in the mask on
-// the wire, so it only ever grows at the end (and that is a save format change).
-template<typename... Ts> struct TypeList {};
-using Components = TypeList<Position, Velocity, Health, Material, Faction, Weapon, UnitData, GroundSteering,
-                            Aircraft, Airbase, Carrier, NavalVessel, RecoveryFacility, Recovered,
-                            Intelligence, Harvester, OffRoadWear, PortFacility>;
+// The order components are written in is the list's (ecs/component_types.hpp, SavedComponents).
+// The position in it is the bit in the mask on the wire.
+using Components = SavedComponents;
 
 template<typename... Ts>
-void write_entity(ByteWriter& out, const ComponentManager& components, EntityId id, TypeList<Ts...>) {
+void write_entity(ByteWriter& out, const ComponentManager& components, EntityId id, ComponentList<Ts...>) {
     uint32_t bits = 0;
     uint32_t index = 0;
     ((bits |= (components.get_component<Ts>(id) ? 1u : 0u) << index++), ...);
@@ -291,7 +288,7 @@ void write_entity(ByteWriter& out, const ComponentManager& components, EntityId 
 }
 
 template<typename... Ts>
-bool read_entity(ByteReader& in, ComponentManager& components, EntityId id, uint32_t bits, TypeList<Ts...>) {
+bool read_entity(ByteReader& in, ComponentManager& components, EntityId id, uint32_t bits, ComponentList<Ts...>) {
     bool ok = true;
     uint32_t index = 0;
     ((ok = ok && (((bits >> index++) & 1u) == 0 || [&] {
@@ -304,10 +301,10 @@ bool read_entity(ByteReader& in, ComponentManager& components, EntityId id, uint
 }
 
 template<typename... Ts>
-constexpr uint32_t known_bits(TypeList<Ts...>) { return (sizeof...(Ts) >= 32) ? 0xFFFFFFFFu : ((1u << sizeof...(Ts)) - 1u); }
+constexpr uint32_t known_bits(ComponentList<Ts...>) { return (sizeof...(Ts) >= 32) ? 0xFFFFFFFFu : ((1u << sizeof...(Ts)) - 1u); }
 
 template<typename... Ts>
-ComponentMask known_mask(TypeList<Ts...>) { return (component_mask<Ts>() | ...); }
+ComponentMask known_mask(ComponentList<Ts...>) { return (component_mask<Ts>() | ...); }
 
 }  // namespace
 

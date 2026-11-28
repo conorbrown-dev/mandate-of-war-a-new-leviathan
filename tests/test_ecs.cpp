@@ -3,18 +3,31 @@
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
 
+// A list of its own: the game's list holds only the game's components.
+using TestStore = rts::BasicComponentStore<rts::ComponentList<int, float>>;
+
+// A number is a type's place in its list, known to the compiler, and a type outside the list is not
+// a component.
+static_assert(TestStore::type_of<int>() == 0 && TestStore::type_of<float>() == 1);
+static_assert(rts::component_type<rts::Position>() == 0 && rts::component_type<rts::Velocity>() == 1);
+static_assert(rts::component_type<rts::PortFacility>() == 17);
+static_assert(!rts::ComponentManager::is_component<int> && !TestStore::is_component<rts::Position>);
+template<typename T>
+concept StoredByTheGame = requires(rts::ComponentManager& store) { store.get_component<T>(rts::EntityId{1}); };
+static_assert(StoredByTheGame<rts::Position> && !StoredByTheGame<int>);
+
 TEST(component_type_uniqueness) {
     using namespace rts;
     
-    auto type1 = component_type<int>();
-    auto type2 = component_type<float>();
+    auto type1 = TestStore::type_of<int>();
+    auto type2 = TestStore::type_of<float>();
     
     if (type1 == type2) {
         throw std::runtime_error("Different types should have different IDs");
     }
     
-    auto mask1 = component_mask<int>();
-    auto mask2 = component_mask<float>();
+    auto mask1 = TestStore::mask_of<int>();
+    auto mask2 = TestStore::mask_of<float>();
     
     if (mask1 == mask2) {
         throw std::runtime_error("Component masks should be different");
@@ -23,7 +36,7 @@ TEST(component_type_uniqueness) {
         throw std::runtime_error("Component mask should match shift calculation");
     }
     
-    auto type3 = component_type<int>();
+    auto type3 = TestStore::type_of<int>();
     if (type1 != type3) {
         throw std::runtime_error("Same type should have same ID within same TU");
     }
@@ -57,7 +70,7 @@ TEST(entity_creation_destroy) {
 TEST(component_manager_operations) {
     using namespace rts;
     
-    ComponentManager cm;
+    TestStore cm;
     EntityManager em;
     
     auto e = em.create_entity();
@@ -76,8 +89,8 @@ TEST(component_manager_operations) {
     }
     
     auto mask = cm.get_mask(e.id);
-    auto int_mask = component_mask<int>();
-    auto float_mask = component_mask<float>();
+    auto int_mask = TestStore::mask_of<int>();
+    auto float_mask = TestStore::mask_of<float>();
     
     if ((mask & int_mask) == 0) {
         throw std::runtime_error("Component mask should include int");
@@ -96,7 +109,7 @@ TEST(component_manager_operations) {
 TEST(entities_with_filter) {
     using namespace rts;
     
-    ComponentManager cm;
+    TestStore cm;
     EntityManager em;
     
     auto e1 = em.create_entity();
@@ -140,8 +153,8 @@ TEST(entities_with_filter) {
 TEST(component_manager_instance_isolation) {
     using namespace rts;
 
-    ComponentManager first;
-    ComponentManager second;
+    TestStore first;
+    TestStore second;
     first.add_component<int>(1, 42);
 
     if (second.get_component<int>(1) != nullptr) {
@@ -152,11 +165,11 @@ TEST(component_manager_instance_isolation) {
 TEST(component_manager_const_access_and_cleanup) {
     using namespace rts;
 
-    ComponentManager components;
+    TestStore components;
     components.add_component<int>(1, 42);
     components.add_component<float>(1, 3.5f);
 
-    const ComponentManager& const_components = components;
+    const TestStore& const_components = components;
     const auto* value = const_components.get_component<int>(1);
     if (!value || *value != 42) {
         throw std::runtime_error("Const component access must read the owned storage");

@@ -5,43 +5,15 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
+#include "ecs/component_types.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/intelligence.hpp"
 
 namespace rts {
-
-using ComponentType = uint16_t;
-using ComponentMask = uint64_t;
-
-constexpr size_t MAX_COMPONENTS = 64;
-
-inline ComponentType& get_component_type_counter() {
-    static ComponentType next = 0;
-    return next;
-}
-
-template<typename T>
-ComponentType component_type() {
-    static ComponentType id = [] {
-        auto& next = get_component_type_counter();
-        if (next >= MAX_COMPONENTS) {
-            throw std::runtime_error("Maximum ECS component type count exceeded");
-        }
-        return next++;
-    }();
-    return id;
-}
-
-template<typename T>
-ComponentMask component_mask() {
-    return ComponentMask{1} << component_type<T>();
-}
-
 
 namespace detail {
 
@@ -107,28 +79,43 @@ private:
 }  // namespace detail
 
 // Component storage. An entity is an id; a component is a plain struct kept in a
-// PagedArray per type; which components an entity has is one bit each in a
+// PagedArray per type of the list given (ecs/component_types.hpp); which components an entity has is one bit each in a
 // per-entity mask. Iteration order is ascending entity id wherever the order is
 // not supplied by the caller, so it never depends on hashing, the standard
 // library, or the order things were added and removed.
-class ComponentManager {
+template<typename List>
+class BasicComponentStore {
 public:
-    ComponentManager() = default;
+    BasicComponentStore() = default;
 
     template<typename T>
+    static constexpr bool is_component = List::template contains<T>;
+
+    // A type's number: its place in the list.
+    template<typename T>
+        requires is_component<T>
+    static constexpr ComponentType type_of() { return List::template index<T>(); }
+
+    template<typename... Ts>
+        requires (is_component<Ts> && ...)
+    static constexpr ComponentMask mask_of() { return ((ComponentMask{1} << type_of<Ts>()) | ...); }
+
+    template<typename T>
+        requires is_component<T>
     void add_component(EntityId entity, const T& value) {
         storage_for<T>().values.ensure(entity) = value;
-        masks_.ensure(entity) |= component_mask<T>();
+        masks_.ensure(entity) |= mask_of<T>();
     }
 
     template<typename T>
+        requires is_component<T>
     void remove_component(EntityId entity) {
         auto* mask = masks_.find(entity);
-        if (!mask || (*mask & component_mask<T>()) == 0) return;
+        if (!mask || (*mask & mask_of<T>()) == 0) return;
         if (auto* storage = find_storage<T>()) {
             if (auto* slot = storage->values.find(entity)) *slot = T{};
         }
-        *mask &= ~component_mask<T>();
+        *mask &= ~mask_of<T>();
     }
 
     void remove_entity(EntityId entity) {
@@ -156,6 +143,7 @@ public:
     }
 
     template<typename T>
+        requires is_component<T>
     T* get_component(EntityId entity) {
         if (!has<T>(entity)) return nullptr;
         auto* storage = find_storage<T>();
@@ -163,6 +151,7 @@ public:
     }
 
     template<typename T>
+        requires is_component<T>
     const T* get_component(EntityId entity) const {
         if (!has<T>(entity)) return nullptr;
         const auto* storage = find_storage<T>();
@@ -176,10 +165,11 @@ public:
 
     // In the order of `active_entities`, which the caller owns.
     template<typename... Components>
+        requires (is_component<Components> && ...)
     std::vector<EntityId> entities_with(const std::vector<EntityId>& active_entities) const {
         std::vector<EntityId> result;
         result.reserve(active_entities.size());
-        const ComponentMask required = (component_mask<Components>() | ...);
+        const ComponentMask required = mask_of<Components...>();
         for (auto entity : active_entities) {
             if ((get_mask(entity) & required) == required) result.push_back(entity);
         }
@@ -195,9 +185,10 @@ public:
 
     // Every entity that has all the components, in ascending id order.
     template<typename... Components>
+        requires (is_component<Components> && ...)
     std::vector<EntityId> entities_with() const {
         std::vector<EntityId> result;
-        const ComponentMask required = (component_mask<Components>() | ...);
+        const ComponentMask required = mask_of<Components...>();
         masks_.for_each([&](EntityId id, ComponentMask mask) {
             if (mask != 0 && (mask & required) == required) result.push_back(id);
         });
@@ -221,12 +212,12 @@ private:
     template<typename T>
     bool has(EntityId entity) const {
         const auto* mask = masks_.find(entity);
-        return mask && (*mask & component_mask<T>()) != 0;
+        return mask && (*mask & mask_of<T>()) != 0;
     }
 
     template<typename T>
     TypedStorage<T>& storage_for() {
-        const ComponentType type = component_type<T>();
+        constexpr ComponentType type = type_of<T>();
         if (type >= storages_.size()) storages_.resize(static_cast<size_t>(type) + 1);
         if (!storages_[type]) storages_[type] = std::make_unique<TypedStorage<T>>();
         return *static_cast<TypedStorage<T>*>(storages_[type].get());
@@ -234,18 +225,30 @@ private:
 
     template<typename T>
     TypedStorage<T>* find_storage() {
-        const ComponentType type = component_type<T>();
+        constexpr ComponentType type = type_of<T>();
         return type < storages_.size() ? static_cast<TypedStorage<T>*>(storages_[type].get()) : nullptr;
     }
 
     template<typename T>
     const TypedStorage<T>* find_storage() const {
-        const ComponentType type = component_type<T>();
+        constexpr ComponentType type = type_of<T>();
         return type < storages_.size() ? static_cast<const TypedStorage<T>*>(storages_[type].get()) : nullptr;
     }
 
     detail::PagedArray<ComponentMask> masks_;
     std::vector<std::unique_ptr<StorageBase>> storages_;  // indexed by ComponentType
 };
+
+// The match's components: the store over the game's list.
+class ComponentManager final : public BasicComponentStore<GameComponents> {};
+
+// The number and the mask bit of one of the game's components.
+template<typename T>
+    requires GameComponents::contains<T>
+constexpr ComponentType component_type() { return GameComponents::index<T>(); }
+
+template<typename T>
+    requires GameComponents::contains<T>
+constexpr ComponentMask component_mask() { return ComponentMask{1} << component_type<T>(); }
 
 } // namespace rts

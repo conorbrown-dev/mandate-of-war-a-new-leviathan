@@ -62,7 +62,6 @@ set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Godot, godot-cpp, glm or network in reach.
 set(MOW_SIM_LEGACY_SOURCES
     src/ecs/entity.cpp
-    src/ecs/component_manager.cpp
     src/spatial/spatial_grid.cpp
     src/pathfinding/pathfinding.cpp
     src/util/host_io.cpp
