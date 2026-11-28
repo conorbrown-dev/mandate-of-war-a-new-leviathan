@@ -32,6 +32,7 @@
 #include "environment/road_system.hpp"
 #include "units/unit_roster.hpp"
 #include "units/unit_removal.hpp"
+#include "environment/power_orders.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -716,9 +717,6 @@ private:
     void update_site_captures();
     RoadNetwork road_network_;
     PowerGrid power_grid_;
-    bool power_work_point(EntityId unit, PowerOrder order, uint32_t target, Fixed& x, Fixed& y) const;
-    void order_power_work(EntityId unit, uint32_t extra);
-    void update_power_grid();
     TerritorialControlManager territorial_control_;
      ControlPointBattle control_point_battle_;
      ReinforcementDelivery reinforcement_delivery_;
@@ -733,9 +731,6 @@ private:
     // The port of these nearest the side's command post's store, the first listed of any as near;
     // the first listed if the side has no store. 0 for none.
     uint32_t nearest_port_to_post(FactionId faction, const std::vector<uint32_t>& ids) const;
-    void update_ports();
-    void sync_port_facilities();
-    void repair_ports();
      // Puts a side's cargo aircraft in the air at the west map edge, level with
      // its destination, flying straight there. INVALID_ENTITY if it cannot.
      EntityId launch_cargo_aircraft(FactionId faction, Fixed x, Fixed y);
@@ -747,6 +742,8 @@ private:
 
     // What each module is given of the world: each struct names what it reads and writes.
     movement::MovementWorld movement_world();
+    environment::PowerOrderView power_order_view() const;
+    environment::PowerCommandWorld power_command_world();
     construction::MapView map_view() const;
     construction::SiteView site_view() const;
     environment::RoadOrderWorld road_order_world();
@@ -759,9 +756,6 @@ private:
     // One system of the tick schedule (schedule.hpp). step() walks the schedule.
     void run_system(SystemId id);
     std::function<void(SystemId)> system_observer_;
-    void combat_phase();
-    void update_control_points();
-    void update_reinforcements();
     void refresh_vision_when_due();
     void update_engineer_builds();
     // Whether a structure here would overlap one of these builds. `slack` shrinks the distance

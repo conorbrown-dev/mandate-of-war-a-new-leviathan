@@ -6,7 +6,7 @@ namespace rts {
 
 namespace {
 
-constexpr std::array<ScheduledSystem, 28> kSchedule{{
+constexpr std::array<ScheduledSystem, 32> kSchedule{{
     {SystemId::AdvanceTick, "advance_tick"},
     {SystemId::ReceivePackets, "receive_packets"},
     {SystemId::FeedPlayback, "feed_playback"},
@@ -17,13 +17,17 @@ constexpr std::array<ScheduledSystem, 28> kSchedule{{
     {SystemId::Separation, "separation"},
     {SystemId::EngineerBuilds, "engineer_builds"},
     {SystemId::Combat, "combat"},
+    {SystemId::Casualties, "casualties"},
     {SystemId::Roads, "roads"},
     {SystemId::Territory, "territory"},
     {SystemId::ControlPoints, "control_points"},
     {SystemId::Reinforcements, "reinforcements"},
     {SystemId::FuelSupply, "fuel_supply"},
+    {SystemId::PowerWork, "power_work"},
     {SystemId::PowerGrid, "power_grid"},
-    {SystemId::Ports, "ports"},
+    {SystemId::PortControl, "port_control"},
+    {SystemId::PortRepairs, "port_repairs"},
+    {SystemId::PortFacilities, "port_facilities"},
     {SystemId::ReconFlights, "recon_flights"},
     {SystemId::FerryFlights, "ferry_flights"},
     {SystemId::AirDiscipline, "air_discipline"},

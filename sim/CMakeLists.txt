@@ -113,6 +113,16 @@ set(MOW_SIM_LEGACY_SOURCES
     src/movement/contact_grid_system.cpp
     src/movement/movement_system.cpp
     src/movement/separation_system.cpp
+    src/combat/combat_system.cpp
+    src/combat/casualty_system.cpp
+    src/territory/control_point_system.cpp
+    src/transport/reinforcement_system.cpp
+    src/environment/power_orders.cpp
+    src/environment/power_work_system.cpp
+    src/environment/power_grid_system.cpp
+    src/environment/port_control_system.cpp
+    src/environment/port_repair_system.cpp
+    src/environment/port_facility_system.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})

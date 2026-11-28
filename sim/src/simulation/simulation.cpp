@@ -9,6 +9,15 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "combat/combat_system.hpp"
+#include "combat/casualty_system.hpp"
+#include "territory/control_point_system.hpp"
+#include "transport/reinforcement_system.hpp"
+#include "environment/power_work_system.hpp"
+#include "environment/power_grid_system.hpp"
+#include "environment/port_control_system.hpp"
+#include "environment/port_repair_system.hpp"
+#include "environment/port_facility_system.hpp"
 #include "movement/contact_grid_system.hpp"
 #include "movement/movement_system.hpp"
 #include "movement/separation_system.hpp"
@@ -57,6 +66,13 @@ units::SpawnWorld Simulation::spawn_world() {
 units::UnitRemovalWorld Simulation::removal_world() {
     return {entity_manager_, component_manager_, spatial_grid_, orders_, production_manager_, combat_manager_,
             logistics_manager_, combat_event_world()};
+}
+
+environment::PowerOrderView Simulation::power_order_view() const {
+    return {component_manager_, map_view(), power_grid_, production_manager_};
+}
+environment::PowerCommandWorld Simulation::power_command_world() {
+    return {power_order_view(), movement_world(), fuel_, sites_, power_work_};
 }
 
 Simulation::Simulation() {
@@ -197,14 +213,29 @@ void Simulation::run_system(SystemId id) {
             movement::separation_system({movement_world(), entity_manager_, spatial_grid_, terrain_, map_view()});
             break;
         case SystemId::EngineerBuilds: update_engineer_builds(); break;
-        case SystemId::Combat: combat_phase(); break;
+        case SystemId::Combat:
+            combat::combat_system({combat_manager_, spatial_grid_, component_manager_, entity_manager_, sight_, observers_});
+            break;
+        case SystemId::Casualties: combat::casualty_system(removal_world()); break;
         case SystemId::Roads: environment::road_system(road_network_, grids_.ground); break;
         case SystemId::Territory: territorial_control_.update(); break;
-        case SystemId::ControlPoints: update_control_points(); break;
-        case SystemId::Reinforcements: update_reinforcements(); break;
+        case SystemId::ControlPoints: territory::control_point_system(control_point_battle_, component_manager_, entity_manager_); break;
+        case SystemId::Reinforcements:
+            transport::reinforcement_system({delivery_rule_, reinforcement_delivery_, territorial_control_, grids_, spawn_world()});
+            break;
         case SystemId::FuelSupply: update_fuel_supply(); break;
-        case SystemId::PowerGrid: update_power_grid(); break;
-        case SystemId::Ports: update_ports(); break;
+        case SystemId::PowerWork:
+            environment::power_work_system({power_grid_, power_work_, component_manager_, production_manager_, orders_});
+            break;
+        case SystemId::PowerGrid: environment::power_grid_system(power_grid_, production_manager_); break;
+        case SystemId::PortControl: environment::port_control_system(port_network_, component_manager_, entity_manager_); break;
+        case SystemId::PortRepairs:
+            environment::port_repair_system({port_network_, component_manager_, entity_manager_, production_manager_});
+            break;
+        case SystemId::PortFacilities:
+            environment::port_facility_system({port_network_, entity_manager_, component_manager_, spatial_grid_, terrain_,
+                                               removal_world()});
+            break;
         case SystemId::ReconFlights: update_recon_flights(); break;
         case SystemId::FerryFlights: update_ferry_flights(); break;
         case SystemId::AirDiscipline: update_air_discipline(); break;
@@ -839,109 +870,6 @@ std::vector<EntityId> Simulation::get_entity_list() const {
     auto entities = entity_manager_.get_entities();
     std::erase_if(entities, [this](EntityId entity) { return component_manager_.get_component<PortFacility>(entity) != nullptr; });
     return entities;
-}
-
-void Simulation::update_ports() {
-    if (!port_network_.active()) return;
-    std::vector<PortPresence> presence;
-    const auto entities = component_manager_.entities_with<Position, Faction, GroundSteering>(entity_manager_.get_entities());
-    presence.reserve(entities.size());
-    for (const auto entity : entities) {
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const auto* faction = component_manager_.get_component<Faction>(entity);
-        const auto* health = component_manager_.get_component<Health>(entity);
-        if (position && faction && (!health || !health->is_dead)) {
-            presence.push_back({static_cast<int>(faction->faction_id), position->x, position->y});
-        }
-    }
-    port_network_.update(presence);
-    repair_ports();
-    sync_port_facilities();
-}
-
-// Engineers of the side that holds a port rebuild it, at a price in Materials.
-// Rubble comes back into service once repair brings it back to the service health.
-void Simulation::repair_ports() {
-    for (const auto& [id, held] : port_network_.ports()) {
-        if (held.owner < 0 || held.hp >= balance_rules().ports.max_health) continue;
-        int engineers = 0;
-        for (const auto unit : component_manager_.entities_with<Position, Faction, GroundSteering>(entity_manager_.get_entities())) {
-            const auto* position = component_manager_.get_component<Position>(unit);
-            const auto* faction = component_manager_.get_component<Faction>(unit);
-            const auto* health = component_manager_.get_component<Health>(unit);
-            if (!position || !faction || static_cast<int>(faction->faction_id) != held.owner || (health && health->is_dead) ||
-                !is_construction_unit(unit)) continue;
-            if (motion::within(position->x - held.x, position->y - held.y, balance_rules().ports.capture_radius)) ++engineers;
-        }
-        if (engineers == 0) continue;
-        Port* port = port_network_.mutable_port(id);
-        const Amount repaired = mow::sim::min(balance_rules().ports.max_health - port->hp, mow::sim::per_tick(balance_rules().ports.repair_per_second) * engineers);
-        if (repaired <= Amount::zero() || !production_manager_.deduct_faction_resources(static_cast<FactionId>(port->owner), mow::sim::product(repaired, balance_rules().ports.repair_material_per_health), Amount::zero())) continue;
-        port->hp = mow::sim::min(balance_rules().ports.max_health, port->hp + repaired);
-        // A standing port's hit points live on its facility; repair mends that.
-        if (port->entity != INVALID_ENTITY) {
-            if (auto* facility = component_manager_.get_component<Health>(port->entity))
-                facility->current = mow::sim::min(balance_rules().ports.max_health, facility->current + repaired);
-        }
-        if (port->destroyed && port->hp >= balance_rules().ports.service_health) port->destroyed = false;
-    }
-}
-
-// A held, standing port has a facility entity with the port's hit points and
-// its owner's faction, so enemy weapons see it and shoot it. Neutral and ruined
-// ports have none. When the facility is shot to nothing the port becomes rubble.
-void Simulation::sync_port_facilities() {
-    for (const auto& [id, held] : port_network_.ports()) {
-        Port* port = port_network_.mutable_port(id);
-        const bool alive = port->entity != INVALID_ENTITY && entity_manager_.is_alive(port->entity);
-        if (port->destroyed) {
-            // Rubble has no facility, whatever its hit points were a moment ago.
-            if (alive) destroy_unit(port->entity);
-            port->entity = INVALID_ENTITY;
-            continue;
-        }
-        if (alive) {
-            const auto* health = component_manager_.get_component<Health>(port->entity);
-            if (health) port->hp = mow::sim::clamp(health->current, Amount::zero(), balance_rules().ports.max_health);
-            if (!health || health->is_dead || health->current <= Amount::zero()) {
-                port->hp = Amount::zero();
-                port->destroyed = true;
-                destroy_unit(port->entity);
-                port->entity = INVALID_ENTITY;
-                continue;
-            }
-        } else if (port->entity != INVALID_ENTITY) {
-            // The facility was removed elsewhere: it was destroyed.
-            port->hp = Amount::zero();
-            port->destroyed = true;
-            port->entity = INVALID_ENTITY;
-        }
-        const bool should_stand = port->owner >= 0 && !port->destroyed;
-        if (!should_stand) {
-            if (port->entity != INVALID_ENTITY) {
-                destroy_unit(port->entity);
-                port->entity = INVALID_ENTITY;
-            }
-            continue;
-        }
-        if (port->entity == INVALID_ENTITY) {
-            const Entity facility = entity_manager_.create_entity();
-            const Fixed quay_x = port->x, quay_y = port->y;
-            component_manager_.add_component(facility.id, Position{quay_x, quay_y,
-                                                                    terrain_.height_at(quay_x, quay_y)});
-            component_manager_.add_component(facility.id, Health{port->hp, balance_rules().ports.max_health});
-            component_manager_.add_component(facility.id, Faction{static_cast<FactionId>(port->owner)});
-            component_manager_.add_component(facility.id, PortFacility{id});
-            spatial_grid_.insert(facility.id, quay_x, quay_y);
-            port->entity = facility.id;
-        } else {
-            // Capture changes the faction the facility belongs to.
-            if (auto* faction = component_manager_.get_component<Faction>(port->entity)) {
-                faction->faction_id = static_cast<FactionId>(port->owner);
-            }
-            if (auto* health = component_manager_.get_component<Health>(port->entity)) health->max = balance_rules().ports.max_health;
-        }
-    }
 }
 
 std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed x, Fixed y, int count) const {
@@ -2075,31 +2003,6 @@ void Simulation::update_air_threat_reports() {
     }
 }
 
-void Simulation::combat_phase() {
-    if (!sight_.active) {
-        for (auto& observers : observers_.by_side) observers.clear();
-        for (const auto id : entity_manager_.get_entities()) {
-            const auto* owner = component_manager_.get_component<Faction>(id);
-            const auto* health = component_manager_.get_component<Health>(id);
-            const auto* sensor = component_manager_.get_component<UnitData>(id);
-            const auto* weapon = component_manager_.get_component<Weapon>(id);
-            const auto* position = component_manager_.get_component<Position>(id);
-            if (!owner || !health || health->is_dead || health->current <= Amount::zero() || !position ||
-                (!sensor && !weapon)) continue;
-            const size_t index = static_cast<size_t>(owner->faction_id);
-            if (index < observers_.by_side.size()) observers_.by_side[index].push_back(id);
-        }
-        observers_.active = true;
-    }
-    combat_manager_.update(spatial_grid_, component_manager_);
-    observers_.active = false;
-    const auto entities = entity_manager_.get_entities();
-    for (auto id : entities) {
-        const auto* health = component_manager_.get_component<Health>(id);
-        if (health && (health->is_dead || health->current <= Amount::zero())) destroy_unit(id);
-    }
-}
-
 void Simulation::logistics_phase() {
     const auto aircraft = component_manager_.entities_with<Aircraft>(entity_manager_.get_entities());
     // Return orders transfer motion to recovery guidance until touchdown.
@@ -2278,49 +2181,6 @@ void Simulation::update_harvesters() {
         if (!harvester) continue;
         
         production_manager_.extract_resource(harvester->node_id);
-    }
-}
-
-void Simulation::update_control_points() {
-    if (control_point_battle_.active()) {
-        std::vector<ControlPointUnitPresence> unit_presence;
-        const auto entities = component_manager_.entities_with<Position, Faction, GroundSteering>(entity_manager_.get_entities());
-        unit_presence.reserve(entities.size());
-        for (const auto entity : entities) {
-            const auto* position = component_manager_.get_component<Position>(entity);
-            const auto* faction = component_manager_.get_component<Faction>(entity);
-            const auto* health = component_manager_.get_component<Health>(entity);
-            if (position && faction && (!health || !health->is_dead)) {
-                unit_presence.push_back({faction->faction_id, position->x, position->y});
-            }
-        }
-        control_point_battle_.update(unit_presence);
-    }
-}
-
-void Simulation::update_reinforcements() {
-    // The delivery opens by itself when its side has a completed airfield. Until then each tick
-    // leaves it saying an airfield is required. Once it is open it is left alone, since
-    // configuring it again would cancel a delivery under way.
-    if (delivery_rule_.enabled) {
-        const ReinforcementDeliveryState state = reinforcement_delivery_.state();
-        if (state == ReinforcementDeliveryState::INACTIVE || state == ReinforcementDeliveryState::REJECTED) {
-            configure_reinforcement_delivery(Fixed::zero(), Fixed::zero(), delivery_rule_.radius,
-                                             static_cast<FactionId>(delivery_rule_.faction));
-        }
-    }
-    if (reinforcement_delivery_.update()) {
-        const auto& package = reinforcement_delivery_.package();
-        // Aircraft land at the selected airfield. Ground cargo deploys at a
-        // deterministic egress point just beyond its runway footprint.
-        const Fixed egress = balance_rules().reinforcement.deploy_egress;
-        const Fixed deploy_x = reinforcement_delivery_.selected_x();
-        Fixed deploy_y = reinforcement_delivery_.selected_y() + egress;
-        if (!grids_.ground.is_walkable(grids_.ground.to_grid_x(deploy_x),
-                                      grids_.ground.to_grid_y(deploy_y))) {
-            deploy_y = reinforcement_delivery_.selected_y() - egress;
-        }
-        create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
     }
 }
 
@@ -3047,156 +2907,9 @@ const FuelShipment* Simulation::fuel_shipment(FactionId faction) const {
     return nullptr;
 }
 
-// Where a unit goes to work on a station or line: the station itself, or the
-// nearest stretch of the line it can stand on.
-bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t target, Fixed& x, Fixed& y) const {
-    const auto* position = component_manager_.get_component<Position>(unit);
-    if (!position) return false;
-    const auto& navigation = navigation_for(unit);
-    const auto reachable = [&](Fixed fx, Fixed fy) {
-        return navigation.is_walkable(navigation.to_grid_x(fx), navigation.to_grid_y(fy)) &&
-            (!theater_.water_rules || is_land_position(fx, fy));
-    };
-    if (order == PowerOrder::CAPTURE_STATION) {
-        const PowerNode* node = power_grid_.node(target);
-        if (!node) return false;
-        if (reachable(node->x, node->y)) { x = node->x; y = node->y; return true; }
-        // A station's own ground may be blocked; stop beside it.
-        for (const Fixed ring : {Fixed::from_int(15), Fixed::from_int(30)}) {
-            for (int step = 0; step < 8; ++step) {
-                const motion::Angle bearing = motion::Angle::from_raw(static_cast<std::uint32_t>(step) << 29);
-                const Fixed px = node->x + mow::sim::cos(bearing) * ring;
-                const Fixed py = node->y + mow::sim::sin(bearing) * ring;
-                if (reachable(px, py)) { x = px; y = py; return true; }
-            }
-        }
-        return false;
-    }
-    // A repair is done at the break; other work anywhere along the line.
-    const PowerLine* line = power_grid_.line(target);
-    if (!line) return false;
-    const bool at_break = order == PowerOrder::REPAIR_LINE;
-    const Fixed from_x = at_break ? line->cut_x : position->x;
-    const Fixed from_y = at_break ? line->cut_y : position->y;
-    std::optional<Fixed> best;
-    for (const auto& point : power_grid_.sample_line(target, Fixed::from_int(20))) {
-        const Fixed distance = motion::length(point[0] - from_x, point[1] - from_y);
-        if ((best && distance >= *best) || !reachable(point[0], point[1])) continue;
-        best = distance;
-        x = point[0];
-        y = point[1];
-    }
-    return best.has_value();
-}
-
-std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const {
-    const auto* faction = component_manager_.get_component<Faction>(unit);
-    const auto* health = component_manager_.get_component<Health>(unit);
-    if (!faction || !health || health->is_dead) return "NO UNIT TO SEND";
-    if (component_manager_.get_component<Aircraft>(unit) || component_manager_.get_component<NavalVessel>(unit))
-        return "GROUND UNIT REQUIRED";
-    const int side = static_cast<int>(faction->faction_id);
-    if (order == PowerOrder::CAPTURE_STATION) {
-        const PowerNode* node = power_grid_.node(target);
-        if (!node || node->kind != PowerNodeKind::STATION) return "NO POWER STATION THERE";
-        if (node->owner == side) return "POWER STATION ALREADY HELD";
-    } else {
-        const PowerLine* line = power_grid_.line(target);
-        if (!line) return "NO POWER LINE THERE";
-        switch (order) {
-            case PowerOrder::CAPTURE_LINE:
-                if (!line->intact) return "POWER LINE IS DOWN // ENGINEER MUST REPAIR IT";
-                if (line->owner == side) return "POWER LINE ALREADY HELD";
-                break;
-            case PowerOrder::SEVER_LINE:
-                if (!line->intact) return "POWER LINE ALREADY DOWN";
-                break;
-            case PowerOrder::REPAIR_LINE: {
-                if (line->intact) return "POWER LINE IS INTACT";
-                if (line->repair_ticks_left > 0) return "POWER LINE REPAIR UNDER WAY";
-                if (!is_construction_unit(unit)) return "ENGINEER REQUIRED TO REPAIR POWER LINES";
-                const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(faction->faction_id));
-                if (!funds || funds->materials.current < power_grid_.repair_cost(target)) return "INSUFFICIENT MATERIALS";
-                break;
-            }
-            default:
-                return "UNKNOWN POWER ORDER";
-        }
-    }
-    Fixed x, y;
-    if (!power_work_point(unit, order, target, x, y)) return "NO GROUND ROUTE TO IT";
-    return {};
-}
-
 size_t Simulation::issue_power_command(EntityId unit, FactionId faction, PowerOrder order, uint32_t target) {
     if (!power_order_refusal(unit, order, target).empty()) return 0;
     return issue_commands({unit}, faction, CommandType::HARVEST, Fixed::zero(), Fixed::zero(), power_order_extra(order, target));
-}
-
-void Simulation::order_power_work(EntityId unit, uint32_t extra) {
-    const auto order = static_cast<PowerOrder>((extra >> 16) & 0xFFu);
-    const uint32_t target = extra & 0xFFFFu;
-    Fixed x, y;
-    if (!power_order_refusal(unit, order, target).empty() || !power_work_point(unit, order, target, x, y)) return;
-    // One errand at a time: a new one replaces any capture the unit was on.
-    std::erase_if(fuel_.captures, [unit](const FuelCapture& capture) { return capture.unit == unit; });
-    std::erase_if(sites_.captures, [unit](const SiteCapture& capture) { return capture.unit == unit; });
-    std::erase_if(power_work_.tasks, [unit](const PowerTask& task) { return task.unit == unit; });
-    power_work_.tasks.push_back({unit, order, target, x, y});
-    move_unit(unit, x, y);
-}
-
-void Simulation::update_power_grid() {
-    if (!power_grid_.active()) return;
-    std::erase_if(power_work_.tasks, [this](const PowerTask& task) {
-        const auto* position = component_manager_.get_component<Position>(task.unit);
-        const auto* faction = component_manager_.get_component<Faction>(task.unit);
-        const auto* health = component_manager_.get_component<Health>(task.unit);
-        if (!position || !faction || (health && health->is_dead)) return true;
-        const int side = static_cast<int>(faction->faction_id);
-        const PowerNode* station = task.order == PowerOrder::CAPTURE_STATION ? power_grid_.node(task.target) : nullptr;
-        const Fixed px = position->x, py = position->y;
-        const auto at = [px, py](Fixed x, Fixed y) { return motion::within(x - px, y - py, balance_rules().power.work_radius); };
-        const auto at_line = [&] {
-            const auto distance = power_grid_.distance_to_line(task.target, px, py);
-            return distance && *distance <= balance_rules().power.work_radius;
-        };
-        const bool arrived = station
-            ? at(station->x, station->y) || at(task.x, task.y)
-            : task.order == PowerOrder::REPAIR_LINE ? at(task.x, task.y) : at_line();
-        if (arrived) {
-            switch (task.order) {
-                case PowerOrder::CAPTURE_STATION: power_grid_.capture_station(task.target, side); break;
-                case PowerOrder::CAPTURE_LINE: power_grid_.capture_line(task.target, side); break;
-                case PowerOrder::SEVER_LINE: power_grid_.sever_line(task.target, px, py); break;
-                case PowerOrder::REPAIR_LINE: {
-                    const PowerLine* line = power_grid_.line(task.target);
-                    if (!line || line->intact || line->repair_ticks_left > 0) break;
-                    // Paid when the work starts, like any construction.
-                    if (!production_manager_.deduct_faction_resources(faction->faction_id, power_grid_.repair_cost(task.target), Amount::zero())) {
-                        power_work_.notices[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
-                        break;
-                    }
-                    power_grid_.begin_repair(task.target, side);
-                    power_work_.notices[static_cast<size_t>(side)].clear();
-                    break;
-                }
-            }
-            return true;
-        }
-        // A unit sent elsewhere, or one that has stopped short, gives up.
-        const auto target = orders_.move_targets.find(task.unit);
-        return target == orders_.move_targets.end() ||
-            !motion::within(task.x - target->second.arrival.x, task.y - target->second.arrival.y,
-                            balance_rules().power.work_radius);
-    });
-    power_grid_.update();
-    for (size_t side = 0; side < FACTION_COUNT; ++side) {
-        const EntityId storage = production_manager_.faction_storage(static_cast<FactionId>(side));
-        if (storage == INVALID_ENTITY) continue;
-        const PowerSupply supply = power_grid_.supply(static_cast<int>(side));
-        production_manager_.set_tactical_power(storage, supply.generation_mw, supply.demand_mw);
-    }
 }
 
 const std::string& Simulation::fuel_supply_reason(FactionId faction) const {
@@ -3251,42 +2964,6 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
 bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefinition>& points,
                                             FactionId player, FactionId enemy, uint32_t hold_duration_ticks) {
     return control_point_battle_.begin(points, player, enemy, hold_duration_ticks);
-}
-
-// The zone's centre is one of the owner's airfields, never the place passed in.
-bool Simulation::configure_reinforcement_delivery(Fixed /*x*/, Fixed /*y*/, Fixed radius, FactionId owner) {
-    Fixed field_x, field_y;
-    const size_t airfield_count = territorial_control_.active_installation_count(owner, InstallationType::AIRFIELD);
-    if (airfield_count == 0 || !territorial_control_.get_active_installation_position(owner, InstallationType::AIRFIELD, field_x, field_y)) {
-        reinforcement_delivery_.reject("AIRFIELD REQUIRED FOR REINFORCEMENTS");
-        return false;
-    }
-    if (!reinforcement_delivery_.configure(field_x, field_y, radius, owner)) return false;
-    if (airfield_count == 1) return reinforcement_delivery_.select_airfield(field_x, field_y);
-    reinforcement_delivery_.require_airfield_selection();
-    return true;
-}
-
-bool Simulation::select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y) {
-    if (player != reinforcement_delivery_.owner()) return false;
-    Fixed airfield_x, airfield_y;
-    if (!territorial_control_.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
-                                                                    balance_rules().reinforcement.airfield_pick_reach, airfield_x, airfield_y)) {
-        reinforcement_delivery_.require_airfield_selection();
-        return false;
-    }
-    return reinforcement_delivery_.select_airfield(airfield_x, airfield_y);
-}
-
-bool Simulation::request_reinforcement_delivery(FactionId player) {
-    if (player != reinforcement_delivery_.owner()) return false;
-    const auto& package = reinforcement_delivery_.package();
-    const EntityId line = production_manager_.faction_line(player);
-    const auto storage = production_manager_.storages().find(line);
-    const bool funded = storage != production_manager_.storages().end() &&
-        storage->second.tactical.materials.current >= package.material_cost;
-    if (!reinforcement_delivery_.request(funded, !at_unit_cap(player))) return false;
-    return production_manager_.deduct_faction_resources(player, package.material_cost, Amount::zero());
 }
 
 void Simulation::set_reinforcement_resources(FactionId faction, Amount material, Amount energy) {
@@ -3848,7 +3525,7 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::HARVEST): {
-            if ((cmd.extra & POWER_ORDER_FLAG) != 0) order_power_work(static_cast<EntityId>(cmd.entity_id), cmd.extra);
+            if ((cmd.extra & POWER_ORDER_FLAG) != 0) environment::order_power_work(power_command_world(), static_cast<EntityId>(cmd.entity_id), cmd.extra);
             else harvest_resource(static_cast<EntityId>(cmd.entity_id), command_metres(cmd.target_x), command_metres(cmd.target_y));
             break;
         }
@@ -3961,4 +3638,18 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, Fixed start_x, F
     return environment::queue_road(road_order_world(), engineer, owner, start_x, start_y, end_x, end_y);
 }
 
+// The reinforcement delivery's orders (transport/reinforcement_system.hpp). The zone's centre is one
+// of the owner's airfields, never the place passed in.
+bool Simulation::configure_reinforcement_delivery(Fixed /*x*/, Fixed /*y*/, Fixed radius, FactionId owner) {
+    return transport::configure_reinforcement_delivery(reinforcement_delivery_, territorial_control_, radius, owner);
+}
+bool Simulation::select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y) {
+    return transport::select_reinforcement_delivery_zone(reinforcement_delivery_, territorial_control_, player, x, y);
+}
+bool Simulation::request_reinforcement_delivery(FactionId player) {
+    return transport::request_reinforcement_delivery(reinforcement_delivery_, production_manager_, roster_, player);
+}
+std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const {
+    return environment::power_order_refusal(power_order_view(), unit, order, target);
+}
 }  // namespace rts
