@@ -167,21 +167,22 @@ TEST(point_distances_match_the_c_library) {
           "exactly on the circle is within it");
 }
 
-// The constants movement is tuned with are the numbers the rules always read: each float literal
-// they were written as, to the nearest 1/65536.
+// The figures movement is tuned with (balance.json, movement and unit_defaults) are the numbers the
+// rules always read: each float literal they were written as, to the nearest 1/65536.
 TEST(movement_tuning_is_what_the_float_constants_were_read_as) {
-    namespace m = rts::movement;
+    const MovementRules& m = movement::tuning();
     const std::pair<Fixed, float> rows[] = {
-        {m::kArrivalRadiusMeters, 0.75f}, {m::kMinimumFormationSpacingMeters, 3.0f}, {m::kMaximumFormationSpacingMeters, 100.0f},
-        {m::kRoadMarchSpeedMultiplier, 1.6f}, {m::kRoadMarchMinimumDistanceMeters, 150.0f}, {m::kContactCellMeters, 450.0f},
-        {m::kRoadMarchWearShare, 1.0f / 1.6f},
-        {m::kSeparationResolveFraction, 0.5f}, {m::kSeparationMaxPushMeters, 0.4f}, {m::kSeparationContactSlack, 1.15f},
-        {m::kCrowdedArrivalMeters, 60.0f}, {m::kSeparationOnSpotFraction, 0.75f}, {m::kSeparationMoverShare, 0.9f},
-        {m::kYieldOverlapFraction, 0.9f}, {m::kSeparationDeepFraction, 0.5f}, {m::kYieldMarginMeters, 0.75f},
-        {m::kYieldHomeArrivalMeters, 1.0f}, {m::kYieldGoalSnapMeters, 3.0f}, {m::kYieldTurnPenaltyMeters, 6.0f},
-        {m::kYieldReversePenaltyMeters, 12.0f}, {m::kFormationHullSpacing, 1.25f},
+        {m.arrival_radius, 0.75f}, {m.minimum_formation_spacing, 3.0f}, {m.maximum_formation_spacing, 100.0f},
+        {m.road_march_speed_multiplier, 1.6f}, {m.road_march_minimum_distance, 150.0f},
+        {Fixed::from_int(m.contact_cell_meters), 450.0f}, {m.road_march_wear_share, 1.0f / 1.6f},
+        {m.separation_resolve_fraction, 0.5f}, {m.separation_max_push, 0.4f}, {m.separation_contact_slack, 1.15f},
+        {m.crowded_arrival_distance, 60.0f}, {m.separation_on_spot_fraction, 0.75f}, {m.separation_mover_share, 0.9f},
+        {m.yield_overlap_fraction, 0.9f}, {m.separation_deep_fraction, 0.5f}, {m.yield_margin, 0.75f},
+        {m.yield_home_arrival, 1.0f}, {m.yield_goal_snap, 3.0f}, {m.yield_turn_penalty, 6.0f},
+        {m.yield_reverse_penalty, 12.0f}, {m.formation_hull_spacing, 1.25f},
+        {m.turn_crawl_speed_share, 0.18f}, {m.minimum_turning_speed, 0.1f},
     };
-    for (const auto& [kept, written] : rows) check(kept == fx(written), "a tuning constant");
+    for (const auto& [kept, written] : rows) check(kept == fx(written), "a tuning figure");
     // And a unit nobody tuned steers as before.
     const GroundSteering plain{};
     check(plain.acceleration == fx(5.0f) && plain.deceleration == fx(8.0f) && plain.turn_rate == fx(1.8f) &&

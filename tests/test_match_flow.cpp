@@ -489,7 +489,7 @@ TEST(a_found_command_post_is_never_forgotten) {
     front.run(10);
     verify(simulation.last_known(FactionId::MASS_WARFARE).contains(front.player_post), "the scout finds the post");
     place_unit(simulation, scout, 0.0f, 2500.0f);
-    front.run(kSightingMemoryTicks + 10);
+    front.run(balance_rules().sight.sighting_memory_ticks + 10);
     verify(simulation.last_known(FactionId::MASS_WARFARE).contains(front.player_post), "a march longer than sighting memory still has somewhere to go");
 }
 
@@ -504,7 +504,7 @@ TEST(a_last_known_position_expires) {
     place_unit(simulation, watcher, 0.0f, 500.0f);
     front.run(10);
     verify(simulation.last_known(FactionId::ELITE_PRECISION).contains(enemy), "the record exists");
-    front.run(kSightingMemoryTicks + 10);
+    front.run(balance_rules().sight.sighting_memory_ticks + 10);
     verify(!simulation.last_known(FactionId::ELITE_PRECISION).contains(enemy), "it is forgotten after three minutes");
 }
 

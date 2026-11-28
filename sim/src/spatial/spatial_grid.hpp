@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "data/balance_rules.hpp"
 #include "mow/sim/trig.hpp"
 #include "ecs/entity.hpp"
 #include "simulation/number_types.hpp"
@@ -52,25 +53,26 @@ struct GroundSteering {
     mow::sim::Angle heading;
     mow::sim::Angle desired_heading;
     Fixed current_speed;
-    Fixed acceleration = Fixed::from_int(5);
-    Fixed deceleration = Fixed::from_int(8);
-    Fixed turn_rate = mow::sim::fixed_ratio(18, 10);
-    Fixed turn_rate_at_speed = Fixed::one();
-    Fixed minimum_turn_radius = Fixed::from_int(8);
-    Fixed max_reverse_speed;
+    // Until a unit's own figures are given, the chassis holds the balance figures' unit defaults.
+    Fixed acceleration = balance_rules().unit_defaults.steering_acceleration;
+    Fixed deceleration = balance_rules().unit_defaults.steering_deceleration;
+    Fixed turn_rate = balance_rules().unit_defaults.steering_turn_rate;
+    Fixed turn_rate_at_speed = balance_rules().unit_defaults.steering_turn_rate_at_speed;
+    Fixed minimum_turn_radius = balance_rules().unit_defaults.steering_minimum_turn_radius;
+    Fixed max_reverse_speed = balance_rules().unit_defaults.steering_max_reverse_speed;
     // A goal this far round or further from the way the unit faces is reversed to: the angle in
     // radians, for the steering, and the same figure as a binary angle, for the cosine a unit
     // making room tests its spots against. Both come straight from the unit data's number.
-    Fixed reverse_preference_threshold = mow::sim::fixed_ratio(11, 5);
-    mow::sim::Angle reverse_preference_angle = mow::sim::Angle::from_raw(0x59A2D537u);   // 2.2 rad
-    Fixed steering_response = Fixed::one();
+    Fixed reverse_preference_threshold = balance_rules().unit_defaults.steering_reverse_preference_threshold;
+    mow::sim::Angle reverse_preference_angle = balance_rules().unit_defaults.steering_reverse_preference_angle;
+    Fixed steering_response = balance_rules().unit_defaults.steering_response;
     // Maximum low-speed yaw authority in radians/second. This permits bounded
     // maneuvering below the speed where a driving-radius-only limit is useful.
-    Fixed maneuver_turn_rate;
-    bool can_pivot_turn = false;
+    Fixed maneuver_turn_rate = balance_rules().unit_defaults.steering_maneuver_turn_rate;
+    bool can_pivot_turn = balance_rules().unit_defaults.steering_can_pivot_turn;
     // Half the hull length; separation keeps centres this far plus the
     // neighbour's radius apart.
-    Fixed footprint_radius = Fixed::from_int(4);
+    Fixed footprint_radius = balance_rules().unit_defaults.footprint_radius;
     // Where the unit last finished a move. A moving unit whose destination is
     // the same spot may stop when it touches this unit (crowded arrival).
     bool has_settled_goal = false;
@@ -88,7 +90,7 @@ struct GroundSteering {
     uint8_t yield_retry = 0;
     // Where the unit stood when it first stepped aside. Once the way is clear
     // it drives back, so a formation that a passing unit shouldered through
-    // closes up again. Given up after kYieldReturnWaitTicks if never clear.
+    // closes up again. Given up after yield_return_wait_ticks if never clear.
     bool yield_home_valid = false;
     Fixed yield_home_x;
     Fixed yield_home_y;

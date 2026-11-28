@@ -90,6 +90,20 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
         faction.value(),
         {}
     };
+    // What the data may leave out, before anything the data gives.
+    const UnitDefaults& defaults = balance.unit_defaults;
+    prototype.footprint_radius = defaults.footprint_radius;
+    prototype.steering_acceleration = defaults.steering_acceleration;
+    prototype.steering_deceleration = defaults.steering_deceleration;
+    prototype.steering_turn_rate = defaults.steering_turn_rate;
+    prototype.steering_turn_rate_at_speed = defaults.steering_turn_rate_at_speed;
+    prototype.steering_minimum_turn_radius = defaults.steering_minimum_turn_radius;
+    prototype.steering_max_reverse_speed = defaults.steering_max_reverse_speed;
+    prototype.steering_reverse_preference_threshold = defaults.steering_reverse_preference_threshold;
+    prototype.steering_reverse_preference_angle = defaults.steering_reverse_preference_angle;
+    prototype.steering_response = defaults.steering_response;
+    prototype.steering_maneuver_turn_rate = defaults.steering_maneuver_turn_rate;
+    prototype.steering_can_pivot_turn = defaults.steering_can_pivot_turn;
     if (visual_id_opt && visual_id_opt->type() == JsonValue::Type::String) {
         prototype.visual_id = visual_id_opt->as_string();
     }
@@ -237,7 +251,7 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
             }
             prototype.recon_loiter_ticks = ticks_of_seconds(*loiter);
         }
-        prototype.flight_altitude = DEFAULT_FLIGHT_ALTITUDE_METERS;
+        prototype.flight_altitude = defaults.flight_altitude;
         if (auto altitude = obj.get("flight_altitude_m"); altitude) {
             if (altitude->type() != JsonValue::Type::Number || altitude->as_number() <= zero()) {
                 throw std::runtime_error("Invalid flight_altitude_m in unit prototype");

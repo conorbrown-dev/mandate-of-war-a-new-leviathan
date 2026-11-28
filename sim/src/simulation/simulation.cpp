@@ -410,7 +410,7 @@ void Simulation::move_units_formation(
     Fixed center_y,
     Fixed spacing,
     bool queued) {
-    if (entities.empty() || spacing < movement::kMinimumFormationSpacingMeters) return;
+    if (entities.empty() || spacing < movement::tuning().minimum_formation_spacing) return;
 
     // The smallest square that holds everyone: the whole square root, rounded up.
     const int count = static_cast<int>(entities.size());
@@ -424,7 +424,7 @@ void Simulation::move_units_formation(
         for (const auto entity : entities) {
             if (const auto* steering = component_manager_.get_component<GroundSteering>(entity)) {
                 effective_spacing = mow::sim::max(effective_spacing,
-                    Fixed::from_int(2) * steering->footprint_radius * movement::kFormationHullSpacing);
+                    Fixed::from_int(2) * steering->footprint_radius * movement::tuning().formation_hull_spacing);
             }
         }
     }
@@ -1846,8 +1846,8 @@ size_t Simulation::issue_commands(const std::vector<EntityId>& entities, Faction
 size_t Simulation::issue_move_commands(const std::vector<EntityId>& ids, FactionId player,
                                       Fixed x, Fixed y, Fixed spacing, bool queued) {
     int16_t spacing_steps = 0;
-    if (spacing < movement::kMinimumFormationSpacingMeters ||
-        spacing > movement::kMaximumFormationSpacingMeters || !encode_command_steps(spacing, spacing_steps)) return 0;
+    if (spacing < movement::tuning().minimum_formation_spacing ||
+        spacing > movement::tuning().maximum_formation_spacing || !encode_command_steps(spacing, spacing_steps)) return 0;
     return issue_commands(ids, player, CommandType::MOVE, x, y,
                           static_cast<uint32_t>(spacing_steps) | (queued ? MOVE_QUEUE_FLAG : 0u));
 }
@@ -2029,7 +2029,7 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     build.approach = Position{target_x - mow::sim::mul_div(toward_x, standoff.raw(), length.raw()),
                               target_y - mow::sim::mul_div(toward_y, standoff.raw(), length.raw()), Fixed::zero()};
     move_unit_with_route(engineer, build.approach.x, build.approach.y,
-                         build.approach.x + movement::kMinimumFormationSpacingMeters, build.approach.y + movement::kMinimumFormationSpacingMeters);
+                         build.approach.x + movement::tuning().minimum_formation_spacing, build.approach.y + movement::tuning().minimum_formation_spacing);
     build.started = true;
     return true;
 }
@@ -2119,10 +2119,6 @@ size_t Simulation::issue_install_commands(const std::vector<EntityId>& ids, Fact
                           static_cast<uint32_t>(installation_type));
 }
 
-namespace {
-constexpr uint32_t kVisionRefreshTicks = 5;
-}
-
 void Simulation::refresh_contact_grid() {
     contact_grid_.fill(0);
     for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
@@ -2130,7 +2126,7 @@ void Simulation::refresh_contact_grid() {
         const auto* faction = component_manager_.get_component<Faction>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
         if (health && health->is_dead) continue;
-        constexpr int cell_metres = static_cast<int>(movement::kContactCellMeters.floor_int());
+        const int cell_metres = movement::tuning().contact_cell_meters;
         const int cell_x = static_cast<int>(motion::grid_cell(position->x, cell_metres) &
                                             (movement::kContactGridCells - 1));
         const int cell_y = static_cast<int>(motion::grid_cell(position->y, cell_metres) &
@@ -2140,7 +2136,7 @@ void Simulation::refresh_contact_grid() {
 }
 
 bool Simulation::near_enemy(Fixed x, Fixed y, FactionId faction) const {
-    constexpr int cell_metres = static_cast<int>(movement::kContactCellMeters.floor_int());
+    const int cell_metres = movement::tuning().contact_cell_meters;
     const int cell_x = static_cast<int>(motion::grid_cell(x, cell_metres));
     const int cell_y = static_cast<int>(motion::grid_cell(y, cell_metres));
     const uint8_t own = static_cast<uint8_t>(1u << static_cast<int>(faction));
@@ -2168,11 +2164,11 @@ void Simulation::update_player_intelligence() {
 }
 
 void Simulation::refresh_vision_when_due() {
-    if (vision_active_ && tick_ % kVisionRefreshTicks == 0) refresh_vision();
+    if (vision_active_ && tick_ % balance_rules().sight.refresh_ticks == 0) refresh_vision();
 }
 
 void Simulation::prediction_phase() {
-    if (tick_ % movement::kContactRefreshTicks == 1) refresh_contact_grid();
+    if (tick_ % movement::tuning().contact_refresh_ticks == 1) refresh_contact_grid();
     const auto entities = component_manager_.entities_with<Position, Velocity>(entity_manager_.get_entities());
     // Each side's fuel store and each ground unit type's burn, looked up once a tick.
     std::array<Storage*, FACTION_COUNT> fuel_stores{};
@@ -2228,10 +2224,10 @@ void Simulation::prediction_phase() {
                 : Fixed::zero();
             const auto* unit_faction = component_manager_.get_component<Faction>(entity_id);
             road_marching = !vessel && !aircraft && unit_faction &&
-                distance > movement::kRoadMarchMinimumDistanceMeters &&
+                distance > movement::tuning().road_march_minimum_distance &&
                 !near_enemy(pos->x, pos->y, unit_faction->faction_id);
             const Fixed move_speed = base_move_speed * road_multiplier * (Fixed::one() - wear_speed_penalty) *
-                (road_marching ? movement::kRoadMarchSpeedMultiplier : Fixed::one());
+                (road_marching ? movement::tuning().road_march_speed_multiplier : Fixed::one());
             const Fixed max_step = motion::per_tick(move_speed);
 
             const auto steer_toward = [&](Fixed desired_x, Fixed desired_y) {
@@ -2260,13 +2256,14 @@ void Simulation::prediction_phase() {
                     const Fixed maximum_speed = reverse ? max_reverse : move_speed;
                     // Wheeled vehicles retain a crawl speed through a sharp turn,
                     // causing an arc rather than a stationary center-axis spin.
-                    const Fixed maneuver_speed = steering->can_pivot_turn ? zero : maximum_speed * Fixed::from_ratio(18, 100);
+                    const Fixed maneuver_speed = steering->can_pivot_turn
+                        ? zero : maximum_speed * movement::tuning().turn_crawl_speed_share;
                     // Begin braking before the arrival radius. This keeps the
                     // kinematic vehicle from teleporting onto its final slot.
                     const Fixed stopping_speed = mow::sim::sqrt(mow::sim::max(
                         zero,
                         Fixed::from_int(2) * steering->deceleration *
-                            mow::sim::max(distance - movement::kArrivalRadiusMeters, zero)));
+                            mow::sim::max(distance - movement::tuning().arrival_radius, zero)));
                     const Fixed travel_speed = mow::sim::min(maximum_speed * alignment, stopping_speed);
                     // The turn crawl is only needed while there is braking
                     // room. Cap it near the slot so it cannot create an
@@ -2290,7 +2287,8 @@ void Simulation::prediction_phase() {
                             const Fixed authority = steering->maneuver_turn_rate * fitting_radius;
                             fitting_speed = authority / (one + authority / mow::sim::max(maximum_speed, sliver));
                         }
-                        chosen_speed = mow::sim::min(chosen_speed, mow::sim::max(fitting_speed, Fixed::from_ratio(1, 10)));
+                        chosen_speed = mow::sim::min(chosen_speed,
+                                                     mow::sim::max(fitting_speed, movement::tuning().minimum_turning_speed));
                     }
                     const Fixed desired_speed = direction * chosen_speed;
                     const Fixed rate = desired_speed > current_speed ? steering->acceleration : steering->deceleration;
@@ -2327,8 +2325,8 @@ void Simulation::prediction_phase() {
             // Aircraft cannot brake: count a pass within one step as arrival so
             // they never jitter around a point they overshoot each tick.
             const Fixed arrival_radius = aircraft
-                ? mow::sim::max(movement::kArrivalRadiusMeters, max_step)
-                : movement::kArrivalRadiusMeters;
+                ? mow::sim::max(movement::tuning().arrival_radius, max_step)
+                : movement::tuning().arrival_radius;
             if (distance <= arrival_radius) {
                 complete_move(entity_id);
             } else {
@@ -2430,7 +2428,7 @@ void Simulation::prediction_phase() {
                 const auto& settings = get_off_road_settings();
                 const Fixed ground = on_road ? settings.road_wear_multiplier : Fixed::one();
                 // A road march wears less by as much as it is faster.
-                const Fixed march = road_marching ? movement::kRoadMarchWearShare : Fixed::one();
+                const Fixed march = road_marching ? movement::tuning().road_march_wear_share : Fixed::one();
                 const Fixed unit_factor = off_road_unit_factor(off_road->unit_type);
                 off_road->distance_traveled += driven;
                 off_road->accumulated += off_road_cost(driven, settings.wear_per_meter, ground, march, unit_factor);
@@ -2471,7 +2469,7 @@ void Simulation::complete_move(EntityId entity) {
             // which crowded arrival looks at, stays what it was.
             steering->yielding = false;
             steering->yield_ticks_left = 0;
-            steering->yield_cooldown = movement::kYieldCooldownTicks;
+            steering->yield_cooldown = static_cast<uint16_t>(movement::tuning().yield_cooldown_ticks);
         } else if (const auto target = orders_.move_targets.find(entity); target != orders_.move_targets.end()) {
             steering->has_settled_goal = true;
             steering->settled_goal_x = target->second.arrival.x;
@@ -2525,7 +2523,7 @@ void Simulation::separate_ground_units() {
             if (target == orders_.move_targets.end()) {
                 steering->yielding = false;
                 steering->yield_ticks_left = 0;
-                steering->yield_cooldown = movement::kYieldCooldownTicks;
+                steering->yield_cooldown = static_cast<uint16_t>(movement::tuning().yield_cooldown_ticks);
             } else if (steering->yield_ticks_left == 0 || --steering->yield_ticks_left == 0) {
                 complete_move(id);
                 continue;
@@ -2537,7 +2535,7 @@ void Simulation::separate_ground_units() {
     }
     if (bodies.size() < 2 || max_radius <= Fixed::zero()) return;
 
-    const Fixed contact_slack = movement::kSeparationContactSlack;
+    const Fixed contact_slack = movement::tuning().separation_contact_slack;
     const Fixed cell = Fixed::from_int(2) * max_radius * contact_slack;
     const auto cell_of = [cell](Fixed v) {
         std::int64_t quotient = v.raw() / cell.raw();
@@ -2602,7 +2600,7 @@ void Simulation::separate_ground_units() {
                 for (auto entry = first; entry != last; ++entry) {
                     const uint32_t k = entry->second;
                     // So crowded that the spot cannot be vouched for: not clear.
-                    if (++examined > movement::kSeparationMaxNeighbors) return false;
+                    if (++examined > static_cast<size_t>(movement::tuning().separation_max_neighbors)) return false;
                     if (k == self) continue;
                     const Body& other = bodies[k];
                     if (motion::closer_than(x - other.x, y - other.y, (radius + other.radius) * slack)) return false;
@@ -2623,7 +2621,7 @@ void Simulation::separate_ground_units() {
         }
         if (body.target || gs.yield_cooldown > 0) continue; // still driving, or just finished
         const Fixed hx = gs.yield_home_x, hy = gs.yield_home_y;
-        if (motion::within(body.x - hx, body.y - hy, movement::kYieldHomeArrivalMeters)) {
+        if (motion::within(body.x - hx, body.y - hy, movement::tuning().yield_home_arrival)) {
             gs.yield_home_valid = false;
             continue;
         }
@@ -2636,7 +2634,7 @@ void Simulation::separate_ground_units() {
             !clear_of_others(i, hx, hy, body.radius, Fixed::one())) continue;
         if (assign_move_target(body.id, gs.yield_home_x, gs.yield_home_y, gs.yield_home_x, gs.yield_home_y)) {
             gs.yielding = true;
-            gs.yield_ticks_left = movement::kYieldMaxTicks;
+            gs.yield_ticks_left = static_cast<uint16_t>(movement::tuning().yield_max_ticks);
             body.target = &orders_.move_targets.find(body.id)->second;
             reserve(hx, hy, body.radius);
         }
@@ -2673,7 +2671,7 @@ void Simulation::separate_ground_units() {
         const Fixed tx = mover.target->arrival.x, ty = mover.target->arrival.y;
         // A unit sitting on the destination that is stopped, or is bound for
         // the same spot. A unit only driving through it does not count.
-        const Fixed on_spot = contact * movement::kSeparationOnSpotFraction;
+        const Fixed on_spot = contact * movement::tuning().separation_on_spot_fraction;
         if (motion::closer_than(other.x - tx, other.y - ty, on_spot) &&
             (!other.target ||
              motion::closer_than(other.target->arrival.x - tx, other.target->arrival.y - ty, on_spot))) return true;
@@ -2682,28 +2680,28 @@ void Simulation::separate_ground_units() {
         if (other.target || !other.steering->has_settled_goal) return false;
         if (!motion::closer_than(other.steering->settled_goal_x - tx,
                                  other.steering->settled_goal_y - ty, on_spot)) return false;
-        return motion::within(mover.x - tx, mover.y - ty, movement::kCrowdedArrivalMeters);
+        return motion::within(mover.x - tx, mover.y - ty, movement::tuning().crowded_arrival_distance);
     };
     const auto can_yield = [](const Body& body) {
         return !body.target && !body.steering->yielding && body.steering->yield_cooldown == 0 &&
                body.steering->yield_retry == 0;
     };
-    const Fixed yield_overlap = movement::kYieldOverlapFraction;
-    const Fixed deep = movement::kSeparationDeepFraction;
-    const Fixed mover_share = movement::kSeparationMoverShare;
-    const Fixed resolve = movement::kSeparationResolveFraction;
+    const Fixed yield_overlap = movement::tuning().yield_overlap_fraction;
+    const Fixed deep = movement::tuning().separation_deep_fraction;
+    const Fixed mover_share = movement::tuning().separation_mover_share;
+    const Fixed resolve = movement::tuning().separation_resolve_fraction;
     const Fixed half = Fixed::from_ratio(1, 2);
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& a = bodies[i];
         const int32_t cx = cell_of(a.x), cy = cell_of(a.y);
         size_t examined = 0;
-        for (int32_t ox = -1; ox <= 1 && examined < movement::kSeparationMaxNeighbors; ++ox) {
-            for (int32_t oy = -1; oy <= 1 && examined < movement::kSeparationMaxNeighbors; ++oy) {
+        for (int32_t ox = -1; ox <= 1 && examined < static_cast<size_t>(movement::tuning().separation_max_neighbors); ++ox) {
+            for (int32_t oy = -1; oy <= 1 && examined < static_cast<size_t>(movement::tuning().separation_max_neighbors); ++oy) {
                 const auto [begin, last] = bucket_of(key_of(cx + ox, cy + oy));
                 // Bodies in a cell are in ascending order. Skip earlier pairs
                 // without repeatedly scanning a crowded cell.
                 const auto first = std::upper_bound(begin, last, Entry{key_of(cx + ox, cy + oy), i});
-                for (auto entry = first; entry != last && examined < movement::kSeparationMaxNeighbors; ++entry) {
+                for (auto entry = first; entry != last && examined < static_cast<size_t>(movement::tuning().separation_max_neighbors); ++entry) {
                     ++examined;
                     const uint32_t j = entry->second;
                     const Body& b = bodies[j];
@@ -2767,12 +2765,12 @@ void Simulation::separate_ground_units() {
     }
 
     // Stopped units that were overlapped drive to a free spot, lowest unit
-    // first, up to kYieldMaxPerTick of them a tick.
+    // first, up to yield_max_per_tick of them a tick.
     if (!requested.empty()) {
         std::sort(requested.begin(), requested.end());   // total-order: one request per body
         size_t started = 0;
         for (const uint32_t yielder : requested) {
-            if (started >= movement::kYieldMaxPerTick) break;
+            if (started >= static_cast<size_t>(movement::tuning().yield_max_per_tick)) break;
             const YieldRequest& request = request_of[yielder];
             Body& mover = bodies[yielder];
             const Body& other = bodies[request.other];
@@ -2783,14 +2781,14 @@ void Simulation::separate_ground_units() {
             const Fixed reverse_cosine = mow::sim::cos(mover.steering->reverse_preference_angle);
             bool found = false;
             Fixed best_cost = Fixed::max(), best_x, best_y;
-            const Fixed touch = (mover.radius + other.radius) * contact_slack + movement::kYieldMarginMeters;
-            for (int ring = 0; ring < movement::kYieldRings && !found; ++ring) {
+            const Fixed touch = (mover.radius + other.radius) * contact_slack + movement::tuning().yield_margin;
+            for (int ring = 0; ring < movement::tuning().yield_rings && !found; ++ring) {
                 const Fixed reach = touch + Fixed::from_int(ring) * mover.radius;
                 // The directions candidate spots are tried in, rotated from the way
                 // the neighbour pushes the unit.
-                for (int step = 0; step < movement::kYieldDirections; ++step) {
+                for (int step = 0; step < movement::tuning().yield_directions; ++step) {
                     const motion::Angle turn = motion::Angle::from_turn_fraction(
-                        static_cast<uint32_t>(step), static_cast<uint32_t>(movement::kYieldDirections));
+                        static_cast<uint32_t>(step), static_cast<uint32_t>(movement::tuning().yield_directions));
                     const Fixed turn_cos = mow::sim::cos(turn), turn_sin = mow::sim::sin(turn);
                     const Fixed ux = request.away_x * turn_cos - request.away_y * turn_sin;
                     const Fixed uy = request.away_x * turn_sin + request.away_y * turn_cos;
@@ -2800,8 +2798,8 @@ void Simulation::separate_ground_units() {
                     const Fixed travel = motion::length(dx, dy);
                     if (travel < half) continue;
                     const Fixed aligned = (dx * forward_x + dy * forward_y) / travel; // 1 ahead, -1 behind
-                    Fixed cost = travel + (Fixed::one() - aligned) * movement::kYieldTurnPenaltyMeters;
-                    if (can_reverse && aligned <= reverse_cosine) cost += movement::kYieldReversePenaltyMeters;
+                    Fixed cost = travel + (Fixed::one() - aligned) * movement::tuning().yield_turn_penalty;
+                    if (can_reverse && aligned <= reverse_cosine) cost += movement::tuning().yield_reverse_penalty;
                     if (cost >= best_cost) continue;
                     if (!walkable(x, y) || !walkable((x + mover.x) / Fixed::from_int(2), (y + mover.y) / Fixed::from_int(2))) continue;
                     if (!clear_of_others(yielder, x, y, mover.radius, contact_slack)) continue;
@@ -2819,11 +2817,11 @@ void Simulation::separate_ground_units() {
                     // drift by its stopping tolerance each time.
                     const bool on_goal = gs.has_settled_goal &&
                         motion::within(gs.settled_goal_x - mover.x, gs.settled_goal_y - mover.y,
-                                       movement::kYieldGoalSnapMeters);
+                                       movement::tuning().yield_goal_snap);
                     const Fixed home_x = on_goal ? gs.settled_goal_x : mover.pos->x;
                     const Fixed home_y = on_goal ? gs.settled_goal_y : mover.pos->y;
                     gs.yielding = true;
-                    gs.yield_ticks_left = movement::kYieldMaxTicks;
+                    gs.yield_ticks_left = static_cast<uint16_t>(movement::tuning().yield_max_ticks);
                     // Only worth returning to if what overlapped it was passing
                     // by: a unit that was stopped on top of another has no
                     // spot of its own to go back to.
@@ -2831,7 +2829,7 @@ void Simulation::separate_ground_units() {
                         gs.yield_home_valid = true;
                         gs.yield_home_x = home_x;
                         gs.yield_home_y = home_y;
-                        gs.yield_home_wait = movement::kYieldReturnWaitTicks;
+                        gs.yield_home_wait = static_cast<uint16_t>(movement::tuning().yield_return_wait_ticks);
                     }
                     mover.target = &orders_.move_targets.find(mover.id)->second;
                     reserve(best_x, best_y, mover.radius);
@@ -2840,7 +2838,7 @@ void Simulation::separate_ground_units() {
             } else {
                 // Nowhere clear to drive (a packed crowd): force this pair of
                 // hulls apart now, and for the next few ticks, as a last resort.
-                mover.steering->yield_retry = movement::kYieldRetryTicks;
+                mover.steering->yield_retry = static_cast<uint8_t>(movement::tuning().yield_retry_ticks);
                 const Fixed push = request.overlap * resolve * half;
                 push_x[yielder] += request.away_x * push;
                 push_y[yielder] += request.away_y * push;
@@ -2850,7 +2848,7 @@ void Simulation::separate_ground_units() {
         }
     }
 
-    const Fixed max_push = movement::kSeparationMaxPushMeters;
+    const Fixed max_push = movement::tuning().separation_max_push;
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& body = bodies[i];
         if (arrived[i] && body.target) complete_move(body.id);
@@ -3611,8 +3609,8 @@ void Simulation::update_sightings(FactionId faction) {
         const auto& sighting = it->second;
         const bool seen_gone = !sighting.in_view && get_unit_is_dead(it->first) && can_see(faction, sighting.x, sighting.y);
         const bool checked = !sighting.in_view && can_see(faction, sighting.x, sighting.y) &&
-                             has_unit_near(faction, sighting.x, sighting.y, kSightingCheckedMeters);
-        const bool stale = !sighting.in_view && sighting.mobile && tick_ - sighting.tick > kSightingMemoryTicks;
+                             has_unit_near(faction, sighting.x, sighting.y, balance_rules().sight.sighting_checked_radius);
+        const bool stale = !sighting.in_view && sighting.mobile && tick_ - sighting.tick > balance_rules().sight.sighting_memory_ticks;
         it = seen_gone || checked || stale ? log.erase(it) : std::next(it);
     }
 }

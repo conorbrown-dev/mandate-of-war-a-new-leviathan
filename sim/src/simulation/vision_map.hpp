@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "data/balance_rules.hpp"
 #include "ecs/components/factions.hpp"
 #include "mow/sim/trig.hpp"
 #include "simulation/motion_math.hpp"
@@ -40,8 +41,6 @@ public:
 
     static constexpr int kCellSize = 100;   // metres
     static constexpr size_t kFactions = 3;
-    // A ground target shows if this much of it clears the crest in front of it.
-    static constexpr Fixed kTargetHeight = Fixed::from_int(4);
 
     void configure(Fixed width, Fixed height) {
         half_width_ = width / Fixed::from_int(2);
@@ -84,7 +83,8 @@ public:
         auto& cells = cells_[index(faction)];
         mark(cells, x, y);
         const Fixed eye = terrain_height(x, y) + eye_height;
-        const Fixed clearance = kTargetHeight;
+        // A ground target shows if this much of it clears the crest in front of it (balance.json).
+        const Fixed clearance = balance_rules().sight.target_height;
         // Rays close enough together to touch every cell at the rim of the disc:
         // ceil(radius / cell * 9.5), in whole numbers.
         const int64_t per_ray = int64_t{2} * kCellSize * Fixed::kOneRaw;

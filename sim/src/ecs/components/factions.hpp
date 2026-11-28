@@ -62,9 +62,6 @@ enum class UnitType : uint8_t {
 // multiple players per faction.
 constexpr int MAX_UNITS_PER_PLAYER = 2000;
 
-// Aircraft fly here unless their unit data gives flight_altitude_m.
-constexpr Fixed DEFAULT_FLIGHT_ALTITUDE_METERS = Fixed::from_int(1500);
-
 struct WeaponProfile {
     Amount damage;
     Fixed range;                              // metres
@@ -135,19 +132,21 @@ struct UnitPrototype {
     std::vector<SeizureCapability> capabilities = {};
     // Ground-motion tuning is content-owned so factions and chassis can diverge
     // without simulation type checks. These fields are ignored by air and naval
-    // prototypes. (A ground unit's data must give them all; these are what the others hold.)
-    Fixed steering_acceleration = Fixed::from_int(5);
-    Fixed steering_deceleration = Fixed::from_int(8);
-    Fixed steering_turn_rate = Fixed::from_raw(117965);   // 1.8
-    Fixed steering_turn_rate_at_speed = Fixed::one();
-    Fixed steering_minimum_turn_radius = Fixed::from_int(8);
+    // prototypes. A ground unit's data must give them all; the others hold the balance
+    // figures' unit_defaults, which the unit reader fills in, as it does the footprint
+    // radius and an aircraft's flight altitude.
+    Fixed steering_acceleration;
+    Fixed steering_deceleration;
+    Fixed steering_turn_rate;
+    Fixed steering_turn_rate_at_speed;
+    Fixed steering_minimum_turn_radius;
     Fixed steering_max_reverse_speed;
     // The one authored angle, kept twice (GroundSteering says why). Neither is worked out from
     // the other: a cosine taken from the radians after rounding to 1/65536 would move, and an
     // anti-air vehicle would back away within a slightly different angle.
-    Fixed steering_reverse_preference_threshold = mow::sim::fixed_ratio(11, 5);   // radians
-    mow::sim::Angle steering_reverse_preference_angle = mow::sim::Angle::from_raw(0x59A2D537u);   // the same figure
-    Fixed steering_response = Fixed::one();
+    Fixed steering_reverse_preference_threshold;   // radians
+    mow::sim::Angle steering_reverse_preference_angle;   // the same figure
+    Fixed steering_response;
     // Radians/second available only while slowing below normal driving speed.
     // Zero preserves radius-only steering for legacy content.
     Fixed steering_maneuver_turn_rate;
@@ -155,7 +154,7 @@ struct UnitPrototype {
     Fixed intel_range;
     // Half the hull length in metres. Ground units are pushed apart until
     // their centres are at least the sum of their radii apart.
-    Fixed footprint_radius = Fixed::from_int(4);
+    Fixed footprint_radius;
     // Infantry formations: the number of soldiers one unit stands for (a company,
     // brigade or division). Zero for everything else. A formation's strength is
     // its hit points, and its firepower falls with them (see CombatManager).

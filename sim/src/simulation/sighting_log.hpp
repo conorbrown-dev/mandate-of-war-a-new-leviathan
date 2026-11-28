@@ -11,13 +11,9 @@
 namespace rts {
 
 // Where a faction last saw each enemy. The player's map markers and the AI's
-// planning both read this, so neither knows more than the other.
-inline constexpr uint32_t kSightingMemoryTicks = 20 * 180;
-// A friendly unit this close that can see the spot has checked it. Watching it
-// from afar does not count: a unit that walks out of view was last seen on ground
-// still in view.
-inline constexpr Fixed kSightingCheckedMeters = Fixed::from_int(200);
-
+// planning both read this, so neither knows more than the other. How long a moving
+// enemy is remembered, and how close a friendly unit must be to check a spot, are
+// data/balance.json's (sight).
 struct Sighting {
     // Where it was, to the nearest 1/65536 of the place it was then.
     Fixed x;

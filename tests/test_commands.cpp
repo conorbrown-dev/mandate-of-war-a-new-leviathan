@@ -125,7 +125,7 @@ MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float t
         metrics.path_length += std::hypot(x - previous_x, y - previous_y);
         previous_x = x;
         previous_y = y;
-        if (distance <= fl(movement::kArrivalRadiusMeters) && std::abs(fl(steering->current_speed)) < 0.0001f) {
+        if (distance <= fl(movement::tuning().arrival_radius) && std::abs(fl(steering->current_speed)) < 0.0001f) {
             metrics.arrived = true;
             metrics.arrival_tick = tick;
             return metrics;
@@ -189,8 +189,8 @@ TEST(commands_formation_and_stop_behavior) {
     auto a = s.create_unit(fx(0), fx(0)).id, b = s.create_unit(fx(0), fx(2)).id;
     check(s.issue_move_commands({a,b}, FactionId::ELITE_PRECISION, fx(10), fx(0), fx(4)) == 2, "formation accepted");
     for (int i = 0; i < 30; ++i) s.step();
-    if (!(std::abs(fl(s.get_unit_x(a)) - 8) <= fl(movement::kArrivalRadiusMeters) &&
-          std::abs(fl(s.get_unit_x(b)) - 12) <= fl(movement::kArrivalRadiusMeters)))
+    if (!(std::abs(fl(s.get_unit_x(a)) - 8) <= fl(movement::tuning().arrival_radius) &&
+          std::abs(fl(s.get_unit_x(b)) - 12) <= fl(movement::tuning().arrival_radius)))
         throw std::runtime_error("formation positions: " + std::to_string(fl(s.get_unit_x(a))) + ", " + std::to_string(fl(s.get_unit_x(b))));
     check(s.issue_move_commands({a}, FactionId::ELITE_PRECISION, fx(40), fx(0), fx(3)) == 1, "second order accepted");
     s.step();
@@ -228,7 +228,7 @@ TEST(commands_queued_waypoints_visit_in_order) {
         for (int index = 0; index < 3; ++index) {
             const float dx = fl(s.get_unit_x(id)) - stops[index].first;
             const float dy = fl(s.get_unit_y(id)) - stops[index].second;
-            if (visited[index] < 0 && std::sqrt(dx * dx + dy * dy) <= fl(movement::kArrivalRadiusMeters) + 0.05f)
+            if (visited[index] < 0 && std::sqrt(dx * dx + dy * dy) <= fl(movement::tuning().arrival_radius) + 0.05f)
                 visited[index] = tick;
         }
     }
@@ -477,7 +477,7 @@ TEST(commands_ground_vehicles_brake_inside_arrival_radius_without_snapping) {
     for (int tick = 0; tick < 240; ++tick) s.step();
     const float settled_x = fl(s.get_unit_x(id));
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
-    check(std::abs(8.0f - settled_x) <= fl(movement::kArrivalRadiusMeters) && steering &&
+    check(std::abs(8.0f - settled_x) <= fl(movement::tuning().arrival_radius) && steering &&
               std::abs(fl(steering->current_speed)) < 0.0001f,
           "vehicle settles inside the documented arrival radius at zero speed");
     frame_ms(s, 250);
@@ -1000,7 +1000,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     check(route.size() >= 3, "a route blocked by a wall has at least one turn");
     check(std::hypot(route.front().first - fl(s.get_unit_x(tank)), route.front().second - fl(s.get_unit_y(tank))) < 0.001f,
           "the route starts at the unit");
-    check(std::hypot(route.back().first - 40.0f, route.back().second) < fl(movement::kArrivalRadiusMeters),
+    check(std::hypot(route.back().first - 40.0f, route.back().second) < fl(movement::tuning().arrival_radius),
           "the route ends at the ordered destination");
     for (std::size_t index = 0; index + 1 < route.size(); ++index) {
         check(s.pathfinding().has_line_of_sight(fx_floor(route[index].first), fx_floor(route[index].second),
@@ -1045,7 +1045,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
         deviation = std::max(deviation, distance_to_drawn(x, y));
         if (tick == 40 && float_route(s, tank, route)) {
             rerouted_from_unit = std::hypot(route.front().first - x, route.front().second - y) < 0.001f &&
-                std::hypot(route.back().first - 40.0f, route.back().second) < fl(movement::kArrivalRadiusMeters);
+                std::hypot(route.back().first - 40.0f, route.back().second) < fl(movement::tuning().arrival_radius);
         }
     }
     check(!s.has_move_target(tank), "the vehicle completes the routed order");
