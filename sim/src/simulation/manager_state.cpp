@@ -684,7 +684,7 @@ bool Pathfinding::read(ByteReader& in) {
     uint8_t packed = 0;
     for (uint32_t i = 0; i < cells; ++i) {
         if (i % 8 == 0) packed = in.u8();
-        walkable[i] = ((packed >> (i % 8)) & 1u) != 0;
+        walkable[i] = ((static_cast<uint32_t>(packed) >> (i % 8)) & 1u) != 0;
     }
     const uint32_t cost_count = in.u32();
     // One cost for every cell, as every grid has, each one the setter could have given. A way is

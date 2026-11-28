@@ -138,10 +138,10 @@ void SnapshotBuffer::store_legacy_buffer(const uint8_t* data, size_t size, uint3
 bool SnapshotBuffer::get_legacy_buffer(uint32_t tick, uint8_t* out_buffer, size_t buffer_size, size_t& out_size) const {
     for (size_t i = 0; i < legacy_buffer_count_; ++i) {
         // Read tick from the first 4 bytes at offset
-        uint32_t stored_tick = legacy_buffer_data_[legacy_buffer_offsets_[i]] |
-                              (legacy_buffer_data_[legacy_buffer_offsets_[i] + 1] << 8) |
-                              (legacy_buffer_data_[legacy_buffer_offsets_[i] + 2] << 16) |
-                              (legacy_buffer_data_[legacy_buffer_offsets_[i] + 3] << 24);
+        const auto byte = [&](size_t place) {
+            return static_cast<uint32_t>(legacy_buffer_data_[legacy_buffer_offsets_[i] + place]);
+        };
+        const uint32_t stored_tick = byte(0) | (byte(1) << 8) | (byte(2) << 16) | (byte(3) << 24);
         if (stored_tick == tick) {
             size_t size = legacy_buffer_sizes_[i] - 4;  // Exclude the 4-byte tick header
             if (buffer_size < size) {
