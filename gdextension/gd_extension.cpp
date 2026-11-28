@@ -1228,7 +1228,7 @@ public:
             rts::WorldBuildOptions options;
             options.ai_assault = ai_assault;
             // A new match takes the place of the one under way, which is ended, not edited.
-            if (rts::runtime_simulation()->match_under_way()) stop_simulation();
+            if (rts::runtime_simulation()->match_under_way()) rts::runtime_simulation()->stop();
             problem = rts::WorldSetup(*rts::runtime_simulation()).build(definition, options);
         }
         if (!problem.empty()) {
