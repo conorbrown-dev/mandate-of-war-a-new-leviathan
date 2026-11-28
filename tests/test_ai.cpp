@@ -251,3 +251,81 @@ TEST(ai_decision_latency_is_bounded_for_active_force) {
     require(elapsed_ms < 50.0, "128-unit AI decision must fit within the fixed 50 ms simulation tick budget");
     require(sim.ai_manager().army_groups().size() == 16, "Operational grouping must remain bounded and complete for active force");
 }
+
+namespace {
+// The kind of order the AI gave a unit last, or none.
+int last_order(Simulation& sim, EntityId unit) {
+    int type = -1;
+    for (const auto& command : sim.command_manager().get_local_commands()) {
+        if (command.entity_id == unit) type = static_cast<int>(command.cmd_type);
+    }
+    return type;
+}
+}  // namespace
+
+// A unit closes in on the focus target until it is within four fifths of the shorter of its weapon's
+// range and its sight, the boundary included. The product is single precision's: 111 m gives
+// 88.8000031 m.
+TEST(ai_closes_in_until_four_fifths_of_the_shorter_of_range_and_sight) {
+    struct Case { int range, sight; float within, beyond; };
+    for (const Case& c : {Case{105, 400, 84.0f, 84.001f}, Case{400, 105, 84.0f, 84.001f}, Case{111, 400, 88.8f, 88.801f},
+                          Case{400, 111, 88.8f, 88.801f}, Case{3, 400, 2.4f, 2.401f}}) {
+        for (const bool near : {true, false}) {
+            Simulation sim;
+            sim.start();
+            sim.enable_ai(false);
+            sim.create_faction_base(FactionId::MASS_WARFARE, 0.0f, -100.0f);
+            const auto unit = static_cast<EntityId>(sim.create_unit_with_type(0, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+            const float distance = near ? c.within : c.beyond;
+            const auto enemy = static_cast<EntityId>(
+                sim.create_unit_with_type(distance, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+            sim.component_manager().get_component<Weapon>(unit)->range = Fixed::from_int(c.range);
+            sim.component_manager().get_component<UnitData>(unit)->view_range = Fixed::from_int(c.sight);
+            sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
+            sim.ai_manager().attack_enemy();
+            require(sim.ai_manager().focus_target() == enemy, "the enemy is the focus");
+            const auto wanted = near ? CommandType::ATTACK : CommandType::MOVE;
+            require(last_order(sim, unit) == static_cast<int>(wanted),
+                    ("at " + std::to_string(distance) + " m with range " + std::to_string(c.range) + " and sight " +
+                     std::to_string(c.sight) + " the order is " + std::to_string(last_order(sim, unit))).c_str());
+        }
+    }
+}
+
+TEST(ai_focus_ties_go_to_the_lowest_id_and_threats_at_the_defence_radius_count) {
+    // Two enemies exactly as far from the command post, on opposite sides: the lower id is the focus.
+    for (const float first : {60.0f, -60.0f}) {
+        Simulation sim;
+        sim.start();
+        sim.enable_ai(false);
+        sim.create_faction_base(FactionId::MASS_WARFARE, 0.0f, 0.0f);
+        const auto unit = static_cast<EntityId>(sim.create_unit_with_type(0, 5, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+        sim.component_manager().get_component<UnitData>(unit)->view_range = Fixed::from_int(400);
+        const auto a = static_cast<EntityId>(sim.create_unit_with_type(first, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        const auto b = static_cast<EntityId>(sim.create_unit_with_type(-first, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
+        sim.ai_manager().attack_enemy();
+        require(a < b && sim.ai_manager().focus_target() == a, "the lower id wins a tie");
+    }
+    // In an assault a unit that has not been sent out answers only a threat within the defence
+    // radius of home, the radius included. (A radius of 100 m, to fit the small map; (60, 80) is
+    // exactly that far.)
+    std::string file = read_game_data("ai_doctrines.json");
+    file.replace(file.find("\"defence_radius\": 1500"), 22, "\"defence_radius\": 100");
+    const AIDoctrine close_guard = parse_ai_doctrines(file).doctrines.front();
+    for (const bool inside : {true, false}) {
+        Simulation sim;
+        sim.start();
+        sim.enable_ai(false);
+        sim.create_faction_base(FactionId::MASS_WARFARE, 0.0f, 0.0f);
+        const auto unit = static_cast<EntityId>(sim.create_unit_with_type(0, 5, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+        sim.component_manager().get_component<UnitData>(unit)->view_range = Fixed::from_int(400);
+        sim.create_unit_with_type(inside ? 60.0f : 60.001f, 80.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
+        sim.ai_manager().set_doctrine(close_guard);
+        sim.ai_manager().configure_assault(-150.0f, -150.0f, 150.0f, 150.0f, 100, 4, 200);
+        sim.ai_manager().attack_enemy();
+        require(sim.ai_manager().get_enemy_units().size() == 1, "the enemy is seen either way");
+        require((last_order(sim, unit) >= 0) == inside, "only a threat within the radius calls the unit out");
+    }
+}
