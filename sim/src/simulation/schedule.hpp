@@ -8,7 +8,7 @@
 namespace rts {
 
 // One tick is these systems, in this order, every tick. The order is a gameplay
-// rule: a unit that moves in Prediction is shot at in Combat the same tick, and
+// rule: a unit that moves in Movement is shot at in Combat the same tick, and
 // a unit destroyed in Combat is gone before Economy counts the cap. Do not
 // reorder without a test and a note (see tests/test_schedule.cpp).
 //
@@ -23,7 +23,9 @@ enum class SystemId : uint8_t {
     ProcessNetworkCommands,
     ProcessCommands,
     // Move, shoot, then the world around them.
-    Prediction,
+    ContactGrid,
+    Movement,
+    Separation,
     EngineerBuilds,
     Combat,
     Roads,

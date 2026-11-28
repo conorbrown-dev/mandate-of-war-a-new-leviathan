@@ -687,8 +687,6 @@ private:
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
     Terrain terrain_;
-    void refresh_contact_grid();
-    bool near_enemy(Fixed x, Fixed y, FactionId faction) const;
     void update_match_result();
     void refresh_vision();
     void update_sightings(FactionId faction);
@@ -761,12 +759,6 @@ private:
     // One system of the tick schedule (schedule.hpp). step() walks the schedule.
     void run_system(SystemId id);
     std::function<void(SystemId)> system_observer_;
-    void prediction_phase();
-    // Stops a unit at the end of its current leg and starts its next queued leg.
-    void complete_move(EntityId entity);
-    // Pushes overlapping ground units apart and ends moves whose destination
-    // is already occupied. Runs at the end of prediction_phase.
-    void separate_ground_units();
     void combat_phase();
     void update_control_points();
     void update_reinforcements();

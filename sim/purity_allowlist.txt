@@ -40,9 +40,10 @@ src/simulation/legacy_float.hpp | legacy::held | 1 | the definition of held() | 
 src/simulation/transport_timing.hpp | legacy::Single | 36 | launch and arrival ticks by air, road, rail, sea and parachute: single precision ends many of them a tick from the exact figure | kept until the user decides
 src/simulation/transport_timing.hpp | single-helper | 11 | the definitions of those sums' whole numbers, rounded places and least speed | kept until the user decides
 src/simulation/simulation.cpp | legacy::Single | 61 | route, port, voyage, drop, fuel-shipment and fuel-reserve ticks, the leg home, the taxi and the command encoding | kept until the user decides
-src/simulation/simulation.cpp | legacy::held | 10 | where a movement step ends (2 mm grid at 28 km), the leg home and the taxi: without them deliveries, landings and parking end on other ticks | kept until the user decides
+src/simulation/simulation.cpp | legacy::held | 8 | where a movement step ends (2 mm grid at 28 km), the leg home and the taxi: without them deliveries, landings and parking end on other ticks | kept until the user decides
 src/simulation/simulation.cpp | single-helper | 32 | the transport and fuel-reserve sums' numbers, the port, berth and airfield places their ticks are measured to, and the sight grids' heights (lit cells are pinned) | kept until the user decides
 src/simulation/simulation.hpp | legacy::Single | 1 | where transports enter, as the drop and fuel-shipment tick sums take it | kept until the user decides
+src/movement/movement_system.cpp | legacy::held | 2 | where a movement step ends (2 mm grid at 28 km): without it deliveries, landings and parking end on other ticks | kept until the user decides
 src/simulation/airfield_approach.hpp | legacy::held | 2 | the approach pose's place: without it aircraft park a tick or two later | kept until the user decides
 src/simulation/control_point_battle.hpp | legacy::Single | 1 | a point's capture progress: one to six units take it in 101, 51, 34, 25, 20 and 17 ticks | kept until the user decides
 src/simulation/control_point_battle.cpp | legacy::Single | 13 | the capture sum that gives those ticks, mixed forces and reversals included | kept until the user decides

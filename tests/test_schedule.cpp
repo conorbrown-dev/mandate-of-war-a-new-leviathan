@@ -28,7 +28,7 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
     // add a note in docs/architecture/migration-plan.md with the reason.
     const std::vector<std::string> expected{
         "advance_tick", "receive_packets", "feed_playback", "process_network_commands", "process_commands",
-        "prediction", "engineer_builds", "combat",
+        "contact_grid", "movement", "separation", "engineer_builds", "combat",
         "roads", "territory", "control_points", "reinforcements", "fuel_supply", "power_grid", "ports",
         "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh", "player_intelligence",
         "logistics", "economy", "ai", "match_record", "network_update"};
@@ -51,8 +51,10 @@ TEST(every_system_appears_once_with_a_unique_name) {
 
 TEST(orders_come_in_before_the_world_moves_and_decisions_come_last) {
     check(position_of(SystemId::AdvanceTick) == 0, "the tick advances first");
-    check(position_of(SystemId::ProcessCommands) < position_of(SystemId::Prediction), "orders apply before units move");
-    check(position_of(SystemId::Prediction) < position_of(SystemId::Combat), "units move, then shoot");
+    check(position_of(SystemId::ProcessCommands) < position_of(SystemId::ContactGrid), "orders apply before units move");
+    check(position_of(SystemId::ContactGrid) + 1 == position_of(SystemId::Movement), "movement reads the contacts just marked");
+    check(position_of(SystemId::Movement) + 1 == position_of(SystemId::Separation), "overlaps are resolved right after the step");
+    check(position_of(SystemId::Separation) < position_of(SystemId::Combat), "units move, then shoot");
     check(position_of(SystemId::Combat) < position_of(SystemId::Economy), "the dead are removed before the unit cap is counted");
     check(position_of(SystemId::Logistics) < position_of(SystemId::Economy), "aircraft recovery precedes production");
     check(position_of(SystemId::MatchResult) < position_of(SystemId::Ai), "the AI sees a decided match");
