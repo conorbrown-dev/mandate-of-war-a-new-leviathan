@@ -345,6 +345,7 @@ add_executable(rts_integration_tests
     tests/test_errand_order.cpp
     tests/test_world_resources.cpp
     tests/test_world_reuse.cpp
+    tests/test_systems.cpp
     tests/test_production_state.cpp
     tests/test_combat_state.cpp
     tests/test_ai_state.cpp
