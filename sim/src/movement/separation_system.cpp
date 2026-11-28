@@ -32,28 +32,28 @@ void separation_system(const SeparationWorld& w) {
     };
     std::vector<Body> bodies;
     Fixed max_radius;
-    for (const auto id : w.orders.components.entities_with<Position, GroundSteering>(w.entities.get_entities())) {
-        const auto* health = w.orders.components.get_component<Health>(id);
+    for (const auto id : w.moves.components.entities_with<Position, GroundSteering>(w.entities.get_entities())) {
+        const auto* health = w.moves.components.get_component<Health>(id);
         if (health && (health->is_dead || health->current <= Amount::zero())) continue;
-        auto* pos = w.orders.components.get_component<Position>(id);
-        auto* steering = w.orders.components.get_component<GroundSteering>(id);
+        auto* pos = w.moves.components.get_component<Position>(id);
+        auto* steering = w.moves.components.get_component<GroundSteering>(id);
         if (!pos || !steering) continue;
-        const auto target = w.orders.orders.move_targets.find(id);
+        const auto target = w.moves.orders.move_targets.find(id);
         // A yield ends when its move does: it arrived, was stopped, or timed out.
         if (steering->yield_cooldown > 0) --steering->yield_cooldown;
         if (steering->yield_retry > 0) --steering->yield_retry;
         if (steering->yielding) {
-            if (target == w.orders.orders.move_targets.end()) {
+            if (target == w.moves.orders.move_targets.end()) {
                 steering->yielding = false;
                 steering->yield_ticks_left = 0;
                 steering->yield_cooldown = static_cast<uint16_t>(tuning().yield_cooldown_ticks);
             } else if (steering->yield_ticks_left == 0 || --steering->yield_ticks_left == 0) {
-                complete_move(w.orders, id);
+                complete_move(w.moves, id);
                 continue;
             }
         }
         bodies.push_back({id, pos, pos->x, pos->y, steering->footprint_radius,
-                          target == w.orders.orders.move_targets.end() ? nullptr : &target->second, steering});
+                          target == w.moves.orders.move_targets.end() ? nullptr : &target->second, steering});
         max_radius = mow::sim::max(max_radius, bodies.back().radius);
     }
     if (bodies.size() < 2 || max_radius <= Fixed::zero()) return;
@@ -101,7 +101,7 @@ void separation_system(const SeparationWorld& w) {
         }
     };
     const auto walkable = [&w](Fixed fx, Fixed fy) {
-        return w.orders.grids.ground.is_walkable(w.orders.grids.ground.to_grid_x(fx), w.orders.grids.ground.to_grid_y(fy)) && construction::is_land_position(w.map, fx, fy);
+        return w.moves.grids.ground.is_walkable(w.moves.grids.ground.to_grid_x(fx), w.moves.grids.ground.to_grid_y(fy)) && construction::is_land_position(w.map, fx, fy);
     };
     // Whether a hull of this radius fits at a point: no other hull, nor spot
     // someone is driving to, within `slack` times contact. Returning home asks
@@ -155,10 +155,10 @@ void separation_system(const SeparationWorld& w) {
         const Fixed two = Fixed::from_int(2);
         if (!walkable(hx, hy) || !walkable((hx + body.x) / two, (hy + body.y) / two) ||
             !clear_of_others(i, hx, hy, body.radius, Fixed::one())) continue;
-        if (assign_move_target(w.orders, body.id, gs.yield_home_x, gs.yield_home_y, gs.yield_home_x, gs.yield_home_y)) {
+        if (assign_move_target(w.moves, body.id, gs.yield_home_x, gs.yield_home_y, gs.yield_home_x, gs.yield_home_y)) {
             gs.yielding = true;
             gs.yield_ticks_left = static_cast<uint16_t>(tuning().yield_max_ticks);
-            body.target = &w.orders.orders.move_targets.find(body.id)->second;
+            body.target = &w.moves.orders.move_targets.find(body.id)->second;
             reserve(hx, hy, body.radius);
         }
     }
@@ -333,7 +333,7 @@ void separation_system(const SeparationWorld& w) {
                 }
             }
             if (found) {
-                if (assign_move_target(w.orders, mover.id, best_x, best_y, best_x, best_y)) {
+                if (assign_move_target(w.moves, mover.id, best_x, best_y, best_x, best_y)) {
                     GroundSteering& gs = *mover.steering;
                     // Home is the spot the unit was sent to when it is standing
                     // on it, so a unit shouldered aside several times does not
@@ -354,7 +354,7 @@ void separation_system(const SeparationWorld& w) {
                         gs.yield_home_y = home_y;
                         gs.yield_home_wait = static_cast<uint16_t>(tuning().yield_return_wait_ticks);
                     }
-                    mover.target = &w.orders.orders.move_targets.find(mover.id)->second;
+                    mover.target = &w.moves.orders.move_targets.find(mover.id)->second;
                     reserve(best_x, best_y, mover.radius);
                     ++started;
                 }
@@ -374,7 +374,7 @@ void separation_system(const SeparationWorld& w) {
     const Fixed max_push = tuning().separation_max_push;
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& body = bodies[i];
-        if (arrived[i] && body.target) complete_move(w.orders, body.id);
+        if (arrived[i] && body.target) complete_move(w.moves, body.id);
         Fixed px = push_x[i], py = push_y[i];
         const Fixed size = motion::length(px, py);
         if (size == Fixed::zero()) continue;
@@ -385,7 +385,7 @@ void separation_system(const SeparationWorld& w) {
         // Never push a unit from open ground into a blocked or water cell;
         // slide along the obstacle when one axis is still open.
         const auto open = [&w](Fixed x, Fixed y) {
-            return w.orders.grids.ground.is_walkable(w.orders.grids.ground.to_grid_x(x), w.orders.grids.ground.to_grid_y(y));
+            return w.moves.grids.ground.is_walkable(w.moves.grids.ground.to_grid_x(x), w.moves.grids.ground.to_grid_y(y));
         };
         const Fixed x = body.pos->x, y = body.pos->y;
         const Fixed pushed_x = x + px, pushed_y = y + py;

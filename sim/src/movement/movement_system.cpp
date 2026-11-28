@@ -23,7 +23,7 @@
 namespace rts::movement {
 
 void movement_system(const MovementSystemWorld& w) {
-    const auto entities = w.orders.components.entities_with<Position, Velocity>(w.entities.get_entities());
+    const auto entities = w.moves.components.entities_with<Position, Velocity>(w.entities.get_entities());
     // Each side's fuel store and each ground unit type's burn, looked up once a tick.
     std::array<Storage*, kSideCount> fuel_stores{};
     std::array<Amount, 256> burn_per_meter{};
@@ -40,14 +40,14 @@ void movement_system(const MovementSystemWorld& w) {
     }
 
     for (auto entity_id : entities) {
-        auto* pos = w.orders.components.get_component<Position>(entity_id);
-        auto* vel = w.orders.components.get_component<Velocity>(entity_id);
+        auto* pos = w.moves.components.get_component<Position>(entity_id);
+        auto* vel = w.moves.components.get_component<Velocity>(entity_id);
         if (!pos || !vel) {
             continue;
         }
 
-        auto* aircraft = w.orders.components.get_component<Aircraft>(entity_id);
-        auto* vessel = w.orders.components.get_component<NavalVessel>(entity_id);
+        auto* aircraft = w.moves.components.get_component<Aircraft>(entity_id);
+        auto* vessel = w.moves.components.get_component<NavalVessel>(entity_id);
         if ((aircraft && aircraft->status != Aircraft::Status::AIRBORNE) || (vessel && vessel->is_stranded)) {
             *vel = Velocity{};
             continue;
@@ -55,28 +55,28 @@ void movement_system(const MovementSystemWorld& w) {
 
         // Runway approaches own movement through rollout; generic point
         // steering must not move the plane a second time or stop it in mid-air.
-        if (const auto ferry = w.orders.orders.ferry_flights.find(entity_id); ferry != w.orders.orders.ferry_flights.end() &&
+        if (const auto ferry = w.moves.orders.ferry_flights.find(entity_id); ferry != w.moves.orders.ferry_flights.end() &&
             !ferry->second.leaving && !ferry->second.landed) continue;
 
-        auto& navigation = navigation_for(w.orders.components, w.orders.grids, entity_id);
+        auto& navigation = navigation_for(w.moves.components, w.moves.grids, entity_id);
         bool road_marching = false;
         const Fixed heading_x = vel->x;
         const Fixed heading_y = vel->y;
-        auto target = w.orders.orders.move_targets.find(entity_id);
-        if (target != w.orders.orders.move_targets.end()) {
+        auto target = w.moves.orders.move_targets.find(entity_id);
+        if (target != w.moves.orders.move_targets.end()) {
             const Fixed dx = target->second.arrival.x - pos->x;
             const Fixed dy = target->second.arrival.y - pos->y;
             const Fixed distance = motion::length(dx, dy);
-            const auto* data = w.orders.components.get_component<UnitData>(entity_id);
+            const auto* data = w.moves.components.get_component<UnitData>(entity_id);
             const Fixed base_move_speed = data ? data->speed : Fixed::from_int(12);
             const Fixed road_multiplier = vessel || aircraft
                 ? Fixed::one() : navigation.movement_speed_multiplier(pos->x, pos->y);
-            const auto* off_road = w.orders.components.get_component<OffRoadWear>(entity_id);
+            const auto* off_road = w.moves.components.get_component<OffRoadWear>(entity_id);
             const Fixed wear_speed_penalty = off_road
                 ? mow::sim::min(get_off_road_settings().maximum_speed_penalty,
                     mow::sim::fixed_of(off_road->accumulated) * get_off_road_settings().speed_penalty_per_wear)
                 : Fixed::zero();
-            const auto* unit_faction = w.orders.components.get_component<Faction>(entity_id);
+            const auto* unit_faction = w.moves.components.get_component<Faction>(entity_id);
             road_marching = !vessel && !aircraft && unit_faction &&
                 distance > tuning().road_march_minimum_distance &&
                 !near_enemy(w.contacts, pos->x, pos->y, unit_faction->faction_id);
@@ -85,7 +85,7 @@ void movement_system(const MovementSystemWorld& w) {
             const Fixed max_step = motion::per_tick(move_speed);
 
             const auto steer_toward = [&](Fixed desired_x, Fixed desired_y) {
-                if (auto* steering = w.orders.components.get_component<GroundSteering>(entity_id)) {
+                if (auto* steering = w.moves.components.get_component<GroundSteering>(entity_id)) {
                     const auto zero = Fixed::zero();
                     const auto one = Fixed::one();
                     const Fixed sliver = Fixed::from_ratio(1, 1000);
@@ -182,7 +182,7 @@ void movement_system(const MovementSystemWorld& w) {
                 ? mow::sim::max(tuning().arrival_radius, max_step)
                 : tuning().arrival_radius;
             if (distance <= arrival_radius) {
-                complete_move(w.orders, entity_id);
+                complete_move(w.moves, entity_id);
             } else {
                 if (navigation.has_line_of_sight(
                         pos->x,
@@ -206,11 +206,11 @@ void movement_system(const MovementSystemWorld& w) {
             }
         }
 
-        if (aircraft && w.orders.orders.move_targets.find(entity_id) == w.orders.orders.move_targets.end() && air::orbit_eligible(w.orders.components, w.orders.orders, entity_id)) {
-            const auto* data = w.orders.components.get_component<UnitData>(entity_id);
+        if (aircraft && w.moves.orders.move_targets.find(entity_id) == w.moves.orders.move_targets.end() && air::orbit_eligible(w.moves.components, w.moves.orders, entity_id)) {
+            const auto* data = w.moves.components.get_component<UnitData>(entity_id);
             const Fixed speed = mow::sim::max(data ? data->speed : aircraft->cruise_speed, Fixed::one());
-            auto orbit = w.orders.orders.air_orbits.find(entity_id);
-            if (orbit == w.orders.orders.air_orbits.end()) {
+            auto orbit = w.moves.orders.air_orbits.find(entity_id);
+            if (orbit == w.moves.orders.air_orbits.end()) {
                 Fixed hx = heading_x, hy = heading_y;
                 const Fixed pace = motion::length(hx, hy);
                 if (pace < Fixed::from_ratio(1, 1000)) { hx = Fixed::one(); hy = Fixed::zero(); } else { hx /= pace; hy /= pace; }
@@ -223,7 +223,7 @@ void movement_system(const MovementSystemWorld& w) {
                 created.cy = pos->y + hx * radius;
                 // The orbit's own angle is the mathematical one, from +x toward +y.
                 created.angle = mow::sim::atan2(pos->y - created.cy, pos->x - created.cx);
-                orbit = w.orders.orders.air_orbits.emplace(entity_id, created).first;
+                orbit = w.moves.orders.air_orbits.emplace(entity_id, created).first;
             }
             auto& circle = orbit->second;
             const Fixed radius = circle.radius;
@@ -246,8 +246,8 @@ void movement_system(const MovementSystemWorld& w) {
         pos->y = legacy::held(pos->y + motion::per_tick(vel->y));
         if (w.fuel.ground_burn && !aircraft && !vessel) {
             const Fixed driven = motion::length(pos->x - previous_x, pos->y - previous_y);
-            const auto* data = w.orders.components.get_component<UnitData>(entity_id);
-            const auto* owner = w.orders.components.get_component<Faction>(entity_id);
+            const auto* data = w.moves.components.get_component<UnitData>(entity_id);
+            const auto* owner = w.moves.components.get_component<Faction>(entity_id);
             const size_t side = owner ? static_cast<size_t>(owner->faction_id) : kSideCount;
             // Command posts and mod units have no unit type (-1) and burn nothing.
             const bool typed = data && data->unit_type >= 0 && static_cast<size_t>(data->unit_type) < burn_per_meter.size();
@@ -262,7 +262,7 @@ void movement_system(const MovementSystemWorld& w) {
                     pos->x = previous_x;
                     pos->y = previous_y;
                     vel->x = vel->y = Fixed::zero();
-                    if (auto* steering = w.orders.components.get_component<GroundSteering>(entity_id)) steering->current_speed = Fixed::zero();
+                    if (auto* steering = w.moves.components.get_component<GroundSteering>(entity_id)) steering->current_speed = Fixed::zero();
                     ++w.fuel.starved[side];
                 }
             }
@@ -273,7 +273,7 @@ void movement_system(const MovementSystemWorld& w) {
         if (!aircraft && !vessel) {
             pos->z = w.terrain.height_at(pos->x, pos->y);
         }
-        if (auto* off_road = w.orders.components.get_component<OffRoadWear>(entity_id)) {
+        if (auto* off_road = w.moves.components.get_component<OffRoadWear>(entity_id)) {
             const Fixed driven = motion::length(pos->x - previous_x, pos->y - previous_y);
             if (driven > Fixed::zero()) {
                 const bool on_road = navigation.traversal_cost(
@@ -286,26 +286,26 @@ void movement_system(const MovementSystemWorld& w) {
                 const Fixed unit_factor = off_road_unit_factor(off_road->unit_type);
                 off_road->distance_traveled += driven;
                 off_road->accumulated += off_road_cost(driven, settings.wear_per_meter, ground, march, unit_factor);
-                if (auto* material = w.orders.components.get_component<Material>(entity_id)) {
+                if (auto* material = w.moves.components.get_component<Material>(entity_id)) {
                     material->current = mow::sim::max(Amount::zero(), material->current -
                         off_road_cost(driven, settings.material_per_meter, ground, Fixed::one(), unit_factor));
                 }
             }
         }
-        if (auto* moved = w.orders.components.get_component<Aircraft>(entity_id)) {
+        if (auto* moved = w.moves.components.get_component<Aircraft>(entity_id)) {
             moved->x = pos->x;
             moved->y = pos->y;
         }
         w.spatial.update(entity_id, pos->x, pos->y);
         if (vessel) { vessel->x = pos->x; vessel->y = pos->y; }
-        if (w.orders.components.get_component<Carrier>(entity_id)) {
-            w.orders.logistics.update_recovery_facility_position(entity_id, pos->x, pos->y);
+        if (w.moves.components.get_component<Carrier>(entity_id)) {
+            w.moves.logistics.update_recovery_facility_position(entity_id, pos->x, pos->y);
         }
-        auto patrol = w.orders.orders.patrol_orders.find(entity_id);
-        if (patrol != w.orders.orders.patrol_orders.end() && w.orders.orders.move_targets.find(entity_id) == w.orders.orders.move_targets.end()) {
+        auto patrol = w.moves.orders.patrol_orders.find(entity_id);
+        if (patrol != w.moves.orders.patrol_orders.end() && w.moves.orders.move_targets.find(entity_id) == w.moves.orders.move_targets.end()) {
             patrol->second.returning = !patrol->second.returning;
             const auto target_position = patrol->second.returning ? patrol->second.origin : patrol->second.destination;
-            move_unit(w.orders, entity_id, target_position.x, target_position.y);
+            move_unit(w.moves, entity_id, target_position.x, target_position.y);
         }
     }
 }

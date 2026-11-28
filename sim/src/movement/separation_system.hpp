@@ -11,7 +11,7 @@
 namespace rts::movement {
 
 struct SeparationWorld {
-    MovementWorld orders;
+    MovementWorld moves;
     const EntityManager& entities;
     SpatialGrid& spatial;
     const Terrain& terrain;

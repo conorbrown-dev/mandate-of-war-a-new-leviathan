@@ -14,7 +14,7 @@ namespace rts::movement {
 
 // Beside what a move order reads and writes (the next leg and a patrol's turn are orders).
 struct MovementSystemWorld {
-    MovementWorld orders;
+    MovementWorld moves;
     const EntityManager& entities;
     SpatialGrid& spatial;
     const Terrain& terrain;
