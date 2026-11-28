@@ -12,8 +12,8 @@ public:
     UnitCatalog unit_catalog() override { throw missing("unit_faction_stats.json"); }
     FactionStartCatalog faction_start_data() override { throw missing("unit_faction_stats.json"); }
     ResearchCatalog research_projects() override { return {}; }
-    RoadSettings road_settings() override { return {}; }
-    OffRoadSettings off_road_settings() override { return default_off_road_settings(); }
+    RoadSettings road_settings() override { throw missing("road_network.json"); }
+    OffRoadSettings off_road_settings() override { throw missing("off_road.json"); }
     AIDoctrineCatalog ai_doctrines() override { throw missing("ai_doctrines.json"); }
     HeightfieldDefinition heightfield(const std::string& name) override {
         throw std::runtime_error("Heightfield file unavailable: " + name);

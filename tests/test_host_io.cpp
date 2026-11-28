@@ -102,10 +102,8 @@ TEST(with_no_definition_source_the_simulation_has_no_data_but_its_own_figures) {
     check(refusal([&] { none.ai_doctrines(); }) == "Required game data is missing: ai_doctrines.json", "AI styles");
     check(refusal([&] { none.heightfield("hills"); }) == "Heightfield file unavailable: hills", "heightfields");
     check(none.research_projects().empty(), "no research");
-    check(none.road_settings().width == Fixed::from_int(18) && none.road_settings().material_cost == Amount::from_int(180),
-          "the built-in road figures");
-    check(none.off_road_settings().unit_factors.size() == 9 &&
-              none.off_road_settings().wear_per_meter == Fixed::from_ratio(2, 100), "the built-in off-road figures");
+    check(refusal([&] { none.road_settings(); }) == "Required game data is missing: road_network.json", "roads");
+    check(refusal([&] { none.off_road_settings(); }) == "Required game data is missing: off_road.json", "off-road figures");
     Terrain terrain;
     check(refusal([&] { terrain.load_from_file("hills"); }) == "Heightfield file unavailable: hills", "the terrain asks the source");
 }
@@ -145,16 +143,38 @@ TEST(the_content_definitions_read_the_data_through_the_host_and_refuse_bad_files
     memory.files["memory/balance.json"] = balance_figures;
     check(refusal([&] { source.unit_catalog(); }) == "Unit data is not valid JSON", "a number too large to read spoils the file");
 
-    // Road figures: what is given is held within limits, and anything unusable keeps the built-in one.
-    check(source.road_settings().width == Fixed::from_int(18), "no road file");
-    memory.files["memory/road_network.json"] =
-        "{\"width\": 0, \"material_cost\": 77.6, \"construction_time_base_seconds\": \"soon\","
-        " \"construction_time_per_meter\": 1e300, \"traversal_cost\": 99}";
-    const RoadSettings road = source.road_settings();
-    check(road.width == Fixed::one() && road.material_cost.raw() == 77600000, "the width's floor and the exact price");
-    check(road.construction_time_base_seconds == Fixed::from_int(8) &&
-              road.construction_time_per_meter == Fixed::from_ratio(1, 300) && road.traversal_cost == Fixed::from_int(4),
-          "text and a figure single precision cannot hold are ignored; a high cost is held at its limit");
+    // Road and off-road figures: each is required, of its kind and inside its limits.
+    const auto road = [&source] { return refusal([&] { source.road_settings(); }); };
+    check(road() == "Required game data is missing: memory/road_network.json", "no road file");
+    const auto road_file = [&memory](const std::string& width, const std::string& time, const std::string& traversal) {
+        memory.files["memory/road_network.json"] = "{\"width\": " + width + ", \"material_cost\": 77.6,"
+            " \"construction_time_base_seconds\": " + time + ", \"construction_time_per_meter\": 0.01,"
+            " \"traversal_cost\": " + traversal + "}";
+    };
+    road_file("18", "8", "0.5");
+    check(source.road_settings().material_cost.raw() == 77600000 && source.road_settings().width == Fixed::from_int(18),
+          "the exact price");
+    road_file("0", "8", "0.5");
+    check(road() == "road_network.json: width is out of range", "too narrow");
+    road_file("18", "\"soon\"", "0.5");
+    check(road() == "road_network.json: construction_time_base_seconds must be a number", "words");
+    road_file("18", "1e300", "0.5");
+    check(road() == "road_network.json: construction_time_base_seconds is out of range", "beyond single precision");
+    road_file("18", "8", "99");
+    check(road() == "road_network.json: traversal_cost is out of range", "a cost above its limit");
+    memory.files["memory/road_network.json"] = "{\"width\": 18}";
+    check(road() == "road_network.json: material_cost is missing", "a missing figure");
+    memory.files["memory/road_network.json"] = "[]";
+    check(road() == "road_network.json: not a JSON object", "not an object");
+
+    const auto off_road = [&source] { return refusal([&] { source.off_road_settings(); }); };
+    check(off_road() == "Required game data is missing: memory/off_road.json", "no off-road file");
+    const std::string flat = "{\"wear_per_meter\": 0.02, \"road_wear_multiplier\": 0.08, \"energy_per_meter\": 0.015,"
+        " \"material_per_meter\": 0.004, \"speed_penalty_per_wear\": 0.006, \"maximum_speed_penalty\": ";
+    memory.files["memory/off_road.json"] = flat + "0.45}";
+    check(off_road() == "off_road.json: unit_factors is missing", "no unit factors");
+    memory.files["memory/off_road.json"] = flat + "0.95, \"unit_factors\": {}}";
+    check(off_road() == "off_road.json: maximum_speed_penalty is out of range", "a penalty above its limit");
 
     const auto heightfield = [&source](const char* name) { return refusal([&] { source.heightfield(name); }); };
     check(heightfield("absent") == "Heightfield file unavailable: absent", "missing");

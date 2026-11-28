@@ -34,9 +34,9 @@ public:
     virtual HeightfieldDefinition heightfield(const std::string& name) = 0;
 };
 
-// Not owned. nullptr restores the built-in source, which has no data: units, faction data, AI styles
-// and heightfields are refused as missing, there is no research, and roads and off-road driving keep
-// the figures built into the simulation.
+// Not owned. nullptr restores the built-in source, which has no data: balance figures, units, faction
+// data, AI styles, roads, off-road figures and heightfields are refused as missing, and there is no
+// research. A host without files installs a source of its own that gives them.
 void set_definition_source(DefinitionSource* source);
 DefinitionSource& definition_source();
 

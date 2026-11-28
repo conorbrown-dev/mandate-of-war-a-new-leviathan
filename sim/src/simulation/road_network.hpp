@@ -14,11 +14,11 @@ namespace rts {
 
 // All Fixed since S15: a road's numbers are held and compared exactly, the same on every machine.
 struct RoadSettings {
-    Fixed width = Fixed::from_int(18);
-    Amount material_cost = Amount::from_int(180);
-    Fixed construction_time_base_seconds = Fixed::from_int(8);
-    Fixed construction_time_per_meter = Fixed::from_ratio(1, 300);
-    Fixed traversal_cost = Fixed::from_ratio(68, 100);
+    Fixed width;
+    Amount material_cost;
+    Fixed construction_time_base_seconds;
+    Fixed construction_time_per_meter;
+    Fixed traversal_cost;
 };
 
 const RoadSettings& get_road_settings();
@@ -37,7 +37,7 @@ struct RoadSegment {
     EntityId engineer = INVALID_ENTITY;
     FactionId owner = FactionId::ELITE_PRECISION;
     Fixed start_x, start_y, end_x, end_y;
-    Fixed width = Fixed::from_int(18);
+    Fixed width;   // every maker of a segment gives it
     // Progress is whole ticks of work, done_ticks of total_ticks. A road of no ticks never advances.
     uint32_t done_ticks = 0;
     uint32_t total_ticks = 0;

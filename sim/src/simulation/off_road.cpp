@@ -4,22 +4,6 @@
 
 namespace rts {
 
-OffRoadSettings default_off_road_settings() {
-    OffRoadSettings result;
-    result.unit_factors = {
-        {UnitType::ELITE_MAIN_BATTLE_TANK, Fixed::from_ratio(80, 100)},
-        {UnitType::ELITE_LONG_RANGE_ARTILLERY, Fixed::from_ratio(110, 100)},
-        {UnitType::ELITE_ANTI_AIR, Fixed::one()},
-        {UnitType::MASS_SWARM_TANK, Fixed::from_ratio(90, 100)},
-        {UnitType::MASS_ASSAULT_VEHICLE, Fixed::from_ratio(120, 100)},
-        {UnitType::MASS_ANTI_AIR, Fixed::from_ratio(110, 100)},
-        {UnitType::INDUSTRIAL_MBT, Fixed::from_ratio(85, 100)},
-        {UnitType::INDUSTRIAL_MISSILE_PLATFORM, Fixed::from_ratio(125, 100)},
-        {UnitType::INDUSTRIAL_ENGINEERING, Fixed::from_ratio(135, 100)},
-    };
-    return result;
-}
-
 const OffRoadSettings& get_off_road_settings() {
     static const OffRoadSettings settings = definition_source().off_road_settings();
     return settings;

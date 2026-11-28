@@ -36,8 +36,7 @@ void install_content_definitions();
 FactionStartCatalog parse_faction_start_data(const std::string& json);
 // A missing research file means no research, with a warning; a bad one throws.
 ResearchCatalog load_research_projects();
-// The road and off-road files only change the built-in figures: a missing or unreadable file, or
-// field, leaves them as they are, and what is given is held within its limits.
+// The road and off-road figures. Every one is required, of its kind and inside its limits.
 RoadSettings load_road_settings();
 OffRoadSettings load_off_road_settings();
 

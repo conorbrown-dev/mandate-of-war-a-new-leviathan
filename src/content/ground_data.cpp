@@ -1,10 +1,11 @@
-// data/road_network.json and data/off_road.json as the rules' figures.
+// data/road_network.json and data/off_road.json as the rules' figures. Every figure is required,
+// of its kind and inside its limits: the simulation has none of its own to fall back on.
 #include "content/definitions.hpp"
 
-#include <optional>
+#include <stdexcept>
+#include <string>
 
 #include "content/json/json_parser.hpp"
-#include "util/host_io.hpp"
 
 namespace rts::content {
 
@@ -12,62 +13,73 @@ namespace {
 
 using data::JsonValue;
 
-// A data file that only changes built-in figures: nothing when it is missing or not a JSON object.
-std::optional<JsonValue> optional_object(const char* filename) {
-    const auto contents = host_io().read_text(host_io().data_path(filename));
-    if (!contents) return std::nullopt;
-    auto parsed = data::JsonParser::parse(*contents);
-    if (!parsed || parsed->type() != JsonValue::Type::Object) return std::nullopt;
-    return parsed;
-}
+class GroundFile {
+public:
+    explicit GroundFile(const char* name) : name_(name) {
+        auto parsed = data::JsonParser::parse(read_game_data(name));
+        if (!parsed || parsed->type() != JsonValue::Type::Object) refuse("not a JSON object");
+        root_ = *parsed;
+    }
 
-// Whether a field is a figure single precision can hold, which is what these files' readers take.
-bool usable(const JsonValue& value) {
-    return value.type() == JsonValue::Type::Number && value.as_number().finite_as_single();
-}
+    [[noreturn]] void refuse(const std::string& what) const { throw std::runtime_error(std::string(name_) + ": " + what); }
 
-// A length, rate or factor: the figure as single precision holds it, to 1/65536.
-Fixed number(const JsonValue& object, const char* key, Fixed fallback) {
-    const auto value = object.get(key);
-    return value && usable(*value) ? value->as_number().fixed_through_single() : fallback;
-}
+    JsonValue field(const char* key, JsonValue::Type type, const char* kind) const {
+        const auto value = root_.get(key);
+        if (!value) refuse(std::string(key) + " is missing");
+        if (value->type() != type) refuse(std::string(key) + " must be " + kind);
+        return *value;
+    }
+    // A length, rate or factor: the figure as single precision holds it, to 1/65536.
+    Fixed geometry(const JsonValue& value, const std::string& what, Fixed low, Fixed high) const {
+        if (value.type() != JsonValue::Type::Number) refuse(what + " must be a number");
+        if (!value.as_number().finite_as_single()) refuse(what + " is out of range");
+        const Fixed figure = value.as_number().fixed_through_single();
+        if (figure < low || figure > high) refuse(what + " is out of range");
+        return figure;
+    }
+    Fixed number(const char* key, Fixed low, Fixed high) const {
+        return geometry(field(key, JsonValue::Type::Number, "a number"), key, low, high);
+    }
+    // A price: the decimal figure, straight to whole millionths.
+    Amount price(const char* key, Amount high) const {
+        const Amount figure = field(key, JsonValue::Type::Number, "a number").as_number().amount();
+        if (figure < Amount::zero() || figure > high) refuse(std::string(key) + " is out of range");
+        return figure;
+    }
+
+private:
+    const char* name_;
+    JsonValue root_;
+};
 
 }  // namespace
 
 RoadSettings load_road_settings() {
+    const GroundFile file("road_network.json");
     RoadSettings result;
-    const auto parsed = optional_object("road_network.json");
-    if (!parsed) return result;
-    result.width = mow::sim::max(Fixed::one(), number(*parsed, "width", result.width));
-    // The price goes from the decimal straight to Amount.
-    if (const auto cost = parsed->get("material_cost"); cost && usable(*cost)) {
-        result.material_cost = mow::sim::max(Amount::zero(), cost->as_number().amount());
-    }
-    result.construction_time_base_seconds = mow::sim::max(Fixed::from_ratio(1, 10), number(*parsed, "construction_time_base_seconds", result.construction_time_base_seconds));
-    result.construction_time_per_meter = mow::sim::max(Fixed::zero(), number(*parsed, "construction_time_per_meter", result.construction_time_per_meter));
-    result.traversal_cost = mow::sim::clamp(number(*parsed, "traversal_cost", result.traversal_cost), Fixed::from_ratio(1, 4), Fixed::from_int(4));
+    result.width = file.number("width", Fixed::one(), Fixed::from_int(1000));
+    result.material_cost = file.price("material_cost", Amount::from_int(1000000000));
+    result.construction_time_base_seconds = file.number("construction_time_base_seconds", Fixed::from_ratio(1, 10), Fixed::from_int(86400));
+    result.construction_time_per_meter = file.number("construction_time_per_meter", Fixed::zero(), Fixed::from_int(1000));
+    result.traversal_cost = file.number("traversal_cost", Fixed::from_ratio(1, 4), Fixed::from_int(4));
     return result;
 }
 
 OffRoadSettings load_off_road_settings() {
-    OffRoadSettings result = default_off_road_settings();
-    const auto parsed = optional_object("off_road.json");
-    if (!parsed) return result;
-    const Fixed zero = Fixed::zero();
-    result.wear_per_meter = mow::sim::max(zero, number(*parsed, "wear_per_meter", result.wear_per_meter));
-    result.road_wear_multiplier = mow::sim::clamp(number(*parsed, "road_wear_multiplier", result.road_wear_multiplier), zero, Fixed::one());
-    result.energy_per_meter = mow::sim::max(zero, number(*parsed, "energy_per_meter", result.energy_per_meter));
-    result.material_per_meter = mow::sim::max(zero, number(*parsed, "material_per_meter", result.material_per_meter));
-    result.speed_penalty_per_wear = mow::sim::max(zero, number(*parsed, "speed_penalty_per_wear", result.speed_penalty_per_wear));
-    result.maximum_speed_penalty = mow::sim::clamp(number(*parsed, "maximum_speed_penalty", result.maximum_speed_penalty), zero, Fixed::from_ratio(9, 10));
-    if (const auto factors = parsed->get("unit_factors"); factors && factors->type() == JsonValue::Type::Object) {
-        for (const auto& [name, value] : factors->as_object()) {
-            const auto type = unit_type_from_key(name);
-            if (type && usable(value)) {
-                result.unit_factors[*type] = mow::sim::clamp(value.as_number().fixed_through_single(),
-                                                             Fixed::from_ratio(1, 10), Fixed::from_int(4));
-            }
-        }
+    const GroundFile file("off_road.json");
+    const Fixed zero = Fixed::zero(), most = Fixed::from_int(1000);
+    OffRoadSettings result;
+    result.wear_per_meter = file.number("wear_per_meter", zero, most);
+    result.road_wear_multiplier = file.number("road_wear_multiplier", zero, Fixed::one());
+    result.energy_per_meter = file.number("energy_per_meter", zero, most);
+    result.material_per_meter = file.number("material_per_meter", zero, most);
+    result.speed_penalty_per_wear = file.number("speed_penalty_per_wear", zero, most);
+    result.maximum_speed_penalty = file.number("maximum_speed_penalty", zero, Fixed::from_ratio(9, 10));
+    const JsonValue factors = file.field("unit_factors", JsonValue::Type::Object, "an object");
+    for (const auto& [name, value] : factors.as_object()) {
+        const Fixed factor = file.geometry(value, "unit_factors." + name, Fixed::from_ratio(1, 10), Fixed::from_int(4));
+        // A key that names no unit of the catalog is left out: that unit is not in this game.
+        if (const auto type = unit_type_from_key(name)) result.unit_factors[*type] = factor;
     }
     return result;
 }
