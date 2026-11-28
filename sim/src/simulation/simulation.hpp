@@ -24,6 +24,8 @@
 #include "simulation/order_state.hpp"
 #include "simulation/schedule.hpp"
 #include "simulation/world_state.hpp"
+#include "fog_of_war/sight.hpp"
+#include "simulation/presentation_events.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -88,7 +90,7 @@ public:
 
 
     SimulationState get_state() const;
-    static constexpr size_t MAX_COMBAT_EVENTS = 2048;
+    static constexpr size_t MAX_COMBAT_EVENTS = presentation::kMaxCombatEvents;
     uint64_t combat_event_cursor() const { return events_.combat_sequence; }
     uint64_t combat_event_cursor(FactionId viewer) const {
         const auto index = static_cast<unsigned>(viewer);
@@ -97,7 +99,7 @@ public:
     std::vector<CombatPresentationEvent> combat_events_after(uint64_t cursor, FactionId viewer) const;
     // Command-network reports for one side (see radio_events.hpp). Reading
     // never consumes or changes anything.
-    static constexpr size_t MAX_RADIO_EVENTS = 64;
+    static constexpr size_t MAX_RADIO_EVENTS = presentation::kMaxRadioEvents;
     uint64_t radio_event_cursor(FactionId listener) const {
         const auto index = static_cast<unsigned>(listener);
         return index < 3 ? events_.radio_sequences[index] : 0;
@@ -620,7 +622,6 @@ private:
     void process_commands();
     void process_network_commands();
     void process_command_internal(const InputCommand& cmd);
-    void record_combat_event(CombatEventKind kind, EntityId entity, Fixed vx = Fixed(), Fixed vy = Fixed());
     void record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y,
                             int count = 1, EntityId subject = INVALID_ENTITY);
     void update_air_threat_reports();
@@ -741,6 +742,11 @@ private:
      RequisitionManager requisition_manager_;
     
     std::unique_ptr<AIManager> ai_manager_;
+
+    // What each module is given of the world: each struct names what it reads and writes.
+    fog::SightView sight_view() const;
+    presentation::CombatEventWorld combat_event_world();
+    presentation::RadioEventWorld radio_event_world();
 
     // One system of the tick schedule (schedule.hpp). step() walks the schedule.
     void run_system(SystemId id);

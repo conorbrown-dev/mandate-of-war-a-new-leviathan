@@ -102,6 +102,8 @@ set(MOW_SIM_LEGACY_SOURCES
     src/ai/ai_state.cpp
     src/ai/ai_doctrine.cpp
     src/simulation/match_record.cpp
+    src/fog_of_war/sight.cpp
+    src/simulation/presentation_events.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})

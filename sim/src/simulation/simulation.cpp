@@ -32,9 +32,15 @@ Simulation* runtime_simulation() {
     return &sim;
 }
 
+fog::SightView Simulation::sight_view() const {
+    return {sight_, observers_, entity_manager_, component_manager_, spatial_grid_};
+}
+presentation::CombatEventWorld Simulation::combat_event_world() { return {events_, sight_view(), tick_}; }
+presentation::RadioEventWorld Simulation::radio_event_world() { return {events_, component_manager_, match_, tick_}; }
+
 Simulation::Simulation() {
     combat_manager_.set_event_sink([this](CombatEventKind kind, EntityId entity, Fixed vx, Fixed vy) {
-        record_combat_event(kind, entity, vx, vy);
+        presentation::record_combat_event(combat_event_world(), kind, entity, vx, vy);
     });
     logistics_manager_.set_component_manager(&component_manager_);
 
@@ -1506,75 +1512,6 @@ void Simulation::defend_area(EntityId entity, Fixed spot_x, Fixed spot_y) {
 }
 
 
-bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
-    const auto* position = component_manager_.get_component<Position>(target);
-    const auto* hp = component_manager_.get_component<Health>(target);
-    if (!position || !hp || hp->is_dead || hp->current <= Amount::zero()) return false;
-    if (sight_.active) return is_watched(faction, target, position->x, position->y);
-    return is_position_visible_to(faction, position->x, position->y);
-}
-
-EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x, Fixed from_y, Fixed max_range) const {
-    EntityId nearest = 0;
-    // The distance to beat: the range itself, then the nearest enemy found. Compared exactly.
-    Fixed best_x = mow::sim::min(mow::sim::max(max_range, Fixed::zero()), Fixed::from_int(40000));
-    Fixed best_y;
-    
-    for (auto enemy : spatial_grid().query_in_region(from_x, from_y, max_range)) {
-        const auto* enemy_faction = component_manager_.get_component<Faction>(enemy);
-        const auto* health = component_manager_.get_component<Health>(enemy);
-        if (!enemy_faction || !health || health->is_dead || health->current <= Amount::zero()) continue;
-        if (enemy_faction->faction_id == faction) continue;
-        
-        const auto* position = component_manager_.get_component<Position>(enemy);
-        if (!position) continue;
-        
-        const Fixed dx = position->x - from_x, dy = position->y - from_y;
-        if (motion::squared_less(dx, dy, best_x, best_y) &&
-            (!sight_.active || is_watched(faction, enemy, position->x, position->y))) {
-            best_x = dx;
-            best_y = dy;
-            nearest = enemy;
-        }
-    }
-    return nearest;
-}
-
-bool Simulation::is_position_visible_to(FactionId faction, Fixed x, Fixed y) const {
-    if (sight_.active) return can_see(faction, x, y);
-    // Whether (x, y) lies within `reach` of a point.
-    const auto reaches = [at_x = x, at_y = y](Fixed from_x, Fixed from_y, Fixed reach) {
-        return motion::within(from_x - at_x, from_y - at_y, reach);
-    };
-    for (const auto& source : sight_.sources) {
-        if (source.faction == faction && reaches(source.x, source.y, source.radius)) return true;
-    }
-    // Whether a unit that is alive looks far enough to see the spot. Legacy untyped benchmark
-    // units have no sensor and look as far as their weapon reaches.
-    const auto looks_this_far = [&](EntityId observer) {
-        const auto* health = component_manager_.get_component<Health>(observer);
-        const auto* sensor = component_manager_.get_component<UnitData>(observer);
-        const auto* weapon = component_manager_.get_component<Weapon>(observer);
-        const auto* origin = component_manager_.get_component<Position>(observer);
-        if (!health || health->is_dead || health->current <= Amount::zero() || !origin) return false;
-        const Fixed range = sensor ? sensor->view_range : (weapon ? weapon->range : Fixed::zero());
-        return range > Fixed::zero() && reaches(origin->x, origin->y, range);
-    };
-    if (observers_.active) {
-        const size_t index = static_cast<size_t>(faction);
-        if (index >= observers_.by_side.size()) return false;
-        for (const auto observer : observers_.by_side[index]) {
-            if (looks_this_far(observer)) return true;
-        }
-        return false;
-    }
-    for (auto observer : entity_manager_.get_entities()) {
-        const auto* owner = component_manager_.get_component<Faction>(observer);
-        if (owner && owner->faction_id == faction && looks_this_far(observer)) return true;
-    }
-    return false;
-}
-
 bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_tick) const {
     // A cargo aircraft flies straight to its destination and takes no orders.
     // A recon plane's flight plan is only its default: an order replaces it.
@@ -2973,75 +2910,6 @@ void Simulation::separate_ground_units() {
     }
 }
 
-void Simulation::record_combat_event(CombatEventKind kind, EntityId entity, Fixed vx, Fixed vy) {
-    const auto* position = component_manager_.get_component<Position>(entity);
-    const auto* owner = component_manager_.get_component<Faction>(entity);
-    const auto* data = component_manager_.get_component<UnitData>(entity);
-    if (!position || !owner) return;
-    uint8_t audience = 0;
-    std::array<uint64_t, 3> sequences{};
-    for (size_t index = 0; index < FACTION_COUNT; ++index) {
-        const auto viewer = static_cast<FactionId>(index);
-        // The owner always receives its own event. Avoid a visibility lookup
-        // for that side, especially in unconfigured benchmark matches where
-        // the fallback sight test scans live sensors.
-        if (owner->faction_id == viewer ||
-            (sight_.active ? is_watched(viewer, entity, position->x, position->y)
-                            : is_position_visible_to(viewer, position->x, position->y))) {
-            audience |= uint8_t(1u << index);
-            sequences[index] = ++events_.combat_viewer_sequences[index];
-        }
-    }
-    if (events_.combat.size() == MAX_COMBAT_EVENTS) events_.combat.pop_front();
-    events_.combat.push_back({++events_.combat_sequence, tick_, kind, entity,
-        data ? data->unit_type : -1, static_cast<int>(owner->faction_id),
-        position->x, position->y, vx, vy, is_airborne(entity), audience, sequences});
-}
-
-std::vector<CombatPresentationEvent> Simulation::combat_events_after(uint64_t cursor, FactionId viewer) const {
-    std::vector<CombatPresentationEvent> result;
-    const auto faction = static_cast<unsigned>(viewer);
-    if (faction >= FACTION_COUNT) return result;
-    for (const auto& event : events_.combat) {
-        if (event.viewer_sequences[faction] > cursor && (event.audience & (1u << faction))) {
-            auto visible = event;
-            visible.sequence = event.viewer_sequences[faction];
-            result.push_back(visible);
-        }
-    }
-    return result;
-}
-
-void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y,
-                                    int count, EntityId subject) {
-    const auto index = static_cast<size_t>(listener);
-    if (index >= FACTION_COUNT) return;
-    RadioEvent event{++events_.radio_sequences[index], tick_, kind, listener, x, y};
-    for (const EntityId post : {match_.player_post, match_.enemy_post}) {
-        const auto* owner = component_manager_.get_component<Faction>(post);
-        const auto* position = component_manager_.get_component<Position>(post);
-        if (!owner || !position || owner->faction_id != listener) continue;
-        event.has_reference = true;
-        event.reference_x = position->x;
-        event.reference_y = position->y;
-    }
-    event.count = count;
-    event.subject = subject;
-    auto& events = events_.radio[index];
-    if (events.size() == MAX_RADIO_EVENTS) events.pop_front();
-    events.push_back(event);
-}
-
-std::vector<RadioEvent> Simulation::radio_events_after(uint64_t cursor, FactionId listener) const {
-    std::vector<RadioEvent> result;
-    const auto index = static_cast<size_t>(listener);
-    if (index >= FACTION_COUNT) return result;
-    for (const auto& event : events_.radio[index]) {
-        if (event.sequence > cursor) result.push_back(event);
-    }
-    return result;
-}
-
 // Runs on the vision refresh, over aircraft only. A side is told once when
 // hostile aircraft enter its own sight, however many there are.
 void Simulation::update_air_threat_reports() {
@@ -3398,25 +3266,6 @@ void Simulation::sample_sight_terrain() {
     sight_.terrain_revision = terrain_.revision();
 }
 
-bool Simulation::is_airborne(EntityId entity) const {
-    const auto* aircraft = component_manager_.get_component<Aircraft>(entity);
-    return aircraft && aircraft->status != Aircraft::Status::ON_GROUND && aircraft->status != Aircraft::Status::CRASHED;
-}
-
-bool Simulation::is_watched(FactionId faction, EntityId entity, Fixed x, Fixed y) const {
-    return is_airborne(entity) ? can_see_sky(faction, x, y) : can_see(faction, x, y);
-}
-
-bool Simulation::has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const {
-    for (const auto entity : spatial_grid().query_in_region(x, y, radius)) {
-        const auto* owner = component_manager_.get_component<Faction>(entity);
-        const auto* position = component_manager_.get_component<Position>(entity);
-        if (!owner || owner->faction_id != faction || !position || is_airborne(entity)) continue;
-        if (motion::within(position->x - x, position->y - y, radius)) return true;
-    }
-    return false;
-}
-
 int Simulation::recon_flights_in_air(FactionId faction) const {
     int flights = 0;
     for (const auto& [plane, flight] : orders_.recon_flights) {
@@ -3752,19 +3601,6 @@ void Simulation::refresh_vision() {
     }
     update_air_threat_reports();
     ++sight_.revision;
-}
-
-std::vector<EntityId> Simulation::seen_enemies(FactionId faction) const {
-    std::vector<EntityId> seen;
-    for (const auto entity : entity_manager_.get_entities()) {
-        const auto* owner = component_manager_.get_component<Faction>(entity);
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const auto* health = component_manager_.get_component<Health>(entity);
-        if (!owner || !position || owner->faction_id == faction || (health && health->is_dead)) continue;
-        if (is_watched(faction, entity, position->x, position->y)) seen.push_back(entity);
-    }
-    std::sort(seen.begin(), seen.end());   // total-order: entity ids are unique
-    return seen;
 }
 
 void Simulation::record_external_action(std::string name, std::vector<std::optional<Amount>> args) {
@@ -4567,7 +4403,7 @@ void Simulation::destroy_unit(EntityId entity) {
     }
     const auto* dead_health = component_manager_.get_component<Health>(entity);
     if (dead_health && (dead_health->is_dead || dead_health->current <= Amount::zero()))
-        record_combat_event(CombatEventKind::DESTROYED, entity);
+        presentation::record_combat_event(combat_event_world(), CombatEventKind::DESTROYED, entity);
     auto& production = production_manager_;
     production.production_lines().erase(entity);
     for (auto& [id, extractor] : production.extractors())
@@ -5306,4 +5142,32 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
 }
 
 
-} // namespace rts
+// Questions about sight (fog_of_war/sight.hpp) and what the view is told (presentation_events.hpp).
+bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
+    return fog::is_visible_to(sight_view(), faction, target);
+}
+EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed x, Fixed y, Fixed max_range) const {
+    return fog::find_nearest_visible_enemy(sight_view(), faction, x, y, max_range);
+}
+bool Simulation::is_position_visible_to(FactionId faction, Fixed x, Fixed y) const {
+    return fog::is_position_visible_to(sight_view(), faction, x, y);
+}
+std::vector<EntityId> Simulation::seen_enemies(FactionId faction) const { return fog::seen_enemies(sight_view(), faction); }
+bool Simulation::is_airborne(EntityId entity) const { return fog::is_airborne(component_manager_, entity); }
+bool Simulation::is_watched(FactionId faction, EntityId entity, Fixed x, Fixed y) const {
+    return fog::is_watched(sight_view(), faction, entity, x, y);
+}
+bool Simulation::has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const {
+    return fog::has_unit_near(sight_view(), faction, x, y, radius);
+}
+std::vector<CombatPresentationEvent> Simulation::combat_events_after(uint64_t cursor, FactionId viewer) const {
+    return presentation::combat_events_after(events_, cursor, viewer);
+}
+std::vector<RadioEvent> Simulation::radio_events_after(uint64_t cursor, FactionId listener) const {
+    return presentation::radio_events_after(events_, cursor, listener);
+}
+void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y, int count, EntityId subject) {
+    presentation::record_radio_event(radio_event_world(), kind, listener, x, y, count, subject);
+}
+
+}  // namespace rts
