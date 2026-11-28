@@ -32,13 +32,13 @@ using motion::PlanarPoint;
 using Squared = motion::detail::Wide;   // a squared distance, exactly, in raw units
 
 Single single(Fixed value) { return Single::from_fixed(value); }
-Single whole(std::int64_t value) { return Single::from_int(value); }
+Single single_int(std::int64_t value) { return Single::from_int(value); }
 
 // Cut to a whole number, toward zero.
 std::int64_t truncated(Single value) { return value < Single() ? value.ceil_int() : -(-value).ceil_int(); }
 
 // A Single of metres as Fixed rounded up, or down: exact before the cut, as scaling by 2^16 is.
-Fixed rounded_up(Single metres) { return Fixed::from_raw((metres * whole(Fixed::kOneRaw)).ceil_int()); }
+Fixed rounded_up(Single metres) { return Fixed::from_raw((metres * single_int(Fixed::kOneRaw)).ceil_int()); }
 Fixed rounded_down(Single metres) { return -rounded_up(-metres); }
 
 // A place the generator makes. at() is the nearest Fixed, which for 128 m or more from the middle
@@ -74,14 +74,14 @@ PlanarPoint between_ends(PlanarPoint a, PlanarPoint b, int step, int steps) {
 
 // A uniform value in [-extent, extent] metres, in tenths of a metre.
 Single symmetric(mow::sim::Pcg32& rng, Single extent) {
-    const int tenths = static_cast<int>(truncated(extent * whole(10)));
+    const int tenths = static_cast<int>(truncated(extent * single_int(10)));
     return Single::from_ratio(static_cast<int>(rng.bounded(static_cast<uint32_t>(2 * tenths + 1))) - tenths, 10);
 }
 
 // A uniform value in [low, high] metres, in tenths of a metre.
 Single between(mow::sim::Pcg32& rng, Fixed low, Fixed high) {
-    const int low_tenths = static_cast<int>(truncated(single(low) * whole(10)));
-    const int high_tenths = static_cast<int>(truncated(single(high) * whole(10)));
+    const int low_tenths = static_cast<int>(truncated(single(low) * single_int(10)));
+    const int high_tenths = static_cast<int>(truncated(single(high) * single_int(10)));
     return Single::from_ratio(low_tenths + static_cast<int>(rng.bounded(static_cast<uint32_t>(high_tenths - low_tenths + 1))), 10);
 }
 
@@ -126,13 +126,13 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
                             single(cluster.spread_y), cluster.count, cluster.seed});
     }
     Single land_km2;
-    for (const ScenarioLandmass& land : scenario.landmasses) land_km2 = land_km2 + single(land.width) * single(land.height) / whole(1000000);
+    for (const ScenarioLandmass& land : scenario.landmasses) land_km2 = land_km2 + single(land.width) * single(land.height) / single_int(1000000);
     if (!scenario.landmasses.empty()) {
-        int wanted = static_cast<int>(truncated(land_km2 * whole(layout.settlements_per_km2_milli) / whole(1000) + Single::from_ratio(1, 2)));
+        int wanted = static_cast<int>(truncated(land_km2 * single_int(layout.settlements_per_km2_milli) / single_int(1000) + Single::from_ratio(1, 2)));
         wanted = std::min(layout.max_settlements, std::max(2, wanted));
         mow::sim::Pcg32 rng(seed, 1);
         const Single size_scale = std::min(Single::from_ratio(3, 2), std::max(Single::from_ratio(2, 5), layout.map_scale));
-        const Single half = Single::from_ratio(1, 2), edge_percent = whole(layout.landmass_edge_percent), hundred = whole(100);
+        const Single half = Single::from_ratio(1, 2), edge_percent = single_int(layout.landmass_edge_percent), hundred = single_int(100);
         uint32_t generated = 0;
         for (int attempt = 0; attempt < wanted * 60 && static_cast<int>(generated) < wanted; ++attempt) {
             const ScenarioLandmass& land = scenario.landmasses[rng.bounded(static_cast<uint32_t>(scenario.landmasses.size()))];
@@ -236,8 +236,8 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
         std::vector<size_t> remaining(villages.size());
         for (size_t index = 0; index < remaining.size(); ++index) remaining[index] = index;
         uint32_t next_id = layout.feeder_first_id;
-        const Single reach_scale = std::min(whole(2), std::max(Single::from_ratio(1, 2), layout.map_scale));
-        const Fixed reach = (single(layout.feeder_max_length_m) + whole(4000) * reach_scale).to_fixed();
+        const Single reach_scale = std::min(single_int(2), std::max(Single::from_ratio(1, 2), layout.map_scale));
+        const Fixed reach = (single(layout.feeder_max_length_m) + single_int(4000) * reach_scale).to_fixed();
         const Squared shortest_allowed = squared_length(layout.feeder_min_length_m);
         while (!remaining.empty() && next_id < 60000) {
             Squared shortest = squared_length(reach);
@@ -323,7 +323,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
                 static_cast<int>(rng.bounded(static_cast<uint32_t>(layout.scale_max_permille - layout.scale_min_permille + 1))));
             building.yaw_turns = static_cast<uint16_t>(rng.bounded(65536));
             layout_.buildings.push_back(building);
-            const Single radius = single(mow::sim::max(kind.size_x, kind.size_z)) * whole(layout.block_radius_permille) / whole(1000);
+            const Single radius = single(mow::sim::max(kind.size_x, kind.size_z)) * single_int(layout.block_radius_permille) / single_int(1000);
             block_civilian_area(rounded_down(candidate.x), rounded_down(candidate.y), rounded_up(radius));
             ++placed;
         }

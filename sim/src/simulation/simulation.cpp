@@ -3425,7 +3425,6 @@ void Simulation::update_air_discipline() {
     constexpr Fixed kReserveDistance = Fixed::from_int(300);
     constexpr int kPatternSeconds = 65, kReserveSeconds = 5, kMostApproachSpeed = 120;
     // The sums are single precision, as they have always been: they decide the tick a plane turns.
-    const auto whole = [](int value) { return legacy::Single::from_int(value); };
     const legacy::Single reserve_fraction = legacy::Single::from_ratio(11, 10);
     for (const auto plane : component_manager_.entities_with<Aircraft>(entity_manager_.get_entities())) {
         const auto* aircraft = component_manager_.get_component<Aircraft>(plane);
@@ -3441,17 +3440,18 @@ void Simulation::update_air_discipline() {
         const auto distance = legacy::Single::from_fixed(motion::length(
             transport::single_rounded(ax) - position->x, transport::single_rounded(ay) - position->y));
         const legacy::Single cruise = legacy::Single::from_fixed(aircraft->cruise_speed);
-        const legacy::Single approach = whole(kMostApproachSpeed) < cruise ? whole(kMostApproachSpeed) : cruise;
+        const legacy::Single most = transport::single_whole(kMostApproachSpeed);
+        const legacy::Single approach = most < cruise ? most : cruise;
         const legacy::Single seconds = (distance + legacy::Single::from_fixed(kReserveDistance)) / approach +
-                                       whole(kPatternSeconds);
-        const legacy::Single with_margin = seconds * reserve_fraction + whole(kReserveSeconds);
+                                       transport::single_whole(kPatternSeconds);
+        const legacy::Single with_margin = seconds * reserve_fraction + transport::single_whole(kReserveSeconds);
         const Fixed reserve = with_margin.to_fixed();
         const bool low_fuel = aircraft->fuel <= mow::sim::times(aircraft->fuel_consumption_rate, reserve);
         const bool low_material = aircraft->material_consumption_rate > Amount::zero() &&
             aircraft->material <= mow::sim::times(aircraft->material_consumption_rate, reserve);
         const bool low_time = aircraft->max_airborne_ticks > 0 &&
             single_ms_of_ticks(aircraft->max_airborne_ticks) - single_ms_of_ticks(aircraft->airborne_ticks) <=
-                with_margin * whole(1000);
+                with_margin * transport::single_whole(1000);
         if (low_fuel || low_material || low_time) begin_airfield_return(plane);
     }
 }
