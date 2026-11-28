@@ -7,7 +7,6 @@
 #include <deque>
 #include <functional>
 #include <map>
-#include <unordered_map>
 #include <vector>
 
 #include "spatial/spatial_grid.hpp"

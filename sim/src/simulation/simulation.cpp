@@ -1,4 +1,3 @@
-#include <unordered_map>
 #include "simulation/number_types.hpp"
 #include "simulation/legacy_float.hpp"
 #include "mow/sim/hash.hpp"
@@ -255,7 +254,7 @@ SimulationState Simulation::get_state() const {
         indices[i] = i;
     }
     
-    std::sort(indices.begin(), indices.end(), 
+    std::sort(indices.begin(), indices.end(),   // total-order: the entity ids sorted by are unique
         [&temp_entities](size_t a, size_t b) {
             return temp_entities[a] < temp_entities[b];
         });
@@ -1466,7 +1465,7 @@ std::vector<MaterialSiteStatus> Simulation::material_sites() const {
         }
         sites.push_back(status);
     }
-    std::sort(sites.begin(), sites.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+    std::sort(sites.begin(), sites.end(), [](const auto& a, const auto& b) { return a.id < b.id; });   // total-order: one per node id
     return sites;
 }
 
@@ -1810,7 +1809,7 @@ size_t Simulation::submit_commands(const std::vector<InputCommand>& commands) {
         if (!validate_command(command, tick_ + 1)) return 0;
         ids.push_back(command.entity_id);
     }
-    std::sort(ids.begin(), ids.end());
+    std::sort(ids.begin(), ids.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) return 0;
     bool success = command_manager_.inject_local_commands(commands);
     return success ? commands.size() : 0;
@@ -3278,7 +3277,7 @@ bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, 
         required <= 0 || required > static_cast<int>(sites.size()) || hold_ticks == 0 ||
         match_player_faction_ == match_enemy_faction_) return false;
     std::vector<EntityId> unique = sites;
-    std::sort(unique.begin(), unique.end());
+    std::sort(unique.begin(), unique.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(unique.begin(), unique.end()) != unique.end()) return false;
     for (const auto id : unique) {
         if (!production_manager_.resource_nodes().contains(id)) return false;
@@ -3676,7 +3675,7 @@ std::vector<EntityId> Simulation::seen_enemies(FactionId faction) const {
         if (!owner || !position || owner->faction_id == faction || (health && health->is_dead)) continue;
         if (is_watched(faction, entity, position->x, position->y)) seen.push_back(entity);
     }
-    std::sort(seen.begin(), seen.end());
+    std::sort(seen.begin(), seen.end());   // total-order: entity ids are unique
     return seen;
 }
 
@@ -3714,7 +3713,7 @@ uint64_t Simulation::state_hash() const {
     };
     mix(tick_);
     auto entities = entity_manager_.get_entities();
-    std::sort(entities.begin(), entities.end());
+    std::sort(entities.begin(), entities.end());   // total-order: entity ids are unique
     for (const EntityId entity : entities) {
         mix(entity);
         if (const auto* faction = component_manager_.get_component<Faction>(entity)) mix(static_cast<std::int64_t>(faction->faction_id));
@@ -4238,7 +4237,7 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
         }
         depots.push_back(status);
     }
-    std::sort(depots.begin(), depots.end(),
+    std::sort(depots.begin(), depots.end(),   // total-order: one per node id
         [](const FuelDepotStatus& a, const FuelDepotStatus& b) { return a.id < b.id; });
     return depots;
 }
