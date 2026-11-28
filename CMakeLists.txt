@@ -365,6 +365,16 @@ target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+# Seeded mutation tests for every reader of untrusted bytes: saves, replays, commands, the
+# lockstep wire and the older network and replay readers. A program of its own because it watches
+# every allocation. Run it in the sanitizer builds too (-DMOW_SANITIZE=ON).
+add_executable(mow_reader_mutation_tests tests/reader_mutations.cpp)
+target_link_libraries(mow_reader_mutation_tests rts_content rts_network rts_replay rts_simulation mow_net)
+target_include_directories(mow_reader_mutation_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME reader_mutations COMMAND mow_reader_mutation_tests)
+set_tests_properties(reader_mutations PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 3000
+    PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
+
 # Equal-budget faction matchups. Failing means a unit data change broke balance.
 add_test(NAME faction_balance COMMAND rts_balance_benchmark)
 set_tests_properties(faction_balance PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

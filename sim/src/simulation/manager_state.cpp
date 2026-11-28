@@ -28,6 +28,8 @@
 #include "simulation/power_grid.hpp"
 #include "simulation/reinforcement_delivery.hpp"
 #include "simulation/road_network.hpp"
+#include "simulation/motion_math.hpp"
+#include "simulation/scenario_definition.hpp"
 #include "simulation/terrain.hpp"
 #include "simulation/vision_map.hpp"
 #include "spatial/spatial_grid.hpp"
@@ -487,6 +489,15 @@ bool RoadNetwork::read(ByteReader& in) {
         if (segment.done_ticks > segment.total_ticks) return false;
         if (!get_ids(in, segment.connected_segments)) return false;
         segment.completed = in.boolean();
+        // Finishing a road walks it in half cells and widens it by its width, so its numbers are held
+        // to what the game lays: ends on the largest map, no longer than the data lets an order be
+        // (a public road is shorter), and no wider than the road data may say.
+        const Fixed edge = Fixed::from_int(int64_t{kLargestTheaterKm} * 1000);
+        for (const Fixed end : {segment.start_x, segment.start_y, segment.end_x, segment.end_y}) {
+            if (end < -edge || end > edge) return false;
+        }
+        if (!motion::within(segment.end_x - segment.start_x, segment.end_y - segment.start_y, Fixed::from_int(100000)) ||
+            segment.width < Fixed::zero() || segment.width > Fixed::from_int(1000)) return false;
         // A road is finished by the tick that does the last of its work. One unfinished with all of it
         // done would be counted past its total, and the match could not be saved again.
         if (!segment.completed && segment.total_ticks != 0 && segment.done_ticks >= segment.total_ticks) return false;
@@ -503,7 +514,10 @@ bool Terrain::read(ByteReader& in) {
     const uint32_t count = in.u32();
     if (!plausible(in, count, 8)) return false;
     heights_.reserve(count);
-    for (uint32_t i = 0; i < count; ++i) heights_.push_back(Fixed::from_raw(in.i64()));
+    for (uint32_t i = 0; i < count; ++i) {
+        heights_.push_back(Fixed::from_raw(in.i64()));
+        if (!VisionMap::is_a_height(heights_.back())) return false;   // sight lines are drawn over it
+    }
     return in.ok();
 }
 
@@ -665,7 +679,7 @@ bool Pathfinding::read(ByteReader& in) {
     // A grid is at most a few hundred cells a side; refuse a header that cannot be one.
     if (!in.ok() || width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
         static_cast<uint64_t>(width) * static_cast<uint64_t>(height) != cells ||
-        !(cell_size > Fixed::zero()) || !plausible(in, (static_cast<uint64_t>(cells) + 7) / 8, 1)) return false;
+        cell_size < Fixed::one() || !plausible(in, (static_cast<uint64_t>(cells) + 7) / 8, 1)) return false;
     std::vector<bool> walkable(cells);
     uint8_t packed = 0;
     for (uint32_t i = 0; i < cells; ++i) {
@@ -760,7 +774,10 @@ void VisionMap::write_heights(ByteWriter& out) const {
 bool VisionMap::read_heights(ByteReader& in) {
     const uint32_t count = in.u32();
     if (!plausible(in, count, 8) || count != heights_.size()) return false;
-    for (Fixed& height : heights_) height = Fixed::from_raw(in.i64());
+    for (Fixed& height : heights_) {
+        height = Fixed::from_raw(in.i64());
+        if (!is_a_height(height)) return false;
+    }
     return in.ok();
 }
 

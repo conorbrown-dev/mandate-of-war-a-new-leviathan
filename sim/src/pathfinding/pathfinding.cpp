@@ -412,6 +412,11 @@ GridStep Pathfinding::flow_direction(Fixed x, Fixed y, Fixed dx, Fixed dy) const
         return nowhere;
     }
 
+    // A place too far off to have a cell has no way out to look for (and the number that says so
+    // is the least there is: nothing may be added to it).
+    constexpr int kNoCell = std::numeric_limits<int>::min();
+    if (x_grid == kNoCell || y_grid == kNoCell) return nowhere;
+
     // A structure can finish on top of the engineer that built it. Let that unit
     // walk straight out by the shortest way, however deep inside it stands,
     // while keeping the structure unavailable to normal routes.

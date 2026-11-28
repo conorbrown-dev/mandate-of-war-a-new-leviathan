@@ -388,6 +388,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         claim.x = get_fixed(in); claim.y = get_fixed(in);
         claim.half_x = get_fixed(in); claim.half_y = get_fixed(in);
         claim.pad_height = get_fixed(in);
+        if (!VisionMap::is_a_height(claim.pad_height)) return fail();   // earthworks give the ground this height
         site_claims_.push_back(claim);
     }
     const uint32_t fuel_captures = in.u32();
@@ -570,6 +571,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         if (!get_faction(in, source.faction)) return fail();
         source.x = get_fixed(in); source.y = get_fixed(in);
         source.radius = get_fixed(in); source.eye_height = get_fixed(in);
+        if (!VisionMap::is_a_height(source.eye_height)) return fail();
         vision_sources_.push_back(source);
     }
     for (uint8_t& cell : contact_grid_) cell = in.u8();

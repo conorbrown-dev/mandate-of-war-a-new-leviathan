@@ -40,6 +40,11 @@ public:
     bool read_heights(mow::sim::ByteReader& in);
 
     static constexpr int kCellSize = 100;   // metres
+    // The highest the ground, or an eye above it, can be either side of zero. The sight lines
+    // compare slopes by multiplying a height by a distance in 64 bits, which holds to here (40 km of
+    // difference by 40 km of reach, in 1/65536ths) and not far past. A saved height beyond is refused.
+    static Fixed highest_ground() { return Fixed::from_int(20000); }
+    static bool is_a_height(Fixed height) { return height >= -highest_ground() && height <= highest_ground(); }
     static constexpr size_t kFactions = 3;
 
     void configure(Fixed width, Fixed height) {

@@ -29,12 +29,14 @@ public:
         test_functions_[name] = test_fn;
     }
     
-    void run_all() {
+    // `only`, when given, runs just the tests whose name holds it.
+    void run_all(const std::string& only = {}) {
         int passed = 0;
         int failed = 0;
         std::cout << "Running tests...\n";
         
         for (auto& test : tests_) {
+            if (!only.empty() && test.name.find(only) == std::string::npos) continue;
             try {
                 test_functions_[test.name]();
                 test.passed = true;

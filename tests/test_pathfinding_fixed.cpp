@@ -382,3 +382,15 @@ TEST(blocking_with_the_longest_radius_or_from_nowhere_does_not_overflow) {
     nowhere.block_world_area(Fixed::zero(), Fixed::min(), Fixed::from_int(500));
     check(open_cells(nowhere) == kSide * kSide, "a point with no cell closes nothing");
 }
+
+// A unit too far off to have a cell (a hand-made save can put one there) has no way anywhere. Asked
+// from there, the search for the way out of a building added -1 to the number that means "no cell".
+// A plain build wraps round to the right answer; UndefinedBehaviorSanitizer stops at it.
+TEST(a_way_is_not_looked_for_from_a_place_with_no_cell) {
+    const Pathfinding grid = make_grid(kSide, kCell, kOrigin);
+    for (const auto& [x, y] : {std::pair{Fixed::max(), Fixed::zero()}, std::pair{Fixed::zero(), Fixed::min()},
+                               std::pair{Fixed::min(), Fixed::max()}}) {
+        const GridStep step = grid.flow_direction(x, y, Fixed::zero(), Fixed::zero());
+        check(step.first == 0 && step.second == 0, "there is no step to take");
+    }
+}
