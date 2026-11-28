@@ -66,6 +66,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/pathfinding/pathfinding.cpp
     src/util/host_io.cpp
     src/simulation/simulation.cpp
+    src/simulation/simulation_ai_player.cpp
     src/simulation/schedule.cpp
     src/simulation/order_state.cpp
     src/simulation/simulation_state.cpp

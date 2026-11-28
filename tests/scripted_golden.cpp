@@ -384,7 +384,7 @@ void ai_against_ai(Match& match, const char* player_style, const char* player_di
     const AIDifficulty* difficulty = find_ai_difficulty(player_difficulty);
     if (!doctrine || !difficulty) throw std::runtime_error("the AI style or difficulty is not in the data");
     match.second_ai = std::make_unique<AIManager>();
-    match.second_ai->set_simulation(&match.sim());
+    match.second_ai->set_player(&match.sim().ai_player());
     match.second_ai->set_faction_id(match.side(0));
     match.second_ai->set_doctrine(*doctrine);
     match.second_ai->set_difficulty(*difficulty);
@@ -701,7 +701,7 @@ void reload(const std::string& scenario, Match& match) {
     std::unique_ptr<AIManager> second;
     if (match.second_ai) {
         second = std::make_unique<AIManager>();
-        second->set_simulation(loaded.get());
+        second->set_player(&loaded->ai_player());
         second->state() = match.second_ai->state();
     }
     match.second_ai = std::move(second);

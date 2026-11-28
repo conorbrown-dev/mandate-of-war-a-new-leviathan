@@ -49,7 +49,8 @@ Simulation::Simulation() {
     logistics_manager_.set_component_manager(&world_.components);
 
     ai_manager_ = std::make_unique<AIManager>(world_.ai);
-    ai_manager_->set_simulation(this);
+    ai_player_ = make_ai_player(*this);
+    ai_manager_->set_player(ai_player_.get());
 }
 
 Simulation::~Simulation() {
@@ -237,8 +238,7 @@ void Simulation::run_system(SystemId id) {
                                        production_manager_});
             break;
         case SystemId::Production: production_manager_.update_all(); break;
-        // Needs the whole Simulation: RequisitionManager asks it which orders could be carried out.
-        case SystemId::Requisition: requisition_manager_.update(production_manager_, *this); break;
+        case SystemId::Requisition: requisition_manager_.update(production_manager_, world_.territory, world_.run.tick); break;
         case SystemId::Harvest: economy::harvest_system(production_manager_, world_.components, world_.entities); break;
         case SystemId::Construction:
             construction::construction_system({production_manager_, world_.sites, world_.terrain, world_.sight, world_.power_grid, world_.territory,

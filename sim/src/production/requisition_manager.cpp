@@ -1,6 +1,5 @@
 #include "simulation/number_types.hpp"
 #include "production/requisition_manager.hpp"
-#include "simulation/simulation.hpp"
 #include "production/production_manager.hpp"
 
 namespace rts {
@@ -46,7 +45,7 @@ void RequisitionManager::cancel_requisition(EntityId order_id) {
     }
 }
 
-bool RequisitionManager::validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type) const {
+bool RequisitionManager::validate_destination(const TerritorialControlManager& territory, FactionId faction_id, UnitType unit_type) {
     const auto& prototypes = get_unit_prototypes();
     auto proto_it = prototypes.find(unit_type);
     if (proto_it == prototypes.end()) {
@@ -56,22 +55,22 @@ bool RequisitionManager::validate_destination(Simulation& simulation, FactionId 
     const auto& proto = proto_it->second;
     
     if (proto.is_aircraft && proto.requires_runway) {
-        return simulation.territorial_control_manager().has_active_installation(faction_id, InstallationType::AIRFIELD) ||
-               simulation.territorial_control_manager().has_active_installation(faction_id, InstallationType::NAVAL_BASE);
+        return territory.has_active_installation(faction_id, InstallationType::AIRFIELD) ||
+               territory.has_active_installation(faction_id, InstallationType::NAVAL_BASE);
     }
     
     return true;
 }
 
-void RequisitionManager::update(ProductionManager& production_manager, Simulation& simulation) {
+void RequisitionManager::update(const ProductionManager& production_manager, const TerritorialControlManager& territory, uint32_t tick) {
     for (auto& order : state_.orders) {
         if (!order.in_progress && !order.completed && !order.cancelled) {
-            if (!validate_destination(simulation, order.faction_id, order.unit_type)) {
+            if (!validate_destination(territory, order.faction_id, order.unit_type)) {
                 order.cancelled = true;
                 continue;
             }
             
-            order.tick_ordered = order.tick_ordered ? order.tick_ordered : simulation.simulation_tick();
+            order.tick_ordered = order.tick_ordered ? order.tick_ordered : tick;
             order.in_progress = true;
             order.tick_estimated_completion = order.tick_ordered + production_manager.get_build_ticks(order.unit_type);
         }

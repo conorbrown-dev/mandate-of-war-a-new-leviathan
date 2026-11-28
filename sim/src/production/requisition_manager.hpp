@@ -16,7 +16,7 @@ namespace mow::sim { class ByteReader; }
 namespace rts {
 
 class ProductionManager;
-class Simulation;
+class TerritorialControlManager;
 
 class RequisitionManager {
 public:
@@ -34,7 +34,9 @@ public:
     void complete_requisition(EntityId order_id, EntityId produced_unit_id);
     void cancel_requisition(EntityId order_id);
     
-    void update(ProductionManager& production_manager, Simulation& simulation);
+    // Takes up the new orders: one for a runway aircraft is cancelled without an airfield or a naval
+    // base of its side. `tick` is the match's clock.
+    void update(const ProductionManager& production_manager, const TerritorialControlManager& territory, uint32_t tick);
     
     std::vector<RequisitionOrder>& orders() { return state_.orders; }
     const std::vector<RequisitionOrder>& orders() const { return state_.orders; }
@@ -43,7 +45,7 @@ public:
     void reset();
 
 private:
-    bool validate_destination(Simulation& simulation, FactionId faction_id, UnitType unit_type) const;
+    static bool validate_destination(const TerritorialControlManager& territory, FactionId faction_id, UnitType unit_type);
     
     // Its own state when it is made by itself (as tests do); a match's is in MatchWorld.
     std::unique_ptr<RequisitionState> own_;

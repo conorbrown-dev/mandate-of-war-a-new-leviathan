@@ -16,7 +16,7 @@
 
 namespace rts {
 
-class Simulation;
+class AiPlayer;
 
 class AIManager {
 public:
@@ -27,7 +27,9 @@ public:
     const AiState& state() const { return state_; }
     AiState& state() { return state_; }
 
-    void set_simulation(Simulation* sim);
+    // Binds the manager to the match it plays in, as its player (ai_player.hpp): what it may ask
+    // and the orders it may give. It forgets what it remembered.
+    void set_player(AiPlayer* player);
     void set_faction_id(FactionId faction_id);
     // The same from a plain number. A number that names no side is refused, never wrapped into one.
     bool set_faction_index(int faction_index);
@@ -84,7 +86,7 @@ public:
     int port_repair_orders() const { return state_.port_repair_orders; }
 
 private:
-    Simulation* simulation_ = nullptr;
+    AiPlayer* player_ = nullptr;   // wiring, not state
     // The manager is a system: everything it remembers is in the state. It is bound to the
     // world's; one made by itself (as tests do) holds one for itself.
     std::unique_ptr<AiState> own_;

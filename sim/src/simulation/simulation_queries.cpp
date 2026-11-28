@@ -285,7 +285,7 @@ bool Simulation::is_intelligence_stale(EntityId entity) {
     return record && world_.run.tick - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
 }
 
-bool Simulation::get_unit_is_dead(EntityId entity) {
+bool Simulation::get_unit_is_dead(EntityId entity) const {
     auto* health = world_.components.get_component<Health>(entity);
     return health ? health->is_dead : true;
 }

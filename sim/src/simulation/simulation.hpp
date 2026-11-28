@@ -62,6 +62,8 @@
 #include "sighting_log.hpp"
 #include "radio_events.hpp"
 #include "ai/ai_manager.hpp"
+#include "ai/ai_player.hpp"
+#include "simulation/simulation_ai_player.hpp"
 #include "simulation/match_record.hpp"
 #include "production/requisition_manager.hpp"
 
@@ -311,7 +313,7 @@ public:
     bool get_aircraft_approach_pose(EntityId entity, Fixed& altitude, mow::sim::Angle& pitch, mow::sim::Angle& bank) const;
 
     bool get_unit_health(EntityId entity, Amount& current, Amount& max) const;
-    bool get_unit_is_dead(EntityId entity);
+    bool get_unit_is_dead(EntityId entity) const;
     bool apply_damage(EntityId entity, Amount damage);
     bool get_unit_faction_id(EntityId entity, FactionId& faction_id);
 
@@ -332,6 +334,8 @@ public:
      CommandManager& command_manager() { return world_.commands; }
      ComponentManager& component_manager() { return world_.components; }
      AIManager& ai_manager() { return *ai_manager_; }
+     // This match as a player sees and orders it: what an AIManager is bound to (ai/ai_player.hpp).
+     AiPlayer& ai_player() { return *ai_player_; }
      Terrain& terrain() { return world_.terrain; }
      const Terrain& terrain() const { return world_.terrain; }
      TerritorialControlManager& territorial_control() { return world_.territory; }
@@ -663,6 +667,7 @@ private:
     CombatManager combat_manager_{world_.combat, world_.projectiles};
     ProductionManager production_manager_{world_.production};
     RequisitionManager requisition_manager_{world_.requisitions};
+    std::unique_ptr<AiPlayer> ai_player_;
     std::unique_ptr<AIManager> ai_manager_;
     // The host: not part of a match.
     NetworkPort* network_ = nullptr;
