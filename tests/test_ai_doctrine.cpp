@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -75,7 +76,7 @@ struct Front {
     EntityId enemy_post = INVALID_ENTITY;
 
     explicit Front(const char* style = "balanced", const char* level = "normal") {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.ai_manager().set_doctrine(doctrine(style));
         simulation.ai_manager().set_difficulty(difficulty(level));
@@ -217,13 +218,13 @@ TEST(a_new_simulation_puts_the_ai_back_on_the_defaults) {
 
 TEST(the_balanced_style_keeps_the_briefings_wave_numbers) {
     Front front("balanced");
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 3, 2, 5);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 3, 2, 5);
     verify(front.ai().next_wave_size() == 3, "the first wave is the briefing's size");
 }
 
 TEST(a_style_with_its_own_waves_replaces_the_briefings) {
     Front front("swarm");
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 6, 4, 24);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 6, 4, 24);
     verify(front.ai().next_wave_size() == 4, "a swarm attacks with small waves");
     for (int unit = 0; unit < 4; ++unit) front.spawn_tank(static_cast<float>(unit) * 20.0f);
     front.run(25);
@@ -236,7 +237,7 @@ TEST(a_style_with_its_own_waves_replaces_the_briefings) {
 TEST(a_swarm_buys_its_cheapest_units_and_tech_its_strongest) {
     for (const char* style : {"swarm", "tech"}) {
         Front front(style);
-        front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
+        front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
         front.fund(20000.0f);
         front.run(20 * 90);
         const auto counts = front.fighters_by_type();
@@ -252,7 +253,7 @@ TEST(a_swarm_buys_its_cheapest_units_and_tech_its_strongest) {
 
 TEST(a_mixed_style_builds_every_fighting_unit) {
     Front front("turtle");
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
     front.fund(20000.0f);
     front.run(20 * 90);
     verify(front.fighters_by_type().size() == 3, "the turtle mixes tanks, assault vehicles and anti-air");
@@ -260,7 +261,7 @@ TEST(a_mixed_style_builds_every_fighting_unit) {
 
 TEST(a_turtle_keeps_a_home_guard_and_waits_until_it_has_found_the_enemy) {
     Front front("turtle");
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 6, 4, 24);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 6, 4, 24);
     std::vector<EntityId> tanks;
     for (int unit = 0; unit < 22; ++unit) tanks.push_back(front.spawn_tank(static_cast<float>(unit % 11) * 20.0f - 100.0f + (unit / 11) * 5.0f));
     front.run(20 * 5);
@@ -287,7 +288,7 @@ TEST(a_turtle_keeps_a_home_guard_and_waits_until_it_has_found_the_enemy) {
 TEST(an_easy_ai_takes_time_to_react_to_a_new_contact) {
     for (const char* level : {"normal", "easy"}) {
         Front front("balanced", level);
-        front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 100, 4, 200);
+        front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 100, 4, 200);
         front.spawn_tank(0.0f);
         front.run(20 * 4);
         // In sight of the command post, out of reach of any gun.
@@ -313,7 +314,7 @@ TEST(a_slow_commander_orders_only_so_many_units_at_a_time) {
     AIDifficulty limited = difficulty("normal");
     limited.orders_per_decision = 2;
     front.ai().set_difficulty(limited);
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 6, 4, 24);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 6, 4, 24);
     std::vector<EntityId> wave;
     for (int unit = 0; unit < 6; ++unit) wave.push_back(front.spawn_tank(static_cast<float>(unit) * 20.0f));
     const auto moving = [&] {
@@ -331,7 +332,7 @@ TEST(a_slow_commander_orders_only_so_many_units_at_a_time) {
 TEST(the_ai_orders_a_paid_paradrop_only_onto_ground_it_currently_watches) {
     Front front;
     front.simulation.set_forces_by_transport(true);
-    front.ai().configure_assault(-2000.0f, -1000.0f, 2000.0f, 4000.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-2000.0f), fx(-1000.0f), fx(2000.0f), fx(4000.0f), 100, 4, 200);
     front.fund(20000.0f);
     front.run(20);
     verify(front.ai().paradrops_ordered() == 0, "no blind paradrop before contact");
@@ -378,7 +379,7 @@ namespace {
 std::optional<Simulation::InboundForce> first_ai_drop(const char* style, float materials_per_scout_price) {
     Front front(style);
     front.simulation.set_forces_by_transport(true);
-    front.ai().configure_assault(-2000.0f, -1000.0f, 2000.0f, 4000.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-2000.0f), fx(-1000.0f), fx(2000.0f), fx(4000.0f), 100, 4, 200);
     front.fund(0.0f);
     front.run(20);
     const EntityId target = front.simulation.create_unit_with_type(0.0f, 750.0f, static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
@@ -427,7 +428,7 @@ struct RecordedBattle {
     // With forces_by_transport, ground forces arrive only at an airfield and
     // each side has a Field Engineer, as on Broken Strait.
     explicit RecordedBattle(bool ai_on, bool forces_by_transport = false) {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
         simulation.terrain().set_world_bounds(rts::to_fixed(40000.0f), rts::to_fixed(40000.0f));
         simulation.start();
@@ -436,7 +437,7 @@ struct RecordedBattle {
         player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
         enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, -15000.0f, -6500.0f);
         simulation.begin_match(player_post, enemy_post);
-        simulation.ai_manager().configure_assault(-19500.0f, -19000.0f, -5500.0f, 19000.0f, 6, 4, 24);
+        simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 6, 4, 24);
         for (int unit = 0; unit < 6; ++unit) {
             player_tanks.push_back(simulation.create_unit_with_type(-12500.0f + unit * 30.0f, -400.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
             simulation.create_unit_with_type(-15000.0f + unit * 30.0f, -6200.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);

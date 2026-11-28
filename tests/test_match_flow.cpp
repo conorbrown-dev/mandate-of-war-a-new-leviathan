@@ -8,6 +8,7 @@
 #include <limits>
 #include <utility>
 #include <vector>
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -37,7 +38,7 @@ struct MatchFront {
     EntityId enemy_post = INVALID_ENTITY;
 
     MatchFront() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
         enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, 0.0f, kFrontDistance);
@@ -63,7 +64,7 @@ struct MatchFront {
 
 TEST(ai_holds_units_at_home_until_a_wave_is_ready) {
     MatchFront front;
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 100, 4, 200);
     const EntityId waiting = front.spawn_enemy(0.0f);
     front.run(100);
     verify(front.ai().waves_launched() == 0, "a part-built wave stays home");
@@ -73,7 +74,7 @@ TEST(ai_holds_units_at_home_until_a_wave_is_ready) {
 
 TEST(ai_commits_a_whole_wave_and_grows_the_next_one) {
     MatchFront front;
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 3, 2, 5);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 3, 2, 5);
     const EntityId first = front.spawn_enemy(0.0f);
     const EntityId second = front.spawn_enemy(20.0f);
     const EntityId third = front.spawn_enemy(40.0f);
@@ -90,7 +91,7 @@ TEST(ai_commits_a_whole_wave_and_grows_the_next_one) {
 
 TEST(ai_reserves_defend_their_home_when_it_is_attacked) {
     MatchFront front;
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 100, 4, 200);
     const EntityId reserve = front.spawn_enemy(0.0f);
     const EntityId raider = front.simulation.create_unit_with_type(70.0f, kFrontDistance - 60.0f,
         UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
@@ -134,7 +135,7 @@ TEST(a_finished_match_keeps_its_first_result) {
 
 TEST(an_undefended_player_loses_to_the_waves) {
     MatchFront front;
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 3, 2, 8);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 3, 2, 8);
     for (int unit = 0; unit < 6; ++unit) front.spawn_enemy(static_cast<float>(unit) * 20.0f);
     for (int tick = 0; tick < 20 * 60 * 15 && front.simulation.match_result() == -1; ++tick) {
         front.simulation.step();
@@ -144,7 +145,7 @@ TEST(an_undefended_player_loses_to_the_waves) {
 
 TEST(ground_units_road_march_until_they_near_an_enemy) {
     Simulation simulation;
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.start();
     simulation.enable_ai(false);
     const EntityId tank = simulation.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
@@ -170,7 +171,7 @@ TEST(ground_units_road_march_until_they_near_an_enemy) {
 
 TEST(short_moves_stay_at_combat_speed) {
     Simulation simulation;
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.start();
     simulation.enable_ai(false);
     const EntityId tank = simulation.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
@@ -262,7 +263,7 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
 
 TEST(the_ai_finds_the_player_knowing_only_the_sector) {
     MatchFront front;
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 3, 2, 8);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 3, 2, 8);
     for (int unit = 0; unit < 6; ++unit) front.spawn_enemy(static_cast<float>(unit) * 20.0f);
     for (int tick = 0; tick < 20 * 60 * 15 && front.simulation.match_result() == -1; ++tick) {
         front.simulation.step();
@@ -363,7 +364,7 @@ struct RidgeField {
     EntityId enemy_post = INVALID_ENTITY;
 
     RidgeField() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
         simulation.terrain().set_world_bounds(rts::to_fixed(40000.0f), rts::to_fixed(40000.0f));
         simulation.start();
@@ -513,7 +514,7 @@ TEST(the_ai_only_knows_about_enemies_it_can_see) {
     simulation.enable_ai(true);
     const EntityId hidden = simulation.create_unit_with_type(9000.0f, 9000.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     simulation.stop_unit(hidden);
-    front.ai().configure_assault(-1500.0f, -500.0f, 1500.0f, 3500.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-1500.0f), fx(-500.0f), fx(1500.0f), fx(3500.0f), 100, 4, 200);
     front.run(100);
     const auto known = front.ai().get_enemy_units();
     verify(std::find(known.begin(), known.end(), hidden) == known.end(), "a unit nothing can see is unknown to the AI");
@@ -523,7 +524,7 @@ TEST(the_ai_only_knows_about_enemies_it_can_see) {
 TEST(the_ai_buys_scouts_and_keeps_them_moving) {
     MatchFront front;
     auto& simulation = front.simulation;
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
     const auto materials = [&] {
         const auto storage = simulation.production_manager().faction_storage(FactionId::MASS_WARFARE);
         return to_coord(simulation.production_manager().storages().at(storage).tactical.materials.current);
@@ -559,7 +560,7 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
 TEST(the_ai_sends_recon_flights_with_no_airfield_while_it_knows_nothing) {
     MatchFront front;
     auto& simulation = front.simulation;
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
     verify(!simulation.territorial_control_manager().has_active_installation(FactionId::MASS_WARFARE, InstallationType::AIRFIELD), "the AI has no airfield");
     front.run(20 * 150);
     verify(front.ai().recon_flights_ordered() >= 1, "the AI orders a recon flight");
@@ -569,7 +570,7 @@ TEST(the_ai_goes_to_where_it_last_saw_the_enemy) {
     MatchFront front;
     auto& simulation = front.simulation;
     simulation.enable_ai(false);
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 2, 2, 8);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 2, 2, 8);
     const EntityId first = front.spawn_enemy(0.0f);
     const EntityId second = front.spawn_enemy(20.0f);
     const EntityId intruder = simulation.create_unit_with_type(4000.0f, kFrontDistance, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
@@ -591,7 +592,7 @@ struct TransportFront {
     Simulation simulation;
     EntityId post = INVALID_ENTITY;
     TransportFront() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
         post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
@@ -690,7 +691,7 @@ struct TransportMatch {
         auto& simulation = front.simulation;
         simulation.set_forces_by_transport(true);
         simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
-        front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 6, 4, 24);
+        front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 6, 4, 24);
         if (!with_engineer) {
             for (const EntityId unit : simulation.get_entity_list()) {
                 if (simulation.is_construction_unit(unit)) simulation.apply_damage(unit, 1.0e6f);
@@ -725,7 +726,7 @@ TEST(the_ai_has_no_free_landing_site_under_the_transport_rule) {
 
 TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
     Simulation simulation;
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.start();
     simulation.enable_ai(false);
     const auto post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
@@ -1131,7 +1132,7 @@ struct AIFuelFront {
         simulation.set_ground_fuel_burn(true);
         simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(fuel));
         simulation.territorial_control_manager().add_installation(to_fixed(-2000.0f), to_fixed(kFrontDistance), InstallationType::AIRFIELD, FactionId::MASS_WARFARE);
-        front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
+        front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
     }
     float fuel() {
         const auto& production = simulation.production_manager();
@@ -1178,7 +1179,7 @@ TEST(the_ai_keeps_the_price_of_a_fuel_shipment_when_short_of_fuel) {
         simulation.set_ground_fuel_burn(true);
         // No airfield, so no shipment can be ordered: only the reserve holds the money.
         simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(350.0f), rts::to_amount(fuel));
-        front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 100, 4, 200);
+        front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
         front.run(20 * 60);
         const auto& production = simulation.production_manager();
         const Amount materials = production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current;
@@ -1217,7 +1218,7 @@ struct EffectsFight {
     Simulation simulation;
     EntityId shooter, victim;
     EffectsFight() {
-        simulation.configure_world_size(40000, 40000);
+        simulation.configure_world_size(fx(40000), fx(40000));
         simulation.start();
         simulation.enable_ai(false);
         auto player = simulation.create_faction_base(FactionId::ELITE_PRECISION, -10000, 0);
@@ -1365,7 +1366,7 @@ TEST(radar_respects_terrain_sensor_loss_and_reset) {
 
 TEST(a_wave_with_no_contact_searches_in_groups_on_different_ground) {
     MatchFront front;
-    front.ai().configure_assault(-6000.0f, -6000.0f, 6000.0f, 6000.0f, 3, 2, 12);
+    front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 3, 2, 12);
     std::vector<EntityId> wave;
     for (int unit = 0; unit < 6; ++unit) wave.push_back(front.spawn_enemy(static_cast<float>(unit) * 20.0f));
     front.run(20 * 60);
@@ -1386,13 +1387,13 @@ TEST(a_match_runs_and_the_ai_searches_at_every_supported_map_size) {
     for (const float size : {5000.0f, 10000.0f, 20000.0f, 40000.0f, 80000.0f}) {
         const float scale = size / 40000.0f;
         Simulation simulation;
-        simulation.configure_world_size(size, size);
+        simulation.configure_world_size(fx(size), fx(size));
         simulation.start();
         const EntityId player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f * scale, 0.0f);
         const EntityId enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, -15000.0f * scale, -6500.0f * scale);
         verify(player_post != INVALID_ENTITY && enemy_post != INVALID_ENTITY, "both command posts fit on the map");
         simulation.begin_match(player_post, enemy_post);
-        simulation.ai_manager().configure_assault(-19500.0f * scale, -19000.0f * scale, -5500.0f * scale, 19000.0f * scale, 3, 2, 8);
+        simulation.ai_manager().configure_assault(fx(-19500.0f * scale), fx(-19000.0f * scale), fx(-5500.0f * scale), fx(19000.0f * scale), 3, 2, 8);
         std::vector<EntityId> wave;
         for (int unit = 0; unit < 4; ++unit) {
             const EntityId id = simulation.create_unit_with_type(-15000.0f * scale + unit * 15.0f, -6500.0f * scale + 80.0f,
@@ -1418,8 +1419,8 @@ TEST(a_match_runs_and_the_ai_searches_at_every_supported_map_size) {
 TEST(a_public_road_is_real_it_is_kept_on_land_and_speeds_units_up) {
     const auto travel_ticks = [](bool with_road) {
         Simulation simulation;
-        simulation.configure_world_size(40000.0f, 40000.0f);
-        simulation.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        simulation.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
         simulation.start();
         if (with_road) {
             // Over open sea the road is refused; on the landmass it is accepted.

@@ -17,6 +17,7 @@
 #include "simulation/simulation.hpp"
 #include "simulation/terrain.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -156,7 +157,7 @@ std::vector<Job> earthworks_jobs(const std::string& terrain_path, std::uint8_t t
                                  const std::vector<std::pair<int, int>>& sites, bool step_through) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(kWorld, kWorld);
+    simulation.configure_world_size(fx(kWorld), fx(kWorld));
     simulation.enable_ai(false);
     const auto side = FactionId::ELITE_PRECISION;
     const EntityId post = simulation.create_faction_base(side, -19000.0f, -19000.0f);
@@ -266,7 +267,7 @@ int old_road_ticks(float sx, float sy, float ex, float ey) {
 TEST(a_road_of_any_length_is_finished_on_the_same_tick_as_before) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(kWorld, kWorld);
+    simulation.configure_world_size(fx(kWorld), fx(kWorld));
     simulation.enable_ai(false);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
     const EntityId post = simulation.create_faction_base(side, -19000.0f, -19000.0f);

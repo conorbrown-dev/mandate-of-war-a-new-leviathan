@@ -8,6 +8,7 @@
 
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
+#include "edge/numbers.hpp"
 #include "simulation/simulation.hpp"
 
 int main(int argc, char** argv) {
@@ -35,7 +36,7 @@ int main(int argc, char** argv) {
     std::printf("], \"buildings\": [");
     first = true;
     for (const auto& building : simulation.layout().buildings) {
-        std::printf("%s[%.2f, %.2f]", first ? "" : ", ", building.x, building.y);
+        std::printf("%s[%.2f, %.2f]", first ? "" : ", ", edge::to_float(building.x), edge::to_float(building.y));
         first = false;
     }
     std::printf("], \"building_count\": %zu, \"public_road_count\": %zu, \"feeder_count\": %u, \"power_nodes\": %zu, "

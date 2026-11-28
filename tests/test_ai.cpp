@@ -4,6 +4,7 @@
 #include "ecs/components/faction.hpp"
 #include <chrono>
 #include <limits>
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -323,7 +324,7 @@ TEST(ai_focus_ties_go_to_the_lowest_id_and_threats_at_the_defence_radius_count) 
         sim.create_unit_with_type(inside ? 60.0f : 60.001f, 80.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
         sim.ai_manager().set_doctrine(close_guard);
-        sim.ai_manager().configure_assault(-150.0f, -150.0f, 150.0f, 150.0f, 100, 4, 200);
+        sim.ai_manager().configure_assault(fx(-150.0f), fx(-150.0f), fx(150.0f), fx(150.0f), 100, 4, 200);
         sim.ai_manager().attack_enemy();
         require(sim.ai_manager().get_enemy_units().size() == 1, "the enemy is seen either way");
         require((last_order(sim, unit) >= 0) == inside, "only a threat within the radius calls the unit out");

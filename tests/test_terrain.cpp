@@ -5,6 +5,7 @@
 #include <fstream>
 #include <limits>
 #include "mow/sim/bytes.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 namespace {
@@ -138,7 +139,7 @@ TEST(structure_sites_sort_ground_into_direct_earthworks_and_refused) {
     const std::string path = write_stepped_terrain();
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.terrain().load_from_file(path);
 
     const auto direct = simulation.assess_structure_site(0, rts::to_fixed(-12000.0f), rts::to_fixed(0.0f));
@@ -155,7 +156,7 @@ TEST(structure_sites_sort_ground_into_direct_earthworks_and_refused) {
 TEST(structure_orders_reserve_direct_ground_before_construction) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12000.0f, 0.0f);
     verify(line != INVALID_ENTITY, "construction line exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
@@ -178,7 +179,7 @@ TEST(structure_orders_reserve_direct_ground_before_construction) {
 TEST(command_post_footprint_refuses_overlapping_construction) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     verify(line != INVALID_ENTITY, "command post exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
@@ -200,7 +201,7 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     const std::string path = write_stepped_terrain();
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.terrain().load_from_file(path);
     const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12000.0f, 0.0f);
     verify(line != INVALID_ENTITY, "faction base exists");

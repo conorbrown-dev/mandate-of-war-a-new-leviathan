@@ -68,3 +68,21 @@ TEST(the_host_edge_refuses_numbers_that_cannot_be_orders) {
     check(edge::fixed_from(-1.3e14).has_value() && !edge::fixed_from(-1.4e14).has_value(), "negative Fixed");
     check(edge::fixed_from(0.0) == Fixed::zero() && edge::fixed_from(-0.0) == Fixed::zero(), "zero is a number");
 }
+
+TEST(the_host_edge_rounds_down_and_up_as_to_fixed_floor_and_ceil_do) {
+    mow::sim::Pcg32 rng(24, 2);
+    for (int i = 0; i < 100000; ++i) {
+        const float value = (static_cast<float>(rng.bounded(80000001)) - 40000000.0f) / static_cast<float>(1 + i % 997);
+        const auto down = edge::fixed_floor_from(value), up = edge::fixed_ceil_from(value);
+        check(down && *down == to_fixed_floor(value), "rounded down");
+        check(up && *up == to_fixed_ceil(value), "rounded up");
+    }
+    // A hair below nothing is below it, and a hair above is above.
+    check(edge::fixed_floor_from(-1.0e-20)->raw() == -1 && edge::fixed_ceil_from(-1.0e-20)->raw() == 0, "below nothing");
+    check(edge::fixed_floor_from(1.0e-20)->raw() == 0 && edge::fixed_ceil_from(1.0e-20)->raw() == 1, "above nothing");
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+    for (const double bad : {nan, infinity, -infinity, 1.0e300, -1.0e300}) {
+        check(!edge::fixed_floor_from(bad).has_value() && !edge::fixed_ceil_from(bad).has_value(), "no Fixed");
+    }
+}

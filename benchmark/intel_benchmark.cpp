@@ -5,12 +5,13 @@
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+#include "../tests/fx.hpp"
 using namespace rts;
 int main(int argc, char** argv) {
     rts::content::install_file_host_io();
     try {
         const bool intel = argc < 2 || std::stoi(argv[1]) != 0;
-        Simulation sim; sim.configure_world_size(40000,40000); sim.start(); sim.enable_ai(false);
+        Simulation sim; sim.configure_world_size(fx(40000),fx(40000)); sim.start(); sim.enable_ai(false);
         const auto a=sim.create_faction_base(FactionId::ELITE_PRECISION,-10000,-10000);
         const auto b=sim.create_faction_base(FactionId::MASS_WARFARE,10000,10000);
         std::vector<EntityId> ids; std::vector<float> before;

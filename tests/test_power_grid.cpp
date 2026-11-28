@@ -3,6 +3,7 @@
 #include "test_framework.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
+#include "fx.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -41,7 +42,7 @@ struct PowerTheater {
     EntityId raider = INVALID_ENTITY;
 
     PowerTheater() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
         player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, -2000.0f, -500.0f);
@@ -96,7 +97,7 @@ TEST(power_reaches_each_side_through_an_unbroken_line_from_a_station) {
 
 TEST(a_side_with_no_grid_keeps_the_power_state_it_was_given) {
     Simulation simulation;
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.start();
     simulation.enable_ai(false);
     const EntityId base = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);

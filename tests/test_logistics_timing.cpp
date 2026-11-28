@@ -23,6 +23,7 @@
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using rts::edge::ms_of_ticks;
 
@@ -344,7 +345,7 @@ TEST(a_plane_turns_for_home_on_the_same_tick) {
     std::string got;
     for (const auto& start : starts) {
         Simulation simulation;
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
         const FactionId elite = FactionId::ELITE_PRECISION;
@@ -385,7 +386,7 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
     }
     for (const auto& start : starts) {
         Simulation simulation;
-        simulation.configure_world_size(4000.0f, 4000.0f);
+        simulation.configure_world_size(fx(4000.0f), fx(4000.0f));
         simulation.start();
         simulation.enable_ai(false);
         const EntityId field = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);

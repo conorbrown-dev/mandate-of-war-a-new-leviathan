@@ -981,8 +981,7 @@ public:
     }
 
     void configure_world_size(double width, double height) const {
-        rts::runtime_simulation()->configure_world_size(
-            static_cast<float>(width), static_cast<float>(height));
+        rts::bridge::configure_world_size(*rts::runtime_simulation(), width, height);
     }
 
     void skirmish_set_ai_enabled(bool enabled) {
@@ -990,12 +989,11 @@ public:
     }
 
     bool is_land_position(double x, double y) const {
-        return rts::runtime_simulation()->is_land_position(static_cast<float>(x), static_cast<float>(y));
+        return rts::bridge::is_land_position(*rts::runtime_simulation(), x, y);
     }
 
     void block_civilian_area(double x, double y, double radius) const {
-        rts::runtime_simulation()->block_civilian_area(
-            static_cast<float>(x), static_cast<float>(y), static_cast<float>(radius));
+        rts::bridge::block_civilian_area(*rts::runtime_simulation(), x, y, radius);
     }
 
     // Real time in, whole ticks out: the frame clock (src/bridge/frame_clock.hpp) owns the
@@ -1222,8 +1220,8 @@ public:
         const auto& layout = simulation->layout();
         PackedFloat32Array buildings;
         for (const auto& building : layout.buildings) {
-            buildings.append(building.x);
-            buildings.append(building.y);
+            buildings.append(rts::edge::to_float(building.x));
+            buildings.append(rts::edge::to_float(building.y));
             buildings.append(static_cast<float>(building.type));
             buildings.append(static_cast<float>(building.scale_permille));
             buildings.append(static_cast<float>(building.yaw_turns));

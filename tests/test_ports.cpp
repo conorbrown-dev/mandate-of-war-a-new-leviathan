@@ -2,6 +2,7 @@
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -27,8 +28,8 @@ struct PortTheater {
     EntityId enemy_post = INVALID_ENTITY;
 
     PortTheater() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
-        simulation.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        simulation.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
         simulation.start();
         simulation.set_forces_by_transport(true);
         player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
@@ -236,8 +237,8 @@ TEST(a_lane_shorter_than_a_metre_measures_to_a_point_short_of_the_nearest) {
 // as near to two takes the higher.
 TEST(equally_near_ports_are_chosen_in_a_fixed_order) {
     Simulation simulation;
-    simulation.configure_world_size(40000.0f, 40000.0f);
-    simulation.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+    simulation.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     simulation.start();
     simulation.enable_ai(false);
     simulation.set_forces_by_transport(true);
@@ -254,7 +255,7 @@ TEST(the_ai_sends_a_squad_to_take_a_port_and_holds_it) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     simulation.begin_match(theater.player_post, theater.enemy_post);
-    simulation.ai_manager().configure_assault(-19500.0f, -19000.0f, -5500.0f, 19000.0f, 3, 4, 200);
+    simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 3, 4, 200);
     // The first wave takes whatever is ready. Fresh units arriving after it has
     // gone are the army the AI can spare for a port.
     for (int unit = 0; unit < 4; ++unit) theater.tank(-15000.0f + unit * 12.0f, -6460.0f, FactionId::MASS_WARFARE);
@@ -275,7 +276,7 @@ TEST(the_ai_ships_forces_in_through_a_port_it_holds) {
     auto& simulation = theater.simulation;
     simulation.port_network().set_owner(kNeutralPort, 1);
     simulation.begin_match(theater.player_post, theater.enemy_post);
-    simulation.ai_manager().configure_assault(-19500.0f, -19000.0f, -5500.0f, 19000.0f, 100, 4, 200);
+    simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);
     int by_sea = 0;
     for (int tick = 0; tick < 20 * 120; ++tick) {
         simulation.step();
@@ -623,7 +624,7 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     simulation.port_network().mutable_port(kNeutralPort)->hp = to_amount(0.0f);
     const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 1200.0f, -4000.0f, static_cast<UnitType>(8), FactionId::MASS_WARFARE));
     simulation.stop_unit(engineer);
-    simulation.ai_manager().configure_assault(-19500.0f, -19000.0f, -5500.0f, 19000.0f, 100, 4, 200);
+    simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);
     // Not during the opening: the trip waits for the airfield, but the money is held.
     theater.run(20 * 60);
     verify(simulation.ai_manager().port_repair_orders() == 0, "the opening is left to the airfield");
@@ -649,7 +650,7 @@ TEST(the_ai_does_not_repair_a_port_it_does_not_hold) {
     simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f); // the player's port
     const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 1200.0f, 3000.0f, static_cast<UnitType>(8), FactionId::MASS_WARFARE));
     simulation.stop_unit(engineer);
-    simulation.ai_manager().configure_assault(-19500.0f, -19000.0f, -5500.0f, 19000.0f, 100, 4, 200);
+    simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);
     theater.run(20 * 200);
     verify(simulation.ai_manager().port_repair_orders() == 0, "the AI leaves the enemy's ruined port alone");
     verify(simulation.port_network().port(kHomePort)->destroyed, "it stays in ruins");

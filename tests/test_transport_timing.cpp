@@ -17,6 +17,7 @@
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -260,7 +261,7 @@ constexpr UnitType kScoutCar = static_cast<UnitType>(13);
 struct DropRange {
     Simulation simulation;
     DropRange() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
         const EntityId mine = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, -9000.0f);
@@ -349,7 +350,7 @@ TEST(a_whole_voyage_and_convoy_are_due_and_come_ashore_on_the_same_ticks) {
     const FactionId elite = FactionId::ELITE_PRECISION;
     yard.renew(elite);
     Simulation& simulation = yard.simulation;
-    simulation.configure_world_size(4000.0f, 4000.0f);
+    simulation.configure_world_size(fx(4000.0f), fx(4000.0f));
     yard.renew(elite);
     verify(simulation.add_port(1, Fixed::from_int(-600), Fixed::zero(), Fixed::from_int(-570), Fixed::zero(),
                Fixed::from_int(-570), Fixed::from_int(1500), static_cast<int>(elite)), "a port");

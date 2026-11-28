@@ -122,20 +122,20 @@ TEST(buildings_stand_on_land_and_keep_clear_of_roads_bases_sites_and_routes) {
         check(bare.simulation.is_land_position(building.x, building.y), "on land");
         check(building.type < definition.layout.building_types.size(), "a known building type");
         check(building.scale_permille >= 820 && building.scale_permille <= 1160, "scale within its range");
-        for (const auto& side : definition.sides) check(distance(building.x, building.y, side.spawn_x, side.spawn_y) >= 650.0f, "clear of a base");
-        for (const auto& site : definition.sites) check(distance(building.x, building.y, site.x, site.y) >= 650.0f, "clear of a site or depot");
-        for (const auto& port : definition.ports) check(distance(building.x, building.y, port.quay_x, port.quay_y) >= 650.0f, "clear of a port");
-        for (const auto& node : definition.power_nodes) check(distance(building.x, building.y, node.x, node.y) >= 650.0f, "clear of a power node");
+        for (const auto& side : definition.sides) check(distance(to_coord(building.x), to_coord(building.y), to_coord(side.spawn_x), to_coord(side.spawn_y)) >= 650.0f, "clear of a base");
+        for (const auto& site : definition.sites) check(distance(to_coord(building.x), to_coord(building.y), to_coord(site.x), to_coord(site.y)) >= 650.0f, "clear of a site or depot");
+        for (const auto& port : definition.ports) check(distance(to_coord(building.x), to_coord(building.y), to_coord(port.quay_x), to_coord(port.quay_y)) >= 650.0f, "clear of a port");
+        for (const auto& node : definition.power_nodes) check(distance(to_coord(building.x), to_coord(building.y), to_coord(node.x), to_coord(node.y)) >= 650.0f, "clear of a power node");
         for (const auto& route : definition.routes) {
-            const float length = distance(route.entry_x, route.entry_y, route.terminal_x, route.terminal_y);
+            const float length = distance(to_coord(route.entry_x), to_coord(route.entry_y), to_coord(route.terminal_x), to_coord(route.terminal_y));
             const int steps = std::max(1, static_cast<int>(std::ceil(length / 100.0f)));
             for (int step = 0; step <= steps; ++step) {
                 const float along = static_cast<float>(step) / static_cast<float>(steps);
-                check(distance(building.x, building.y, route.entry_x + (route.terminal_x - route.entry_x) * along,
-                               route.entry_y + (route.terminal_y - route.entry_y) * along) >= 160.0f, "clear of a transport route");
+                check(distance(to_coord(building.x), to_coord(building.y), to_coord(route.entry_x) + (to_coord(route.terminal_x) - to_coord(route.entry_x)) * along,
+                               to_coord(route.entry_y) + (to_coord(route.terminal_y) - to_coord(route.entry_y)) * along) >= 160.0f, "clear of a transport route");
             }
         }
-        for (const auto& point : roads) check(distance(building.x, building.y, point.first, point.second) >= 40.0f, "clear of a road");
+        for (const auto& point : roads) check(distance(to_coord(building.x), to_coord(building.y), point.first, point.second) >= 40.0f, "clear of a road");
     }
 }
 
@@ -149,7 +149,7 @@ TEST(buildings_block_the_ground_they_stand_on) {
     int blocked = 0;
     for (const GeneratedBuilding& building : buildings) {
         const auto& nav = with_layout.simulation.pathfinding();
-        if (!nav.is_walkable(nav.to_grid_x(grid_query(building.x)), nav.to_grid_y(grid_query(building.y)))) ++blocked;
+        if (!nav.is_walkable(nav.to_grid_x(building.x), nav.to_grid_y(building.y))) ++blocked;
     }
     check(blocked > static_cast<int>(buildings.size()) / 2, "most buildings sit on ground that units can no longer cross");
 }
@@ -173,11 +173,11 @@ TEST(a_village_cluster_draws_only_from_its_own_stream) {
     changed.layout.clusters.back().seed += 1;
     World other(changed);
     const auto far_from_it = [&moved](const GeneratedBuilding& b) {
-        return distance(b.x, b.y, moved.center_x, moved.center_y) > std::max(moved.spread_x, moved.spread_y) * 1.5f + 100.0f;
+        return distance(to_coord(b.x), to_coord(b.y), to_coord(moved.center_x), to_coord(moved.center_y)) > std::max(to_coord(moved.spread_x), to_coord(moved.spread_y)) * 1.5f + 100.0f;
     };
     std::vector<std::pair<float, float>> a, b;
-    for (const auto& building : base.simulation.layout().buildings) if (far_from_it(building)) a.push_back({building.x, building.y});
-    for (const auto& building : other.simulation.layout().buildings) if (far_from_it(building)) b.push_back({building.x, building.y});
+    for (const auto& building : base.simulation.layout().buildings) if (far_from_it(building)) a.push_back({to_coord(building.x), to_coord(building.y)});
+    for (const auto& building : other.simulation.layout().buildings) if (far_from_it(building)) b.push_back({to_coord(building.x), to_coord(building.y)});
     check(a == b && !a.empty(), "every other village is unchanged when one village's seed changes");
     check(base.simulation.layout().buildings.size() != 0, "(and there are villages)");
 }

@@ -22,6 +22,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "../tests/fx.hpp"
 
 using namespace rts;
 
@@ -127,7 +128,7 @@ void order(Simulation& simulation, const std::vector<Fielded>& force, const std:
 
 Outcome fight(const Army& first, const Army& second, float budget, float separation, int maximum_ticks) {
     Simulation simulation;
-    simulation.configure_world_size(6000.0f, 6000.0f);
+    simulation.configure_world_size(fx(6000.0f), fx(6000.0f));
     simulation.set_unit_cap_per_player(100000);
     simulation.enable_ai(false);
     simulation.start();

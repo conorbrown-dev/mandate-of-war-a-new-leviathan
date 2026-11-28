@@ -1,11 +1,14 @@
 #include "content/scenario_loader.hpp"
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <functional>
 
 #include "data/json_parser.hpp"
+#include "edge/numbers.hpp"
 #include "util/host_io.hpp"
 
 namespace rts::content {
@@ -30,6 +33,26 @@ struct Reader {
 
     void fail(const std::string& what) { if (error.empty()) error = what; }
 
+    // A length or a position is read at single precision first, as it always has been, and then taken
+    // to the nearest 1/65536. One that is not a number, or is beyond any map, refuses the scenario:
+    // there is no place to put in its stead.
+    float narrowed(double value, const char* key) {
+        // (Checked before the cut to single precision, which is undefined for a number too large for it.)
+        if (value > -1.0e12 && value < 1.0e12) return static_cast<float>(value);
+        fail(std::string("'") + key + "' is not a usable number of metres");
+        return 0.0f;
+    }
+    Fixed metres(float value, const char* key) {
+        if (const auto exact = edge::fixed_from(value)) return *exact;
+        fail(std::string("'") + key + "' is not a usable number of metres");
+        return Fixed::zero();
+    }
+    Fixed metres(double value, const char* key) { return metres(narrowed(value, key), key); }
+    // One number, multiplied by the map scale if asked.
+    Fixed length(const JsonValue& object, const char* key, double fallback, double factor = 1.0) {
+        return metres(number(object, key, fallback) * factor, key);
+    }
+
     double number(const JsonValue& object, const char* key, double fallback) {
         const auto value = object.get(key);
         if (!value) return fallback;
@@ -53,22 +76,30 @@ struct Reader {
         if (value->type() != JsonValue::Type::String) { fail(std::string("'") + key + "' must be a string"); return {}; }
         return value->as_string();
     }
-    // [x, y], scaled.
-    bool point(const JsonValue& object, const char* key, Coord& x, Coord& y, bool scaled = true) {
+    // [x, y] as the file writes them.
+    bool pair(const JsonValue& object, const char* key, double& x, double& y) {
         const auto value = object.get(key);
         if (!value || value->type() != JsonValue::Type::Array || value->array_size() != 2) {
             fail(std::string("'") + key + "' must be a pair [x, y]");
             return false;
         }
-        const auto& pair = value->as_array();
-        if (pair[0].type() != JsonValue::Type::Number || pair[1].type() != JsonValue::Type::Number) {
+        const auto& both = value->as_array();
+        if (both[0].type() != JsonValue::Type::Number || both[1].type() != JsonValue::Type::Number) {
             fail(std::string("'") + key + "' must hold numbers");
             return false;
         }
-        const double factor = scaled ? scale : 1.0;
-        x = static_cast<Coord>(pair[0].as_number() * factor);
-        y = static_cast<Coord>(pair[1].as_number() * factor);
+        x = both[0].as_number();
+        y = both[1].as_number();
         return true;
+    }
+    // [x, y] in metres, scaled.
+    bool point(const JsonValue& object, const char* key, Fixed& x, Fixed& y, bool scaled = true) {
+        double first = 0.0, second = 0.0;
+        if (!pair(object, key, first, second)) return false;
+        const double factor = scaled ? scale : 1.0;
+        x = metres(first * factor, key);
+        y = metres(second * factor, key);
+        return error.empty();
     }
     const std::vector<JsonValue>& list(const JsonValue& object, const char* key) {
         static const std::vector<JsonValue> none;
@@ -111,7 +142,7 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
     }
     const std::string terrain = r.text(*theater, "terrain");
     if (!terrain.empty()) out.terrain_path = beside(terrain).generic_string();
-    out.terrain_scale = static_cast<Coord>(r.number(*theater, "terrain_scale", 1.0) * scale);
+    out.terrain_scale = r.length(*theater, "terrain_scale", 1.0, scale);
 
     if (const auto economy = root.get("economy")) {
         if (const auto start = economy->get("start")) {
@@ -119,7 +150,7 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             out.start_fuel = amount_from_data(r.number(*start, "fuel", 0.0));
         }
         if (const auto reinforcements = economy->get("reinforcements")) {
-            out.reinforcement_zone_radius = static_cast<Coord>(r.number(*reinforcements, "zone_radius", 0.0));
+            out.reinforcement_zone_radius = r.length(*reinforcements, "zone_radius", 0.0);
         }
     }
 
@@ -132,8 +163,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
         r.point(entry, "spawn", side.spawn_x, side.spawn_y);
         if (const auto engineer = entry.get("engineer")) {
             side.engineer_type = r.integer(*engineer, "type", 8);
-            side.engineer_search.gate_offset_m = static_cast<Coord>(r.number(*engineer, "gate_offset_m", 31.0));
-            side.engineer_search.ring_step_m = static_cast<Coord>(r.number(*engineer, "ring_step_m", 500.0));
+            side.engineer_search.gate_offset_m = r.length(*engineer, "gate_offset_m", 31.0);
+            side.engineer_search.ring_step_m = r.length(*engineer, "ring_step_m", 500.0);
             side.engineer_search.rings = r.integer(*engineer, "rings", 8);
         }
         if (const auto ai = entry.get("ai")) {
@@ -146,10 +177,10 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
                     r.fail("'search_area' must hold four numbers");
                 } else {
                     const auto& box = area->as_array();
-                    side.assault.min_x = static_cast<Coord>(box[0].as_number() * scale);
-                    side.assault.min_y = static_cast<Coord>(box[1].as_number() * scale);
-                    side.assault.max_x = static_cast<Coord>(box[2].as_number() * scale);
-                    side.assault.max_y = static_cast<Coord>(box[3].as_number() * scale);
+                    side.assault.min_x = r.metres(box[0].as_number() * scale, "search_area");
+                    side.assault.min_y = r.metres(box[1].as_number() * scale, "search_area");
+                    side.assault.max_x = r.metres(box[2].as_number() * scale, "search_area");
+                    side.assault.max_y = r.metres(box[3].as_number() * scale, "search_area");
                 }
                 side.assault.first_wave = r.integer(*assault, "first_wave", 6);
                 side.assault.wave_growth = r.integer(*assault, "wave_growth", 4);
@@ -210,7 +241,7 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             if (kind != "materials" && kind != "fuel_depot") r.fail("a site's kind must be 'materials' or 'fuel_depot'");
             site.kind = kind == "fuel_depot" ? ScenarioSite::Kind::FUEL_DEPOT : ScenarioSite::Kind::MATERIALS;
             r.point(entry, "position", site.x, site.y);
-            site.amount = static_cast<Coord>(r.number(entry, "amount", 0.0));
+            site.amount = amount_from_data(r.number(entry, "amount", 0.0));
             site.owner = r.integer(entry, "owner", -1);
             out.sites.push_back(site);
         }
@@ -243,8 +274,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             line.owner = r.integer(entry, "owner", -1);
             for (const JsonValue& bend : r.list(entry, "via")) {
                 if (bend.type() != JsonValue::Type::Array || bend.array_size() != 2) { r.fail("a 'via' bend must be a pair"); continue; }
-                line.via.push_back(static_cast<Coord>(bend.as_array()[0].as_number() * scale));
-                line.via.push_back(static_cast<Coord>(bend.as_array()[1].as_number() * scale));
+                line.via.push_back(r.metres(bend.as_array()[0].as_number() * scale, "via"));
+                line.via.push_back(r.metres(bend.as_array()[1].as_number() * scale, "via"));
             }
             out.power_lines.push_back(line);
         }
@@ -257,47 +288,58 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
         LayoutDefinition& layout = out.layout;
         layout.present = true;
         layout.seed = static_cast<uint64_t>(r.number(file, "seed", 7700.0));
-        layout.map_scale = static_cast<Coord>(scale);
-        layout.map_size_km = static_cast<int>(out.world_width / 1000.0f + 0.5f);
+        // (A scale too large or too small for any map has already been refused with the places it scales.)
+        if (const auto exact = legacy::Single::from_bits(std::bit_cast<std::uint32_t>(r.narrowed(scale, "the map scale")))) {
+            layout.map_scale = *exact;
+        } else {
+            r.fail("the map scale is too small");
+        }
+        layout.map_size_km = static_cast<int>(rts::edge::to_float(out.world_width) / 1000.0f + 0.5f);
         if (const auto roads = file.get("roads")) {
             layout.road_neighbours = r.integer(*roads, "neighbours", 5);
-            layout.road_min_length_m = static_cast<Coord>(r.number(*roads, "min_length_m", 100.0));
-            layout.road_max_length_m = static_cast<Coord>(r.number(*roads, "max_length_m", 9000.0));
+            layout.road_min_length_m = r.length(*roads, "min_length_m", 100.0);
+            layout.road_max_length_m = r.length(*roads, "max_length_m", 9000.0);
             layout.road_extra_share_percent = r.integer(*roads, "extra_share_percent", 20);
-            layout.road_clearance_m = static_cast<Coord>(r.number(*roads, "clearance_m", 40.0));
+            layout.road_clearance_m = r.length(*roads, "clearance_m", 40.0);
         }
-        const auto pair_of = [&r](const JsonValue& object, const char* key, Coord& low, Coord& high) {
-            r.point(object, key, low, high, false);
+        // [low, high] as whole numbers, cut toward zero. A missing pair is refused, as any pair is.
+        const auto whole_pair = [&r](const JsonValue& object, const char* key, int& low, int& high) {
+            double first = 0.0, second = 0.0;
+            if (!r.pair(object, key, first, second)) return;
+            if (!(first > -1.0e9 && first < 1.0e9 && second > -1.0e9 && second < 1.0e9)) {
+                r.fail(std::string("'") + key + "' is out of range");
+                return;
+            }
+            low = static_cast<int>(first);
+            high = static_cast<int>(second);
         };
         if (const auto settlements = file.get("settlements")) {
             layout.settlements_per_km2_milli = r.integer(*settlements, "per_km2_milli", 12);
             layout.max_settlements = r.integer(*settlements, "max", 48);
-            layout.settlement_spacing_m = static_cast<Coord>(r.number(*settlements, "spacing_m", 1300.0));
-            layout.settlement_keep_clear_m = static_cast<Coord>(r.number(*settlements, "keep_clear_m", 1200.0));
+            layout.settlement_spacing_m = r.length(*settlements, "spacing_m", 1300.0);
+            layout.settlement_keep_clear_m = r.length(*settlements, "keep_clear_m", 1200.0);
             layout.landmass_edge_percent = r.integer(*settlements, "landmass_edge_percent", 92);
-            pair_of(*settlements, "spread_x", layout.spread_min_x, layout.spread_max_x);
-            pair_of(*settlements, "spread_y", layout.spread_min_y, layout.spread_max_y);
-            Coord low = 6, high = 24;
-            pair_of(*settlements, "count", low, high);
-            layout.count_min = static_cast<int>(low);
-            layout.count_max = static_cast<int>(high);
+            r.point(*settlements, "spread_x", layout.spread_min_x, layout.spread_max_x, false);
+            r.point(*settlements, "spread_y", layout.spread_min_y, layout.spread_max_y, false);
+            layout.count_min = 6;
+            layout.count_max = 24;
+            whole_pair(*settlements, "count", layout.count_min, layout.count_max);
             layout.first_generated_seed = static_cast<uint32_t>(r.integer(*settlements, "first_generated_seed", 9000));
         }
         if (const auto buildings = file.get("buildings")) {
-            layout.building_keep_clear_m = static_cast<Coord>(r.number(*buildings, "keep_clear_m", 650.0));
-            layout.corridor_keep_clear_m = static_cast<Coord>(r.number(*buildings, "corridor_keep_clear_m", 160.0));
-            layout.support_height_limit_m = static_cast<Coord>(r.number(*buildings, "support_height_limit_m", 12.0));
+            layout.building_keep_clear_m = r.length(*buildings, "keep_clear_m", 650.0);
+            layout.corridor_keep_clear_m = r.length(*buildings, "corridor_keep_clear_m", 160.0);
+            layout.support_height_limit_m = r.length(*buildings, "support_height_limit_m", 12.0);
             layout.block_radius_permille = r.integer(*buildings, "block_radius_permille", 320);
             layout.attempts_per_building = r.integer(*buildings, "attempts_per_building", 24);
-            Coord low = 820, high = 1160;
-            pair_of(*buildings, "scale_permille", low, high);
-            layout.scale_min_permille = static_cast<int>(low);
-            layout.scale_max_permille = static_cast<int>(high);
+            layout.scale_min_permille = 820;
+            layout.scale_max_permille = 1160;
+            whole_pair(*buildings, "scale_permille", layout.scale_min_permille, layout.scale_max_permille);
         }
         if (const auto feeders = file.get("feeders")) {
             layout.feeder_first_id = static_cast<uint32_t>(r.integer(*feeders, "first_id", 500));
-            layout.feeder_max_length_m = static_cast<Coord>(r.number(*feeders, "max_length_m", 5000.0));
-            layout.feeder_min_length_m = static_cast<Coord>(r.number(*feeders, "min_length_m", 60.0));
+            layout.feeder_max_length_m = r.length(*feeders, "max_length_m", 5000.0);
+            layout.feeder_min_length_m = r.length(*feeders, "min_length_m", 60.0);
         }
         const std::string towns_name = r.text(file, "settlements_file");
         if (!towns_name.empty()) {
@@ -311,19 +353,22 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
                     r.fail("a building size must be [x, y, z]");
                     continue;
                 }
-                type.size_x = static_cast<Coord>(size->as_array()[0].as_number());
-                type.size_y = static_cast<Coord>(size->as_array()[1].as_number());
-                type.size_z = static_cast<Coord>(size->as_array()[2].as_number());
+                type.size_x = r.metres(size->as_array()[0].as_number(), "size");
+                type.size_y = r.metres(size->as_array()[1].as_number(), "size");
+                type.size_z = r.metres(size->as_array()[2].as_number(), "size");
                 type.weight = r.integer(entry, "weight", 1);
                 layout.building_types.push_back(type);
             }
-            const Coord spread_scale = static_cast<Coord>(std::min(2.0, std::max(0.5, scale)));
+            const float spread_scale = static_cast<float>(std::min(2.0, std::max(0.5, scale)));
             for (const JsonValue& entry : r.list(towns, "clusters")) {
                 LayoutCluster cluster;
                 r.point(entry, "center", cluster.center_x, cluster.center_y);
-                r.point(entry, "spread", cluster.spread_x, cluster.spread_y, false);
-                cluster.spread_x *= spread_scale;
-                cluster.spread_y *= spread_scale;
+                // The spread is scaled in single precision before it is rounded, as it always has been.
+                double across = 0.0, down = 0.0;
+                if (r.pair(entry, "spread", across, down)) {
+                    cluster.spread_x = r.metres(r.narrowed(across, "spread") * spread_scale, "spread");
+                    cluster.spread_y = r.metres(r.narrowed(down, "spread") * spread_scale, "spread");
+                }
                 cluster.count = r.integer(entry, "count", 0);
                 cluster.seed = static_cast<uint32_t>(r.integer(entry, "seed", 1));
                 layout.clusters.push_back(cluster);

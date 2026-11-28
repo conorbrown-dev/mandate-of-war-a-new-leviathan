@@ -14,6 +14,7 @@
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -57,7 +58,7 @@ struct Trail {
 
 struct Theater {
     Simulation simulation;
-    explicit Theater(float size) { simulation.configure_world_size(size, size); }
+    explicit Theater(float size) { simulation.configure_world_size(fx(size), fx(size)); }
     ~Theater() { simulation.stop(); }
     EntityId renew() {
         simulation.reset();

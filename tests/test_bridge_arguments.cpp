@@ -83,3 +83,42 @@ TEST(a_player_sees_the_route_and_waypoints_of_its_own_units_only) {
     check(!simulation.may_see_orders(FactionId::ELITE_PRECISION, static_cast<EntityId>(unit + 1000)),
           "an unknown entity is nobody's");
 }
+
+// The theatre calls take the engine's doubles. A number that is none changes nothing: turned into
+// Fixed, "not a number" would be a zero, which is a size, a place and a reach.
+TEST(the_theatre_calls_refuse_numbers_that_are_none) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double endless = std::numeric_limits<double>::infinity();
+    {
+        Simulation simulation;
+        for (const double bad : {nan, endless, -endless, 1.0e300, 0.999, 0.0, -40000.0}) {
+            check(!configure_world_size(simulation, bad, 40000.0) && !configure_world_size(simulation, 40000.0, bad), "no size");
+        }
+        check(simulation.pathfinding().cell_extent() == Fixed::one(), "the theatre is as it was");
+        check(configure_world_size(simulation, 40000.0, 40000.0) && simulation.pathfinding().cell_extent() == Fixed::from_int(125),
+              "a size is taken");
+    }
+    Simulation simulation;
+    check(is_land_position(simulation, 0.0, 0.0), "land, with no water rules");
+    for (const double bad : {nan, endless, -endless, 1.0e300}) {
+        check(!is_land_position(simulation, bad, 0.0) && !is_land_position(simulation, 0.0, bad), "not a place");
+    }
+    const auto open_cells = [&simulation] {
+        int open = 0;
+        for (int y = 0; y < 320; ++y) {
+            for (int x = 0; x < 320; ++x) open += simulation.pathfinding().is_walkable(x, y) ? 1 : 0;
+        }
+        return open;
+    };
+    const int all = 320 * 320;
+    for (const double bad : {nan, endless, -endless, 1.0e300}) {
+        check(!block_civilian_area(simulation, bad, 0.5, 2.0) && !block_civilian_area(simulation, 0.5, bad, 2.0) &&
+                  !block_civilian_area(simulation, 0.5, 0.5, bad),
+              "refused");
+    }
+    // A radius a hair below nothing, which rounding up would make nothing.
+    check(!block_civilian_area(simulation, 0.5, 0.5, -1.0e-9) && !block_civilian_area(simulation, 0.5, 0.5, -1.0),
+          "a negative radius is refused");
+    check(open_cells() == all, "none of them closed a cell");
+    check(block_civilian_area(simulation, 0.5, 0.5, 0.0) && open_cells() == all - 1, "a radius of nothing closes the one cell");
+}

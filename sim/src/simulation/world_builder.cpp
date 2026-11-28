@@ -34,9 +34,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                                  east.center_x, east.center_y, east.width, east.height);
     if (!scenario.terrain_path.empty()) {
         try {
-            // (The scenario's scale is still Coord. One that is not a number is no scale.)
-            terrain_.load_from_file(scenario.terrain_path,
-                                    is_finite(scenario.terrain_scale) ? to_fixed(scenario.terrain_scale) : Fixed::zero());
+            terrain_.load_from_file(scenario.terrain_path, scenario.terrain_scale);
         } catch (const std::exception& problem) {
             return std::string("terrain could not be loaded: ") + problem.what();
         }
@@ -48,7 +46,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     for (size_t index = 0; index < 2; ++index) {
         const ScenarioSide& side = scenario.sides[index];
         const auto faction = static_cast<FactionId>(side.faction);
-        bases[index] = create_faction_base(faction, side.spawn_x, side.spawn_y);
+        bases[index] = create_faction_base(faction, to_coord(side.spawn_x), to_coord(side.spawn_y));
         if (bases[index] == INVALID_ENTITY) return "a faction base could not be placed at its spawn";
         world_summary_.faction[index] = side.faction;
         world_summary_.base[index] = bases[index];
@@ -57,16 +55,16 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         for (int ring = 0; ring <= search.rings && !placed; ++ring) {
             const int directions = ring == 0 ? 1 : 8;
             for (int step = 0; step < directions && !placed; ++step) {
-                Coord x = side.spawn_x, y = side.spawn_y;
+                Fixed x = side.spawn_x, y = side.spawn_y;
                 if (ring == 0) {
                     y += search.gate_offset_m;
                 } else {
-                    const Coord distance = static_cast<Coord>(ring) * search.ring_step_m;
-                    x += static_cast<Coord>(kSearchDirections[step][0]) * distance;
-                    y += static_cast<Coord>(kSearchDirections[step][1]) * distance;
+                    const Fixed distance = Fixed::from_int(ring) * search.ring_step_m;
+                    x += Fixed::from_int(kSearchDirections[step][0]) * distance;
+                    y += Fixed::from_int(kSearchDirections[step][1]) * distance;
                 }
-                if (!is_finite(x) || !is_finite(y) || !validate_engineer_placement(to_fixed(x), to_fixed(y))) continue;
-                const int engineer = create_unit_with_type(x, y, static_cast<UnitType>(side.engineer_type), faction);
+                if (!validate_engineer_placement(x, y)) continue;
+                const int engineer = create_unit_with_type(to_coord(x), to_coord(y), static_cast<UnitType>(side.engineer_type), faction);
                 if (engineer <= 0) return "an engineer could not be created";
                 world_summary_.engineer[index] = static_cast<uint32_t>(engineer);
                 placed = true;
@@ -85,10 +83,10 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         for (const ScenarioSite& site : scenario.sites) {
             if (site.kind != kind) continue;
             ResourceNode node{};
-            node.x = to_fixed(site.x);
-            node.y = to_fixed(site.y);
-            node.amount = to_amount(site.amount);
-            node.max_amount = to_amount(site.amount);
+            node.x = site.x;
+            node.y = site.y;
+            node.amount = site.amount;
+            node.max_amount = site.amount;
             node.type = kind == ScenarioSite::Kind::MATERIALS ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY;
             node.depleted = false;
             production_manager_.add_resource_node(site.id, node);
@@ -103,11 +101,10 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     // 5. Power grid: stations, junctions and loads, then the lines that join them.
     for (const ScenarioPowerNode& definition : scenario.power_nodes) {
         PowerNode node;
-        if (!is_finite(definition.x) || !is_finite(definition.y)) return "a power node was refused";
         node.id = definition.id;
         node.kind = static_cast<PowerNodeKind>(definition.kind);
-        node.x = to_fixed(definition.x);
-        node.y = to_fixed(definition.y);
+        node.x = definition.x;
+        node.y = definition.y;
         node.owner = definition.owner;
         node.output_mw = definition.output_mw;
         node.demand_mw = definition.demand_mw;
@@ -116,8 +113,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     for (const ScenarioPowerLine& definition : scenario.power_lines) {
         std::vector<std::array<Fixed, 2>> via;
         for (size_t index = 0; index + 1 < definition.via.size(); index += 2) {
-            if (!is_finite(definition.via[index]) || !is_finite(definition.via[index + 1])) return "a power line was refused";
-            via.push_back({to_fixed(definition.via[index]), to_fixed(definition.via[index + 1])});
+            via.push_back({definition.via[index], definition.via[index + 1]});
         }
         if (!power_grid_.add_line(definition.id, definition.from, definition.to, static_cast<PowerLineKind>(definition.kind),
                                   definition.owner, via)) {
@@ -127,9 +123,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
 
     // 6. Ports.
     for (const ScenarioPort& port : scenario.ports) {
-        const auto all_numbers = [](const auto&... at) { return (is_finite(at) && ...); };
-        if (!all_numbers(port.quay_x, port.quay_y, port.berth_x, port.berth_y, port.entry_x, port.entry_y) || !add_port(port.id, to_fixed(port.quay_x), to_fixed(port.quay_y), to_fixed(port.berth_x),
-                                  to_fixed(port.berth_y), to_fixed(port.entry_x), to_fixed(port.entry_y), port.owner)) {
+        if (!add_port(port.id, port.quay_x, port.quay_y, port.berth_x, port.berth_y, port.entry_x, port.entry_y, port.owner)) {
             return "a port was refused";
         }
     }
@@ -162,12 +156,8 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     if (scenario.forces_by_transport) {
         set_forces_by_transport(true);
         for (const ScenarioRoute& route : scenario.routes) {
-            // The scenario is read in Coord; an end that is not a number is no route.
-            if (!is_finite(route.entry_x) || !is_finite(route.entry_y) || !is_finite(route.terminal_x) ||
-                !is_finite(route.terminal_y) ||
-                !configure_transport_route(static_cast<FactionId>(route.faction), static_cast<GroundTransport>(route.mode),
-                                           to_fixed(route.entry_x), to_fixed(route.entry_y),
-                                           to_fixed(route.terminal_x), to_fixed(route.terminal_y))) {
+            if (!configure_transport_route(static_cast<FactionId>(route.faction), static_cast<GroundTransport>(route.mode),
+                                           route.entry_x, route.entry_y, route.terminal_x, route.terminal_y)) {
                 return "a transport route was refused";
             }
         }
@@ -177,8 +167,8 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
         ai_manager_->configure_assault(assault.min_x, assault.min_y, assault.max_x, assault.max_y,
                                        assault.first_wave, assault.wave_growth, assault.max_wave);
     }
-    if (scenario.reinforcement_zone_radius > 0 && is_finite(scenario.reinforcement_zone_radius)) {
-        delivery_rule_ = DeliveryRule{true, scenario.sides[0].faction, to_fixed(scenario.reinforcement_zone_radius)};
+    if (scenario.reinforcement_zone_radius > Fixed::zero()) {
+        delivery_rule_ = DeliveryRule{true, scenario.sides[0].faction, scenario.reinforcement_zone_radius};
     }
     world_summary_.built = true;
     return {};

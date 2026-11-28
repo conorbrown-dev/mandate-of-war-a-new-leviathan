@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "simulation/coord.hpp"
+#include "simulation/legacy_single.hpp"
 
 namespace rts {
 
@@ -15,13 +16,13 @@ namespace rts {
 
 struct LayoutBuildingType {
     std::string id;
-    Coord size_x = 0, size_y = 0, size_z = 0;   // metres; the footprint is x by z
+    Fixed size_x, size_y, size_z;   // metres; the footprint is x by z
     int weight = 1;                             // how often it comes up among the types
 };
 
 struct LayoutCluster {
-    Coord center_x = 0, center_y = 0;
-    Coord spread_x = 0, spread_y = 0;
+    Fixed center_x, center_y;
+    Fixed spread_x, spread_y;
     int count = 0;
     uint32_t seed = 1;
 };
@@ -30,39 +31,42 @@ struct LayoutDefinition {
     bool present = false;
     uint64_t seed = 7700;      // every random stream starts from this, the map size and its own number
     int map_size_km = 40;      // another map size is another layout
-    Coord map_scale = 1;       // the scenario's map-size option, for the few rules that depend on it
+    // The scenario's map-size option, for the few rules that depend on it. Single precision, as those
+    // rules take it: a scale such as 33/40 is no whole number of 65536ths, and the village spreads
+    // (cut to tenths of a metre, which sets what the stream draws next) turn on its last places.
+    legacy::Single map_scale = legacy::Single::from_int(1);
 
     // Public roads: each point is linked to its nearest neighbours by straight roads on
     // land; the shortest links that join separate groups are built, then some of the rest.
     int road_neighbours = 5;
-    Coord road_min_length_m = 100;
-    Coord road_max_length_m = 9000;
+    Fixed road_min_length_m = Fixed::from_int(100);
+    Fixed road_max_length_m = Fixed::from_int(9000);
     int road_extra_share_percent = 20;
-    Coord road_clearance_m = 40;   // buildings keep this far from a road
+    Fixed road_clearance_m = Fixed::from_int(40);   // buildings keep this far from a road
 
     // Villages added to the authored towns.
     int settlements_per_km2_milli = 12;
     int max_settlements = 48;
-    Coord settlement_spacing_m = 1300;
-    Coord settlement_keep_clear_m = 1200;   // from bases, sites, depots, ports, stations and routes
+    Fixed settlement_spacing_m = Fixed::from_int(1300);
+    Fixed settlement_keep_clear_m = Fixed::from_int(1200);   // from bases, sites, depots, ports, stations and routes
     int landmass_edge_percent = 92;         // how much of a landmass villages may use
-    Coord spread_min_x = 220, spread_max_x = 650;
-    Coord spread_min_y = 200, spread_max_y = 600;
+    Fixed spread_min_x = Fixed::from_int(220), spread_max_x = Fixed::from_int(650);
+    Fixed spread_min_y = Fixed::from_int(200), spread_max_y = Fixed::from_int(600);
     int count_min = 6, count_max = 24;
     uint32_t first_generated_seed = 9000;
 
     // Buildings.
-    Coord building_keep_clear_m = 650;      // from bases, sites, depots, ports and stations
-    Coord corridor_keep_clear_m = 160;      // from the transport routes
-    Coord support_height_limit_m = 12;      // the ground under a footprint may vary this much
+    Fixed building_keep_clear_m = Fixed::from_int(650);    // from bases, sites, depots, ports and stations
+    Fixed corridor_keep_clear_m = Fixed::from_int(160);    // from the transport routes
+    Fixed support_height_limit_m = Fixed::from_int(12);    // the ground under a footprint may vary this much
     int block_radius_permille = 320;        // blocked ground radius, of the larger footprint side
     int attempts_per_building = 24;
     int scale_min_permille = 820, scale_max_permille = 1160;
 
     // Power feeders: each village hangs off the nearest node of the grid by one line.
     uint32_t feeder_first_id = 500;
-    Coord feeder_max_length_m = 5000;
-    Coord feeder_min_length_m = 60;
+    Fixed feeder_max_length_m = Fixed::from_int(5000);
+    Fixed feeder_min_length_m = Fixed::from_int(60);
 
     std::vector<LayoutBuildingType> building_types;
     std::vector<LayoutCluster> clusters;   // the authored towns, already scaled
@@ -71,7 +75,7 @@ struct LayoutDefinition {
 // One generated civilian building, in the order it was placed. Scale and yaw are whole
 // numbers (permille, and 65536ths of a turn) so the list is exact and hashable.
 struct GeneratedBuilding {
-    Coord x = 0, y = 0;
+    Fixed x, y;
     uint8_t type = 0;
     uint16_t scale_permille = 1000;
     uint16_t yaw_turns = 0;

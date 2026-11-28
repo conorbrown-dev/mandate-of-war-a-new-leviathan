@@ -7,8 +7,10 @@
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "data/json_parser.hpp"
+#include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -37,11 +39,11 @@ std::vector<data::JsonValue> arr(const data::JsonValue& v, const char* key) { re
 void the_old_way(Simulation& s) {
     const auto src = read(kGodotScenarios + "commander_start_skirmish.json");
     const auto theater = *src.get("theater");
-    s.configure_world_size(f(*theater.get("width")), f(*theater.get("height")));
+    s.configure_world_size(fx(f(*theater.get("width"))), fx(f(*theater.get("height"))));
     const auto lands = arr(theater, "landmasses");
     const auto cx = [&](size_t i, const char* k, size_t j) { return pt(*lands[i].get(k), j); };
-    s.configure_theater_landmasses(cx(0, "center", 0), cx(0, "center", 1), cx(0, "size", 0), cx(0, "size", 1),
-                                   cx(1, "center", 0), cx(1, "center", 1), cx(1, "size", 0), cx(1, "size", 1));
+    s.configure_theater_landmasses(fx(cx(0, "center", 0)), fx(cx(0, "center", 1)), fx(cx(0, "size", 0)), fx(cx(0, "size", 1)),
+                                   fx(cx(1, "center", 0)), fx(cx(1, "center", 1)), fx(cx(1, "size", 0)), fx(cx(1, "size", 1)));
     s.terrain().load_from_file(kGodotScenarios + "terrain.json", rts::Fixed::one());
     s.start();
     // _setup_economy_for_player_1: overwritten again when the first base takes entity id 1.
@@ -147,7 +149,7 @@ void the_old_way(Simulation& s) {
         }
     }
     const auto area = arr(*src.get("ai")->get("assault"), "search_area");
-    s.ai_manager().configure_assault(f(area[0]), f(area[1]), f(area[2]), f(area[3]), 6, 4, 24);
+    s.ai_manager().configure_assault(fx(f(area[0])), fx(f(area[1])), fx(f(area[2])), fx(f(area[3])), 6, 4, 24);
 }
 
 ScenarioDefinition load(double scale = 1.0, bool with_layout = true) {
@@ -174,11 +176,12 @@ TEST(the_scenario_files_load_into_definition_structs) {
 
 TEST(a_map_scale_multiplies_every_position_and_size) {
     const auto base = load(1.0), half = load(0.5);
-    check(half.world_width == base.world_width * 0.5f && half.sides[0].spawn_x == base.sides[0].spawn_x * 0.5f, "world and spawns");
-    check(half.sites[0].x == base.sites[0].x * 0.5f && half.ports[0].quay_y == base.ports[0].quay_y * 0.5f, "sites and ports");
-    check(half.power_nodes[0].x == base.power_nodes[0].x * 0.5f && half.routes[0].entry_x == base.routes[0].entry_x * 0.5f, "grid and routes");
+    const auto halved = [](Fixed value) { return value / Fixed::from_int(2); };
+    check(half.world_width == halved(base.world_width) && half.sides[0].spawn_x == halved(base.sides[0].spawn_x), "world and spawns");
+    check(half.sites[0].x == halved(base.sites[0].x) && half.ports[0].quay_y == halved(base.ports[0].quay_y), "sites and ports");
+    check(half.power_nodes[0].x == halved(base.power_nodes[0].x) && half.routes[0].entry_x == halved(base.routes[0].entry_x), "grid and routes");
     check(half.sites[0].amount == base.sites[0].amount, "amounts do not scale");
-    check(half.terrain_scale == 0.5f, "the heights follow the scale");
+    check(half.terrain_scale == fx(0.5f), "the heights follow the scale");
 }
 
 TEST(a_bad_scenario_is_refused_with_a_reason) {
@@ -196,28 +199,74 @@ TEST(a_bad_scenario_is_refused_with_a_reason) {
     check(!t.build_world(no_land).empty(), "a scenario without its landmasses cannot be built");
 }
 
-// A position that is not a number must stop the build: turned into Fixed it would become a real
-// place (the edge of the number range, or the middle of the map).
-TEST(a_scenario_with_a_power_port_or_route_position_that_is_not_a_number_is_refused) {
-    const float bad[] = {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()};
-    for (const float value : bad) {
-        const auto refused = [](const ScenarioDefinition& definition) {
-            Simulation s;
-            return s.build_world(definition);
-        };
-        ScenarioDefinition node = load(1.0, false);
-        node.power_nodes.at(0).y = value;
-        check(refused(node) == "a power node was refused", "a power node");
-        ScenarioDefinition line = load(1.0, false);
-        line.power_lines.at(1).via.at(0) = value;
-        check(refused(line) == "a power line was refused", "a bend in a power line");
-        ScenarioDefinition port = load(1.0, false);
-        port.ports.at(0).berth_x = value;
-        check(refused(port) == "a port was refused", "a port");
-        ScenarioDefinition route = load(1.0, false);
-        route.routes.at(0).terminal_y = value;
-        check(refused(route) == "a transport route was refused", "a transport route");
+// The game's files with one piece of text changed in one of them, for as long as this lives.
+namespace {
+class EditedFiles : public HostIo {
+public:
+    EditedFiles(std::string file, std::string from, std::string to)
+        : file_(std::move(file)), from_(std::move(from)), to_(std::move(to)) {
+        content::install_file_host_io();
+        files_ = &host_io();
+        set_host_io(this);
     }
+    ~EditedFiles() override { set_host_io(files_); }
+    std::optional<std::string> read_text(const std::string& path) override {
+        auto text = files_->read_text(path);
+        if (text && path.size() >= file_.size() && path.compare(path.size() - file_.size(), file_.size(), file_) == 0) {
+            const size_t at = text->find(from_);
+            if (at != std::string::npos) {
+                text->replace(at, from_.size(), to_);
+                ++edits;
+            }
+        }
+        return text;
+    }
+    bool write_text(const std::string& path, const std::string& text) override { return files_->write_text(path, text); }
+    std::string data_path(const std::string& filename) override { return files_->data_path(filename); }
+    void log(const std::string& message) override { files_->log(message); }
+    int edits = 0;
+
+private:
+    HostIo* files_ = nullptr;
+    std::string file_, from_, to_;
+};
+}  // namespace
+
+// A position that is not a number must stop the match from starting: turned into Fixed it would
+// become a real place (the edge of the number range, or the middle of the map). A definition cannot
+// hold one, so the reader of the scenario files refuses it.
+TEST(a_scenario_with_a_number_that_is_no_place_on_any_map_is_refused) {
+    struct Edit { const char* file; const char* from; const char* to; };
+    const Edit edits[] = {
+        {"scenario.json", "\"size\": [40000, 40000]", "\"size\": [1e39, 40000]"},
+        {"scenario.json", "\"spawn\": [-12500, 0]", "\"spawn\": [-12500, -1e39]"},
+        {"scenario.json", "\"terrain_scale\": 1.0", "\"terrain_scale\": 1e39"},
+        {"scenario.json", "\"zone_radius\": 1200", "\"zone_radius\": 1e300"},
+        {"scenario.json", "\"berth\": [-5300, 11000]", "\"berth\": [1e20, 11000]"},
+        {"scenario.json", "\"terminal\": [-12150, 650]", "\"terminal\": [-12150, 1e39]"},
+        {"scenario.json", "-19500, -19000, -5500, 19000", "-19500, -19000, 1e39, 19000"},
+        {"sites.json", "\"position\": [", "\"position\": [1e39, 0], \"was\": ["},
+        {"layout.json", "\"max_length_m\": 9000", "\"max_length_m\": 1e39"},
+        {"layout.json", "\"spread_x\": [220, 650]", "\"spread_x\": [220, 1e39]"},
+        {"settlements.json", "\"spread\": [", "\"spread\": [1e39, 1], \"was\": ["},
+        {"power_grid.json", "\"position\": [", "\"position\": [0, 1e39], \"was\": ["},
+        // (A number too large even to be parsed leaves the file unread.)
+        {"scenario.json", "\"spawn\": [-12500, 0]", "\"spawn\": [-12500, 1e999]"},
+    };
+    for (const Edit& edit : edits) {
+        EditedFiles files(edit.file, edit.from, edit.to);
+        ScenarioDefinition definition;
+        const std::string problem = content::load_scenario(kScenario, definition);
+        check(files.edits > 0, (std::string("the text to change is in the file: ") + edit.from).c_str());
+        check(!problem.empty(), (std::string("refused: ") + edit.file + " " + edit.to).c_str());
+    }
+    ScenarioDefinition definition;
+    content::install_file_host_io();
+    check(!content::load_scenario(kScenario, definition, 1.0e30).empty(), "a scale that puts every place off any map");
+    check(!content::load_scenario(kScenario, definition, std::numeric_limits<double>::infinity()).empty() &&
+              !content::load_scenario(kScenario, definition, std::numeric_limits<double>::quiet_NaN()).empty(),
+          "a scale that is not a number");
+    check(content::load_scenario(kScenario, definition).empty(), "and unchanged it loads");
 }
 
 TEST(the_content_built_world_is_the_world_main_gd_used_to_build) {
@@ -265,7 +314,7 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INCOMING, "and stays under way");
     Simulation no_rule;
     ScenarioDefinition none = load(1.0, false);
-    none.reinforcement_zone_radius = 0;
+    none.reinforcement_zone_radius = Fixed::zero();
     check(no_rule.build_world(none).empty() && !no_rule.delivery_rule().enabled, "a scenario without a radius has no rule");
     no_rule.step();
     check(no_rule.reinforcement_delivery().state() == ReinforcementDeliveryState::INACTIVE, "and the delivery stays inactive");

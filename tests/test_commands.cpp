@@ -13,6 +13,7 @@
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/harvester.hpp"
 #include "ecs/components/resources.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 namespace {
@@ -474,9 +475,9 @@ TEST(commands_wheeled_tank_turns_while_advancing_not_by_pivoting) {
 
 TEST(theater_spawn_rules_keep_ground_units_out_of_water) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                   12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                   fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     check(s.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK,
                                   FactionId::ELITE_PRECISION) < 0,
@@ -492,9 +493,9 @@ TEST(theater_spawn_rules_keep_ground_units_out_of_water) {
 TEST(structure_placement_validates_land_footprint_and_boundaries) {
     Simulation s;
     s.terrain().load_from_file("godot/project/scenarios/terrain.json");
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                   12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                   fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     check(s.validate_structure_placement(0, rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)),
           "forward outpost accepts a clear land footprint");
@@ -512,9 +513,9 @@ TEST(structure_placement_validates_land_footprint_and_boundaries) {
 TEST(engineers_spawn_only_on_ground_suitable_for_construction) {
     Simulation s;
     s.terrain().load_from_file("godot/project/scenarios/terrain.json");
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                   12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                   fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     check(s.validate_engineer_placement(rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)),
           "engineer accepts a clear, level construction site");
@@ -543,9 +544,9 @@ TEST(engineers_spawn_only_on_ground_suitable_for_construction) {
 
 TEST(roads_validate_construct_and_apply_traversal_benefit) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                   12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                   fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     const auto base = s.create_faction_base(FactionId::INDUSTRIAL_EXPERIMENTAL, -17500.0f, -1500.0f);
     const auto engineer = static_cast<EntityId>(s.create_unit_with_type(
@@ -617,13 +618,13 @@ TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
 }
 TEST(civilian_area_blocks_ground_navigation) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                   12500.0f, 0.0f, 14000.0f, 38000.0f);
-    check(s.is_land_position(-12500.0f, 6000.0f), "civilian fixture begins on land");
-    s.block_civilian_area(-12500.0f, 6000.0f, 180.0f);
-    check(!s.is_land_position(-12500.0f, 6000.0f), "civilian structures block their navigation footprint");
-    check(s.is_land_position(-12500.0f, 9000.0f), "civilian blocking remains localized");
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                   fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
+    check(s.is_land_position(fx(-12500.0f), fx(6000.0f)), "civilian fixture begins on land");
+    s.block_civilian_area(fx(-12500.0f), fx(6000.0f), fx(180.0f));
+    check(!s.is_land_position(fx(-12500.0f), fx(6000.0f)), "civilian structures block their navigation footprint");
+    check(s.is_land_position(fx(-12500.0f), fx(9000.0f)), "civilian blocking remains localized");
 }
 
 TEST(commands_hidden_attack_and_visibility_loss) {
@@ -701,9 +702,9 @@ TEST(commands_retired_research_command_is_refused) {
 }
 TEST(commands_runway_aircraft_ferries_in_airborne_from_outside_theater) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                  12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                  fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, -15500.0f, 1000.0f);
     check(base != INVALID_ENTITY, "fighter ferry test creates its production line");
@@ -730,9 +731,9 @@ TEST(commands_runway_aircraft_ferries_in_airborne_from_outside_theater) {
 }
 TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                  12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                  fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     const float airfield_x = -15500.0f, airfield_y = 1000.0f;
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, airfield_x, airfield_y);
@@ -763,9 +764,9 @@ TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
     check(closest < 1.0f, "fighter rolls to rest on the main runway centre");
 }
 static EntityId landed_ferry_fighter(Simulation& s, float airfield_x, float airfield_y) {
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f,
-                                  12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f),
+                                  fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, airfield_x, airfield_y);
     s.territorial_control_manager().add_installation(
@@ -1054,7 +1055,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
 TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_main_runway) {
     for (const float sign : {-1.0f, 1.0f}) {
         Simulation s;
-        s.configure_world_size(40000.0f, 40000.0f);
+        s.configure_world_size(fx(40000.0f), fx(40000.0f));
         s.start();
         const float ax = -15500.0f, ay = sign * 1000.0f;
         const auto base = s.create_faction_base(FactionId::ELITE_PRECISION, ax, ay);
@@ -1114,7 +1115,7 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
 
 TEST(commands_multiple_fighters_taxi_to_distinct_apron_slots) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
     s.start();
     s.enable_ai(false);
     const float ax = -15500.0f, ay = 1000.0f;

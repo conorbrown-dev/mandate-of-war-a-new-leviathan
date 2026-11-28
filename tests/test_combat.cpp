@@ -9,6 +9,7 @@
 #include "spatial/spatial_grid.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/entity.hpp"
+#include "fx.hpp"
 
 namespace {
 rts::Fixed whole(int metres) { return rts::Fixed::from_int(metres); }
@@ -212,7 +213,7 @@ TEST(airborne_fighter_fires_at_ground_and_air_targets) {
     using namespace rts;
     for (const bool airborne_target : {false, true}) {
         Simulation sim;
-        sim.configure_world_size(40000.0f, 40000.0f);
+        sim.configure_world_size(fx(40000.0f), fx(40000.0f));
         sim.start();
         sim.enable_ai(false);
         const auto fighter = sim.create_unit_with_type(0.0f, 0.0f,

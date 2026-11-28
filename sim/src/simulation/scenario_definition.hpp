@@ -16,21 +16,21 @@ namespace rts {
 
 struct ScenarioLandmass {
     std::string id;
-    Coord center_x = 0, center_y = 0;
-    Coord width = 0, height = 0;
+    Fixed center_x, center_y;
+    Fixed width, height;
 };
 
 // Where an engineer first stands, found by search: just past the command post's gate,
 // then rings of candidates around the spawn, taking the first that accepts a construction
 // unit. The directions are in a fixed order, so the result is the same every time.
 struct ScenarioEngineerSearch {
-    Coord gate_offset_m = 31;   // south of the post: half its footprint plus 10 m
-    Coord ring_step_m = 500;
+    Fixed gate_offset_m = Fixed::from_int(31);   // south of the post: half its footprint plus 10 m
+    Fixed ring_step_m = Fixed::from_int(500);
     int rings = 8;
 };
 
 struct ScenarioAssault {
-    Coord min_x = 0, min_y = 0, max_x = 0, max_y = 0;   // the sector the briefing names
+    Fixed min_x, min_y, max_x, max_y;   // the sector the briefing names
     int first_wave = 6;
     int wave_growth = 4;
     int max_wave = 24;
@@ -39,7 +39,7 @@ struct ScenarioAssault {
 struct ScenarioSide {
     int faction = 0;
     bool is_ai = false;
-    Coord spawn_x = 0, spawn_y = 0;
+    Fixed spawn_x, spawn_y;
     int engineer_type = 8;
     ScenarioEngineerSearch engineer_search;
     std::string ai_doctrine;     // AI sides only; empty means the default style
@@ -52,30 +52,30 @@ struct ScenarioSite {
     enum class Kind : uint8_t { MATERIALS = 0, FUEL_DEPOT = 1 };
     uint32_t id = 0;
     Kind kind = Kind::MATERIALS;
-    Coord x = 0, y = 0;
-    Coord amount = 0;
+    Fixed x, y;
+    Amount amount;
     int owner = -1;   // who holds it when the match starts; -1 is nobody
 };
 
 struct ScenarioPort {
     uint32_t id = 0;
-    Coord quay_x = 0, quay_y = 0;
-    Coord berth_x = 0, berth_y = 0;
-    Coord entry_x = 0, entry_y = 0;
+    Fixed quay_x, quay_y;
+    Fixed berth_x, berth_y;
+    Fixed entry_x, entry_y;
     int owner = -1;
 };
 
 struct ScenarioRoute {
     int faction = 0;
     int mode = 1;   // 1 road, 2 rail
-    Coord entry_x = 0, entry_y = 0;
-    Coord terminal_x = 0, terminal_y = 0;
+    Fixed entry_x, entry_y;
+    Fixed terminal_x, terminal_y;
 };
 
 struct ScenarioPowerNode {
     uint32_t id = 0;
     int kind = 1;   // 0 station, 1 junction, 2 load
-    Coord x = 0, y = 0;
+    Fixed x, y;
     int owner = -1;
     Amount output_mw, demand_mw;
 };
@@ -85,7 +85,7 @@ struct ScenarioPowerLine {
     uint32_t from = 0, to = 0;
     int kind = 0;   // 0 wood, 1 steel
     int owner = -1;
-    std::vector<Coord> via;   // x, y pairs between the two nodes
+    std::vector<Fixed> via;   // x, y pairs between the two nodes
 };
 
 struct ScenarioVictory {
@@ -97,12 +97,12 @@ struct ScenarioVictory {
 
 struct ScenarioDefinition {
     std::string id;
-    Coord world_width = 0, world_height = 0;
+    Fixed world_width, world_height;
     std::vector<ScenarioLandmass> landmasses;     // exactly two today
     std::string terrain_path;                     // resolved by the loader; empty means flat
-    Coord terrain_scale = 1;
+    Fixed terrain_scale = Fixed::one();
     Amount start_materials, start_fuel;           // what each side begins with
-    Coord reinforcement_zone_radius = 0;          // the player's delivery zone once an airfield stands; 0 = none
+    Fixed reinforcement_zone_radius;          // the player's delivery zone once an airfield stands; 0 = none
     std::vector<ScenarioSide> sides;              // player first, then the AI
     std::vector<ScenarioSite> sites;
     std::vector<ScenarioPowerNode> power_nodes;

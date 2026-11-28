@@ -311,13 +311,15 @@ public:
 
     // Scenario setup may select a larger theater before a match starts. Keep
     // the default 320x320 world for existing simulations and tests.
-    void configure_world_size(Coord width, Coord height);
+    // Ignored unless both sides are at least a metre.
+    void configure_world_size(Fixed width, Fixed height);
     void configure_theater_landmasses(
-        Coord first_center_x, Coord first_center_y, Coord first_width, Coord first_height,
-        Coord second_center_x, Coord second_center_y, Coord second_width, Coord second_height);
-    bool is_land_position(Coord x, Coord y) const;
+        Fixed first_center_x, Fixed first_center_y, Fixed first_width, Fixed first_height,
+        Fixed second_center_x, Fixed second_center_y, Fixed second_width, Fixed second_height);
+    // A caller with a finer position than this rounds it down, so it never crosses a cell edge.
     bool is_land_position(Fixed x, Fixed y) const;
-    void block_civilian_area(Coord x, Coord y, Coord radius);
+    // Closes the ground within `radius` of a point on land. A negative radius closes nothing.
+    void block_civilian_area(Fixed x, Fixed y, Fixed radius);
     bool validate_structure_placement(uint8_t structure_type, Fixed x, Fixed y) const;
     bool structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y) const;
     StructureSite assess_structure_site(uint8_t structure_type, Fixed x, Fixed y, bool check_command_post = true, bool check_site_claims = true) const;
@@ -690,6 +692,8 @@ private:
     bool site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     bool command_post_site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     std::vector<SiteClaim> site_claims_;
+    // For orders and spawns whose positions are still Coord: not a number is not land.
+    bool is_land_at(Coord x, Coord y) const { return is_finite(x) && is_finite(y) && is_land_position(grid_query(x), grid_query(y)); }
     void refresh_contact_grid();
     bool near_enemy(Coord x, Coord y, FactionId faction) const;
     std::array<uint8_t, 128 * 128> contact_grid_{};
@@ -727,8 +731,8 @@ private:
     std::array<std::vector<std::array<Coord, 2>>, 3> radar_contacts_;
     bool vision_active_ = false;
     uint32_t vision_revision_ = 0;
-    Coord world_width_ = 0.0f;
-    Coord world_height_ = 0.0f;
+    Fixed world_width_;
+    Fixed world_height_;
     MatchRecord match_record_;
     std::vector<InputCommand> playback_;
     size_t playback_cursor_ = 0;

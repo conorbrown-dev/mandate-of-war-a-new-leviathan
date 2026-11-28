@@ -8,10 +8,12 @@
 #include <stdexcept>
 #include <string>
 
+#include "bridge/arguments.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "content/skirmish.hpp"
 #include "simulation/simulation.hpp"
+#include "fx.hpp"
 #include "test_framework.hpp"
 
 using namespace rts;
@@ -158,7 +160,7 @@ TEST(nav_grid_dimensions_at_sizes_that_do_and_do_not_divide) {
     std::string all;
     for (const Row& size : sizes) {
         Simulation simulation;
-        simulation.configure_world_size(size.width, size.height);
+        simulation.configure_world_size(fx(size.width), fx(size.height));
         const Pathfinding& grid = simulation.pathfinding();
         int columns = 0, rows = 0;
         while (columns < 2000 && grid.is_walkable(columns, 0)) ++columns;
@@ -179,11 +181,14 @@ TEST(grid_questions_about_a_position_round_it_down) {
     };
     Simulation simulation;
     // Land from x = 0 east, so the cells west of the line x = 0 are water.
-    simulation.configure_theater_landmasses(50.0f, 0.0f, 100.0f, 100.0f, -150.0f, 0.0f, 10.0f, 10.0f);
+    simulation.configure_theater_landmasses(fx(50.0f), fx(0.0f), fx(100.0f), fx(100.0f), fx(-150.0f), fx(0.0f), fx(10.0f), fx(10.0f));
     const float hair = -1.0e-20f;   // to the nearest 1/65536 this is 0, which is land
     check(to_fixed(hair) == Fixed::zero() && to_fixed_floor(hair) < Fixed::zero(), "the two roundings differ here");
-    check(simulation.is_land_position(0.0f, 0.5f), "on the line is land");
-    check(!simulation.is_land_position(hair, 0.5f), "a hair west of it is water");
+    // The host's question (src/bridge/arguments.hpp), which is where a number that is not Fixed yet arrives.
+    check(bridge::is_land_position(simulation, 0.0f, 0.5f), "on the line is land");
+    check(!bridge::is_land_position(simulation, hair, 0.5f), "a hair west of it is water");
+    check(!simulation.is_land_position(to_fixed_floor(hair), fx(0.5f)) && simulation.is_land_position(to_fixed(hair), fx(0.5f)),
+          "the simulation is asked about the cell the position was rounded down into");
     check(simulation.create_faction_base(FactionId::ELITE_PRECISION, hair, 0.5f) == INVALID_ENTITY, "no base on that water");
     check(simulation.create_unit_with_type(hair, 0.5f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) < 0,
           "no tank on that water");
@@ -192,14 +197,14 @@ TEST(grid_questions_about_a_position_round_it_down) {
     check(!simulation.queue_unit_move_with_route(static_cast<EntityId>(tank), hair, 0.5f, 5.0f, 0.5f), "no move onto the water");
     const float no_number = std::numeric_limits<float>::quiet_NaN();
     const float endless = std::numeric_limits<float>::infinity();
-    check(!simulation.is_land_position(no_number, 0.5f) && !simulation.is_land_position(5.0f, endless), "not a place");
+    check(!bridge::is_land_position(simulation, no_number, 0.5f) && !bridge::is_land_position(simulation, 5.0f, endless), "not a place");
 }
 
 // A civilian area with a radius that is no radius closes nothing: not even the cell it stands in.
 TEST(a_civilian_area_needs_a_real_radius) {
     const auto open_cells = [](float radius) {
         Simulation simulation;
-        simulation.block_civilian_area(0.5f, 0.5f, radius);
+        bridge::block_civilian_area(simulation, 0.5f, 0.5f, radius);
         int open = 0;
         for (int y = 0; y < 320; ++y) {
             for (int x = 0; x < 320; ++x) open += simulation.pathfinding().is_walkable(x, y) ? 1 : 0;

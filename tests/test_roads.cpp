@@ -12,6 +12,7 @@
 #include "simulation/off_road.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -70,7 +71,7 @@ TEST(wear_keeps_adding_up_however_much_has_built_up) {
 TEST(a_road_order_at_no_place_builds_nothing_rather_than_a_road_to_the_middle_of_the_map) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.enable_ai(false);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
     verify(simulation.create_faction_base(side, -17500.0f, -1500.0f) != INVALID_ENTITY, "a post");
@@ -107,7 +108,7 @@ TEST(a_road_may_climb_as_steeply_as_one_in_one_and_no_more) {
     for (const auto& [rise, allowed] : {std::pair<float, bool>{1.0f, true}, std::pair<float, bool>{1.015625f, false}}) {
         Simulation simulation;
         simulation.start();
-        simulation.configure_world_size(319.0f, 319.0f);
+        simulation.configure_world_size(fx(319.0f), fx(319.0f));
         simulation.terrain().load_from_file(ramp("road_ramp_terrain.json", rise));
         verify(simulation.validate_road_placement(Fixed::from_int(-50), Fixed::zero(), Fixed::from_int(50), Fixed::zero()) == allowed,
                allowed ? "one in one is allowed" : "steeper is not");

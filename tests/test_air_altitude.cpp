@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -145,7 +146,7 @@ TEST(stray_ground_fire_passes_under_strategic_recon) {
 // the flight plan (tests/test_match_flow.cpp).
 TEST(recon_plane_move_order_replots_its_flight) {
     Simulation s;
-    s.configure_world_size(8000.0f, 8000.0f);
+    s.configure_world_size(fx(8000.0f), fx(8000.0f));
     s.start();
     require(s.create_faction_base(FactionId::ELITE_PRECISION, 3000.0f, 3000.0f) != INVALID_ENTITY, "the command post is placed");
     require(s.order_unit(FactionId::ELITE_PRECISION, LONGSIGHT_RECON, 1000.0f, 1000.0f), "a recon flight is ordered");

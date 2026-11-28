@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "edge/numbers.hpp"
 #include "simulation/simulation.hpp"
 
 namespace rts::bridge {
@@ -55,6 +56,37 @@ inline std::optional<std::vector<EntityId>> formation_ids(std::span<const std::i
 inline std::optional<EntityId> target_id(std::int64_t id) {
     if (id <= 0 || id > std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
     return static_cast<EntityId>(id);
+}
+
+// The engine's numbers arrive as doubles and have always been taken at single precision. One that
+// is then not a number, or is infinite or beyond the number range, refuses the whole call: there is
+// no value to put in its place (a zero would be a place in the middle of the map).
+
+// Sizes the theatre. False, and nothing changes, for a side under a metre or not a number.
+inline bool configure_world_size(Simulation& simulation, double width, double height) {
+    const float across = static_cast<float>(width), down = static_cast<float>(height);
+    const auto fixed_across = edge::fixed_from(across), fixed_down = edge::fixed_from(down);
+    if (!fixed_across || !fixed_down || across < 1.0f || down < 1.0f) return false;
+    simulation.configure_world_size(*fixed_across, *fixed_down);
+    return true;
+}
+
+// Whether a unit could stand here. A place that is not a number is not land. The position is rounded
+// down, so that it never crosses the edge of a navigation cell.
+inline bool is_land_position(const Simulation& simulation, double x, double y) {
+    const auto at_x = edge::fixed_floor_from(static_cast<float>(x)), at_y = edge::fixed_floor_from(static_cast<float>(y));
+    return at_x && at_y && simulation.is_land_position(*at_x, *at_y);
+}
+
+// Closes the ground around a civilian building. The radius is rounded up, and one below nothing is
+// refused before that rounding (which would make a very small one nothing, and close a cell).
+inline bool block_civilian_area(Simulation& simulation, double x, double y, double radius) {
+    const float reach = static_cast<float>(radius);
+    const auto at_x = edge::fixed_floor_from(static_cast<float>(x)), at_y = edge::fixed_floor_from(static_cast<float>(y));
+    const auto fixed_reach = edge::fixed_ceil_from(reach);
+    if (!at_x || !at_y || !fixed_reach || reach < 0.0f) return false;
+    simulation.block_civilian_area(*at_x, *at_y, *fixed_reach);
+    return true;
 }
 
 using Points = std::vector<std::pair<Coord, Coord>>;

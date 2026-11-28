@@ -184,13 +184,12 @@ void AIManager::reset() {
     state_.enemy_sites.clear();
 }
 
-void AIManager::configure_assault(Coord min_x, Coord min_y, Coord max_x, Coord max_y, int first_wave, int wave_growth, int max_wave) {
-    if (!is_finite(min_x) || !is_finite(min_y) || !is_finite(max_x) || !is_finite(max_y) ||
-        max_x <= min_x || max_y <= min_y || first_wave <= 0 || wave_growth < 0 || max_wave < first_wave) return;
-    state_.area_min_x = to_fixed(min_x);
-    state_.area_min_y = to_fixed(min_y);
-    state_.area_max_x = to_fixed(max_x);
-    state_.area_max_y = to_fixed(max_y);
+void AIManager::configure_assault(Fixed min_x, Fixed min_y, Fixed max_x, Fixed max_y, int first_wave, int wave_growth, int max_wave) {
+    if (max_x <= min_x || max_y <= min_y || first_wave <= 0 || wave_growth < 0 || max_wave < first_wave) return;
+    state_.area_min_x = min_x;
+    state_.area_min_y = min_y;
+    state_.area_max_x = max_x;
+    state_.area_max_y = max_y;
     state_.sectors.clear();
     state_.scout_tasks.clear();
     state_.sweep_tasks.clear();

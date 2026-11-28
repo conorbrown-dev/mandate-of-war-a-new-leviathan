@@ -61,6 +61,21 @@ inline std::optional<mow::sim::Fixed> fixed_from(double value) {
     if (!raw) return std::nullopt;
     return mow::sim::Fixed::from_raw(*raw);
 }
+// The same, rounded toward minus infinity or plus infinity, for a position a grid is asked about
+// (it must not cross a cell edge) and for a reach that must not shrink. For a float these give what
+// to_fixed_floor and to_fixed_ceil give.
+inline std::optional<mow::sim::Fixed> fixed_floor_from(double value) {
+    const double scaled = value * 65536.0;
+    if (!(scaled > -9.0e18 && scaled < 9.0e18)) return std::nullopt;   // also false for NaN
+    auto raw = static_cast<std::int64_t>(scaled);
+    if (scaled < static_cast<double>(raw)) --raw;
+    return mow::sim::Fixed::from_raw(raw);
+}
+inline std::optional<mow::sim::Fixed> fixed_ceil_from(double value) {
+    const auto negated = fixed_floor_from(-value);
+    if (!negated) return std::nullopt;
+    return -*negated;
+}
 inline std::optional<mow::sim::Amount> amount_from(double value) {
     const auto raw = detail::scaled_raw(value, 1.0e6);
     if (!raw) return std::nullopt;

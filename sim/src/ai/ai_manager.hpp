@@ -51,7 +51,7 @@ public:
     // Each wave grows by wave_growth up to max_wave.
     // The rectangle is the sector the briefing names, which is all the player is
     // told too. The AI learns where the enemy is the same way: by seeing it.
-    void configure_assault(Coord min_x, Coord min_y, Coord max_x, Coord max_y, int first_wave, int wave_growth, int max_wave);
+    void configure_assault(Fixed min_x, Fixed min_y, Fixed max_x, Fixed max_y, int first_wave, int wave_growth, int max_wave);
     int waves_launched() const { return state_.waves_launched; }
     bool is_committed(EntityId unit) const { return state_.committed.contains(unit); }
     int scout_count() const;

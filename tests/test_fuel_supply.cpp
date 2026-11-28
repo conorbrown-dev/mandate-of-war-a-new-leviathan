@@ -2,6 +2,7 @@
 #include "shells.hpp"
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -22,7 +23,7 @@ struct FuelTheater {
     EntityId engineer = INVALID_ENTITY;
 
     FuelTheater() {
-        simulation.configure_world_size(40000.0f, 40000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
         player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, -2000.0f, 0.0f);

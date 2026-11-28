@@ -4,6 +4,7 @@
 
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -23,8 +24,8 @@ struct Camp {
     EntityId line = INVALID_ENTITY;
     Camp() {
         simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
-        simulation.configure_world_size(40000.0f, 40000.0f);
-        simulation.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        simulation.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
         simulation.start();
         simulation.enable_ai(false);
         simulation.create_faction_base(kSide, -17500.0f, -1500.0f);

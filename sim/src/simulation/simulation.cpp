@@ -289,7 +289,7 @@ Entity Simulation::create_unit(Coord x, Coord y) {
     if (!std::isfinite(x) || !std::isfinite(y)) {
         return Entity{};
     }
-    if (theater_water_rules_enabled_ && !is_land_position(x, y)) return Entity{};
+    if (theater_water_rules_enabled_ && !is_land_at(x, y)) return Entity{};
 
     Entity entity = entity_manager_.create_entity();
     logistics_manager_.clear_intelligence_memory(entity.id);
@@ -955,7 +955,7 @@ bool Simulation::unload_at_port(const InboundForce& force, const Port& port) {
         const Fixed reach = Fixed::from_int(25 + 8 * attempt);
         const Coord x = to_coord(port.x + mow::sim::cos(bearing) * reach);
         const Coord y = to_coord(port.y + mow::sim::sin(bearing) * reach);
-        if (!is_land_position(x, y)) continue;
+        if (!is_land_at(x, y)) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
     return false;
@@ -1076,7 +1076,7 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Coord
     if (!forces_by_transport_ || !needs_delivery(type) || !proto->second.airdrop) return "CANNOT BE AIRDROPPED";
     if (count < 1 || count > kMaxParadropStick) return "BAD STICK SIZE";
     if (!cargo_aircraft_type(faction)) return "NO CARGO AIRCRAFT";
-    if (!std::isfinite(x) || !std::isfinite(y) || !is_land_position(x, y) ||
+    if (!std::isfinite(x) || !std::isfinite(y) || !is_land_at(x, y) ||
         !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)))) return "NO DROP ZONE THERE";
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
     if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
@@ -1381,7 +1381,7 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         const Fixed reach = mow::sim::mul_div(kParadropScatterMeters, spread * tenths, 10000000);
         const Coord x = to_coord(force.drop_x + mow::sim::cos(bearing) * reach);
         const Coord y = to_coord(force.drop_y + mow::sim::sin(bearing) * reach);
-        if (!is_land_position(x, y) ||
+        if (!is_land_at(x, y) ||
             !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)))) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
@@ -1787,7 +1787,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         }
         const Coord install_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
         const Coord install_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
-        if (!is_land_position(install_x, install_y)) return false;
+        if (!is_land_at(install_x, install_y)) return false;
         return true;
     }
     if (unit && unit->speed <= Fixed::zero()) {
@@ -2628,7 +2628,7 @@ void Simulation::separate_ground_units() {
         // The cell of the spot as a unit would hold it: positions are still Coord.
         const Coord x = to_coord(fx), y = to_coord(fy);
         return pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y))) &&
-               is_land_position(x, y);
+               is_land_at(x, y);
     };
     // Whether a hull of this radius fits at a point: no other hull, nor spot
     // someone is driving to, within `slack` times contact. Returning home asks
@@ -3149,7 +3149,7 @@ void Simulation::economy_phase() {
         // Spawning is still in Coord.
         Coord spawn_x = to_coord(comp.x);
         Coord spawn_y = to_coord(comp.y);
-        if (theater_water_rules_enabled_ && !arriving_aircraft && !naval_unit && !is_land_position(spawn_x, spawn_y)) {
+        if (theater_water_rules_enabled_ && !arriving_aircraft && !naval_unit && !is_land_at(spawn_x, spawn_y)) {
             const auto line_id = production_manager_.faction_line(comp.faction_id);
             const auto line_it = production_manager_.production_lines().find(line_id);
             if (line_it != production_manager_.production_lines().end()) {
@@ -3333,9 +3333,9 @@ bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, 
 }
 
 void Simulation::configure_sight_grids() {
-    // (The world's sizes are still Coord. A theatre that was never sized is sight-mapped at 40 km.)
-    const Fixed width = world_width_ > 0 ? to_fixed(world_width_) : Fixed::from_int(40000);
-    const Fixed height = world_height_ > 0 ? to_fixed(world_height_) : Fixed::from_int(40000);
+    // (A theatre that was never sized is sight-mapped at 40 km.)
+    const Fixed width = world_width_ > Fixed::zero() ? world_width_ : Fixed::from_int(40000);
+    const Fixed height = world_height_ > Fixed::zero() ? world_height_ : Fixed::from_int(40000);
     vision_map_.configure(width, height);
     intel_map_.configure(width, height);
 }
@@ -4087,7 +4087,7 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
     const auto reachable = [&](Fixed fx, Fixed fy) {
         const Coord px = to_coord(fx), py = to_coord(fy);
         return navigation.is_walkable(navigation.to_grid_x(grid_query(px)), navigation.to_grid_y(grid_query(py))) &&
-            (!theater_water_rules_enabled_ || is_land_position(px, py));
+            (!theater_water_rules_enabled_ || is_land_at(px, py));
     };
     if (order == PowerOrder::CAPTURE_STATION) {
         const PowerNode* node = power_grid_.node(target);
@@ -4529,34 +4529,33 @@ void Simulation::destroy_unit(EntityId entity) {
 // ===== Faction Initialization =====
 
 
-void Simulation::configure_world_size(Coord width, Coord height) {
-    if (!std::isfinite(width) || !std::isfinite(height) || width < 1.0f || height < 1.0f) {
-        return;
-    }
+void Simulation::configure_world_size(Fixed width, Fixed height) {
+    if (width < Fixed::one() || height < Fixed::one()) return;
     world_width_ = width;
     world_height_ = height;
 
-    command_position_scale_ = std::max(width, height) > 327.0f ? 1.0f : INPUT_COMMAND_POSITION_SCALE;
+    command_position_scale_ = std::max(width, height) > Fixed::from_int(327) ? 1.0f : INPUT_COMMAND_POSITION_SCALE;
 
-    terrain_.set_world_bounds(to_fixed(width), to_fixed(height));
-    // Navigation stays at the 320 cell strategic resolution of the authored heightmap. The sizes
-    // are still Coord here; rounded up, so that no fraction of a metre is lost off a side.
-    const Pathfinding grid = Pathfinding::over_theater(to_fixed_ceil(width), to_fixed_ceil(height));
+    terrain_.set_world_bounds(width, height);
+    // Navigation stays at the 320 cell strategic resolution of the authored heightmap.
+    const Pathfinding grid = Pathfinding::over_theater(width, height);
     pathfinding_ = grid;
     naval_pathfinding_ = grid;
     air_pathfinding_ = grid;
 }
 
 void Simulation::configure_theater_landmasses(
-    Coord first_center_x, Coord first_center_y, Coord first_width, Coord first_height,
-    Coord second_center_x, Coord second_center_y, Coord second_width, Coord second_height) {
-    auto inside = [](Coord x, Coord y, Coord cx, Coord cy, Coord width, Coord height) {
-        return std::abs(x - cx) <= width * 0.5f && std::abs(y - cy) <= height * 0.5f;
+    Fixed first_center_x, Fixed first_center_y, Fixed first_width, Fixed first_height,
+    Fixed second_center_x, Fixed second_center_y, Fixed second_width, Fixed second_height) {
+    // Twice the offset against the whole side, so that no half is ever rounded. On the edge is inside.
+    auto inside = [](Fixed x, Fixed y, Fixed cx, Fixed cy, Fixed width, Fixed height) {
+        const Fixed dx = mow::sim::abs(x - cx), dy = mow::sim::abs(y - cy);
+        return dx + dx <= width && dy + dy <= height;
     };
     for (int y = 0; y < 320; ++y) {
         for (int x = 0; x < 320; ++x) {
-            const Coord world_x = to_coord(pathfinding_.to_world_x(x));
-            const Coord world_y = to_coord(pathfinding_.to_world_y(y));
+            const Fixed world_x = pathfinding_.to_world_x(x);
+            const Fixed world_y = pathfinding_.to_world_y(y);
             const bool land = inside(world_x, world_y, first_center_x, first_center_y, first_width, first_height) ||
                 inside(world_x, world_y, second_center_x, second_center_y, second_width, second_height);
             pathfinding_.set_cell(x, y, land);
@@ -4566,20 +4565,14 @@ void Simulation::configure_theater_landmasses(
     theater_water_rules_enabled_ = true;
 }
 
-bool Simulation::is_land_position(Coord x, Coord y) const {
-    if (!std::isfinite(x) || !std::isfinite(y)) return false;
-    if (!theater_water_rules_enabled_) return true;
-    return pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)));
-}
-
 bool Simulation::is_land_position(Fixed x, Fixed y) const {
     if (!theater_water_rules_enabled_) return true;
     return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
 }
 
-void Simulation::block_civilian_area(Coord x, Coord y, Coord radius) {
-    if (!is_land_position(x, y) || !is_finite(radius) || radius < 0) return;
-    pathfinding_.block_world_area(grid_query(x), grid_query(y), to_fixed_ceil(radius));
+void Simulation::block_civilian_area(Fixed x, Fixed y, Fixed radius) {
+    if (!is_land_position(x, y) || radius < Fixed::zero()) return;
+    pathfinding_.block_world_area(x, y, radius);
 }
 
 bool Simulation::site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const {

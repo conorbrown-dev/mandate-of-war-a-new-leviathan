@@ -3,6 +3,7 @@
 
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -14,8 +15,8 @@ void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reas
 
 void theatre(Simulation& s) {
     s.terrain().load_from_file("godot/project/scenarios/terrain.json");
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     s.enable_ai(false);
 }
@@ -103,7 +104,7 @@ TEST(a_site_order_destroys_only_a_site_in_reach) {
 
 TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);  // command positions are int16 at a scale chosen from the world size
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));  // command positions are int16 at a scale chosen from the world size
     s.start();
     s.enable_ai(false);
     s.create_faction_base(FactionId::ELITE_PRECISION, -100.0f, 0.0f);
@@ -183,7 +184,7 @@ TEST(a_unit_ordered_by_transport_is_paid_for_and_inbound_after_the_next_tick) {
 
 TEST(the_simulation_keeps_the_players_last_known_record_of_enemies_itself) {
     const auto setup = [](Simulation& s, bool tracking) {
-        s.configure_world_size(40000.0f, 40000.0f);
+        s.configure_world_size(fx(40000.0f), fx(40000.0f));
         s.start();
         s.enable_ai(false);
         s.track_player_intelligence(FactionId::ELITE_PRECISION, tracking);

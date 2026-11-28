@@ -10,6 +10,7 @@
 #include "map/heightfield_file.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -41,7 +42,7 @@ struct HalfSlope {
         write_heightfield(path, 320, 320, data);
         simulation.start();
         simulation.enable_ai(false);
-        simulation.configure_world_size(319.0f, 319.0f);
+        simulation.configure_world_size(fx(319.0f), fx(319.0f));
         post = simulation.create_faction_base(kSide, -120.0f, -120.0f);
         simulation.terrain().load_from_file(path);
         fill(simulation, post);
@@ -80,7 +81,7 @@ TEST(a_structure_order_at_no_place_is_refused_not_moved_to_the_middle_of_the_map
     Simulation simulation;
     simulation.start();
     simulation.enable_ai(false);
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     const EntityId post = simulation.create_faction_base(kSide, -12000.0f, 0.0f);
     fill(simulation, post);
     verify(simulation.validate_structure_placement(0, Fixed::zero(), Fixed::zero()), "the middle of the map would take it");
@@ -98,7 +99,7 @@ TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_fro
     Simulation simulation;
     simulation.start();
     simulation.enable_ai(false);
-    simulation.configure_world_size(40000.0f, 40000.0f);   // 125 m navigation cells
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));   // 125 m navigation cells
     const EntityId post = simulation.create_faction_base(kSide, -17500.0f, -1500.0f);
     fill(simulation, post);
     const auto engineer = static_cast<EntityId>(
@@ -127,7 +128,7 @@ TEST(a_unit_caught_inside_a_finished_building_leaves_by_the_nearest_side_the_fir
     Simulation simulation;
     simulation.start();
     simulation.enable_ai(false);
-    simulation.configure_world_size(40000.0f, 40000.0f);
+    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     const EntityId post = simulation.create_faction_base(kSide, -12000.0f, 0.0f);
     fill(simulation, post);
     verify(simulation.queue_structure(post, kSide, 0, Fixed::from_int(1000), Fixed::zero()), "an outpost is queued");

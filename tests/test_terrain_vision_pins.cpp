@@ -21,6 +21,7 @@
 #include "mow/sim/bytes.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -56,8 +57,8 @@ std::string heights_of(const Terrain& terrain) {
 std::string layout_of(const Simulation& simulation) {
     Digest digest;
     for (const GeneratedBuilding& building : simulation.layout().buildings) {
-        digest.add(building.x);
-        digest.add(building.y);
+        digest.add(to_coord(building.x));
+        digest.add(to_coord(building.y));
         digest.add(static_cast<std::uint64_t>(building.type));
     }
     for (const auto& road : simulation.road_network().segments()) {
@@ -129,7 +130,7 @@ TEST(every_shipped_heightfield_is_stored_as_the_same_heights_at_every_scale) {
     for (const Odd& row : odd) {
         ScenarioDefinition definition = broken_strait(1.0);
         definition.terrain_path = row.file;
-        definition.terrain_scale = row.scale;
+        definition.terrain_scale = fx(row.scale);
         definition.layout.present = false;
         Simulation simulation;
         build(simulation, definition);
@@ -140,9 +141,11 @@ TEST(every_shipped_heightfield_is_stored_as_the_same_heights_at_every_scale) {
 }
 
 TEST(a_terrain_height_scale_that_is_no_scale_is_refused) {
-    for (const float bad : {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+    // (A definition cannot hold a scale that is not a number: the reader of the files refuses one,
+    // tests/test_world_builder.cpp.)
+    for (const float bad : {0.0f, -1.0f}) {
         ScenarioDefinition definition = broken_strait(1.0);
-        definition.terrain_scale = bad;
+        definition.terrain_scale = fx(bad);
         definition.layout.present = false;
         Simulation simulation;
         require(!simulation.build_world(definition).empty(), "a bad scale built a world: " + std::to_string(bad));
@@ -209,7 +212,7 @@ TEST(sight_questions_about_a_position_round_it_down) {
     Simulation simulation;
     simulation.start();
     simulation.enable_ai(false);
-    simulation.configure_world_size(8000.0f, 8000.0f);
+    simulation.configure_world_size(fx(8000.0f), fx(8000.0f));
     const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 400.0f, 50.0f);
     const EntityId other = simulation.create_faction_base(FactionId::MASS_WARFARE, -3000.0f, -3000.0f);
     require(post != INVALID_ENTITY && other != INVALID_ENTITY, "two command posts");
@@ -252,7 +255,7 @@ TEST(earthworks_at_places_no_binary_fraction_holds_leave_the_same_ground) {
         Simulation simulation;
         simulation.start();
         simulation.enable_ai(false);
-        simulation.configure_world_size(319.0f, 319.0f);
+        simulation.configure_world_size(fx(319.0f), fx(319.0f));
         const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -120.0f, 120.0f);
         simulation.terrain().load_from_file(path);
         auto& store = simulation.production_manager().storages().at(post).tactical;

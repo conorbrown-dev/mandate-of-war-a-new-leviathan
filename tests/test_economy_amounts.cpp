@@ -15,6 +15,7 @@
 #include "simulation/simulation.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -29,7 +30,7 @@ struct Drive {
 // One engineering vehicle drives for ten minutes with this much fuel in its side's store.
 Drive drive_with(int fuel_in_store) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
     s.start();
     s.enable_ai(false);
     s.set_ground_fuel_burn(true);
@@ -56,7 +57,7 @@ TEST(driving_costs_the_same_fuel_however_full_the_store_is) {
 // into its table of burn rates and read the memory before the table.
 TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
     s.start();
     s.enable_ai(false);
     s.set_ground_fuel_burn(true);
@@ -73,8 +74,8 @@ TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
 
 TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
     Simulation s;
-    s.configure_world_size(40000.0f, 40000.0f);
-    s.configure_theater_landmasses(-12500.0f, 0.0f, 14000.0f, 38000.0f, 12500.0f, 0.0f, 14000.0f, 38000.0f);
+    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
     s.enable_ai(false);
     const auto side = FactionId::ELITE_PRECISION;

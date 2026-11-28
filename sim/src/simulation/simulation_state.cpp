@@ -49,8 +49,8 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.u8(static_cast<uint8_t>(intelligence_observer_));
     put_f32(out, command_position_scale_);
     out.boolean(theater_water_rules_enabled_);
-    put_f32(out, world_width_);
-    put_f32(out, world_height_);
+    put_fixed(out, world_width_);
+    put_fixed(out, world_height_);
 
     // Who exists and what they are worth.
     entity_manager_.write(out);
@@ -165,7 +165,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     put_fixed(out, delivery_rule_.radius);
     out.u32(static_cast<uint32_t>(layout_.buildings.size()));
     for (const GeneratedBuilding& building : layout_.buildings) {
-        put_f32(out, building.x); put_f32(out, building.y);
+        put_fixed(out, building.x); put_fixed(out, building.y);
         out.u8(building.type);
         out.u16(building.scale_permille);
         out.u16(building.yaw_turns);
@@ -344,8 +344,8 @@ bool Simulation::read_state_fields(ByteReader& in) {
     if (!get_faction(in, intelligence_observer_)) return fail();
     command_position_scale_ = get_f32(in);
     theater_water_rules_enabled_ = in.boolean();
-    world_width_ = get_f32(in);
-    world_height_ = get_f32(in);
+    world_width_ = get_fixed(in);
+    world_height_ = get_fixed(in);
 
     // Who exists and what they are worth.
     stage = "entities";
@@ -486,10 +486,10 @@ bool Simulation::read_state_fields(ByteReader& in) {
     delivery_rule_.faction = in.i32();
     delivery_rule_.radius = get_fixed(in);
     const uint32_t buildings = in.u32();
-    if (!plausible(in, buildings, 13)) return fail();
+    if (!plausible(in, buildings, 21)) return fail();
     for (uint32_t i = 0; i < buildings; ++i) {
         GeneratedBuilding building;
-        building.x = get_f32(in); building.y = get_f32(in);
+        building.x = get_fixed(in); building.y = get_fixed(in);
         building.type = in.u8();
         building.scale_permille = in.u16();
         building.yaw_turns = in.u16();
