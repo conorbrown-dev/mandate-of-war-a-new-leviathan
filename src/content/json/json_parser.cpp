@@ -135,6 +135,7 @@ static std::optional<JsonValue> parse_object(const std::string& json, size_t& po
         auto key_opt = parse_string(json, pos);
         if (!key_opt) return std::nullopt;
         
+        skip_whitespace(json, pos);
         if (!match(json, pos, ':')) return std::nullopt;
         
         auto value_opt = parse_value(json, pos);

@@ -13,6 +13,7 @@
 #include <string>
 
 #include "content/json/decimal.hpp"
+#include "content/json/json_parser.hpp"
 #include "fx.hpp"
 #include "simulation/number_types.hpp"
 #include "test_framework.hpp"
@@ -243,5 +244,12 @@ TEST(data_numbers_agree_with_floating_point_on_random_decimals) {
         const auto lifted = std::fabs(millionths) + 0.5;
         const auto count = static_cast<std::int64_t>(lifted);
         verify(number.amount().raw() == (millionths < 0 ? -count : count), text + ": amount");
+    }
+}
+
+TEST(a_data_file_may_space_its_colons_and_commas_as_json_allows) {
+    const auto spaced = rts::data::JsonParser::parse("{ \"a\" : 1 ,\r\n\t\"b\"\n:\t[ 2 , 3 ] }");
+    if (!spaced || !spaced->get("a") || !spaced->get("b") || spaced->get("b")->array_size() != 2) {
+        throw std::runtime_error("white space before a colon is JSON, and is read");
     }
 }
