@@ -120,7 +120,7 @@ void Pathfinding::set_cell(int x, int y, bool walkable) {
 
 void Pathfinding::set_traversal_cost(int x, int y, Fixed cost) {
     if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_ || cost <= Fixed::zero()) return;
-    const Fixed bounded_cost = mow::sim::clamp(cost, Fixed::from_ratio(1, 4), Fixed::from_int(4));
+    const Fixed bounded_cost = mow::sim::clamp(cost, least_traversal_cost(), most_traversal_cost());
     const int cell_index = index(x, y);
     if (traversal_costs_[cell_index] != bounded_cost) {
         traversal_costs_[cell_index] = bounded_cost;

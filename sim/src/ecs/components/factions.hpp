@@ -19,6 +19,13 @@ enum class FactionId : uint8_t {
 
 std::string faction_name(FactionId faction);
 
+// Whether this names one of the three. A reader of saved bytes asks: several tables hold one row a
+// side and are indexed by this number as it is.
+inline bool names_a_side(FactionId faction) { return static_cast<uint8_t>(faction) <= static_cast<uint8_t>(FactionId::INDUSTRIAL_EXPERIMENTAL); }
+
+// The same for a holder kept as a whole number, where -1 is nobody.
+inline bool names_a_side_or_nobody(int holder) { return holder >= -1 && holder <= static_cast<int>(FactionId::INDUSTRIAL_EXPERIMENTAL); }
+
 // Unit capability tags for Forward Seizure operations
 enum class SeizureCapability : uint8_t {
     RECON = 0,

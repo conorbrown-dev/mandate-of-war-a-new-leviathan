@@ -61,6 +61,12 @@ bool EntityManager::read(mow::sim::ByteReader& in) {
     if (!in.ok() || static_cast<uint64_t>(freed) * 4 > in.remaining()) return false;
     for (uint32_t i = 0; i < freed; ++i) free_list.push_back(in.u32());
     if (!in.ok()) return false;
+    // Every id the allocator holds was handed out by it, and is either alive once or free once.
+    if (next > kMostEntityIds) return false;
+    std::vector<EntityId> held = entities;
+    held.insert(held.end(), free_list.begin(), free_list.end());
+    std::sort(held.begin(), held.end());   // total-order: plain ids, equal ones cannot be told apart
+    if (std::adjacent_find(held.begin(), held.end()) != held.end() || (!held.empty() && held.back() >= next)) return false;
     recycle_ids_ = recycle;
     next_id_ = next;
     entities_ = std::move(entities);

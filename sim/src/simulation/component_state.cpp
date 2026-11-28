@@ -327,7 +327,7 @@ bool read_components(ByteReader& in, ComponentManager& components) {
     for (uint32_t i = 0; i < count; ++i) {
         const EntityId id = in.u32();
         const uint32_t bits = in.u32();
-        if (!in.ok() || (!first && id <= previous) || bits == 0 || (bits & ~known_bits(Components{})) != 0 ||
+        if (!in.ok() || id >= kMostEntityIds || (!first && id <= previous) || bits == 0 || (bits & ~known_bits(Components{})) != 0 ||
             !read_entity(in, components, id, bits, Components{})) {
             components.cleanup_all();
             return false;

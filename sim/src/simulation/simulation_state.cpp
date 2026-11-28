@@ -345,6 +345,12 @@ bool Simulation::read_state_fields(ByteReader& in) {
     theater_water_rules_enabled_ = in.boolean();
     world_width_ = get_fixed(in);
     world_height_ = get_fixed(in);
+    // The sight grids are made from these two, further down, so their size is checked before
+    // anything is made from it. Zero is a theatre that was never sized.
+    const Fixed widest = Fixed::from_int(int64_t{kLargestTheaterKm} * 1000);
+    if (world_width_ < Fixed::zero() || world_width_ > widest || world_height_ < Fixed::zero() || world_height_ > widest) {
+        return fail();
+    }
 
     // Who exists and what they are worth.
     stage = "entities";
@@ -463,6 +469,9 @@ bool Simulation::read_state_fields(ByteReader& in) {
         force.order_id = in.u32();
         force.port_id = in.u32();
         force.naval_build = in.boolean();
+        // The units still to land are counted and put down one at a time, and counted against the
+        // side's cap, so there must be a number of them a side could have.
+        if (force.count < 1 || force.count > MAX_UNITS_PER_PLAYER || force.dropped < 0 || force.dropped > force.count) return fail();
         inbound_forces_.push_back(force);
     }
     next_transport_order_id_ = in.u32();
@@ -484,6 +493,9 @@ bool Simulation::read_state_fields(ByteReader& in) {
     delivery_rule_.enabled = in.boolean();
     delivery_rule_.faction = in.i32();
     delivery_rule_.radius = get_fixed(in);
+    // These become a side where they are used.
+    if (!names_a_side_or_nobody(world_summary_.faction[0]) || !names_a_side_or_nobody(world_summary_.faction[1]) ||
+        !names_a_side_or_nobody(delivery_rule_.faction)) return fail();
     const uint32_t buildings = in.u32();
     if (!plausible(in, buildings, 21)) return fail();
     for (uint32_t i = 0; i < buildings; ++i) {

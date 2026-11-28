@@ -103,6 +103,7 @@ bool read_projectile_state(ByteReader& in, ProjectileState& s) {
         p.lifetime_ticks = in.u32();
         p.active = in.boolean();
         p.faction_id = static_cast<FactionId>(in.u8());
+        if (!names_a_side(p.faction_id)) return false;
         p.hits_ground = in.boolean();
         p.hits_air = in.boolean();
         p.max_target_altitude = get_fixed(in);

@@ -352,6 +352,7 @@ bool PowerGrid::read(ByteReader& in) {
         if (!get_enum(in, node.kind, 3)) return false;
         node.x = get_fixed(in); node.y = get_fixed(in);
         node.owner = in.i32();
+        if (!names_a_side_or_nobody(node.owner)) return false;
         node.output_mw = get_amount(in); node.demand_mw = get_amount(in);
         if (!in.ok() || key != node.id || !nodes_.emplace(key, node).second) return false;
     }
@@ -375,7 +376,11 @@ bool PowerGrid::read(ByteReader& in) {
         line.cut_x = get_fixed(in); line.cut_y = get_fixed(in);
         line.repair_ticks_left = in.u32();
         line.repair_faction = in.i32();
-        if (!in.ok() || key != line.id || !lines_.emplace(key, std::move(line)).second) return false;
+        if (!names_a_side_or_nobody(line.owner) || !names_a_side_or_nobody(line.repair_faction)) return false;
+        // As add_line guarantees: both ends are nodes of this grid, which supply looks up, and there is
+        // a route between them, which the work on a line measures along.
+        if (!in.ok() || key != line.id || !nodes_.contains(line.from) || !nodes_.contains(line.to) || line.path.size() < 2 ||
+            !lines_.emplace(key, std::move(line)).second) return false;
     }
     for (auto& demand : structure_demand_) demand = get_amount(in);
     return in.ok();
@@ -394,6 +399,8 @@ bool PortNetwork::read(ByteReader& in) {
         port.entry_x = get_fixed(in); port.entry_y = get_fixed(in);
         port.owner = in.i32();
         port.claimant = in.i32();
+        // A held port's owner becomes the side of the target that stands for it.
+        if (!names_a_side_or_nobody(port.owner) || !names_a_side_or_nobody(port.claimant)) return false;
         port.hold_ticks = in.u32();
         port.hp = get_amount(in);
         port.destroyed = in.boolean();
@@ -480,6 +487,9 @@ bool RoadNetwork::read(ByteReader& in) {
         if (segment.done_ticks > segment.total_ticks) return false;
         if (!get_ids(in, segment.connected_segments)) return false;
         segment.completed = in.boolean();
+        // A road is finished by the tick that does the last of its work. One unfinished with all of it
+        // done would be counted past its total, and the match could not be saved again.
+        if (!segment.completed && segment.total_ticks != 0 && segment.done_ticks >= segment.total_ticks) return false;
         segments_.push_back(std::move(segment));
     }
     return in.ok();
@@ -663,10 +673,15 @@ bool Pathfinding::read(ByteReader& in) {
         walkable[i] = ((packed >> (i % 8)) & 1u) != 0;
     }
     const uint32_t cost_count = in.u32();
-    if (!plausible(in, cost_count, 8) || (cost_count != 0 && cost_count != cells)) return false;
+    // One cost for every cell, as every grid has, each one the setter could have given. A way is
+    // added up from these: with one below zero the search for it never ends.
+    if (!plausible(in, cost_count, 8) || cost_count != cells) return false;
     decltype(traversal_costs_) costs;
     costs.reserve(cost_count);
-    for (uint32_t i = 0; i < cost_count; ++i) costs.push_back(Fixed::from_raw(in.i64()));
+    for (uint32_t i = 0; i < cost_count; ++i) {
+        costs.push_back(Fixed::from_raw(in.i64()));
+        if (costs.back() < least_traversal_cost() || costs.back() > most_traversal_cost()) return false;
+    }
     if (!in.ok()) return false;
     grid_width_ = width;
     grid_height_ = height;
@@ -698,12 +713,11 @@ bool SpatialGrid::read(ByteReader& in) {
     const uint32_t positions = in.u32();
     if (!plausible(in, positions, 20)) return false;
     // A saved id is untrusted: refuse one that would make the id-indexed table absurdly large.
-    constexpr EntityId kMostEntities = 1u << 24;
     for (uint32_t i = 0; i < positions; ++i) {
         const EntityId id = in.u32();
         const Fixed x = Fixed::from_raw(in.i64());
         const Fixed y = Fixed::from_raw(in.i64());
-        if (!in.ok() || id >= kMostEntities) return false;
+        if (!in.ok() || id >= kMostEntityIds) return false;
         if (id >= slots_.size()) slots_.resize(static_cast<size_t>(id) + 1);
         if (slots_[id].present) return false;
         slots_[id].present = true;

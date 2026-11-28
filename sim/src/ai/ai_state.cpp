@@ -108,7 +108,9 @@ bool get_doctrine(ByteReader& in, AIDoctrine& d) {
     d.max_wave = in.i32();
     d.home_guard = in.i32();
     d.defence_radius = get_fixed(in);
-    d.unit_preference = static_cast<AIDoctrine::UnitPreference>(in.u8());
+    const uint8_t preference = in.u8();
+    if (preference > static_cast<uint8_t>(AIDoctrine::UnitPreference::MIXED)) return false;
+    d.unit_preference = static_cast<AIDoctrine::UnitPreference>(preference);
     d.scouts_wanted = in.i32();
     d.paradrop_stick = in.i32();
     d.first_recon_flight_ticks = in.u32();
@@ -222,6 +224,7 @@ void write_ai_state(ByteWriter& out, const AiState& s) {
 bool read_ai_state(ByteReader& in, AiState& s) {
     s = AiState{};
     s.faction_id = static_cast<FactionId>(in.u8());
+    if (!names_a_side(s.faction_id)) return false;   // the sight maps are asked by this number
     if (!get_ids(in, s.visible_units) || !get_ids(in, s.enemy_units)) return false;
     const uint32_t groups = in.u32();
     if (!plausible(in, groups, 4)) return false;

@@ -110,8 +110,10 @@ void put_entry(ByteWriter& out, const ConstructionQueueEntry& e) {
 bool get_entry(ByteReader& in, ConstructionQueueEntry& e) {
     e.entity_id = in.u32();
     e.type = static_cast<ConstructionQueueEntry::Type>(in.u8());
+    if (e.type > ConstructionQueueEntry::Type::UNIT) return false;
     e.unit_type = static_cast<UnitType>(in.u8());
     e.faction_id = static_cast<FactionId>(in.u8());
+    if (!names_a_side(e.faction_id)) return false;
     e.done_ticks = in.u32();
     e.total_cost_metal = get_amount(in);
     e.total_cost_energy = get_amount(in);
@@ -247,22 +249,32 @@ bool read_production_state(ByteReader& in, ProductionState& s) {
         }
         return in.ok();
     };
-    if (!read_map(s.resource_nodes, 34, [&in](auto& m, uint32_t id) { m[id] = get_resource_node(in); return true; })) return false;
+    // A kind read from a file is one there is: a site of no known kind has no store to put what is
+    // taken from it in.
+    if (!read_map(s.resource_nodes, 34, [&in](auto& m, uint32_t id) {
+            m[id] = get_resource_node(in); return m[id].type <= ResourceNode::Type::ENERGY; })) return false;
     if (!read_map(s.extractors, 37, [&in](auto& m, uint32_t id) { m[id] = get_extractor(in); return true; })) return false;
     s.next_extractor_id = in.u32();
     if (!read_map(s.storages, 104, [&in](auto& m, uint32_t id) { m[id] = get_storage(in); return true; })) return false;
     if (!read_map(s.production_lines, 32, [&in](auto& m, uint32_t id) { return get_line(in, m[id]); })) return false;
-    if (!read_map(s.transports, 73, [&in](auto& m, uint32_t id) { m[id] = get_transport(in); return true; })) return false;
-    if (!read_map(s.faction_production_lines, 4, [&in](auto& m, uint32_t id) {
+    if (!read_map(s.transports, 73, [&in](auto& m, uint32_t id) {
+            m[id] = get_transport(in); return m[id].state <= Transport::State::WAITING; })) return false;
+    const auto side = [](uint32_t id) { return id <= static_cast<uint32_t>(FactionId::INDUSTRIAL_EXPERIMENTAL); };
+    if (!read_map(s.faction_production_lines, 4, [&in, &side](auto& m, uint32_t id) {
+            if (!side(id)) return false;
             m[static_cast<FactionId>(id)] = in.u32(); return true; })) return false;
     s.extraction_count = in.i32();
     s.construction_count = in.i32();
     s.transport_count = in.i32();
-    if (!read_map(s.unit_slots, 4, [&in](auto& m, uint32_t id) {
+    if (!read_map(s.unit_slots, 4, [&in, &side](auto& m, uint32_t id) {
+            if (!side(id)) return false;
             m[static_cast<FactionId>(id)] = in.i32(); return true; })) return false;
     const uint32_t completed = in.u32();
     if (!plausible_count(in, completed, 25)) return false;
-    for (uint32_t i = 0; i < completed; ++i) s.completed_constructions.push_back(get_completed(in));
+    for (uint32_t i = 0; i < completed; ++i) {
+        s.completed_constructions.push_back(get_completed(in));
+        if (!names_a_side(s.completed_constructions.back().faction_id)) return false;
+    }
     return in.ok();
 }
 

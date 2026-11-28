@@ -61,6 +61,10 @@ public:
     void set_cell(int x, int y, bool walkable);
     // Kept between a quarter and four; a cost of zero or less changes nothing.
     void set_traversal_cost(int x, int y, Fixed cost);
+    // The least and the most a cell may cost to cross. The setter holds a cost to these, and a saved
+    // grid with any other is refused.
+    static Fixed least_traversal_cost() { return Fixed::from_ratio(1, 4); }
+    static Fixed most_traversal_cost() { return Fixed::from_int(4); }
     void clear_traversal_costs();
     Fixed traversal_cost(int x, int y) const;
     Fixed movement_speed_multiplier(Fixed world_x, Fixed world_y) const;

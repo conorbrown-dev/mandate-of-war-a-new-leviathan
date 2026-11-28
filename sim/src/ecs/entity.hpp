@@ -10,6 +10,10 @@ namespace rts {
 using EntityId = uint32_t;
 constexpr EntityId NULL_ENTITY = 0xFFFFFFFF;
 constexpr EntityId INVALID_ENTITY = 0xFFFFFFFF;
+// No saved game names an id this high. Tables are indexed by id, so a reader that took any id would
+// make one as large as a hand-made file liked. Ids are not reused in a match, and a match creates a
+// few thousand things; this is a million, and the table of places for a million is 50 MB.
+constexpr EntityId kMostEntityIds = 1u << 20;
 
 class Entity {
 public:
