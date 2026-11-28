@@ -18,10 +18,6 @@ using namespace rts;
 
 namespace {
 
-// A cost as raw Fixed, whichever type the grid answers in.
-std::int64_t raw_of(Fixed value) { return value.raw(); }
-[[maybe_unused]] std::int64_t raw_of(Coord value) { return to_fixed(value).raw(); }
-
 struct Grid {
     int width = 0, height = 0;
     std::int64_t cell = 0, west = 0, east = 0, north = 0, south = 0;
@@ -57,7 +53,7 @@ Cells cells_of(const Pathfinding& grid) {
     for (int y = 0; y < size.height; ++y) {
         for (int x = 0; x < size.width; ++x) {
             const bool open = grid.is_walkable(x, y);
-            const std::int64_t cost = raw_of(grid.traversal_cost(x, y));
+            const std::int64_t cost = grid.traversal_cost(x, y).raw();
             add(out.open, open ? 1u : 0u);
             add(out.cost, static_cast<std::uint64_t>(cost));
             if (open) ++out.open_count;

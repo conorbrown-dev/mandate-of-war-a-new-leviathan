@@ -84,8 +84,8 @@ TEST(skirmish_logistics_orders_recover_and_resupply) {
     verify(simulation.issue_return_commands({vessel},FactionId::ELITE_PRECISION)==0,"resupply rejects insufficient energy");
     verify(boat->fuel == fuel_before_rejected && boat->is_stranded,"rejected resupply leaves vessel and stock unchanged");
     verify(simulation.issue_commands({vessel},FactionId::ELITE_PRECISION,CommandType::MOVE,-105,0)==0,"naval orders cannot enter land");
-    verify(!simulation.pathfinding().is_walkable(simulation.pathfinding().to_grid_x(0),simulation.pathfinding().to_grid_y(40)),"sea blocks ground routing");
-    verify(simulation.pathfinding().is_walkable(simulation.pathfinding().to_grid_x(0),simulation.pathfinding().to_grid_y(0)),"causeway connects landmasses");
+    verify(!simulation.pathfinding().is_walkable(simulation.pathfinding().to_grid_x(Fixed::zero()),simulation.pathfinding().to_grid_y(Fixed::from_int(40))),"sea blocks ground routing");
+    verify(simulation.pathfinding().is_walkable(simulation.pathfinding().to_grid_x(Fixed::zero()),simulation.pathfinding().to_grid_y(Fixed::zero())),"causeway connects landmasses");
 }
 
 TEST(skirmish_time_limit_draw_replays) {

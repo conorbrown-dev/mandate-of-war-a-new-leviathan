@@ -141,23 +141,22 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     // Use the authoritative route when the theater has a traversable path.
     // Aircraft may legitimately cross water or leave the configured grid, so
     // retain a deterministic straight-line fallback when A* has no route.
-    // (The route search is still asked in Coord.)
-    const Coord facility_x = to_coord(facility->x), facility_y = to_coord(facility->y);
-    const int start_x = pathfinding.to_grid_x(aircraft->x);
-    const int start_y = pathfinding.to_grid_y(aircraft->y);
-    const int goal_x = pathfinding.to_grid_x(facility_x);
-    const int goal_y = pathfinding.to_grid_y(facility_y);
+    // (The aircraft's place is still Coord.)
+    const Fixed from_x = grid_query(aircraft->x), from_y = grid_query(aircraft->y);
+    const int start_x = pathfinding.to_grid_x(from_x);
+    const int start_y = pathfinding.to_grid_y(from_y);
+    const int goal_x = pathfinding.to_grid_x(facility->x);
+    const int goal_y = pathfinding.to_grid_y(facility->y);
     const bool route_query_valid = pathfinding.is_walkable(start_x, start_y) && pathfinding.is_walkable(goal_x, goal_y);
     const bool direct_route_clear = route_query_valid && pathfinding.has_line_of_sight(
-        aircraft->x, aircraft->y, facility_x, facility_y);
+        from_x, from_y, facility->x, facility->y);
     const auto route = route_query_valid && !direct_route_clear
-        ? pathfinding.find_path(aircraft->x, aircraft->y, facility_x, facility_y)
-        : std::vector<std::pair<Coord, Coord>>{};
+        ? pathfinding.find_path(from_x, from_y, facility->x, facility->y)
+        : std::vector<GridPoint>{};
     // The legs are added up in Fixed, where a long sum loses nothing.
     Fixed route_total;
     for (size_t i = 1; i < route.size(); ++i) {
-        route_total += motion::length(to_fixed(route[i].first) - to_fixed(route[i - 1].first),
-                                      to_fixed(route[i].second) - to_fixed(route[i - 1].second));
+        route_total += motion::length(route[i].first - route[i - 1].first, route[i].second - route[i - 1].second);
     }
     const Fixed travel_distance = route_total > Fixed::zero() ? route_total : straight_line_distance;
     // Reserve, speed and time are single-precision sums: the flight time decides the airborne-time

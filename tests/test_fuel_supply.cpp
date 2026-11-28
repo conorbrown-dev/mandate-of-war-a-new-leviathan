@@ -155,7 +155,7 @@ TEST(fuel_shipment_needs_an_airfield_and_arrives_after_its_flight) {
     // The load flies in on a cargo aircraft from the west map edge.
     const auto* shipment = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION);
     verify(shipment && shipment->transport != INVALID_ENTITY, "a cargo aircraft carries it");
-    verify(theater.simulation.get_unit_x(shipment->transport) < theater.simulation.pathfinding().min_world_x_center(), "starting off the west map edge");
+    verify(theater.simulation.get_unit_x(shipment->transport) < to_coord(theater.simulation.pathfinding().west_centre()), "starting off the west map edge");
     const int flight_ticks = static_cast<int>(shipment->total_ticks);
     verify(flight_ticks > 20 * 100, "so the flight takes as long as the trip from the edge");
     theater.run(flight_ticks - 40);
@@ -187,7 +187,8 @@ TEST(fuel_shipment_is_refused_when_storage_cannot_hold_it) {
 
 TEST(unit_inside_a_large_footprint_walks_out) {
     FuelTheater theater;
-    theater.simulation.pathfinding().block_world_rectangle(0.0f, 0.0f, 300.0f, 900.0f);
+    theater.simulation.pathfinding().block_world_rectangle(Fixed::zero(), Fixed::zero(), Fixed::from_int(300),
+                                                           Fixed::from_int(900));
     verify(theater.order_capture(), "capture order is accepted from inside the footprint");
     theater.run_until_captured();
     verify(theater.owner() == 0, "the unit leaves the footprint and captures the depot");

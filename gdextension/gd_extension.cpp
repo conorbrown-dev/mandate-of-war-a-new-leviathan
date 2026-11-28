@@ -1098,7 +1098,7 @@ public:
         // structure: its footprint, the navigation cells blocking rounds out
         // to, and one clear cell for the builder to stand on.
         const auto rules = rts::structure_site_rules(static_cast<uint8_t>(structure_type));
-        const float cell = rts::runtime_simulation()->pathfinding().cell_size();
+        const float cell = rts::edge::to_float(rts::runtime_simulation()->pathfinding().cell_extent());
         const float footprint_x = rts::edge::to_float(rules.footprint_x), footprint_y = rts::edge::to_float(rules.footprint_y);
         result["clearance_x"] = footprint_x * 0.5f + cell * 1.5f;
         result["clearance_y"] = footprint_y * 0.5f + cell * 1.5f;

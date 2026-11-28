@@ -7,19 +7,27 @@
 #include <utility>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "mow/sim/fixed.hpp"
 
 namespace mow::sim { class ByteWriter; }
 namespace mow::sim { class ByteReader; }
 
 namespace rts {
 
+using Fixed = mow::sim::Fixed;
+
+// A place on the ground, in metres.
+using GridPoint = std::pair<Fixed, Fixed>;
+// A move of one cell: x and y are each -1, 0 or 1, and both are 0 for "nowhere".
+using GridStep = std::pair<int, int>;
+
 // The walkable grid, its traversal costs, A* paths, flow fields and line of sight.
 //
-// Since S16 the grid and all the arithmetic are in Fixed or whole numbers: path costs add up
-// exactly (so equal routes are equal on every machine, and ties go to the lower cell), cells are
-// found by exact floor division, and line of sight compares crossing points as exact fractions.
-// Callers speak Coord at the edge.
+// The grid and all the arithmetic are in Fixed or whole numbers: path costs add up exactly (so
+// equal routes are equal on every machine, and ties go to the lower cell), cells are found by exact
+// floor division, and line of sight compares crossing points as exact fractions. A caller whose
+// position is finer than Fixed rounds it down (grid_query in simulation/coord.hpp), so that a
+// point is never moved across a cell edge.
 class Pathfinding {
 public:
     // Every field that can change what happens next, in a fixed order, for the
@@ -34,24 +42,33 @@ public:
     Pathfinding(
         int grid_width,
         int grid_height,
-        Coord cell_size = 1,
-        Coord origin_x = 0,
-        Coord origin_y = 0
+        Fixed cell_size = Fixed::one(),
+        Fixed origin_x = Fixed::zero(),
+        Fixed origin_y = Fixed::zero()
     );
+    // The grid over a theatre of this size, centred on the origin: 320 cells along the longer side,
+    // none finer than a metre, and as many as it takes to cover each side. The counts are
+    // ceil(side / cell) worked out from the exact cell (longer side / 320), not from the rounded
+    // one, so the longer side never gains a cell. Both sides are more than zero.
+    static Pathfinding over_theater(Fixed width, Fixed height);
 
-    std::vector<std::pair<Coord, Coord>> find_path(Coord sx, Coord sy, Coord dx, Coord dy) const;
-    std::vector<std::pair<Coord, Coord>> generate_flow_field(Coord dx, Coord dy) const;
-    bool prewarm_flow_field(Coord dx, Coord dy) const;
-    std::pair<Coord, Coord> flow_direction(Coord x, Coord y, Coord dx, Coord dy) const;
-    bool has_line_of_sight(Coord sx, Coord sy, Coord dx, Coord dy) const;
+    std::vector<GridPoint> find_path(Fixed sx, Fixed sy, Fixed dx, Fixed dy) const;
+    // One step per cell, in row order: the way to the destination from there.
+    std::vector<GridStep> generate_flow_field(Fixed dx, Fixed dy) const;
+    bool prewarm_flow_field(Fixed dx, Fixed dy) const;
+    GridStep flow_direction(Fixed x, Fixed y, Fixed dx, Fixed dy) const;
+    bool has_line_of_sight(Fixed sx, Fixed sy, Fixed dx, Fixed dy) const;
 
     void set_cell(int x, int y, bool walkable);
-    void set_traversal_cost(int x, int y, Coord cost);
+    // Kept between a quarter and four; a cost of zero or less changes nothing.
+    void set_traversal_cost(int x, int y, Fixed cost);
     void clear_traversal_costs();
-    Coord traversal_cost(int x, int y) const;
-    Coord movement_speed_multiplier(Coord world_x, Coord world_y) const;
-    void block_world_area(Coord world_x, Coord world_y, Coord radius);
-    void block_world_rectangle(Coord world_x, Coord world_y, Coord half_width, Coord half_height);
+    Fixed traversal_cost(int x, int y) const;
+    Fixed movement_speed_multiplier(Fixed world_x, Fixed world_y) const;
+    // Closes the cells within `radius` (rounded up to whole cells) of the cell the point is in.
+    void block_world_area(Fixed world_x, Fixed world_y, Fixed radius);
+    // Closes the cells a rectangle covers, and half a cell beyond it.
+    void block_world_rectangle(Fixed world_x, Fixed world_y, Fixed half_width, Fixed half_height);
     bool is_walkable(int x, int y) const;
     void clear_blocks();
     void clear_cache();
@@ -60,11 +77,9 @@ public:
     std::size_t flow_field_generation_count() const { return flow_field_generation_count_; }
     void reset_flow_field_generation_count() const { flow_field_generation_count_ = 0; }
 
-    Coord cell_size() const { return to_coord(cell_size_); }
-    int to_grid_x(Coord x) const;
-    int to_grid_y(Coord y) const;
-    // The same for callers already in Fixed.
+    // How wide a cell is.
     Fixed cell_extent() const { return cell_size_; }
+    // The cell a position is in, or INT_MIN when it is absurdly far away.
     int to_grid_x(Fixed x) const { return cell_of(x, origin_x_); }
     int to_grid_y(Fixed y) const { return cell_of(y, origin_y_); }
     // The centres of the first and last cells each way.
@@ -72,13 +87,9 @@ public:
     Fixed east_centre() const { return cell_centre(grid_width_ - 1, origin_x_); }
     Fixed north_centre() const { return cell_centre(0, origin_y_); }
     Fixed south_centre() const { return cell_centre(grid_height_ - 1, origin_y_); }
-    void block_world_rectangle(Fixed world_x, Fixed world_y, Fixed half_width, Fixed half_height);
-    Coord to_world_x(int x) const;
-    Coord to_world_y(int y) const;
-    Coord min_world_x_center() const { return to_world_x(0); }
-    Coord max_world_x_center() const { return to_world_x(grid_width_ - 1); }
-    Coord min_world_y_center() const { return to_world_y(0); }
-    Coord max_world_y_center() const { return to_world_y(grid_height_ - 1); }
+    // The centre of a column or row of cells.
+    Fixed to_world_x(int x) const { return cell_centre(x, origin_x_); }
+    Fixed to_world_y(int y) const { return cell_centre(y, origin_y_); }
     int index(int x, int y) const;
 
 private:
@@ -90,7 +101,7 @@ private:
     std::vector<bool> walkable_;
     std::vector<Fixed> traversal_costs_;
 
-    // The cell a world position is in, or INT_MIN when it is not a number or absurdly far away.
+    // The cell a world position is in, or INT_MIN when it is absurdly far away.
     int cell_of(Fixed value, Fixed origin) const;
     Fixed cost_at(int x, int y) const;
     Fixed cell_centre(int cell, Fixed origin) const;

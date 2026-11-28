@@ -89,7 +89,7 @@ TEST(logistics_visibility_is_safe_return) {
     
     manager.add_aircraft(aircraft_id, x, y, to_amount(50.0f));
     
-    Pathfinding pathfinding(32, 32, 10.0f);
+    Pathfinding pathfinding(32, 32, Fixed::from_int(10));
     
     if (!manager.is_safe_return(aircraft_id, pathfinding)) {
         throw std::runtime_error("aircraft_at_carrier_should_be_safe_return");
@@ -114,8 +114,8 @@ TEST(logistics_visibility_safe_return_uses_detour_route) {
     aircraft.material_consumption_rate = to_amount(0.02f); aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.status = Aircraft::Status::AIRBORNE; aircraft.type = Aircraft::Type::CONVENTIONAL;
     components.add_component<Aircraft>(42, aircraft);
-    Pathfinding pathfinding(16, 8, 1.0f, 0.0f, 0.0f);
-    pathfinding.block_world_rectangle(4.0f, 1.0f, 0.5f, 0.5f);
+    Pathfinding pathfinding(16, 8);
+    pathfinding.block_world_rectangle(Fixed::from_int(4), Fixed::one(), to_fixed(0.5f), to_fixed(0.5f));
     const auto estimate = manager.estimate_safe_return(42, pathfinding);
     if (estimate.facility_id != 41 || !estimate.distance || to_coord(*estimate.distance) <= std::sqrt(49.0f) + 25.0f)
         throw std::runtime_error("safe_return_did_not_use_longer_detour_route");

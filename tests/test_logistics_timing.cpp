@@ -87,7 +87,7 @@ bool old_has_time(std::uint32_t airborne, std::uint32_t most, float flight_ms) {
 struct Yard {
     ComponentManager components;
     LogisticsManager logistics;
-    Pathfinding pathfinding{320, 320, 1.0f, -160.0f, -160.0f};
+    Pathfinding pathfinding{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
     static constexpr EntityId kPlane = 7, kBase = 3;
     Yard(float x, float y, float cruise, bool with_base) {
         logistics.set_component_manager(&components);

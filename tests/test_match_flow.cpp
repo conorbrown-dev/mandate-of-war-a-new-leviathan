@@ -251,7 +251,8 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
            std::abs(y - site_y) > rts::to_coord(rules.footprint_y) * 0.5f,
         "the engineer is no longer on the runway");
     auto& navigation = simulation.pathfinding();
-    verify(navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y)), "the engineer stands on walkable ground");
+    verify(navigation.is_walkable(navigation.to_grid_x(rts::grid_query(x)), navigation.to_grid_y(rts::grid_query(y))),
+        "the engineer stands on walkable ground");
     verify(simulation.issue_commands({engineer}, FactionId::ELITE_PRECISION, CommandType::MOVE, site_x - 1500.0f, site_y) == 1,
         "the engineer accepts a move order");
     front.run(20 * 30);
@@ -741,8 +742,9 @@ TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
     verify(simulation.configure_transport_route(FactionId::ELITE_PRECISION, Simulation::GroundTransport::RAIL,
            Fixed::from_int(300), Fixed::from_int(4000), Fixed::from_int(300), Fixed::from_int(600)), "rail corridor is configured on land");
     const auto& navigation = simulation.pathfinding();
-    verify(navigation.traversal_cost(navigation.to_grid_x(0.0f), navigation.to_grid_y(2000.0f)) <
-           navigation.traversal_cost(navigation.to_grid_x(1000.0f), navigation.to_grid_y(2000.0f)),
+    const int north = navigation.to_grid_y(Fixed::from_int(2000));
+    verify(navigation.traversal_cost(navigation.to_grid_x(Fixed::zero()), north) <
+           navigation.traversal_cost(navigation.to_grid_x(Fixed::from_int(1000)), north),
            "the road corridor improves ordinary ground-unit traversal");
     verify(simulation.issue_ground_transport_command(FactionId::ELITE_PRECISION, type,
            Simulation::GroundTransport::ROAD) == 1, "paid road order is accepted from the command post");

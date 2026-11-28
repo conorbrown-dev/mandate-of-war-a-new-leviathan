@@ -127,7 +127,7 @@ TEST(commands_reject_invalid_positions_and_capacity) {
     Simulation s; s.start(); auto id = s.create_unit(0, 0).id;
     for (float x : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 100000.0f, 200.0f})
         check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, x, 0, 3) == 0, "invalid/outside coordinate rejected before narrowing");
-    s.pathfinding().set_cell(s.pathfinding().to_grid_x(10), s.pathfinding().to_grid_y(0), false);
+    s.pathfinding().set_cell(s.pathfinding().to_grid_x(Fixed::from_int(10)), s.pathfinding().to_grid_y(Fixed::zero()), false);
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 10, 0, 3) == 0, "blocked target rejected");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 0, 0, -1) == 0, "negative spacing rejected");
     auto c = move(id);
@@ -155,7 +155,8 @@ TEST(commands_revalidate_at_execution_and_clear_on_reset) {
 }
 TEST(commands_formation_and_stop_behavior) {
     Simulation s; s.start();
-    check(s.pathfinding().has_line_of_sight(0, 2, 12, 0), "boundary endpoint has line of sight on empty map");
+    check(s.pathfinding().has_line_of_sight(Fixed::zero(), Fixed::from_int(2), Fixed::from_int(12), Fixed::zero()),
+          "boundary endpoint has line of sight on empty map");
     auto a = s.create_unit(0, 0).id, b = s.create_unit(0, 2).id;
     check(s.issue_move_commands({a,b}, FactionId::ELITE_PRECISION, 10, 0, 4) == 2, "formation accepted");
     for (int i = 0; i < 30; ++i) s.step();
@@ -260,7 +261,7 @@ TEST(commands_typed_ground_units_steer_on_flow_field_detours) {
     Simulation s; s.start();
     const int id = s.create_unit_with_type(0, 0, UnitType::ELITE_MAIN_BATTLE_TANK,
                                            FactionId::ELITE_PRECISION);
-    s.pathfinding().set_cell(s.pathfinding().to_grid_x(5), s.pathfinding().to_grid_y(0), false);
+    s.pathfinding().set_cell(s.pathfinding().to_grid_x(Fixed::from_int(5)), s.pathfinding().to_grid_y(Fixed::zero()), false);
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::ELITE_PRECISION, 10, 0, 3) == 1,
           "typed ground unit accepts a detour order");
     s.step();
@@ -503,7 +504,7 @@ TEST(structure_placement_validates_land_footprint_and_boundaries) {
           "structure footprint rejects a map-edge placement");
     check(s.validate_structure_placement(0, rts::to_fixed(-12500.0f), rts::to_fixed(0.0f)),
           "starting construction pad accepts an outpost footprint");
-    s.pathfinding().block_world_area(-16500.0f, -1500.0f, 0.0f);
+    s.pathfinding().block_world_area(Fixed::from_int(-16500), Fixed::from_int(-1500), Fixed::zero());
     check(!s.validate_structure_placement(0, rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)),
           "structure footprint rejects an occupied strategic cell");
 }
@@ -533,7 +534,7 @@ TEST(engineers_spawn_only_on_ground_suitable_for_construction) {
           s.create_unit_with_type(-12500.0f, 0.0f, UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) >= 0,
           "engineer starts on the level construction pad");
-    s.pathfinding().block_world_area(-16500.0f, -1500.0f, 0.0f);
+    s.pathfinding().block_world_area(Fixed::from_int(-16500), Fixed::from_int(-1500), Fixed::zero());
     check(!s.validate_engineer_placement(rts::to_fixed(-16500.0f), rts::to_fixed(-1500.0f)) &&
           s.create_unit_with_type(-16500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING,
                                   FactionId::INDUSTRIAL_EXPERIMENTAL) < 0,
@@ -572,11 +573,11 @@ TEST(roads_validate_construct_and_apply_traversal_benefit) {
     check(get_road_settings().material_cost == Amount::from_int(180) &&
           get_road_settings().traversal_cost < Fixed::one(),
           "road construction balance is loaded from content data");
-    const int road_cell_x = s.pathfinding().to_grid_x(-16000.0f);
-    const int road_cell_y = s.pathfinding().to_grid_y(-1500.0f);
-    check(s.pathfinding().traversal_cost(road_cell_x, road_cell_y) < 1.0f,
+    const int road_cell_x = s.pathfinding().to_grid_x(Fixed::from_int(-16000));
+    const int road_cell_y = s.pathfinding().to_grid_y(Fixed::from_int(-1500));
+    check(s.pathfinding().traversal_cost(road_cell_x, road_cell_y) < Fixed::one(),
           "completed road lowers traversal cost on covered navigation cells");
-    check(s.pathfinding().movement_speed_multiplier(-16000.0f, -1500.0f) > 1.0f,
+    check(s.pathfinding().movement_speed_multiplier(Fixed::from_int(-16000), Fixed::from_int(-1500)) > Fixed::one(),
           "completed road provides a measurable ground movement benefit");
 }
 TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
@@ -589,9 +590,9 @@ TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
     check(road_tank != INVALID_ENTITY && off_road_tank != INVALID_ENTITY,
           "wear test creates comparable ground vehicles");
     for (int x = 0; x <= 100; ++x) {
-        s.pathfinding().set_traversal_cost(s.pathfinding().to_grid_x(static_cast<float>(x)),
-                                           s.pathfinding().to_grid_y(0.0f),
-                                           to_coord(get_road_settings().traversal_cost));
+        s.pathfinding().set_traversal_cost(s.pathfinding().to_grid_x(grid_query(static_cast<float>(x))),
+                                           s.pathfinding().to_grid_y(Fixed::zero()),
+                                           get_road_settings().traversal_cost);
     }
     check(s.issue_move_commands({road_tank}, FactionId::ELITE_PRECISION, 100.0f, 0.0f, 3) == 1 &&
           s.issue_move_commands({off_road_tank}, FactionId::ELITE_PRECISION, 100.0f, 10.0f, 3) == 1,
@@ -953,7 +954,8 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
         s.start();
         // It is thicker than the 16-cell escape reach, so a vehicle that clips
         // a corner on its turning circle backs out instead of tunnelling.
-        s.pathfinding().block_world_rectangle(10.0f, -10.0f, 10.0f, 50.0f);
+        s.pathfinding().block_world_rectangle(Fixed::from_int(10), Fixed::from_int(-10), Fixed::from_int(10),
+                                              Fixed::from_int(50));
         const auto tank = static_cast<EntityId>(s.create_unit_with_type(
             -30.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
         check(tank != INVALID_ENTITY, "route test creates a ground vehicle");
@@ -972,8 +974,8 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     check(std::hypot(route.back().first - 40.0f, route.back().second) < movement::kArrivalRadiusMeters,
           "the route ends at the ordered destination");
     for (std::size_t index = 0; index + 1 < route.size(); ++index) {
-        check(s.pathfinding().has_line_of_sight(route[index].first, route[index].second,
-                                                route[index + 1].first, route[index + 1].second),
+        check(s.pathfinding().has_line_of_sight(grid_query(route[index].first), grid_query(route[index].second),
+                                                grid_query(route[index + 1].first), grid_query(route[index + 1].second)),
               "no route leg crosses blocked ground");
     }
     bool bends = false;
@@ -1029,7 +1031,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     // up to its turning radius.
     const auto* steering = s.component_manager().get_component<GroundSteering>(tank);
     const float turn_radius = steering ? steering->minimum_turn_radius : 0.0f;
-    check(steering != nullptr && deviation < 2.0f * s.pathfinding().cell_size() + turn_radius,
+    check(steering != nullptr && deviation < 2.0f * to_coord(s.pathfinding().cell_extent()) + turn_radius,
           "the vehicle stays within two navigation cells plus its turning radius of the route it was shown");
     check(!s.get_unit_route(tank, route) && route.empty(), "an arrived unit reports no route");
 

@@ -273,7 +273,9 @@ struct DropRange {
         }
     }
     ~DropRange() { simulation.stop(); }
-    float entry_x() { return simulation.pathfinding().min_world_x_center() - simulation.pathfinding().cell_size(); }
+    float entry_x() {
+        return to_coord(simulation.pathfinding().west_centre()) - to_coord(simulation.pathfinding().cell_extent());
+    }
 };
 }  // namespace
 

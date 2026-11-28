@@ -346,8 +346,8 @@ bool Simulation::queue_unit_move_with_route(EntityId entity, Coord x, Coord y, C
     if (!position || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(route_x) || !std::isfinite(route_y) ||
         queue.size() + 1 >= MAX_MOVE_WAYPOINTS ||
-        !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y)) ||
-        !navigation.is_walkable(navigation.to_grid_x(route_x), navigation.to_grid_y(route_y))) {
+        !navigation.is_walkable(navigation.to_grid_x(grid_query(x)), navigation.to_grid_y(grid_query(y))) ||
+        !navigation.is_walkable(navigation.to_grid_x(grid_query(route_x)), navigation.to_grid_y(grid_query(route_y)))) {
         if (queue.empty()) orders_.queued_moves.erase(entity);
         return false;
     }
@@ -377,8 +377,8 @@ bool Simulation::assign_move_target(EntityId entity, Coord x, Coord y, Coord rou
     auto* velocity = component_manager_.get_component<Velocity>(entity);
     if (!position || !velocity || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(route_x) || !std::isfinite(route_y) ||
-        !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y)) ||
-        !navigation.is_walkable(navigation.to_grid_x(route_x), navigation.to_grid_y(route_y))) {
+        !navigation.is_walkable(navigation.to_grid_x(grid_query(x)), navigation.to_grid_y(grid_query(y))) ||
+        !navigation.is_walkable(navigation.to_grid_x(grid_query(route_x)), navigation.to_grid_y(grid_query(route_y)))) {
         return false;
     }
 
@@ -439,8 +439,8 @@ void Simulation::move_units_formation(
             }
         }
     }
-    const Fixed min_x = to_fixed(pathfinding_.min_world_x_center()), max_x = to_fixed(pathfinding_.max_world_x_center());
-    const Fixed min_y = to_fixed(pathfinding_.min_world_y_center()), max_y = to_fixed(pathfinding_.max_world_y_center());
+    const Fixed min_x = pathfinding_.west_centre(), max_x = pathfinding_.east_centre();
+    const Fixed min_y = pathfinding_.north_centre(), max_y = pathfinding_.south_centre();
     if (columns > 1) effective_spacing = mow::sim::min(effective_spacing, (max_x - min_x) / Fixed::from_int(columns - 1));
     if (rows > 1) effective_spacing = mow::sim::min(effective_spacing, (max_y - min_y) / Fixed::from_int(rows - 1));
 
@@ -1076,7 +1076,7 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Coord
     if (count < 1 || count > kMaxParadropStick) return "BAD STICK SIZE";
     if (!cargo_aircraft_type(faction)) return "NO CARGO AIRCRAFT";
     if (!std::isfinite(x) || !std::isfinite(y) || !is_land_position(x, y) ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return "NO DROP ZONE THERE";
+        !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)))) return "NO DROP ZONE THERE";
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
     if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
     if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
@@ -1121,7 +1121,7 @@ std::optional<UnitType> Simulation::cargo_aircraft_type(FactionId faction) const
 EntityId Simulation::launch_cargo_aircraft(FactionId faction, Coord x, Coord y) {
     const auto cargo = cargo_aircraft_type(faction);
     if (!cargo) return INVALID_ENTITY;
-    const Coord entry_x = pathfinding_.min_world_x_center() - pathfinding_.cell_size();
+    const Coord entry_x = to_coord(pathfinding_.west_centre()) - to_coord(pathfinding_.cell_extent());
     const int spawned = create_unit_with_type(entry_x, y, *cargo, faction);
     if (spawned < 0) return INVALID_ENTITY;
     const auto transport = static_cast<EntityId>(spawned);
@@ -1380,7 +1380,8 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         const Fixed reach = mow::sim::mul_div(kParadropScatterMeters, spread * tenths, 10000000);
         const Coord x = to_coord(force.drop_x + mow::sim::cos(bearing) * reach);
         const Coord y = to_coord(force.drop_y + mow::sim::sin(bearing) * reach);
-        if (!is_land_position(x, y) || !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) continue;
+        if (!is_land_position(x, y) ||
+            !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)))) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
     return create_unit_with_type(to_coord(force.drop_x), to_coord(force.drop_y), force.type, force.faction) >= 0;
@@ -1796,8 +1797,8 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     const Coord x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
     const Coord y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
     if (type != CommandType::DEFEND && type != CommandType::HARVEST) {
-        int gx = navigation.to_grid_x(x);
-        int gy = navigation.to_grid_y(y);
+        int gx = navigation.to_grid_x(grid_query(x));
+        int gy = navigation.to_grid_y(grid_query(y));
         if (!navigation.is_walkable(gx, gy)) {
             return false;
         }
@@ -2265,7 +2266,7 @@ void Simulation::prediction_phase() {
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
             const Fixed base_move_speed = data ? data->speed : Fixed::from_int(12);
             const Fixed road_multiplier = vessel || aircraft
-                ? Fixed::one() : to_fixed(navigation.movement_speed_multiplier(pos->x, pos->y));
+                ? Fixed::one() : navigation.movement_speed_multiplier(grid_query(pos->x), grid_query(pos->y));
             const auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id);
             const Fixed wear_speed_penalty = off_road
                 ? mow::sim::min(get_off_road_settings().maximum_speed_penalty,
@@ -2378,22 +2379,22 @@ void Simulation::prediction_phase() {
                 complete_move(entity_id);
             } else {
                 if (navigation.has_line_of_sight(
-                        pos->x,
-                        pos->y,
-                        target->second.arrival.x,
-                        target->second.arrival.y)) {
+                        grid_query(pos->x),
+                        grid_query(pos->y),
+                        grid_query(target->second.arrival.x),
+                        grid_query(target->second.arrival.y))) {
                     steer_toward(dx / distance, dy / distance);
                 } else {
-                    const auto direction = navigation.flow_direction(
-                        pos->x,
-                        pos->y,
-                        target->second.strategic_route.x,
-                        target->second.strategic_route.y
+                    const GridStep direction = navigation.flow_direction(
+                        grid_query(pos->x),
+                        grid_query(pos->y),
+                        grid_query(target->second.strategic_route.x),
+                        grid_query(target->second.strategic_route.y)
                     );
                     if (direction.first == 0 && direction.second == 0) {
                         vel->x = vel->y = 0;
                     } else {
-                        steer_toward(to_fixed(direction.first), to_fixed(direction.second));
+                        steer_toward(Fixed::from_int(direction.first), Fixed::from_int(direction.second));
                     }
                 }
             }
@@ -2464,8 +2465,9 @@ void Simulation::prediction_phase() {
         if (auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id)) {
             const Fixed driven = motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y));
             if (driven > Fixed::zero()) {
-                const bool on_road = to_fixed(navigation.traversal_cost(
-                    navigation.to_grid_x(pos->x), navigation.to_grid_y(pos->y))) < mow::sim::fixed_ratio(99, 100);
+                const bool on_road = navigation.traversal_cost(
+                    navigation.to_grid_x(grid_query(pos->x)),
+                    navigation.to_grid_y(grid_query(pos->y))) < mow::sim::fixed_ratio(99, 100);
                 const auto& settings = get_off_road_settings();
                 const Fixed ground = on_road ? settings.road_wear_multiplier : Fixed::one();
                 // A road march wears less by as much as it is faster. (The movement tuning is still
@@ -2620,8 +2622,10 @@ void Simulation::separate_ground_units() {
         }
     };
     const auto walkable = [this](Fixed fx, Fixed fy) {
+        // The cell of the spot as a unit would hold it: positions are still Coord.
         const Coord x = to_coord(fx), y = to_coord(fy);
-        return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) && is_land_position(x, y);
+        return pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y))) &&
+               is_land_position(x, y);
     };
     // Whether a hull of this radius fits at a point: no other hull, nor spot
     // someone is driving to, within `slack` times contact. Returning home asks
@@ -2906,7 +2910,7 @@ void Simulation::separate_ground_units() {
         // Never push a unit from open ground into a blocked or water cell;
         // slide along the obstacle when one axis is still open.
         const auto open = [this](Coord x, Coord y) {
-            return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
+            return pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)));
         };
         const Coord x = body.pos->x, y = body.pos->y;
         const Coord pushed_x = to_coord(to_fixed(x) + px), pushed_y = to_coord(to_fixed(y) + py);
@@ -3152,7 +3156,7 @@ void Simulation::economy_phase() {
                 }
             }
         }
-        const Coord rally_x = arriving_aircraft ? pathfinding_.min_world_x_center() - pathfinding_.cell_size() : naval_unit ? spawn_x : spawn_x + 5.0f + static_cast<Coord>(index) * 3.0f;
+        const Coord rally_x = arriving_aircraft ? to_coord(pathfinding_.west_centre()) - to_coord(pathfinding_.cell_extent()) : naval_unit ? spawn_x : spawn_x + 5.0f + static_cast<Coord>(index) * 3.0f;
         // Arriving winged aircraft enter well north/south of their runway,
         // already flying east. Recon flights retain their existing ingress.
         const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_ticks == 0;
@@ -3183,8 +3187,10 @@ void Simulation::economy_phase() {
             }
             const bool flight_plan = proto->second.recon_loiter_ticks > 0;
             const Coord ordered_x = to_coord(comp.x), ordered_y = to_coord(comp.y);   // flights are still in Coord
-            Coord destination_x = flight_plan ? std::clamp(ordered_x, pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center()) : ordered_x;
-            Coord destination_y = flight_plan ? std::clamp(ordered_y, pathfinding_.min_world_y_center(), pathfinding_.max_world_y_center()) : ordered_y;
+            Coord destination_x = flight_plan
+                ? std::clamp(ordered_x, to_coord(pathfinding_.west_centre()), to_coord(pathfinding_.east_centre())) : ordered_x;
+            Coord destination_y = flight_plan
+                ? std::clamp(ordered_y, to_coord(pathfinding_.north_centre()), to_coord(pathfinding_.south_centre())) : ordered_y;
             if (!flight_plan) {
                 // A ferried aircraft flies to its own airfield and lands there. FerryFlight keeps
                 // the airfield as Coord and update_ferry_flights compares it for equality, so both
@@ -3263,7 +3269,8 @@ void Simulation::update_reinforcements() {
         constexpr Fixed kEgress = Fixed::from_int(1000);
         const Coord deploy_x = to_coord(reinforcement_delivery_.selected_x());
         Coord deploy_y = to_coord(reinforcement_delivery_.selected_y() + kEgress);
-        if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(deploy_x), pathfinding_.to_grid_y(deploy_y))) {
+        if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(deploy_x)),
+                                      pathfinding_.to_grid_y(grid_query(deploy_y)))) {
             deploy_y = to_coord(reinforcement_delivery_.selected_y() - kEgress);
         }
         create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
@@ -3355,7 +3362,7 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
 void Simulation::update_recon_flights() {
     constexpr Coord kStationRadius = 500.0f;
     constexpr uint32_t kLegTicks = 20 * 8;
-    const Coord map_edge = pathfinding_.min_world_x_center();
+    const Coord map_edge = to_coord(pathfinding_.west_centre());
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.recon_flights) {
         const auto* position = component_manager_.get_component<Position>(plane);
@@ -3364,7 +3371,7 @@ void Simulation::update_recon_flights() {
             continue;
         }
         if (flight.leaving) {
-            if (position->x <= map_edge + pathfinding_.cell_size()) {
+            if (position->x <= map_edge + to_coord(pathfinding_.cell_extent())) {
                 destroy_unit(plane);
                 finished.push_back(plane);
             }
@@ -3472,7 +3479,7 @@ void Simulation::update_air_discipline() {
 
 void Simulation::update_ferry_flights() {
     std::vector<EntityId> departed;
-    const Coord map_edge = pathfinding_.min_world_x_center();
+    const Coord map_edge = to_coord(pathfinding_.west_centre());
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.ferry_flights) {
         auto* position = component_manager_.get_component<Position>(plane);
@@ -3546,7 +3553,7 @@ void Simulation::update_ferry_flights() {
         if (!have_airfield) {
             // No airfield to land on: keep flying out of the theatre rather than loiter.
             flight.leaving = true;
-            if (position->x <= map_edge + pathfinding_.cell_size()) {
+            if (position->x <= map_edge + to_coord(pathfinding_.cell_extent())) {
                 departed.push_back(plane);
                 finished.push_back(plane);
             } else if (orders_.move_targets.find(plane) == orders_.move_targets.end()) {
@@ -4060,7 +4067,7 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
     const auto& navigation = navigation_for(unit);
     const auto reachable = [&](Fixed fx, Fixed fy) {
         const Coord px = to_coord(fx), py = to_coord(fy);
-        return navigation.is_walkable(navigation.to_grid_x(px), navigation.to_grid_y(py)) &&
+        return navigation.is_walkable(navigation.to_grid_x(grid_query(px)), navigation.to_grid_y(grid_query(py))) &&
             (!theater_water_rules_enabled_ || is_land_position(px, py));
     };
     if (order == PowerOrder::CAPTURE_STATION) {
@@ -4359,25 +4366,30 @@ bool Simulation::trace_route_leg(EntityId entity, Coord from_x, Coord from_y, co
     // arrival point is in line of sight the movement system drives straight
     // at it, so the walk ends there.
     constexpr int MAX_TRACE_CELLS = 4096;
-    const Coord cell = navigation.cell_size();
+    const Coord cell = to_coord(navigation.cell_extent());
     Coord x = from_x;
     Coord y = from_y;
-    std::pair<Coord, Coord> heading{0.0f, 0.0f};
-    bool reaches_arrival = navigation.has_line_of_sight(x, y, arrival_x, arrival_y);
+    GridStep heading{0, 0};
+    const auto sees_arrival = [&] {
+        return navigation.has_line_of_sight(grid_query(x), grid_query(y), grid_query(arrival_x), grid_query(arrival_y));
+    };
+    bool reaches_arrival = sees_arrival();
     for (int step = 0; !reaches_arrival && step < MAX_TRACE_CELLS &&
             route.size() + 2 < MAX_ROUTE_POINTS; ++step) {
-        const auto direction = navigation.flow_direction(x, y, route_x, route_y);
-        if (direction.first == 0.0f && direction.second == 0.0f) break;
+        const GridStep direction = navigation.flow_direction(grid_query(x), grid_query(y),
+                                                             grid_query(route_x), grid_query(route_y));
+        if (direction.first == 0 && direction.second == 0) break;
         if (step > 0 && direction != heading) route.emplace_back(x, y);
         heading = direction;
-        x += direction.first * cell;
-        y += direction.second * cell;
-        reaches_arrival = navigation.has_line_of_sight(x, y, arrival_x, arrival_y);
+        x += to_coord(Fixed::from_int(direction.first)) * cell;
+        y += to_coord(Fixed::from_int(direction.second)) * cell;
+        reaches_arrival = sees_arrival();
     }
     if (route.back() != std::pair<Coord, Coord>{x, y}) {
         // Where the walk ends is a turn unless the last leg already points
         // at the arrival point.
-        const Coord cross = heading.first * (arrival_y - y) - heading.second * (arrival_x - x);
+        const Coord cross = to_coord(Fixed::from_int(heading.first)) * (arrival_y - y) -
+                            to_coord(Fixed::from_int(heading.second)) * (arrival_x - x);
         if (!reaches_arrival || std::abs(cross) > 0.01f * cell) route.emplace_back(x, y);
     }
     if (reaches_arrival) route.emplace_back(arrival_x, arrival_y);
@@ -4507,17 +4519,13 @@ void Simulation::configure_world_size(Coord width, Coord height) {
 
     command_position_scale_ = std::max(width, height) > 327.0f ? 1.0f : INPUT_COMMAND_POSITION_SCALE;
 
-    // Keep navigation bounded at the same 320x320 strategic resolution as the
-    // authored heightmap. A 40 km theater therefore uses 125 m cells instead
-    // of attempting to allocate a 40,000 x 40,000 one-meter grid.
-    constexpr Coord NAVIGATION_RESOLUTION = 320.0f;
-    const Coord cell_size = std::max(1.0f, std::max(width, height) / NAVIGATION_RESOLUTION);
-    const auto grid_width = static_cast<int>(std::ceil(width / cell_size));
-    const auto grid_height = static_cast<int>(std::ceil(height / cell_size));
     terrain_.set_world_bounds(width, height);
-    pathfinding_ = Pathfinding{grid_width, grid_height, cell_size, -width * 0.5f, -height * 0.5f};
-    naval_pathfinding_ = Pathfinding{grid_width, grid_height, cell_size, -width * 0.5f, -height * 0.5f};
-    air_pathfinding_ = Pathfinding{grid_width, grid_height, cell_size, -width * 0.5f, -height * 0.5f};
+    // Navigation stays at the 320 cell strategic resolution of the authored heightmap. The sizes
+    // are still Coord here; rounded up, so that no fraction of a metre is lost off a side.
+    const Pathfinding grid = Pathfinding::over_theater(to_fixed_ceil(width), to_fixed_ceil(height));
+    pathfinding_ = grid;
+    naval_pathfinding_ = grid;
+    air_pathfinding_ = grid;
 }
 
 void Simulation::configure_theater_landmasses(
@@ -4528,8 +4536,8 @@ void Simulation::configure_theater_landmasses(
     };
     for (int y = 0; y < 320; ++y) {
         for (int x = 0; x < 320; ++x) {
-            const Coord world_x = pathfinding_.to_world_x(x);
-            const Coord world_y = pathfinding_.to_world_y(y);
+            const Coord world_x = to_coord(pathfinding_.to_world_x(x));
+            const Coord world_y = to_coord(pathfinding_.to_world_y(y));
             const bool land = inside(world_x, world_y, first_center_x, first_center_y, first_width, first_height) ||
                 inside(world_x, world_y, second_center_x, second_center_y, second_width, second_height);
             pathfinding_.set_cell(x, y, land);
@@ -4542,7 +4550,7 @@ void Simulation::configure_theater_landmasses(
 bool Simulation::is_land_position(Coord x, Coord y) const {
     if (!std::isfinite(x) || !std::isfinite(y)) return false;
     if (!theater_water_rules_enabled_) return true;
-    return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
+    return pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)));
 }
 
 bool Simulation::is_land_position(Fixed x, Fixed y) const {
@@ -4551,8 +4559,8 @@ bool Simulation::is_land_position(Fixed x, Fixed y) const {
 }
 
 void Simulation::block_civilian_area(Coord x, Coord y, Coord radius) {
-    if (!is_land_position(x, y)) return;
-    pathfinding_.block_world_area(x, y, radius);
+    if (!is_land_position(x, y) || !is_finite(radius) || radius < 0) return;
+    pathfinding_.block_world_area(grid_query(x), grid_query(y), to_fixed_ceil(radius));
 }
 
 bool Simulation::site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const {
@@ -4755,7 +4763,8 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
         // Positions are still Coord.
         const Fixed at_x = to_fixed(position->x), at_y = to_fixed(position->y);
         if (mow::sim::abs(at_x - x) > reach_x || mow::sim::abs(at_y - y) > reach_y) continue;
-        if (pathfinding_.is_walkable(pathfinding_.to_grid_x(position->x), pathfinding_.to_grid_y(position->y))) continue;
+        if (pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(position->x)),
+                                     pathfinding_.to_grid_y(grid_query(position->y)))) continue;
         // Try the closest side first, then the others, stepping a little further
         // out each ring in case the edge itself is water or another building.
         struct Way { Fixed distance, exit_x, exit_y; int side_x, side_y; };
@@ -4776,7 +4785,8 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
                     : to_coord(way.side_x > 0 ? way.exit_x + push : way.exit_x - push);
                 const Coord out_y = way.side_y == 0 ? position->y
                     : to_coord(way.side_y > 0 ? way.exit_y + push : way.exit_y - push);
-                if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(out_x), pathfinding_.to_grid_y(out_y))) continue;
+                if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(out_x)),
+                                              pathfinding_.to_grid_y(grid_query(out_y)))) continue;
                 position->x = out_x;
                 position->y = out_y;
                 spatial_grid_.update(entity, out_x, out_y);
@@ -4800,7 +4810,7 @@ void Simulation::apply_completed_road(const RoadSegment& segment) {
         for (int row = center_y - cell_radius; row <= center_y + cell_radius; ++row) {
             for (int column = center_x - cell_radius; column <= center_x + cell_radius; ++column) {
                 if (pathfinding_.is_walkable(column, row)) {
-                    pathfinding_.set_traversal_cost(column, row, to_coord(get_road_settings().traversal_cost));
+                    pathfinding_.set_traversal_cost(column, row, get_road_settings().traversal_cost);
                 }
             }
         }
@@ -4810,7 +4820,7 @@ void Simulation::apply_completed_road(const RoadSegment& segment) {
 EntityId Simulation::create_faction_base(FactionId faction, Coord x, Coord y) {
     const auto data = get_faction_start_data().find(faction);
     if (data == get_faction_start_data().end() || !std::isfinite(x) || !std::isfinite(y) ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) ||
+        !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y))) ||
         production_manager_.faction_line(faction) != INVALID_ENTITY) return INVALID_ENTITY;
     const auto id = create_unit(x, y).id;
     set_unit_faction(id, faction);
@@ -4890,15 +4900,16 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
         return -1;
     }
     const auto& navigation = proto.is_naval ? naval_pathfinding_ : pathfinding_;
-    const bool inside_theater = x >= navigation.min_world_x_center() - navigation.cell_size() &&
-        x <= navigation.max_world_x_center() + navigation.cell_size() &&
-        y >= navigation.min_world_y_center() - navigation.cell_size() &&
-        y <= navigation.max_world_y_center() + navigation.cell_size();
+    const Coord cell = to_coord(navigation.cell_extent());
+    const bool inside_theater = x >= to_coord(navigation.west_centre()) - cell &&
+        x <= to_coord(navigation.east_centre()) + cell &&
+        y >= to_coord(navigation.north_centre()) - cell &&
+        y <= to_coord(navigation.south_centre()) + cell;
     // Runway aircraft are ferried into the theater from an external airfield;
     // their initial off-map position is intentionally outside the land/naval
     // spawn masks and must not be treated as a water spawn.
     if (theater_water_rules_enabled_ && inside_theater && !proto.is_aircraft &&
-        !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y))) return -1;
+        !navigation.is_walkable(navigation.to_grid_x(grid_query(x)), navigation.to_grid_y(grid_query(y)))) return -1;
 
     Entity entity = entity_manager_.create_entity();
     if (static_cast<size_t>(faction_id) < FACTION_COUNT) ++unit_counts_[static_cast<size_t>(faction_id)];
@@ -5066,9 +5077,9 @@ bool rts::Simulation::retask_recon_flight(const InputCommand& cmd) {
     const auto plane = static_cast<EntityId>(cmd.entity_id);
     const auto flight = orders_.recon_flights.find(plane);
     const Coord x = std::clamp(static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                               pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center());
+                               to_coord(pathfinding_.west_centre()), to_coord(pathfinding_.east_centre()));
     const Coord y = std::clamp(static_cast<Coord>(cmd.target_y) / command_position_scale_,
-                               pathfinding_.min_world_y_center(), pathfinding_.max_world_y_center());
+                               to_coord(pathfinding_.north_centre()), to_coord(pathfinding_.south_centre()));
     flight->second.x = x;
     flight->second.y = y;
     flight->second.on_station = false;

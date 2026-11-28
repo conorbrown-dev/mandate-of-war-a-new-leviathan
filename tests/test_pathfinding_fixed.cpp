@@ -15,6 +15,7 @@
 #include "mow/sim/bytes.hpp"
 #include "mow/sim/rng.hpp"
 #include "pathfinding/pathfinding.hpp"
+#include "simulation/coord.hpp"
 #include "test_framework.hpp"
 
 using namespace rts;
@@ -28,6 +29,18 @@ constexpr float kCell = 125.0f;
 constexpr float kOrigin = -4000.0f;
 constexpr int kStepX[] = {0, 0, -1, 1};
 constexpr int kStepY[] = {-1, 1, 0, 0};
+
+// A float place as the grid is asked about it: rounded down, as the grid always rounded it.
+Fixed at(float value) { return grid_query(value); }
+Pathfinding make_grid(int side, float cell, float origin) {
+    return Pathfinding(side, side, to_fixed(cell), to_fixed(origin), to_fixed(origin));
+}
+bool sees(const Pathfinding& grid, float sx, float sy, float dx, float dy) {
+    return grid.has_line_of_sight(at(sx), at(sy), at(dx), at(dy));
+}
+std::vector<GridPoint> route(const Pathfinding& grid, float sx, float sy, float dx, float dy) {
+    return grid.find_path(at(sx), at(sy), at(dx), at(dy));
+}
 
 struct Reference {
     std::vector<bool> walkable = std::vector<bool>(kSide * kSide, true);
@@ -125,7 +138,7 @@ void scatter(mow::sim::Pcg32& rng, Pathfinding& grid, Reference& reference, int 
             } else if (costs) {
                 const float choices[] = {0.25f, 0.68f, 1.0f, 2.0f, 4.0f};
                 const float value = choices[rng.bounded(5)];
-                grid.set_traversal_cost(x, y, value);
+                grid.set_traversal_cost(x, y, to_fixed(value));
                 reference.cost[y * kSide + x] = value;
             }
         }
@@ -136,7 +149,7 @@ float anywhere(mow::sim::Pcg32& rng) {
     return kOrigin + static_cast<float>(rng.bounded(kSide * 125 * 256)) / 256.0f;
 }
 
-std::vector<int> cells_of(const Pathfinding& grid, const std::vector<std::pair<Coord, Coord>>& path) {
+std::vector<int> cells_of(const Pathfinding& grid, const std::vector<GridPoint>& path) {
     std::vector<int> cells;
     for (const auto& point : path) cells.push_back(grid.to_grid_y(point.second) * kSide + grid.to_grid_x(point.first));
     return cells;
@@ -154,26 +167,27 @@ TEST(a_point_on_or_beside_a_cell_edge_is_in_the_cell_an_exact_division_gives) {
         while (value >= origin + static_cast<float>(cell + 1) * kCell) ++cell;
         return cell;
     };
-    const Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
+    const Pathfinding grid = make_grid(kSide, kCell, kOrigin);
     for (int line = 0; line <= kSide; ++line) {
         const float edge = kOrigin + static_cast<float>(line) * kCell;
         // The nearest floats on each side of the line, which near zero are far closer to it
         // than 1/65536: rounding to the nearest Fixed would push them across.
         for (const float value : {std::nextafter(edge, -1.0e9f), edge, std::nextafter(edge, 1.0e9f), edge - 0.001f, edge + 0.001f}) {
-            check(grid.to_grid_x(value) == exact_cell(value, kOrigin), "the exact cell");
-            check(grid.to_grid_y(value) == exact_cell(value, kOrigin), "and on the other axis");
-            if (std::abs(value) > 0.001f) check(grid.to_grid_x(value) == Reference::cell(value), "away from zero the old formula agrees");
+            check(grid.to_grid_x(at(value)) == exact_cell(value, kOrigin), "the exact cell");
+            check(grid.to_grid_y(at(value)) == exact_cell(value, kOrigin), "and on the other axis");
+            if (std::abs(value) > 0.001f) check(grid.to_grid_x(at(value)) == Reference::cell(value), "away from zero the old formula agrees");
         }
     }
-    const Pathfinding centred(320, 320, 125.0f, -20000.0f, -20000.0f);
+    const Pathfinding centred = make_grid(320, 125.0f, -20000.0f);
     for (const float value : {-1.0e-7f, -1.0e-20f, 0.0f, 1.0e-20f, -124.99999f, -125.0f, 19999.998f, -20000.0f, -20000.002f}) {
-        check(centred.to_grid_x(value) == exact_cell(value, -20000.0f), "around zero and the map's edges");
+        check(centred.to_grid_x(at(value)) == exact_cell(value, -20000.0f), "around zero and the map's edges");
     }
-    check(centred.to_grid_x(-1.0e-20f) == 159 && centred.to_grid_x(0.0f) == 160, "a hair below the middle line is below it");
-    check(grid.to_grid_x(std::numeric_limits<float>::quiet_NaN()) == std::numeric_limits<int>::min() &&
-              grid.to_grid_x(std::numeric_limits<float>::infinity()) == std::numeric_limits<int>::min(),
+    check(centred.to_grid_x(at(-1.0e-20f)) == 159 && centred.to_grid_x(at(0.0f)) == 160, "a hair below the middle line is below it");
+    check(grid.to_grid_x(at(std::numeric_limits<float>::quiet_NaN())) == std::numeric_limits<int>::min() &&
+              grid.to_grid_x(at(std::numeric_limits<float>::infinity())) == std::numeric_limits<int>::min() &&
+              grid.to_grid_x(at(-std::numeric_limits<float>::infinity())) == std::numeric_limits<int>::min(),
           "no cell for a position that is not a number");
-    check(grid.to_grid_x(1.0e30f) == std::numeric_limits<int>::min() && !grid.is_walkable(grid.to_grid_x(1.0e30f), 0),
+    check(grid.to_grid_x(at(1.0e30f)) == std::numeric_limits<int>::min() && !grid.is_walkable(grid.to_grid_x(at(1.0e30f)), 0),
           "absurdly far has no cell, as before");
 }
 
@@ -181,7 +195,7 @@ TEST(line_of_sight_matches_the_floating_point_original_over_random_rays) {
     mow::sim::Pcg32 rng(16, 1);
     int seen = 0, blocked = 0;
     for (int world = 0; world < 6; ++world) {
-        Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
+        Pathfinding grid = make_grid(kSide, kCell, kOrigin);
         Reference reference;
         scatter(rng, grid, reference, 2 + world * 3, false);
         for (int ray = 0; ray < 5000; ++ray) {
@@ -190,7 +204,7 @@ TEST(line_of_sight_matches_the_floating_point_original_over_random_rays) {
             const float dx = ray % 2 ? anywhere(rng) : sx + static_cast<float>(rng.bounded(1200)) - 600.0f;
             const float dy = ray % 2 ? anywhere(rng) : sy + static_cast<float>(rng.bounded(1200)) - 600.0f;
             const bool expected = reference.line_of_sight(sx, sy, dx, dy);
-            if (grid.has_line_of_sight(sx, sy, dx, dy) != expected) {
+            if (sees(grid, sx, sy, dx, dy) != expected) {
                 throw std::runtime_error("line of sight differs: " + std::to_string(sx) + "," + std::to_string(sy) + " to " +
                                          std::to_string(dx) + "," + std::to_string(dy));
             }
@@ -203,25 +217,25 @@ TEST(line_of_sight_matches_the_floating_point_original_over_random_rays) {
 TEST(line_of_sight_treats_an_exact_corner_as_a_corner_and_a_near_miss_as_a_side) {
     // Cells are 125 m from the origin: cell (c, r) covers [c*125, (c+1)*125).
     const auto grid_with = [](std::initializer_list<std::pair<int, int>> walls) {
-        Pathfinding grid(8, 8, 125.0f, 0.0f, 0.0f);
+        Pathfinding grid = make_grid(8, 125.0f, 0.0f);
         for (const auto& [x, y] : walls) grid.set_cell(x, y, false);
         return grid;
     };
     // From the centre of (0,0) to the centre of (1,1): straight through the shared corner.
-    check(grid_with({}).has_line_of_sight(62.5f, 62.5f, 187.5f, 187.5f), "open corner");
-    check(!grid_with({{1, 0}}).has_line_of_sight(62.5f, 62.5f, 187.5f, 187.5f), "a wall on one side of the corner blocks it");
-    check(!grid_with({{0, 1}}).has_line_of_sight(62.5f, 62.5f, 187.5f, 187.5f), "so does a wall on the other");
+    check(sees(grid_with({}), 62.5f, 62.5f, 187.5f, 187.5f), "open corner");
+    check(!sees(grid_with({{1, 0}}), 62.5f, 62.5f, 187.5f, 187.5f), "a wall on one side of the corner blocks it");
+    check(!sees(grid_with({{0, 1}}), 62.5f, 62.5f, 187.5f, 187.5f), "so does a wall on the other");
     // One 1/256 m lower at the far end: the ray crosses x = 125 first, through (1,0) only.
-    check(grid_with({{0, 1}}).has_line_of_sight(62.5f, 62.5f, 187.5f, 187.5f - 1.0f / 256.0f), "a near miss does not touch the far side");
-    check(!grid_with({{1, 0}}).has_line_of_sight(62.5f, 62.5f, 187.5f, 187.5f - 1.0f / 256.0f), "but it does go through this one");
-    check(grid_with({{1, 0}}).has_line_of_sight(62.5f, 62.5f, 187.5f - 1.0f / 256.0f, 187.5f), "and the mirror image");
+    check(sees(grid_with({{0, 1}}), 62.5f, 62.5f, 187.5f, 187.5f - 1.0f / 256.0f), "a near miss does not touch the far side");
+    check(!sees(grid_with({{1, 0}}), 62.5f, 62.5f, 187.5f, 187.5f - 1.0f / 256.0f), "but it does go through this one");
+    check(sees(grid_with({{1, 0}}), 62.5f, 62.5f, 187.5f - 1.0f / 256.0f, 187.5f), "and the mirror image");
 }
 
 TEST(paths_on_plain_ground_are_the_same_cells_the_floating_point_original_chose) {
     mow::sim::Pcg32 rng(16, 2);
     int found = 0;
     for (int world = 0; world < 8; ++world) {
-        Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
+        Pathfinding grid = make_grid(kSide, kCell, kOrigin);
         Reference reference;
         scatter(rng, grid, reference, 5 + world * 4, false);
         for (int trip = 0; trip < 40; ++trip) {
@@ -229,7 +243,7 @@ TEST(paths_on_plain_ground_are_the_same_cells_the_floating_point_original_chose)
             if (!reference.open(Reference::cell(sx), Reference::cell(sy)) || !reference.open(Reference::cell(dx), Reference::cell(dy))) continue;
             const auto expected = reference.astar(Reference::cell(sy) * kSide + Reference::cell(sx),
                                                   Reference::cell(dy) * kSide + Reference::cell(dx));
-            check(cells_of(grid, grid.find_path(sx, sy, dx, dy)) == expected, "the same path, cell for cell");
+            check(cells_of(grid, route(grid, sx, sy, dx, dy)) == expected, "the same path, cell for cell");
             found += expected.empty() ? 0 : 1;
         }
     }
@@ -240,7 +254,7 @@ TEST(paths_over_roads_and_rough_ground_cost_what_the_floating_point_original_pai
     mow::sim::Pcg32 rng(16, 3);
     int compared = 0, identical = 0;
     for (int world = 0; world < 8; ++world) {
-        Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
+        Pathfinding grid = make_grid(kSide, kCell, kOrigin);
         Reference reference;
         scatter(rng, grid, reference, 10, true);
         for (int trip = 0; trip < 40; ++trip) {
@@ -248,7 +262,7 @@ TEST(paths_over_roads_and_rough_ground_cost_what_the_floating_point_original_pai
             if (!reference.open(Reference::cell(sx), Reference::cell(sy)) || !reference.open(Reference::cell(dx), Reference::cell(dy))) continue;
             const auto expected = reference.astar(Reference::cell(sy) * kSide + Reference::cell(sx),
                                                   Reference::cell(dy) * kSide + Reference::cell(dx));
-            const auto got = cells_of(grid, grid.find_path(sx, sy, dx, dy));
+            const auto got = cells_of(grid, route(grid, sx, sy, dx, dy));
             check(got.empty() == expected.empty(), "reachable in both or neither");
             if (expected.empty()) continue;
             // 0.68 is 0.679993 in Fixed, so routes may differ between equals; they may not be dearer.
@@ -267,7 +281,7 @@ TEST(paths_over_roads_and_rough_ground_cost_what_the_floating_point_original_pai
 
 TEST(a_flow_field_leads_every_reachable_cell_to_the_goal_by_a_cheapest_route) {
     mow::sim::Pcg32 rng(16, 4);
-    Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
+    Pathfinding grid = make_grid(kSide, kCell, kOrigin);
     Reference reference;
     scatter(rng, grid, reference, 18, false);
     int goal_x = 31, goal_y = 29;
@@ -284,7 +298,7 @@ TEST(a_flow_field_leads_every_reachable_cell_to_the_goal_by_a_cheapest_route) {
         int at = start, steps = 0;
         while (at != goal_y * kSide + goal_x && steps <= kSide * kSide) {
             const auto [ax, ay] = field[at];
-            at += static_cast<int>(ay) * kSide + static_cast<int>(ax);
+            at += ay * kSide + ax;
             check(reference.walkable[at], "an arrow never points into a wall");
             ++steps;
         }
@@ -295,8 +309,8 @@ TEST(a_flow_field_leads_every_reachable_cell_to_the_goal_by_a_cheapest_route) {
 
 TEST(blocking_a_circle_covers_the_cells_the_floating_point_rule_covered) {
     for (const float radius : {0.0f, 1.0f, 124.0f, 125.0f, 126.0f, 250.0f, 500.0f, 901.0f, 3000.0f}) {
-        Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
-        grid.block_world_area(12.0f, -7.0f, radius);
+        Pathfinding grid = make_grid(kSide, kCell, kOrigin);
+        grid.block_world_area(at(12.0f), at(-7.0f), to_fixed_ceil(radius));
         const int cx = Reference::cell(12.0f), cy = Reference::cell(-7.0f);
         const int reach = std::max(0, static_cast<int>(std::ceil(radius / kCell)));
         for (int y = 0; y < kSide; ++y) {
@@ -318,8 +332,8 @@ TEST(blocking_a_footprint_covers_the_cells_the_floating_point_rule_covered) {
         const float y = static_cast<float>(static_cast<int>(rng.bounded(48000)) - 24000) * 0.25f;
         const float half_x = trial % 3 == 0 ? 62.5f : static_cast<float>(rng.bounded(2000)) * 0.25f;
         const float half_y = trial % 5 == 0 ? 0.0f : static_cast<float>(rng.bounded(2000)) * 0.25f;
-        Pathfinding grid(kSide, kSide, kCell, kOrigin, kOrigin);
-        grid.block_world_rectangle(x, y, half_x, half_y);
+        Pathfinding grid = make_grid(kSide, kCell, kOrigin);
+        grid.block_world_rectangle(to_fixed(x), to_fixed(y), to_fixed(half_x), to_fixed(half_y));
         const int low_x = Reference::cell(x - half_x - kCell * 0.5f), high_x = Reference::cell(x + half_x + kCell * 0.5f);
         const int low_y = Reference::cell(y - half_y - kCell * 0.5f), high_y = Reference::cell(y + half_y + kCell * 0.5f);
         for (int row = 0; row < kSide; ++row) {
@@ -333,7 +347,7 @@ TEST(blocking_a_footprint_covers_the_cells_the_floating_point_rule_covered) {
 
 TEST(a_pathfinding_grid_round_trips_as_integers) {
     mow::sim::Pcg32 rng(16, 5);
-    Pathfinding a(kSide, kSide, kCell, kOrigin, kOrigin);
+    Pathfinding a = make_grid(kSide, kCell, kOrigin);
     Reference unused;
     scatter(rng, a, unused, 20, true);
     mow::sim::ByteWriter out;
@@ -344,6 +358,26 @@ TEST(a_pathfinding_grid_round_trips_as_integers) {
     mow::sim::ByteWriter again;
     b.write(again);
     check(again.data() == out.data(), "and it writes back byte for byte");
-    check(a.find_path(-3900.0f, -3900.0f, 3900.0f, 3900.0f) == b.find_path(-3900.0f, -3900.0f, 3900.0f, 3900.0f),
+    check(route(a, -3900.0f, -3900.0f, 3900.0f, 3900.0f) == route(b, -3900.0f, -3900.0f, 3900.0f, 3900.0f),
           "the loaded grid routes the same way");
+}
+
+// The radius is turned into whole cells without adding to it first: the longest radius there is
+// closes the whole grid (adding a cell to it overflowed, and closed one cell), and a point too far
+// off to have a cell closes nothing.
+TEST(blocking_with_the_longest_radius_or_from_nowhere_does_not_overflow) {
+    const auto open_cells = [](const Pathfinding& grid) {
+        int open = 0;
+        for (int y = 0; y < kSide; ++y) {
+            for (int x = 0; x < kSide; ++x) open += grid.is_walkable(x, y) ? 1 : 0;
+        }
+        return open;
+    };
+    Pathfinding everything = make_grid(kSide, kCell, kOrigin);
+    everything.block_world_area(Fixed::zero(), Fixed::zero(), Fixed::max());
+    check(open_cells(everything) == 0, "a radius longer than any map closes all of it");
+    Pathfinding nowhere = make_grid(kSide, kCell, kOrigin);
+    nowhere.block_world_area(Fixed::max(), Fixed::zero(), Fixed::max());
+    nowhere.block_world_area(Fixed::zero(), Fixed::min(), Fixed::from_int(500));
+    check(open_cells(nowhere) == kSide * kSide, "a point with no cell closes nothing");
 }

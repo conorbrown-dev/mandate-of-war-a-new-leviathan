@@ -149,7 +149,7 @@ TEST(buildings_block_the_ground_they_stand_on) {
     int blocked = 0;
     for (const GeneratedBuilding& building : buildings) {
         const auto& nav = with_layout.simulation.pathfinding();
-        if (!nav.is_walkable(nav.to_grid_x(building.x), nav.to_grid_y(building.y))) ++blocked;
+        if (!nav.is_walkable(nav.to_grid_x(grid_query(building.x)), nav.to_grid_y(grid_query(building.y)))) ++blocked;
     }
     check(blocked > static_cast<int>(buildings.size()) / 2, "most buildings sit on ground that units can no longer cross");
 }

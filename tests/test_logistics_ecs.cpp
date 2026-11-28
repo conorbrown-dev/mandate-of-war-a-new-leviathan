@@ -487,7 +487,7 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     ComponentManager component_manager;
     LogisticsManager manager;
     manager.set_component_manager(&component_manager);
-    Pathfinding pathfinding(32, 32, 10.0f);
+    Pathfinding pathfinding(32, 32, Fixed::from_int(10));
 
     Airbase airbase{};
     airbase.x = to_fixed(300.0f);
@@ -869,7 +869,7 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
         !manager.queue_aircraft_for_landing(first_aircraft_id, carrier_id) ||
         manager.carrier_recovery_reservations(carrier_id) != 1)
         throw std::runtime_error("carrier_recovery_queue_failed");
-    Pathfinding pathfinding(32, 32, 10.0f);
+    Pathfinding pathfinding(32, 32, Fixed::from_int(10));
     const SafeReturnEstimate reserved_return = manager.estimate_safe_return(
         first_aircraft_id,
         pathfinding

@@ -108,13 +108,13 @@ TEST(separation_never_pushes_units_into_blocked_cells) {
     // A wall of blocked cells just east of the spawn point.
     for (int gx = 0; gx < 320; ++gx)
         for (int gy = 0; gy < 320; ++gy)
-            if (s.pathfinding().to_world_x(gx) >= 2.0f) s.pathfinding().set_cell(gx, gy, false);
+            if (s.pathfinding().to_world_x(gx) >= Fixed::from_int(2)) s.pathfinding().set_cell(gx, gy, false);
     auto ids = spawn_tanks(s, 6, 0.0f, 0.0f, 0.0f);
     for (int tick = 0; tick < 200; ++tick) {
         s.step();
         for (const auto id : ids) {
             const auto& nav = s.pathfinding();
-            expect(nav.is_walkable(nav.to_grid_x(s.get_unit_x(id)), nav.to_grid_y(s.get_unit_y(id))),
+            expect(nav.is_walkable(nav.to_grid_x(grid_query(s.get_unit_x(id))), nav.to_grid_y(grid_query(s.get_unit_y(id)))),
                    "separation pushed a unit into a blocked cell");
         }
     }

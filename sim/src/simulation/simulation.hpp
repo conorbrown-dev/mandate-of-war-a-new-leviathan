@@ -665,9 +665,9 @@ private:
     EntityManager entity_manager_{false}; // Match references never alias a later spawn.
     ComponentManager component_manager_;
     SpatialGrid spatial_grid_{100.0f};
-    Pathfinding pathfinding_{320, 320, 1.0f, -160.0f, -160.0f};
-    Pathfinding naval_pathfinding_{320, 320, 1.0f, -160.0f, -160.0f};
-    Pathfinding air_pathfinding_{320, 320, 1.0f, -160.0f, -160.0f};
+    Pathfinding pathfinding_{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
+    Pathfinding naval_pathfinding_{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
+    Pathfinding air_pathfinding_{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
     LogisticsManager logistics_manager_;
     CombatManager combat_manager_;
     ProductionManager production_manager_;

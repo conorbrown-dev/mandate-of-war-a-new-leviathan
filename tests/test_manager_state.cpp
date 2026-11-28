@@ -150,11 +150,11 @@ TEST(logistics_pathfinding_spatial_and_vision_state_are_fully_written) {
     archived.archive_intelligence(9);
     check(bytes_of(archived) != first, "a newer archived sighting");
 
-    const auto grid = [] { return Pathfinding(40, 40, 1.0f, -20.0f, -20.0f); };
+    const auto grid = [] { return Pathfinding(40, 40, Fixed::one(), Fixed::from_int(-20), Fixed::from_int(-20)); };
     Pathfinding base = grid(), blocked = grid(), costly = grid(), warmed = grid();
     blocked.set_cell(3, 3, false);
-    costly.set_traversal_cost(4, 4, 2.5f);
-    warmed.prewarm_flow_field(10.0f, 10.0f);
+    costly.set_traversal_cost(4, 4, to_fixed(2.5f));
+    warmed.prewarm_flow_field(Fixed::from_int(10), Fixed::from_int(10));
     check(bytes_of(base) != bytes_of(blocked), "a blocked cell");
     check(bytes_of(base) != bytes_of(costly), "a traversal cost");
     check(bytes_of(base) == bytes_of(warmed), "the flow-field cache is a pure memo and is not state");
