@@ -22,8 +22,7 @@ inline constexpr mow::sim::Fixed kAirfieldRunwayOffsetX = mow::sim::Fixed::from_
 // The path a landing aircraft flies: a quintic curve from where it is to a fix 1800 m out on the
 // runway line, a straight final, a flare, and a rollout to rest. Since S15 the curve, the distance
 // flown and the clocks are Fixed, the angles come from the trig tables, and nothing here calls the
-// C library. The flight code outside this class reads and writes `pose` directly; its figures are
-// held as single precision held them (legacy_float.hpp).
+// C library. The flight code outside this class reads and writes `pose` directly.
 class AirfieldApproach {
     using Fixed = mow::sim::Fixed;
     using Angle = mow::sim::Angle;
@@ -193,8 +192,10 @@ public:
             pitch = mow::sim::atan2(-kCruiseHeight * Fixed::from_int(6) * t * (Fixed::one() - t) / kFinalLength, Fixed::one());
         }
         const bool finished = roll_time_ >= roll_total;
-        pose = {legacy::held(point.x), legacy::held(point.y), altitude, legacy::held_angle(heading),
-                legacy::held_angle(pitch), legacy::held_angle(bank), speed, finished};
+        // KEPT AT SINGLE PRECISION, as every moving thing's place is. The taxi, which rounds its
+        // route the same way, relies on it: it picks its end of the apron from the heading of each
+        // step, so a straight leg must have no sideways part at all.
+        pose = {legacy::held(point.x), legacy::held(point.y), altitude, heading, pitch, bank, speed, finished};
     }
 };
 } // namespace rts

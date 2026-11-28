@@ -3158,18 +3158,18 @@ void Simulation::economy_phase() {
             if (!flight_plan) {
                 // A ferried aircraft flies to its own airfield and lands there. update_ferry_flights
                 // compares FerryFlight's airfield for equality, so both take the territory's
-                // position through the same legacy::held.
+                // position as it is.
                 Fixed field_x, field_y;
                 if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
-                    destination_x = legacy::held(field_x);
-                    destination_y = legacy::held(field_y);
+                    destination_x = field_x;
+                    destination_y = field_y;
                 }
                 auto& flight = orders_.ferry_flights[static_cast<EntityId>(spawned_id)];
                 flight = {};
                 flight.airfield_x = destination_x;
                 flight.airfield_y = destination_y;
                 // Entering due east.
-                flight.approach.emplace(rally_x, spawn_y, legacy::held_angle(motion::Angle::from_raw(0x40000000u)),
+                flight.approach.emplace(rally_x, spawn_y, motion::Angle::from_raw(0x40000000u),
                                         destination_x, destination_y, proto->second.speed);
             }
             if (flight_plan) {
@@ -3459,7 +3459,7 @@ void Simulation::update_air_discipline() {
 
 void Simulation::update_ferry_flights() {
     std::vector<EntityId> departed;
-    const Fixed map_edge = legacy::held(pathfinding_.west_centre());
+    const Fixed map_edge = pathfinding_.west_centre();
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.ferry_flights) {
         auto* position = component_manager_.get_component<Position>(plane);
@@ -3472,7 +3472,8 @@ void Simulation::update_ferry_flights() {
             // The taxi's places and its steps are single-precision sums: they decide the tick the
             // aircraft is parked.
             const auto from = [](Fixed base, int metres) { return legacy::held(base + Fixed::from_int(metres)); };
-            const int side = legacy::held_below_one_radian(flight.approach->pose.heading) ? 1 : -1;
+            // Heading zero or short of one radian: the rollout ran toward +y.
+            const int side = motion::radians_of(flight.approach->pose.heading) < Fixed::one() ? 1 : -1;
             const Fixed runway_x = legacy::held(flight.airfield_x + kAirfieldRunwayOffsetX);
             const Fixed slot_y = from(from(flight.airfield_y, -94), 28 * (flight.parking_slot % 7));
             const Fixed slot_x = from(from(flight.airfield_x, 43), 27 * (flight.parking_slot / 7));
@@ -3501,7 +3502,7 @@ void Simulation::update_ferry_flights() {
                                    legacy::Single::from_fixed(dy) / distance * remaining).to_fixed();
                     remaining = legacy::Single();
                 }
-                flight.approach->pose.heading = legacy::held_angle(mow::sim::atan2(dx, dy));
+                flight.approach->pose.heading = mow::sim::atan2(dx, dy);
             }
             position->z = terrain_.height_at(position->x, position->y);
             aircraft->x = position->x;
@@ -3532,7 +3533,7 @@ void Simulation::update_ferry_flights() {
         Fixed field_x, field_y;
         const bool have_airfield = !flight.leaving &&
             nearest_friendly_airfield(owner->faction_id, position->x, position->y, field_x, field_y);
-        const Fixed airfield_x = legacy::held(field_x), airfield_y = legacy::held(field_y);
+        const Fixed airfield_x = field_x, airfield_y = field_y;
         if (!have_airfield && flight.sortie) {
             finished.push_back(plane);  // nowhere to land: back to orbiting
             continue;
@@ -3540,7 +3541,7 @@ void Simulation::update_ferry_flights() {
         if (!have_airfield) {
             // No airfield to land on: keep flying out of the theatre rather than loiter.
             flight.leaving = true;
-            if (position->x <= legacy::held(map_edge + legacy::held(pathfinding_.cell_extent()))) {
+            if (position->x <= map_edge + pathfinding_.cell_extent()) {
                 departed.push_back(plane);
                 finished.push_back(plane);
             } else if (orders_.move_targets.find(plane) == orders_.move_targets.end()) {
@@ -3551,8 +3552,7 @@ void Simulation::update_ferry_flights() {
         if (!flight.approach || flight.airfield_x != airfield_x || flight.airfield_y != airfield_y) {
             const auto* data = component_manager_.get_component<UnitData>(plane);
             // A plane ferried in enters due east.
-            const motion::Angle heading = flight.sortie ? get_unit_heading(plane)
-                : legacy::held_angle(motion::Angle::from_raw(0x40000000u));
+            const motion::Angle heading = flight.sortie ? get_unit_heading(plane) : motion::Angle::from_raw(0x40000000u);
             flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
                                     data ? data->speed : aircraft->cruise_speed);
             flight.airfield_x = airfield_x;
