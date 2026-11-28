@@ -1,0 +1,74 @@
+# Glossary
+
+The words used for the game's rules and the code names that go with them.
+Paths are under `sim/src/` unless they start with another top-level folder. All
+simulation types are in namespace `rts`, except the number types in `mow::sim`.
+
+The modules named here are vocabulary. Their folders have not all been renamed or
+separated: see `architecture/README.md`. Add a term here when you add one to the
+code.
+
+## Modules
+
+| Term | Meaning | Code |
+|---|---|---|
+| Economy | A side's Materials, fuel and Power: where they are stored, how they arrive and what spends them | `production/` (`ProductionManager`, `ProductionState`), `ecs/components/resources.hpp`; the tick's `economy` system (`Simulation::economy_phase`). There is no `economy` folder. |
+| Production | Orders that are paid for, take time and produce something: units, structures, earthworks, roads | `production/` (`ProductionLine`, `ConstructionQueueEntry`, `CompletedConstruction`, `RequisitionManager`) |
+| Combat | Target choice, firing, shells, damage and destruction | `combat/` (`CombatManager`, `CombatState`, `ProjectileManager`, `ProjectileState`); `Simulation::combat_phase` |
+| Pathfinding | Where a unit can go and which way | `pathfinding/` (`Pathfinding`: A*, flow fields, line of sight; one grid each for ground, sea and air) |
+| FogOfWar | What each side can see now, and what it remembers | `simulation/vision_map.hpp` (`VisionMap`), `simulation/sighting_log.hpp` (`Sighting`, `FactionSightings`); `Simulation::refresh_vision`, `can_see`, `seen_enemies`, `last_known`. No folder of its own. |
+| AI | The computer player. It orders units through the same command issuers as a player | `ai/` (`AIManager`, `AiState`, `AIDoctrine`, `AIDifficulty`) |
+| Logistics | Aircraft and ship supplies, airfields and carriers, runways, safe return and recovery | `logistics/` (`LogisticsManager`, `SafeReturnEstimate`); `ecs/components/{airbase,aircraft,carrier,naval_vessel,recovery_facility,recovery}.hpp` |
+| Territory | Zones of control and the installations built to hold ground | `ecs/components/territorial_control.{hpp,cpp}` (`TerritorialControlManager`, `ZoneData`, `InstallationState`) |
+
+## The machinery
+
+| Term | Meaning | Code |
+|---|---|---|
+| Tick | One fixed step of the match, 1/20 second. The only unit of time in the rules | `Simulation::step`, `mow::sim::kTicksPerSecond` |
+| System | One named stage of a tick | `SystemId`, `tick_schedule()` in `simulation/schedule.{hpp,cpp}` |
+| Entity | An id. A match does not reuse ids | `EntityId`, `EntityManager` (`ecs/entity.hpp`) |
+| Component | Plain data attached to an entity | `ComponentManager` (`ecs/component_manager.hpp`), `ecs/components/`, `spatial/spatial_grid.hpp` (`Position`, `Velocity`, `Health`, `UnitData`, `GroundSteering`) |
+| Command | An order from a player: tick, player, entity, type, position, extra. It runs on its tick | `InputCommand`, `CommandType` (`network/types.hpp`), `CommandManager` |
+| Issuer, refusal | An issuer queues a command; its refusal says, without changing anything, why an order would not be accepted now (empty text means it would) | `Simulation::issue_*`, `*_refusal` |
+| Full state, state hash | Everything that decides what happens next, as bytes, and the hash of those bytes | `Simulation::write_full_state`, `full_state_hash` |
+| Save | A versioned file of the full state (`MOWS`) | `simulation/save_game.hpp`, `src/content/save_file.hpp` |
+| Replay | A match's setup, its orders other than the AI's, and checkpoint hashes (`MOWR`) | `simulation/replay_file.hpp`, `src/content/match_replay.hpp` |
+| Match record | A JSON log of a match, for people and later analysis. Not state | `MatchRecord` |
+| Golden | A checked-in list of hashes a build must reproduce | `tests/golden/scripted_match.hashes` (the old, failing one is `legacy-msvc-windows.txt`) |
+| Desync | Two machines, or a replay and its match, whose state hashes differ at a tick | `net/` `DesyncReport`, `ReplayVerdict` |
+| Lockstep | Peers run the same simulation and exchange only commands and hashes. Not yet used by the game | `mow::net::LockstepSession` |
+| Frame clock | Turns real time into whole ticks, outside the simulation | `bridge::FrameClock` |
+| Snapshot | A copy of what the view draws, taken once a tick and blended between the last two | `bridge::SnapshotHistory` (`src/bridge/snapshot.hpp`). The older `SimulationState` and `PortableSnapshot` are different things, used by the older network and replay code |
+| Definitions | The data files as plain structs | `DefinitionSource` (`data/definition_source.hpp`), `src/content/` |
+| Balance figures | Numbers that tune the rules, in `data/balance.json` | `BalanceRules`, `balance_rules()` |
+| Content hash | One hash of the loaded definitions, for peers to compare | `content::match_content_hash` |
+| Scenario, world build | The authored start of a match, and the fixed-order construction of the first world | `ScenarioDefinition`, `Simulation::build_world` |
+| Layout | The villages, public roads, village power feeders and civilian buildings generated from a seed | `LayoutDefinition`, `LayoutState`, `simulation/world_layout.cpp` |
+| Fixed, Amount, Angle | The rules' numbers: lengths and speeds; quantities in millionths; binary angles | `mow::sim` (`sim/include/mow/sim/`) |
+| Kept single rounding | `float` rounding reproduced in whole numbers because outcomes depend on it | `legacy::Single`, `legacy::held` |
+
+## The game
+
+| Term | Meaning | Code |
+|---|---|---|
+| Side, faction | One of three factions; today a player is one faction | `FactionId` |
+| Command post | A side's base; losing it loses the match | `Simulation::create_faction_base`, `begin_match` |
+| Field Engineer | The construction unit; it builds structures, earthworks and roads | `UnitPrototype::construction_unit`, `ENGINEER_BUILD`, `OrderState::pending_builds` |
+| Earthworks | Levelling uneven ground before a structure can stand on it | `simulation/structure_sites.hpp`, `Terrain::flatten_rect` |
+| Materials | The building and ordering currency; held in stores, extracted at Materials sites | `Material`, `TacticalResources`, `Storage`, `ResourceNode`, `Extractor` |
+| Fuel | Shipped in, or taken from civilian and military depots. Nothing on the map produces it | `Fuel`, `FuelShipment`, `FuelCapture` (`simulation/fuel_supply.hpp`) |
+| Power | Megawatts delivered over lines from stations to loads; lines can be captured, cut and repaired | `PowerGrid`, `PowerNode`, `PowerLine`, `PowerOrder` |
+| Forces by transport | Units are not built in the theatre: they arrive by air, road, rail, parachute or sea | `Simulation::InboundForce`, `GroundTransport`, `TransportRoute`, `simulation/transport_timing.hpp` |
+| Paradrop | A group dropped from a cargo aircraft onto seen ground | `issue_paradrop_command` |
+| Port | A coastal site for sea cargo and warships; it can be captured, damaged and rebuilt | `PortNetwork`, `Port` |
+| Reinforcement delivery | The older single delivery package anchored to the first airfield | `ReinforcementDelivery`, `DeliveryRule` |
+| Control point | A point two sides contest for a timed battle | `ControlPointBattle` |
+| Key sites | A second way to win: hold a number of resource sites long enough | `configure_key_site_victory` |
+| Forward operating base | An installation assembled in the field | `InstallationType`, `install_fob` |
+| Road, off-road wear | Roads speed ground units; driving elsewhere wears them | `RoadNetwork`, `RoadSegment`, `OffRoadSettings` |
+| Recon flight | An aircraft that flies a plan: in, loiter, out | `ReconFlight` |
+| Ferry flight | An aircraft flown in to land and park at an airfield | `FerryFlight`, `AirfieldApproach` |
+| Visible, radar contact, last known | Seen now; detected but not identified; remembered from earlier | `VisionMap`, `Simulation::radar_contacts`, `Sighting` |
+| Radio event | A spoken or written alert to one side. Presentation only | `RadioEvent` |
+| Doctrine, difficulty | The AI's style (balanced, swarm, turtle, tech and so on, from data) and how well it is played; neither gives resources or sight | `AIDoctrine`, `AIDifficulty`, `data/ai_doctrines.json` |
