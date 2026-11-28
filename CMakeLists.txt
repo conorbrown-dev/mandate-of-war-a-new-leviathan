@@ -281,6 +281,7 @@ add_executable(rts_integration_tests
     tests/test_legacy_single.cpp
     tests/test_motion_math.cpp
     tests/test_combat_fixed.cpp
+    tests/test_combat_timing.cpp
     tests/test_vision_fixed.cpp
     tests/test_fuel_supply.cpp
     tests/test_fuel_timing.cpp
