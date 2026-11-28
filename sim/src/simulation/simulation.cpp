@@ -2371,9 +2371,9 @@ void Simulation::prediction_phase() {
                 if (pace < Fixed::from_ratio(1, 1000)) { hx = Fixed::one(); hy = Fixed::zero(); } else { hx /= pace; hy /= pace; }
                 AirOrbit created;
                 const Fixed radius = mow::sim::clamp(speed * Fixed::from_int(6), Fixed::from_int(400), Fixed::from_int(2500));
-                created.radius = legacy::held(radius);
-                created.cx = legacy::held(pos->x - hy * radius);
-                created.cy = legacy::held(pos->y + hx * radius);
+                created.radius = radius;
+                created.cx = pos->x - hy * radius;
+                created.cy = pos->y + hx * radius;
                 // The orbit's own angle is the mathematical one, from +x toward +y.
                 created.angle = mow::sim::atan2(pos->y - created.cy, pos->x - created.cx);
                 orbit = orders_.air_orbits.emplace(entity_id, created).first;
