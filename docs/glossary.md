@@ -17,10 +17,10 @@ code.
 | Combat | Target choice, firing, shells, damage and destruction | `combat/` (the `combat` and `casualties` systems, `CombatManager`, `CombatState`, `ProjectileManager`, `ProjectileState`) |
 | Pathfinding | Where a unit can go and which way | `pathfinding/` (`Pathfinding`: A*, flow fields, line of sight; one grid each for ground, sea and air) |
 | FogOfWar | What each side can see now, and what it remembers | `fog_of_war/` (`sight`, the `vision_refresh` and `player_intelligence` systems), `simulation/vision_map.hpp` (`VisionMap`), `simulation/sighting_log.hpp` (`Sighting`, `FactionSightings`), `SightState`; `Simulation::can_see`, `seen_enemies`, `last_known` |
-| AI | The computer player. It orders units through the same command issuers as a player | `ai/` (`AIManager`, `AiState`, `AIDoctrine`, `AIDifficulty`) |
+| AI | The computer player. It orders units through the same command issuers as a player | `ai/` (`AIManager`, `AiPlayer`, `AiState`, `AIDoctrine`, `AIDifficulty`) |
 | Logistics | Aircraft and ship supplies, airfields and carriers, runways, safe return and recovery | `logistics/` (`LogisticsManager`, `SafeReturnEstimate`, `flight_orders`, the flight and aircraft-recovery systems); `ecs/components/{airbase,aircraft,carrier,naval_vessel,recovery_facility,recovery}.hpp` |
 | Territory | Zones of control and the installations built to hold ground | `ecs/components/territorial_control.{hpp,cpp}` (`TerritorialControlManager`, `ZoneData`, `InstallationState`), `territory/` (the `control_points` system) |
-| Orders and movement | Giving, queueing and ending moves, and moving units | `movement/` (`movement_orders`, the `contact_grid`, `movement` and `separation` systems), `OrderState` |
+| Orders and movement | Giving, queueing and ending moves, and moving units | `movement/` (`movement_orders`, the `contact_grid`, `movement` and `separation` systems), the order components (`ecs/components/orders.hpp`) |
 | Transport | Ordering forces to arrive and bringing them in | `transport/` (`transport_rules`, `delivery_orders`, `carrier_launch`, the `deliveries` and `reinforcements` systems), `TransportState` |
 | Environment | Roads, the power grid and ports | `environment/` (their systems and the road and power orders) |
 | Units | Spawning and removing a unit, and each side's count | `units/` (`unit_roster`, `unit_removal`), `UnitRoster` |
@@ -32,10 +32,17 @@ code.
 |---|---|---|
 | Tick | One fixed step of the match, 1/20 second. The only unit of time in the rules | `Simulation::step`, `mow::sim::kTicksPerSecond` |
 | System | One named stage of a tick | `SystemId`, `tick_schedule()` in `simulation/schedule.{hpp,cpp}`; the code is mostly in `<module>/<name>_system.{hpp,cpp}` |
-| World-state struct | A plain struct of the world's resources on one subject | `simulation/world_state.hpp` |
+| World | Everything a match is made of: the components and the resources, and nothing else | `MatchWorld` (`simulation/world.hpp`) |
+| Resource | A piece of match state that is not a component. All are in one list, which says whether each is saved | `MOW_WORLD_RESOURCES`, `ResourceKind` (`simulation/world.hpp`); plain structs by subject in `simulation/world_state.hpp` and the `*_state.hpp` files |
+| View | A walk over the entities that have some components, in ascending id order or in a given order, without a list being made | `ComponentManager::view` |
+| Command buffer | Structural changes (make, end, add, remove) queued during a walk and applied in queue order | `CommandBuffer` (`ecs/command_buffer.hpp`) |
+| Outliving component | One that ending its entity leaves in place for its own system to take off | `outlives_entity` (`ecs/component_types.hpp`) |
+| AI player | What an AI may ask about a match and the orders it may give | `AiPlayer` (`ai/ai_player.hpp`) |
+| Combat pass | What one combat pass is given besides the units: the sight rule and where to report | `CombatPass` (`combat/combat_manager.hpp`) |
+| Errand order | The order errands were given in, which is the order they are acted on | `FuelCapture`, `SiteCapture`, `PowerTask` lists |
 | Module context | A struct naming the state a system or a module's order reads and writes, such as `MovementWorld` or `SightView` | filled in by `simulation/world_access.cpp` and `Simulation::run_system` |
 | Entity | An id. A match does not reuse ids | `EntityId`, `EntityManager` (`ecs/entity.hpp`) |
-| Component | Plain data attached to an entity | `ComponentManager` (`ecs/component_manager.hpp`), `ecs/components/`, `spatial/spatial_grid.hpp` (`Position`, `Velocity`, `Health`, `UnitData`, `GroundSteering`) |
+| Component | Plain data attached to an entity. Every type is in one list, and its place there is its number | `ComponentManager` (`ecs/component_manager.hpp`), `ecs/component_types.hpp`, `ecs/components/`, `spatial/spatial_grid.hpp` (`Position`, `Velocity`, `Health`, `UnitData`, `GroundSteering`) |
 | Command | An order from a player: tick, player, entity, type, position, extra. It runs on its tick | `InputCommand`, `CommandType` (`network/types.hpp`), `CommandManager` |
 | Issuer, refusal | An issuer queues a command; its refusal says, without changing anything, why an order would not be accepted now (empty text means it would) | `Simulation::issue_*`, `*_refusal` |
 | Full state, state hash | Everything that decides what happens next, as bytes, and the hash of those bytes | `Simulation::write_full_state`, `full_state_hash` |
@@ -49,7 +56,7 @@ code.
 | Snapshot | A copy of what the view draws, taken once a tick and blended between the last two | `bridge::SnapshotHistory` (`src/bridge/snapshot.hpp`). The older `SimulationState` and `PortableSnapshot` are different things, used by the older network and replay code |
 | Set-up path | How a host puts a world together before its first tick; refused after it | `WorldSetup` (`sim/src/simulation/world_setup.hpp`). |
 | Debug bridge | The bridge methods that change a world directly, off unless a run asks at start-up | `src/bridge/debug_mode.hpp`; the `DEBUG` class in `gdextension/bridge_methods.txt`. |
-| Waiting build | A build in an engineer's list, or ordered and not yet run; a new structure may not overlap one | `Simulation::resolve_structure_site`, `OrderState::pending_builds`. |
+| Waiting build | A build in an engineer's list, or ordered and not yet run; a new structure may not overlap one | `Simulation::resolve_structure_site`, `EngineerBuilds` (`ecs/components/orders.hpp`). |
 | Definitions | The data files as plain structs | `DefinitionSource` (`data/definition_source.hpp`), `src/content/` |
 | Balance figures | Numbers that tune the rules, in `data/balance.json` | `BalanceRules`, `balance_rules()` |
 | Content hash | One hash of the loaded definitions, for peers to compare | `content::match_content_hash` |
@@ -64,7 +71,7 @@ code.
 |---|---|---|
 | Side, faction | One of three factions; today a player is one faction | `FactionId` |
 | Command post | A side's base; losing it loses the match | `Simulation::create_faction_base`, `begin_match` |
-| Field Engineer | The construction unit; it builds structures, earthworks and roads | `UnitPrototype::construction_unit`, `ENGINEER_BUILD`, `OrderState::pending_builds` |
+| Field Engineer | The construction unit; it builds structures, earthworks and roads | `UnitPrototype::construction_unit`, `ENGINEER_BUILD`, `EngineerBuilds` (`ecs/components/orders.hpp`) |
 | Earthworks | Levelling uneven ground before a structure can stand on it | `simulation/structure_sites.hpp`, `Terrain::flatten_rect` |
 | Materials | The building and ordering currency; held in stores, extracted at Materials sites | `Material`, `TacticalResources`, `Storage`, `ResourceNode`, `Extractor` |
 | Fuel | Shipped in, or taken from civilian and military depots. Nothing on the map produces it | `Fuel`, `FuelShipment`, `FuelCapture` (`simulation/fuel_supply.hpp`) |

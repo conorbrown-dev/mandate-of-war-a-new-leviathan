@@ -85,18 +85,21 @@ their include path, so a wrong header include compiles.
   `economy` entries into consecutive systems doing the same work in the same order.
 - Most systems are a free function in a `*_system.cpp` file of its module. Each
   is handed the state it reads and writes, as arguments or as a struct that names
-  them (`simulation/world_state.hpp` has the world's resources by subject).
+  them (`simulation/world.hpp` lists the world's resources). No system takes the
+  whole `Simulation`.
   Exceptions:
-  - `requisition` still takes the whole `Simulation`
-    (`RequisitionManager::update` asks it what could be carried out), and so does
-    `ai` (`AIManager` holds a `Simulation*`).
+  - `ai` is one call into `AIManager`, which is bound to an `AiPlayer`
+    (`ai/ai_player.hpp`): the questions it may ask, all const, and the orders a
+    player gives. `simulation/simulation_ai_player.cpp` answers them from the
+    match. The interface does not enforce fog of war on component reads: that is
+    `AIManager`'s own code.
   - `process_commands` and `process_network_commands` are command application,
     members of the facade (`command_application.cpp`).
   - `territory`, `logistics`, `safe_return_check`, `production` and `ai` are one
-    call into a manager, which still holds both state and rules; `advance_tick`,
-    `receive_packets` and `network_update` are one line.
-  - `combat` runs `CombatManager`, which calls back into `Simulation` through two
-    hooks set on it (the sight check and the combat event sink).
+    call into a manager, which still holds the rules (its state is in the world);
+    `advance_tick`, `receive_packets` and `network_update` are one line.
+  - `combat` runs `CombatManager`, which is given a `CombatPass` each time: the
+    sight view (while sight is on) and where shots and hits are told to the view.
 - `movement`, `separation`, `ferry_flights` and `deliveries` are still long
   functions: each does one pass whose steps interleave per unit.
 - `Simulation` is a facade over the world. `simulation.cpp` has the lifecycle,
@@ -170,7 +173,7 @@ can do:
 managers and stores are still exposed writable (`component_manager()`,
 `production_manager()`, `logistics_manager()`, `combat_manager()`,
 `pathfinding()`, `naval_pathfinding()`, `terrain()`, `power_grid()`,
-`port_network()`, `ai_manager()`, `order_state()`, `command_manager()` and
+`port_network()`, `ai_manager()`, `ai_player()`, `command_manager()` and
 others), as are direct mutators (`create_unit`, `destroy_unit`, `move_unit`,
 `queue_faction_unit`, `configure_world_size`, `enable_ai` and others): the C++
 tests stage worlds with them. The bridge calls some of those accessors to read.
@@ -201,17 +204,40 @@ is at its zoom.
 ## The ECS and where state lives
 
 - An entity is a `uint32_t` id (`sim/src/ecs/entity.hpp`); a match does not reuse
-  ids. Components are plain structs in paged arrays with a 64-bit mask per entity
-  (`sim/src/ecs/component_manager.hpp`). A query without a list walks ascending
-  ids.
-- **Much state is not in components.** `ProductionState`, `CombatState`,
-  `AiState` and `OrderState` are plain structs of ordered tables. The logistics,
-  territory, power, port, road, control-point, delivery, requisition, vision,
-  pathfinding, spatial and terrain classes each own private tables. The rest of
-  what `Simulation` holds is grouped by subject in the plain structs of
-  `simulation/world_state.hpp` (theatre, unit roster, navigation grids, site
-  claims, fuel, power work, transport, match, sight, contact grid, and the unsaved
-  combat observers, presentation events and playback script).
+  ids, and `start()` begins again at 1. Ids have no generation.
+- Components are plain structs in paged arrays with a 64-bit mask per entity and
+  one presence bit per entity in each type's pages
+  (`sim/src/ecs/component_manager.hpp`). A component larger than 512 bytes
+  (`FerryFlight`) is held in a block of its own. A type's number is its place in
+  the one list of `ecs/component_types.hpp`; a type not in it does not compile.
+- `view<A, B>()` walks ascending ids, `view<A, B>(order)` filters a given list in
+  its order; neither makes a list. A walk goes on to the next entity that has the
+  components when it gets there. `BasicCommandBuffer`
+  (`ecs/command_buffer.hpp`) queues create, destroy, add and remove and applies
+  them in queue order; the flight and engineer-build systems use it. `entities_with`
+  still returns a vector; the rules no longer call it each tick.
+- Standing movement orders and flight plans are components
+  (`ecs/components/orders.hpp`). `ReconFlight` and `EngineerBuilds` outlive their
+  entity until their system's next run (`outlives_entity`).
+- **All match state is one `MatchWorld`** (`simulation/world.hpp`): the components
+  and the resources of one list, `MOW_WORLD_RESOURCES`, each marked Saved,
+  Derived, Presentation, Host or Record.
+  `tests/test_world_resources.cpp` fails for a listed resource without a case, a
+  Saved one the hash does not see or a load does not restore, and an unsaved one
+  the hash does see. It cannot see a member added to `Simulation` itself, or one
+  added to a resource and not to its writer.
+- The managers hold no match state: production, combat, projectiles, logistics,
+  requisition and AI are bound to their state struct in the world. (A manager made
+  by itself, in a test, holds one.)
+- **Much state is still not in components.** Production, combat, logistics and AI
+  state are ordered tables, some keyed by entity (pending fire, explicit attack
+  targets, flight decks, the safe-return cache, territorial capabilities,
+  sightings, remembered intelligence, the errand lists). Terrain, power, port,
+  road, control-point, delivery, territory, spatial and pathfinding classes are
+  resources with private fields. The errand lists (`FuelState::captures`,
+  `SiteState::captures`, `PowerWorkState::tasks`) are ordered **as the errands were
+  given**, which decides who holds a place two units reach on one tick
+  (`tests/test_errand_order.cpp`).
 - All of it that decides anything is written by `Simulation::write_full_state`
   (`sim/src/simulation/simulation_state.cpp`, `manager_state.cpp`,
   `component_state.cpp`). Both files list what is left out and why (presentation
@@ -377,15 +403,14 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
    debug methods can, in a run that asked for them.
 2. **Rules outside the simulation:** `Skirmish`'s end rule in
    `src/content/skirmish.cpp`.
-3. **Not ECS-shaped.** The tick is split into system files with named inputs, but
-   almost all state is still in managers, ordered tables and world resources, not
-   components; many system inputs are whole managers or the whole
-   `ComponentManager`; the structs systems take name what a module is given, and
-   nothing but review checks that a system uses only that. `RequisitionManager`
-   and `AIManager` still take the whole `Simulation`. The world and `view<>` design
-   in section 3 of the plan was not built, entity ids have no generation, and
-   component type numbers are still assigned by first use (saves use a fixed list
-   instead).
+3. **Not fully ECS-shaped.** The component list, views, deferred changes, order
+   components and the one world are built, but much per-entity state is still in
+   ordered tables ([above](#the-ecs-and-where-state-lives)); several rules are
+   still methods of managers (production, combat, logistics, territory) or of
+   `Simulation` (`command_orders.cpp`); many system inputs are whole managers or
+   the whole `ComponentManager`, and nothing but review checks that a system uses
+   only that. Entity ids have no generation: changing id allocation changes
+   behaviour and waits for the user's decision.
 4. **The strict flags are only partly checked here.** Every file under
    `sim/src` (both targets) is built with warnings as errors and strict floating
    point (`mow_sim_apply_strict_flags` in `sim/CMakeLists.txt`). `-Wfloat-equal`,
@@ -393,11 +418,12 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
    an MSVC build does not catch what they would; no CI builds with either, and
    Clang has not been tried. The other layers are not held to these flags.
 5. **Hot-path storage and allocation.** Much state is in `std::map` and
-   `std::set`, not contiguous arrays, and queries such as `entities_with` return a
-   new vector. `rules` code was not audited for per-tick allocation.
+   `std::set`, not contiguous arrays. Several queries (sight, spatial, entity
+   lists for views) still return new vectors. `rules` code was not audited for
+   per-tick allocation.
 6. **Process-wide state in the simulation:** `runtime_simulation()`, the installed
-   host and definition source, the cached catalogs and the component type counter.
-   The catalogs are not in a save.
+   host and definition source, and the cached catalogs. The catalogs are not in a
+   save.
 7. **Content hash:** peers in the game do not compare it; saves and replays do not
    carry it.
 8. **Balance figures still in code** ([above](#data-and-content)).
@@ -410,6 +436,14 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
     state-hash overlay or command-log viewer was found in the game.
 12. **View boundary:** older per-unit bridge queries remain beside the batched
     snapshot calls.
+
+**`start()` does not clear everything.** The requisition orders (and their id
+counter), the contact grid, the sight grids and revision, and the reinforcement
+delivery keep what they held (found with the resource list in R3b; the theatre,
+terrain and grids are set up before `start()` on purpose). A simulation that has
+played a match therefore need not hash like a new one. Only the requisition orders
+name entities, which would then alias the restarted ids; nothing in the game adds
+one.
 
 Other debts: DDD module names were not applied; mod units get attack damage and range the wrong way round
 (`src/mod/mod_manifest.cpp`, kept on purpose here); `update_harvesters` passes a
