@@ -423,17 +423,21 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
 }
 
 // A ferried or returning aircraft is serviced when it has rolled to rest, and is parked when it
-// has taxied to its apron slot; both end on a tick. Two airfields far from the middle of a 40 km
-// map, one either side of it, take eight new fighters each; then two parked ones are sent out and
-// turn for home when they run low. For every landing: "plane:rest-tick/parked-tick/slot".
+// has taxied to its apron slot; both end on a tick. Airfields far from the middle of the map take
+// eight new fighters each; then two parked ones are sent out and turn for home when they run low.
+// For every landing: "plane:rest-tick/parked-tick/slot". The third airfield is 28 km out, where
+// single precision holds places 2 mm apart: the taxi, which chooses its end of the apron from the
+// heading of each step, only works while its route and the touchdown point are rounded alike.
 TEST(ferried_and_returning_aircraft_come_to_rest_and_park_on_the_same_ticks) {
     const auto at = [](double metres) { return Fixed::from_raw(static_cast<std::int64_t>(metres * 65536.0)); };
-    struct Field { double base_x, base_y, field_x, field_y; };
+    struct Field { double world, base_x, base_y, field_x, field_y; };
     std::string got;
-    for (const Field& place : {Field{-9000.37, 12000.81, -8345.67, 13210.43}, Field{-11000.55, -9000.12, -9876.54, -8765.43}}) {
+    for (const Field& place : {Field{40000, -9000.37, 12000.81, -8345.67, 13210.43},
+                              Field{40000, -11000.55, -9000.12, -9876.54, -8765.43},
+                              Field{64000, -29200.31, 28100.52, -28601.193, 28410.431}}) {
         Simulation simulation;
         simulation.enable_ai(false);
-        simulation.configure_world_size(at(40000), at(40000));
+        simulation.configure_world_size(at(place.world), at(place.world));
         simulation.start();
         verify(simulation.create_faction_base(FactionId::ELITE_PRECISION, at(place.base_x), at(place.base_y)) != INVALID_ENTITY, "a base");
         simulation.territorial_control().add_installation(at(place.field_x), at(place.field_y), InstallationType::AIRFIELD,
@@ -476,7 +480,7 @@ TEST(ferried_and_returning_aircraft_come_to_rest_and_park_on_the_same_ticks) {
         }
         got += "; ";
     }
-    verify(got == "2:2986/4450/0 3:3636/5170/1 4:4286/5890/2 5:4936/6610/3 6:5586/7330/4 7:6236/8050/5 8:6886/8770/6 9:7536/9068/7 3:11039/13870/1 ; 2:2741/5502/0 3:3391/6222/1 4:4041/6942/2 5:4691/7662/3 6:5341/8382/4 7:5991/9102/5 8:6641/9822/6 9:7291/10120/7 3:11039/13870/1 ; ", got);
+    verify(got == "2:2986/4450/0 3:3636/5170/1 4:4286/5890/2 5:4936/6610/3 6:5586/7330/4 7:6236/8050/5 8:6886/8770/6 9:7536/9068/7 3:11039/13870/1 ; 2:2741/5502/0 3:3391/6222/1 4:4041/6942/2 5:4691/7662/3 6:5341/8382/4 7:5991/9102/5 8:6641/9822/6 9:7291/10120/7 3:11039/13870/1 ; 2:1727/3191/0 3:2377/3911/1 4:3027/4631/2 5:3677/5351/3 6:4327/6071/4 7:4977/6791/5 8:5627/7511/6 9:6277/7809/7 3:11039/13874/1 ; ", got);
 }
 
 TEST(the_saved_return_and_lookup_caches_answer_on_the_same_ticks) {
