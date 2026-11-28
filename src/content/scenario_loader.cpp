@@ -146,8 +146,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
 
     if (const auto economy = root.get("economy")) {
         if (const auto start = economy->get("start")) {
-            out.start_materials = amount_from_data(r.number(*start, "materials", 0.0));
-            out.start_fuel = amount_from_data(r.number(*start, "fuel", 0.0));
+            out.start_materials = edge::clamped_amount_from_data(r.number(*start, "materials", 0.0));
+            out.start_fuel = edge::clamped_amount_from_data(r.number(*start, "fuel", 0.0));
         }
         if (const auto reinforcements = economy->get("reinforcements")) {
             out.reinforcement_zone_radius = r.length(*reinforcements, "zone_radius", 0.0);
@@ -241,7 +241,7 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             if (kind != "materials" && kind != "fuel_depot") r.fail("a site's kind must be 'materials' or 'fuel_depot'");
             site.kind = kind == "fuel_depot" ? ScenarioSite::Kind::FUEL_DEPOT : ScenarioSite::Kind::MATERIALS;
             r.point(entry, "position", site.x, site.y);
-            site.amount = amount_from_data(r.number(entry, "amount", 0.0));
+            site.amount = edge::clamped_amount_from_data(r.number(entry, "amount", 0.0));
             site.owner = r.integer(entry, "owner", -1);
             out.sites.push_back(site);
         }
@@ -261,8 +261,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             node.kind = kind_of(r.text(entry, "kind"), false);
             r.point(entry, "position", node.x, node.y);
             node.owner = r.integer(entry, "owner", -1);
-            node.output_mw = amount_from_data(r.number(entry, "output_mw", 0.0));
-            node.demand_mw = amount_from_data(r.number(entry, "demand_mw", 0.0));
+            node.output_mw = edge::clamped_amount_from_data(r.number(entry, "output_mw", 0.0));
+            node.demand_mw = edge::clamped_amount_from_data(r.number(entry, "demand_mw", 0.0));
             out.power_nodes.push_back(node);
         }
         for (const JsonValue& entry : r.list(grid, "lines")) {

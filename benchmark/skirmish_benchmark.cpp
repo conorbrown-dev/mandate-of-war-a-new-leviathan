@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
         Simulation simulation; Skirmish match(simulation);
         if(!match.load("godot/project/scenarios/two_landmass_skirmish.json")) throw std::runtime_error(match.error());
         if(!simulation.production_manager().queue_unit(
-                match.base(0), FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, to_fixed(-92.0f), to_fixed(0.0f))) {
+                match.base(0), FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, rts::edge::clamped_fixed(-92.0f), rts::edge::clamped_fixed(0.0f))) {
             throw std::runtime_error("Benchmark production order rejected");
         }
         std::vector<EntityId> movers;

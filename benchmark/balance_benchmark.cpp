@@ -52,8 +52,8 @@ struct Outcome {
 };
 
 float unit_price(FactionId faction, UnitType type) {
-    const float discount = to_coord(get_faction_start_data().at(faction).unit_cost_discount);
-    return to_coord(get_unit_prototypes().at(type).material_cost) * (1.0f + discount);
+    const float discount = rts::edge::to_float(get_faction_start_data().at(faction).unit_cost_discount);
+    return rts::edge::to_float(get_unit_prototypes().at(type).material_cost) * (1.0f + discount);
 }
 
 std::vector<Fielded> deploy(Simulation& simulation, const Army& army, float budget, float x) {
@@ -89,7 +89,7 @@ double assess(Simulation& simulation, std::vector<Fielded>& force) {
     for (const auto& unit : force) {
         const auto* health = simulation.component_manager().get_component<Health>(unit.id);
         if (!health || health->is_dead) continue;
-        value += static_cast<double>(unit.price) * to_coord(health->current) / to_coord(health->max);
+        value += static_cast<double>(unit.price) * rts::edge::to_float(health->current) / rts::edge::to_float(health->max);
         alive.push_back(unit);
     }
     force = std::move(alive);
@@ -109,17 +109,17 @@ void order(Simulation& simulation, const std::vector<Fielded>& force, const std:
         for (const auto& enemy : enemies) {
             const auto* other = components.get_component<Position>(enemy.id);
             if (!other) continue;
-            const float distance = std::hypot(rts::to_coord(other->x) - rts::to_coord(position->x),
-                                              rts::to_coord(other->y) - rts::to_coord(position->y));
+            const float distance = std::hypot(rts::edge::to_float(other->x) - rts::edge::to_float(position->x),
+                                              rts::edge::to_float(other->y) - rts::edge::to_float(position->y));
             if (distance < nearest) {
                 nearest = distance;
-                target_x = rts::to_coord(other->x);
-                target_y = rts::to_coord(other->y);
+                target_x = rts::edge::to_float(other->x);
+                target_y = rts::edge::to_float(other->y);
             }
         }
         // A unit stepping aside for a neighbour is not on an order: let it finish.
         const bool moving = simulation.has_move_target(id) && !simulation.is_making_room(id);
-        if (nearest <= rts::to_coord(weapon->range) * 0.92f) {
+        if (nearest <= rts::edge::to_float(weapon->range) * 0.92f) {
             if (moving) simulation.issue_commands({id}, faction, CommandType::STOP);
         } else if (nearest < std::numeric_limits<float>::max()) {
             simulation.issue_commands({id}, faction, CommandType::MOVE, fx(target_x), fx(target_y));

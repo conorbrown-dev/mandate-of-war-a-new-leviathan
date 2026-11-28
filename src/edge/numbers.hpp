@@ -14,7 +14,7 @@
 
 namespace rts::edge {
 
-// For views: the same float the simulation's to_coord gives.
+// For views: the nearest float (a conversion and an exact division by 2^16).
 inline float to_float(mow::sim::Fixed value) {
     return static_cast<float>(value.raw()) / static_cast<float>(65536);
 }
@@ -53,17 +53,16 @@ inline std::optional<std::int64_t> scaled_raw(double value, double scale) {
 }
 }  // namespace detail
 
-// A host's number as the nearest Fixed or Amount, or nothing if it is not a usable one. A caller
-// must refuse the order on nothing: there is no value to put in its place (a zero would be an order
-// to the middle of the map). For a float these give what to_fixed and to_amount give.
+// A host's number as the nearest Fixed or Amount (halves away from zero), or nothing if it is not
+// a usable one. A caller must refuse the order on nothing: there is no value to put in its place
+// (a zero would be an order to the middle of the map).
 inline std::optional<mow::sim::Fixed> fixed_from(double value) {
     const auto raw = detail::scaled_raw(value, 65536.0);
     if (!raw) return std::nullopt;
     return mow::sim::Fixed::from_raw(*raw);
 }
 // The same, rounded toward minus infinity or plus infinity, for a position a grid is asked about
-// (it must not cross a cell edge) and for a reach that must not shrink. For a float these give what
-// to_fixed_floor and to_fixed_ceil give.
+// (it must not cross a cell edge) and for a reach that must not shrink.
 inline std::optional<mow::sim::Fixed> fixed_floor_from(double value) {
     const double scaled = value * 65536.0;
     if (!(scaled > -9.0e18 && scaled < 9.0e18)) return std::nullopt;   // also false for NaN
@@ -80,6 +79,32 @@ inline std::optional<mow::sim::Amount> amount_from(double value) {
     const auto raw = detail::scaled_raw(value, 1.0e6);
     if (!raw) return std::nullopt;
     return mow::sim::Amount::from_raw(*raw);
+}
+
+// For content, tools, benchmarks and tests, with figures they have checked or made themselves.
+// These never refuse: a number past the end of the type stops at that end, and NaN is zero. An
+// order or any other figure a player or the engine gives must NOT come this way: use the
+// functions above, which refuse it.
+namespace detail {
+template <class Number>
+Number stopped_at_the_ends(const std::optional<Number>& number, double value) {
+    if (number) return *number;
+    if (value > 0) return Number::max();
+    if (value < 0) return Number::min();
+    return Number::zero();   // NaN
+}
+}  // namespace detail
+
+inline mow::sim::Fixed clamped_fixed(float value) { return detail::stopped_at_the_ends(fixed_from(value), value); }
+inline mow::sim::Fixed clamped_fixed_floor(float value) {
+    return detail::stopped_at_the_ends(fixed_floor_from(value), value);
+}
+inline mow::sim::Fixed clamped_fixed_ceil(float value) { return -clamped_fixed_floor(-value); }
+// A figure already held in single precision.
+inline mow::sim::Amount clamped_amount(float value) { return detail::stopped_at_the_ends(amount_from(value), value); }
+// A decimal figure from a data file, before it is ever a float: exact for up to six decimals.
+inline mow::sim::Amount clamped_amount_from_data(double value) {
+    return detail::stopped_at_the_ends(amount_from(value), value);
 }
 
 }  // namespace rts::edge

@@ -24,7 +24,7 @@ namespace {
 void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
 
 // A time as the unit data writes it, taken the way the data loader takes it.
-legacy::Single written(float seconds) { return combat::data_seconds(amount_from_data(static_cast<double>(seconds))); }
+legacy::Single written(float seconds) { return combat::data_seconds(fx_data_amount(static_cast<double>(seconds))); }
 
 // The ticks the floating-point countdown took.
 uint32_t old_countdown(float left) {
@@ -44,11 +44,11 @@ struct Field {
     void unit(EntityId id, float x, float y, FactionId side, float hp = 100.0f) {
         components.add_component(id, Position{fx(x), fx(y), fx(0.0f)});
         components.add_component(id, Faction{side});
-        components.add_component(id, Health{rts::to_amount(hp), rts::to_amount(hp)});
+        components.add_component(id, Health{fx_amount(hp), fx_amount(hp)});
         grid.insert(id, fx(x), fx(y));
     }
     void arm(EntityId id, float range, float reload_seconds, float damage = 1.0f, float speed = 200.0f) {
-        Weapon weapon{to_amount(damage), to_fixed(range), combat::reload_ticks(written(reload_seconds)), to_fixed(speed),
+        Weapon weapon{fx_amount(damage), fx(range), combat::reload_ticks(written(reload_seconds)), fx(speed),
                       Fixed::from_ratio(1, 2), Fixed::one(), 0};
         components.add_component(id, weapon);
     }
@@ -106,7 +106,7 @@ TEST(a_shell_flies_sixty_ticks_of_ten_metres_and_expires_on_the_next) {
     ComponentManager components;
     SpatialGrid grid{Fixed::from_int(100)};
     ProjectileManager shells;
-    fire_shell(shells, 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
+    fire_shell(shells, 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, fx_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
     for (int tick = 1; tick <= 60; ++tick) {
         shells.update(grid, components);
         check(shells.active_count() == 1, "still flying");
@@ -122,10 +122,10 @@ TEST(a_shell_hits_what_its_path_passes_within_reach_of_and_nothing_else) {
     for (const float offset : {0.0f, 0.5f, 0.999f, 1.0f, -0.999f, 1.002f, -1.002f, 3.0f}) {
         Field field;
         field.unit(7, 5.0f, offset, FactionId::MASS_WARFARE, 50.0f);
-        fire_shell(field.combat.projectile_manager(), 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(10.0f), 1.0f, 3.0f,
+        fire_shell(field.combat.projectile_manager(), 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, fx_amount(10.0f), 1.0f, 3.0f,
                                                 FactionId::ELITE_PRECISION, true, false, 15000.0f);
         field.combat.projectile_manager().update(field.grid, field.components);
-        const float left = to_coord(field.components.get_component<Health>(7)->current);
+        const float left = fl(field.components.get_component<Health>(7)->current);
         check(left == (std::abs(offset) <= 1.0f ? 40.0f : 50.0f), ("offset " + std::to_string(offset)).c_str());
     }
 }
@@ -159,10 +159,10 @@ TEST(fire_control_picks_the_nearest_enemy_it_may_shoot_with_ties_to_the_lower_id
         // The shell may already have hit; when it is still flying, it points at the chosen enemy.
         if (!shots.empty()) {
             const double aim = std::atan2(fl(target->y), fl(target->x)),
-                         flying = std::atan2(to_coord(shots[0].vel_y), to_coord(shots[0].vel_x));
+                         flying = std::atan2(fl(shots[0].vel_y), fl(shots[0].vel_x));
             check(std::abs(std::remainder(aim - flying, 6.283185307179586)) < 2e-4, "fired at the nearest");
         } else {
-            check(to_coord(field.components.get_component<Health>(expected)->current) < 100.0f ||
+            check(fl(field.components.get_component<Health>(expected)->current) < 100.0f ||
                       std::hypot(fl(target->x), fl(target->y)) < 12.0f,
                   "or it has already struck at close range");
         }
@@ -177,8 +177,8 @@ TEST(a_lead_shot_meets_the_target_where_floating_point_says_it_will) {
         const auto quarter = [&rng](int span) { return static_cast<float>(static_cast<int>(rng.bounded(2 * span + 1)) - span) * 0.25f; };
         const float tx = quarter(8000), ty = quarter(8000), vx = quarter(1000), vy = quarter(1000);
         const float speed = 60.0f + quarter(0) + static_cast<float>(rng.bounded(300));
-        const InterceptSolution got = calculator.calculate_intercept(Fixed(), Fixed(), to_fixed(speed), to_fixed(tx), to_fixed(ty),
-                                                                     to_fixed(vx), to_fixed(vy));
+        const InterceptSolution got = calculator.calculate_intercept(Fixed(), Fixed(), fx(speed), fx(tx), fx(ty),
+                                                                     fx(vx), fx(vy));
         const double a = static_cast<double>(vx) * vx + static_cast<double>(vy) * vy - static_cast<double>(speed) * speed;
         const double b = 2.0 * (static_cast<double>(vx) * tx + static_cast<double>(vy) * ty);
         const double c = static_cast<double>(tx) * tx + static_cast<double>(ty) * ty;
@@ -194,9 +194,9 @@ TEST(a_lead_shot_meets_the_target_where_floating_point_says_it_will) {
         if (!got.valid) { ++missed; continue; }
         if (t > 60.0) continue;   // far beyond any shell's three seconds
         ++met;
-        check(std::abs(to_coord(got.time_to_impact) - t) < 0.002 + 1e-4 * t, "the same time to impact");
+        check(std::abs(fl(got.time_to_impact) - t) < 0.002 + 1e-4 * t, "the same time to impact");
         const double ax = tx + vx * t, ay = ty + vy * t;
-        check(std::hypot(to_coord(got.aim_x) - ax, to_coord(got.aim_y) - ay) < 1.0, "the same aim point");
+        check(std::hypot(fl(got.aim_x) - ax, fl(got.aim_y) - ay) < 1.0, "the same aim point");
     }
     check(met > 8000 && missed > 200, "both kinds of case were covered");
     // A place that is not a number cannot be passed in any more: test_combat_timing.cpp checks

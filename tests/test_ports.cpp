@@ -20,7 +20,7 @@ constexpr float kQuayX = -5700.0f;
 constexpr float kBerthX = -5300.0f;
 
 // The tests place ports in metres that Fixed holds exactly.
-Fixed at(float metres) { return to_fixed(metres); }
+Fixed at(float metres) { return fx(metres); }
 
 struct PortTheater {
     Simulation simulation;
@@ -349,7 +349,7 @@ TEST(fuel_comes_by_sea_through_a_held_port_and_a_sunk_ship_loses_it) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     theater.run(1);
-    const auto fuel = [&]() { return to_coord(simulation.production_manager().storages().at(theater.player_post).tactical.fuel.current); };
+    const auto fuel = [&]() { return fl(simulation.production_manager().storages().at(theater.player_post).tactical.fuel.current); };
     const float fuel_before = fuel();
     verify(!simulation.request_sea_fuel_shipment(FactionId::MASS_WARFARE), "a side with no port cannot");
     verify(simulation.request_sea_fuel_shipment(FactionId::ELITE_PRECISION), "a side with a port can");
@@ -426,7 +426,7 @@ TEST(each_faction_has_a_patrol_boat_to_contest_a_lane) {
     for (const auto faction : {FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, FactionId::INDUSTRIAL_EXPERIMENTAL}) {
         int boats = 0;
         for (const auto& [type, prototype] : get_unit_prototypes()) {
-            if (prototype.faction == faction && prototype.is_naval && !prototype.cargo_transport && to_coord(prototype.weapon.damage) > 0.0f) ++boats;
+            if (prototype.faction == faction && prototype.is_naval && !prototype.cargo_transport && fl(prototype.weapon.damage) > 0.0f) ++boats;
         }
         verify(boats >= 1, "every faction has an armed warship");
     }
@@ -469,7 +469,7 @@ TEST(enemy_weapons_wear_a_port_down_and_leave_rubble) {
     verify(simulation.port_network().port(kHomePort)->owner == 1, "shelling does not capture it");
     for (int tick = 0; tick < 20 * 240 && !simulation.port_network().port(kHomePort)->destroyed; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kHomePort);
-    verify(port->destroyed && to_coord(port->hp) == 0.0f, "it ends as rubble");
+    verify(port->destroyed && fl(port->hp) == 0.0f, "it ends as rubble");
     verify(port->owner == 1, "a ruined port still belongs to its owner until it is captured");
     verify(facility_of(simulation, kHomePort) == INVALID_ENTITY, "rubble is no longer a target");
 }
@@ -479,7 +479,7 @@ TEST(a_ruined_port_serves_nobody) {
     auto& simulation = theater.simulation;
     theater.run(2);
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
-    simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f);
+    simulation.port_network().mutable_port(kHomePort)->hp = fx_amount(0.0f);
     theater.run(2);
     verify(simulation.sea_delivery_refusal(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, 0) == "PORT DESTROYED", "no sea delivery");
     verify(simulation.naval_order_refusal(FactionId::ELITE_PRECISION, UnitType::ELITE_PATROL_BOAT) == "PORT DESTROYED", "no warships");
@@ -494,7 +494,7 @@ TEST(a_ship_waits_off_a_port_that_is_destroyed_while_it_sails) {
     verify(simulation.order_sea_delivery(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, kHomePort), "ordered");
     theater.run(20 * 20);
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
-    simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f);
+    simulation.port_network().mutable_port(kHomePort)->hp = fx_amount(0.0f);
     theater.run(20 * 150);
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 1, "the cargo is still aboard");
     simulation.port_network().mutable_port(kHomePort)->destroyed = false;
@@ -508,12 +508,12 @@ TEST(engineers_repair_a_ruined_port_and_it_returns_to_service) {
     auto& simulation = theater.simulation;
     theater.run(2);
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
-    simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f);
+    simulation.port_network().mutable_port(kHomePort)->hp = fx_amount(0.0f);
     theater.run(2);
     const Amount before = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     // Nobody to repair it: nothing changes.
     theater.run(20 * 10);
-    verify(to_coord(simulation.port_network().port(kHomePort)->hp) == 0.0f, "an unattended ruin stays a ruin");
+    verify(fl(simulation.port_network().port(kHomePort)->hp) == 0.0f, "an unattended ruin stays a ruin");
     const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 40.0f), fx(3000.0f), static_cast<UnitType>(8), FactionId::ELITE_PRECISION));
     simulation.stop_unit(engineer);
     // 600 hit points (20%) at 60 per second: back in service after about 10 seconds.
@@ -523,7 +523,7 @@ TEST(engineers_repair_a_ruined_port_and_it_returns_to_service) {
     verify(!simulation.port_network().port(kHomePort)->destroyed, "back in service once past 20%");
     verify(facility_of(simulation, kHomePort) != INVALID_ENTITY, "and a target again");
     theater.run(20 * 60);
-    verify(to_coord(simulation.port_network().port(kHomePort)->hp) >= to_coord(kPortMaxHealth) - 0.5f, "repair finishes at full hit points");
+    verify(fl(simulation.port_network().port(kHomePort)->hp) >= fl(kPortMaxHealth) - 0.5f, "repair finishes at full hit points");
     const Amount after = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     verify(before - after > Amount::from_int(250) && before - after < Amount::from_int(350), "repair costs about 300 Materials");
 }
@@ -533,7 +533,7 @@ TEST(a_ruined_port_can_be_captured_and_the_new_owner_must_repair_it) {
     auto& simulation = theater.simulation;
     theater.run(2);
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
-    simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f);
+    simulation.port_network().mutable_port(kHomePort)->hp = fx_amount(0.0f);
     theater.run(2);
     theater.tank(kQuayX - 40.0f, 3000.0f, FactionId::MASS_WARFARE);
     theater.run(20 * 12);
@@ -559,14 +559,14 @@ TEST(engineers_also_mend_a_damaged_port_that_is_still_standing) {
     auto& simulation = theater.simulation;
     theater.run(2);
     auto* health = simulation.component_manager().get_component<Health>(facility_of(simulation, kHomePort));
-    health->current = to_amount(1000.0f);
+    health->current = fx_amount(1000.0f);
     theater.run(2);
-    verify(to_coord(simulation.port_network().port(kHomePort)->hp) < 1100.0f, "the port is damaged");
+    verify(fl(simulation.port_network().port(kHomePort)->hp) < 1100.0f, "the port is damaged");
     const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 40.0f), fx(3000.0f), static_cast<UnitType>(8), FactionId::ELITE_PRECISION));
     simulation.stop_unit(engineer);
     theater.run(20 * 10);
-    verify(to_coord(simulation.port_network().port(kHomePort)->hp) > 1500.0f, "an engineer at the quay mends it");
-    verify(to_coord(simulation.component_manager().get_component<Health>(facility_of(simulation, kHomePort))->current) > 1500.0f, "the target's hit points follow");
+    verify(fl(simulation.port_network().port(kHomePort)->hp) > 1500.0f, "an engineer at the quay mends it");
+    verify(fl(simulation.component_manager().get_component<Health>(facility_of(simulation, kHomePort))->current) > 1500.0f, "the target's hit points follow");
 }
 
 TEST(a_visible_enemy_port_can_be_picked_as_an_attack_target) {
@@ -609,9 +609,9 @@ TEST(an_attack_order_on_a_port_is_accepted_and_the_guns_obey_it) {
     const EntityId facility = simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f));
     verify(facility == facility_of(simulation, kHomePort) && facility != INVALID_ENTITY, "the Elite side sees and can pick the Mass port");
     verify(simulation.issue_attack_commands({gun}, FactionId::ELITE_PRECISION, facility) == 1, "the attack order is accepted");
-    const float before = to_coord(simulation.port_network().port(kHomePort)->hp);
+    const float before = fl(simulation.port_network().port(kHomePort)->hp);
     theater.run(20 * 20);
-    verify(to_coord(simulation.port_network().port(kHomePort)->hp) < before, "the gun fires on the port it was ordered onto");
+    verify(fl(simulation.port_network().port(kHomePort)->hp) < before, "the gun fires on the port it was ordered onto");
 }
 
 TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
@@ -621,7 +621,7 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     simulation.begin_match(theater.player_post, theater.enemy_post);
     theater.run(2);
     simulation.port_network().mutable_port(kNeutralPort)->destroyed = true;
-    simulation.port_network().mutable_port(kNeutralPort)->hp = to_amount(0.0f);
+    simulation.port_network().mutable_port(kNeutralPort)->hp = fx_amount(0.0f);
     const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 1200.0f), fx(-4000.0f), static_cast<UnitType>(8), FactionId::MASS_WARFARE));
     simulation.stop_unit(engineer);
     simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);
@@ -635,10 +635,10 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     verify(!simulation.port_network().port(kNeutralPort)->destroyed, "the ruin is back in service");
     // This test world has no income; top the AI up as an income would, and the work finishes.
     simulation.production_manager().update_storage(simulation.production_manager().faction_storage(FactionId::MASS_WARFARE), Amount::from_int(600), Amount::zero());
-    for (int tick = 0; tick < 20 * 60 * 2 && to_coord(simulation.port_network().port(kNeutralPort)->hp) < to_coord(kPortMaxHealth) - 0.5f; ++tick) simulation.step();
+    for (int tick = 0; tick < 20 * 60 * 2 && fl(simulation.port_network().port(kNeutralPort)->hp) < fl(kPortMaxHealth) - 0.5f; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kNeutralPort);
     verify(!port->destroyed, "the port is back in service");
-    verify(to_coord(port->hp) >= to_coord(kPortMaxHealth) - 0.5f, "and fully rebuilt");
+    verify(fl(port->hp) >= fl(kPortMaxHealth) - 0.5f, "and fully rebuilt");
 }
 
 TEST(the_ai_does_not_repair_a_port_it_does_not_hold) {
@@ -647,7 +647,7 @@ TEST(the_ai_does_not_repair_a_port_it_does_not_hold) {
     simulation.begin_match(theater.player_post, theater.enemy_post);
     theater.run(2);
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
-    simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f); // the player's port
+    simulation.port_network().mutable_port(kHomePort)->hp = fx_amount(0.0f); // the player's port
     const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 1200.0f), fx(3000.0f), static_cast<UnitType>(8), FactionId::MASS_WARFARE));
     simulation.stop_unit(engineer);
     simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);

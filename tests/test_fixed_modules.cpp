@@ -5,6 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include "fx.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/off_road.hpp"
 #include "simulation/road_network.hpp"
@@ -17,7 +18,7 @@ namespace {
 void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
 Fixed m(int metres) { return Fixed::from_int(metres); }
 bool queue_road(RoadNetwork& roads, EntityId engineer, FactionId owner, float sx, float sy, float ex, float ey, float seconds) {
-    return roads.queue(engineer, owner, to_fixed(sx), to_fixed(sy), to_fixed(ex), to_fixed(ey), to_fixed(seconds));
+    return roads.queue(engineer, owner, fx(sx), fx(sy), fx(ex), fx(ey), fx(seconds));
 }
 }  // namespace
 
@@ -37,7 +38,7 @@ TEST(a_road_takes_exactly_the_ticks_its_build_time_says) {
 TEST(roads_whose_ends_meet_are_connected_and_others_are_not) {
     RoadNetwork roads;
     const Fixed reach = get_road_settings().width * Fixed::from_ratio(3, 2);   // 1.5 widths
-    const Coord near_gap = to_coord(reach) - 0.5f, far_gap = to_coord(reach) + 0.5f;
+    const Coord near_gap = fl(reach) - 0.5f, far_gap = fl(reach) + 0.5f;
     check(queue_road(roads, 1, FactionId::ELITE_PRECISION, 0, 0, 1000, 0, 5.0f), "first road");
     check(queue_road(roads, 1, FactionId::ELITE_PRECISION, 1000 + near_gap, 0, 2000, 0, 5.0f), "second starts just inside the reach");
     check(queue_road(roads, 1, FactionId::ELITE_PRECISION, 3000 + far_gap, 500, 4000, 500, 5.0f), "third is far from both");
@@ -88,7 +89,7 @@ TEST(off_road_settings_are_fixed_and_unit_factors_come_out_in_a_fixed_order) {
     const auto& settings = get_off_road_settings();
     check(settings.wear_per_meter > Fixed::zero() && settings.maximum_speed_penalty <= Fixed::from_ratio(9, 10) &&
               settings.road_wear_multiplier <= Fixed::one(), "settings are inside their limits");
-    check(std::abs(to_coord(off_road_unit_factor(UnitType::ELITE_MAIN_BATTLE_TANK)) - 0.8f) < 1e-3f, "a known unit factor");
+    check(std::abs(fl(off_road_unit_factor(UnitType::ELITE_MAIN_BATTLE_TANK)) - 0.8f) < 1e-3f, "a known unit factor");
     check(off_road_unit_factor(UnitType::INDUSTRIAL_ENGINEERING) > off_road_unit_factor(UnitType::ELITE_MAIN_BATTLE_TANK),
           "an engineering vehicle wears the ground more than a tank");
     check(off_road_unit_factor(static_cast<UnitType>(250)) == Fixed::one(), "a type with no factor is 1");
@@ -103,38 +104,37 @@ TEST(off_road_settings_are_fixed_and_unit_factors_come_out_in_a_fixed_order) {
 }
 
 #include "spatial/spatial_grid.hpp"
-#include "fx.hpp"
 
 TEST(the_spatial_grid_answers_who_is_near_in_ascending_ids_with_exact_edges) {
-    SpatialGrid grid(to_fixed(100.0f));
+    SpatialGrid grid(fx(100.0f));
     grid.insert(9, fx(0), fx(0));
     grid.insert(3, fx(60), fx(80));          // exactly 100 from the origin: on the edge, inside
     grid.insert(5, fx(60.01f), fx(80.0f));   // a hair beyond
     grid.insert(7, fx(-99.5f), fx(0));
     grid.insert(1, fx(250), fx(250));
     check(grid.position_count() == 5, "five units");
-    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(100.0f)) == std::vector<EntityId>({3, 7, 9}), "inside, ascending, edge included");
-    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(99.5f)) == std::vector<EntityId>({7, 9}) && grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(99.0f)) == std::vector<EntityId>({9}), "a smaller circle, edge still included");
-    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(0.0f)) == std::vector<EntityId>({9}), "a point");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(100.0f)) == std::vector<EntityId>({3, 7, 9}), "inside, ascending, edge included");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(99.5f)) == std::vector<EntityId>({7, 9}) && grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(99.0f)) == std::vector<EntityId>({9}), "a smaller circle, edge still included");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(0.0f)) == std::vector<EntityId>({9}), "a point");
     check(grid.query_all() == std::vector<EntityId>({1, 3, 5, 7, 9}), "everyone, ascending");
 
     // Cells are found by exact floor division, also below zero: -100 is the first point of cell -1.
     grid.insert(11, fx(-100.0f), fx(-100.0f));
-    check(grid.query_in_region(to_fixed(-100.0f), to_fixed(-100.0f), to_fixed(0.0f)) == std::vector<EntityId>({11}), "on a negative cell edge");
+    check(grid.query_in_region(fx(-100.0f), fx(-100.0f), fx(0.0f)) == std::vector<EntityId>({11}), "on a negative cell edge");
     grid.insert(12, fx(-0.0001f), fx(0.0f));
-    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(1.0f)) == std::vector<EntityId>({9, 12}), "just across zero is still near zero");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(1.0f)) == std::vector<EntityId>({9, 12}), "just across zero is still near zero");
 
     grid.update(3, fx(1000), fx(1000));
-    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(100.0f)) == std::vector<EntityId>({7, 9, 12}) && grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), to_fixed(5.0f)) == std::vector<EntityId>({3}),
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(100.0f)) == std::vector<EntityId>({7, 9, 12}) && grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), fx(5.0f)) == std::vector<EntityId>({3}),
           "a unit that moved to another cell is only there");
     grid.update(3, fx(1001), fx(1000));
-    check(grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), to_fixed(5.0f)) == std::vector<EntityId>({3}), "and moving inside its cell keeps it");
+    check(grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), fx(5.0f)) == std::vector<EntityId>({3}), "and moving inside its cell keeps it");
     grid.remove(3);
     grid.remove(3);
     grid.remove(424242);
-    check(grid.position_count() == 6 && grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), to_fixed(50.0f)).empty(), "removing twice, or something never there, is harmless");
+    check(grid.position_count() == 6 && grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), fx(50.0f)).empty(), "removing twice, or something never there, is harmless");
     grid.insert(7, fx(5000), fx(5000));
-    check(grid.position_count() == 6 && grid.query_in_region(Fixed::from_int(5000), Fixed::from_int(5000), to_fixed(1.0f)) == std::vector<EntityId>({7}), "inserting again moves it");
+    check(grid.position_count() == 6 && grid.query_in_region(Fixed::from_int(5000), Fixed::from_int(5000), fx(1.0f)) == std::vector<EntityId>({7}), "inserting again moves it");
     grid.clear();
     check(grid.position_count() == 0 && grid.query_all().empty(), "cleared");
 }
@@ -154,7 +154,7 @@ TEST(a_spatial_query_does_not_round_a_few_millimetres_to_nothing) {
 
 TEST(the_spatial_grid_state_does_not_depend_on_the_order_things_arrived_in) {
     const auto build = [](bool backwards) {
-        SpatialGrid grid(to_fixed(100.0f));
+        SpatialGrid grid(fx(100.0f));
         for (int n = 0; n < 40; ++n) {
             const int id = backwards ? 40 - n : n + 1;
             grid.insert(static_cast<EntityId>(id), fx(static_cast<Coord>((id * 37) % 400 - 200)), fx(static_cast<Coord>((id * 91) % 300 - 150)));
@@ -167,7 +167,7 @@ TEST(the_spatial_grid_state_does_not_depend_on_the_order_things_arrived_in) {
 }
 
 TEST(the_spatial_grid_round_trips_and_refuses_a_state_that_cannot_exist) {
-    SpatialGrid a(to_fixed(100.0f));
+    SpatialGrid a(fx(100.0f));
     for (EntityId id = 1; id <= 25; ++id) a.insert(id, fx(static_cast<float>(id) * 53.7f - 600.0f), fx(static_cast<float>(id) * -29.3f + 200.0f));
     a.remove(4);
     mow::sim::ByteWriter out;
@@ -178,9 +178,9 @@ TEST(the_spatial_grid_round_trips_and_refuses_a_state_that_cannot_exist) {
     mow::sim::ByteWriter again;
     b.write(again);
     check(again.data() == out.data(), "and it writes back byte for byte");
-    check(b.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(500.0f)) == a.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(500.0f)), "same answers");
+    check(b.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(500.0f)) == a.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(500.0f)), "same answers");
     b.update(25, Fixed::zero(), Fixed::zero());
-    check(b.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(1.0f)).back() == 25, "and it keeps working after a load");
+    check(b.query_in_region(Fixed::from_int(0), Fixed::from_int(0), fx(1.0f)).back() == 25, "and it keeps working after a load");
 
     // A different cell size makes every saved cell wrong for the positions it holds: refused, not guessed at.
     auto resized = out.data();

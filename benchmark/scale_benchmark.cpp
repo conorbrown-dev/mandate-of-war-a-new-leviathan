@@ -96,8 +96,8 @@ std::uint64_t state_hash(const rts::SimulationState& state) {
     hash = fnv_mix(hash, state.tick_number);
     for (size_t i = 0; i < state.entity_ids.size(); ++i) {
         hash = fnv_mix(hash, state.entity_ids[i]);
-        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(rts::to_coord(state.positions_x[i])));
-        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(rts::to_coord(state.positions_y[i])));
+        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(rts::edge::to_float(state.positions_x[i])));
+        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(rts::edge::to_float(state.positions_y[i])));
     }
     return hash;
 }
@@ -130,8 +130,8 @@ int parse_positive(const char* value, const char* name, int maximum) {
 
 std::pair<float, float> destination_for(const rts::Pathfinding& pathfinding, int group) {
     return {
-        rts::to_coord(pathfinding.to_world_x(180 + (group % 10) * 2)),
-        rts::to_coord(pathfinding.to_world_y(180 + (group / 10) * 2))
+        rts::edge::to_float(pathfinding.to_world_x(180 + (group % 10) * 2)),
+        rts::edge::to_float(pathfinding.to_world_y(180 + (group / 10) * 2))
     };
 }
 
@@ -154,8 +154,8 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     std::vector<rts::EntityId> entities;
     entities.reserve(static_cast<std::size_t>(unit_count));
     for (int index = 0; index < unit_count; ++index) {
-        const float x = rts::to_coord(simulation.pathfinding().to_world_x(40 + index % 100));
-        const float y = rts::to_coord(simulation.pathfinding().to_world_y(100 + (index / 100) % 100));
+        const float x = rts::edge::to_float(simulation.pathfinding().to_world_x(40 + index % 100));
+        const float y = rts::edge::to_float(simulation.pathfinding().to_world_y(100 + (index / 100) % 100));
         entities.push_back(simulation.create_unit(fx(x), fx(y)).id);
     }
 
@@ -167,8 +167,8 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     const auto fields_start = Clock::now();
     for (int group = 0; group < unique_destinations; ++group) {
         const auto destination = destination_for(simulation.pathfinding(), group);
-        if (!simulation.pathfinding().prewarm_flow_field(rts::to_fixed_floor(destination.first),
-                                                         rts::to_fixed_floor(destination.second))) {
+        if (!simulation.pathfinding().prewarm_flow_field(rts::edge::clamped_fixed_floor(destination.first),
+                                                         rts::edge::clamped_fixed_floor(destination.second))) {
             throw std::runtime_error("Flow-field generation rejected a valid destination");
         }
     }
@@ -223,16 +223,16 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
         if (initial_idx < 0 || final_idx < 0) {
             throw std::runtime_error("Movement verification encountered incomplete state");
         }
-        const float initial_x = rts::to_coord(initial_state.positions_x[initial_idx]);
-        const float initial_y = rts::to_coord(initial_state.positions_y[initial_idx]);
-        const float final_x = rts::to_coord(final_state.positions_x[final_idx]);
-        const float final_y = rts::to_coord(final_state.positions_y[final_idx]);
+        const float initial_x = rts::edge::to_float(initial_state.positions_x[initial_idx]);
+        const float initial_y = rts::edge::to_float(initial_state.positions_y[initial_idx]);
+        const float final_x = rts::edge::to_float(final_state.positions_x[final_idx]);
+        const float final_y = rts::edge::to_float(final_state.positions_y[final_idx]);
         if (!std::isfinite(final_x) || !std::isfinite(final_y)) {
             throw std::runtime_error("Movement produced a non-finite position");
         }
 
-        const int grid_x = simulation.pathfinding().to_grid_x(rts::to_fixed_floor(final_x));
-        const int grid_y = simulation.pathfinding().to_grid_y(rts::to_fixed_floor(final_y));
+        const int grid_x = simulation.pathfinding().to_grid_x(rts::edge::clamped_fixed_floor(final_x));
+        const int grid_y = simulation.pathfinding().to_grid_y(rts::edge::clamped_fixed_floor(final_y));
         if (!simulation.pathfinding().is_walkable(grid_x, grid_y)) {
             throw std::runtime_error("Movement ended in a blocked or out-of-bounds cell");
         }
@@ -319,8 +319,8 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     entities.reserve(static_cast<std::size_t>(unit_count));
     for (int index = 0; index < unit_count; ++index) {
         entities.push_back(simulation.create_unit(
-            fx(rts::to_coord(pathfinding.to_world_x(40 + index % 100))),
-            fx(rts::to_coord(pathfinding.to_world_y(100 + (index / 100) % 100)))
+            fx(rts::edge::to_float(pathfinding.to_world_x(40 + index % 100))),
+            fx(rts::edge::to_float(pathfinding.to_world_y(100 + (index / 100) % 100)))
         ).id);
     }
     const auto initial_state = simulation.get_state();
@@ -328,8 +328,8 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     const auto enqueue_start = Clock::now();
     simulation.move_units_formation(
         entities,
-        fx(rts::to_coord(pathfinding.to_world_x(220))),
-        fx(rts::to_coord(pathfinding.to_world_y(160))),
+        fx(rts::edge::to_float(pathfinding.to_world_x(220))),
+        fx(rts::edge::to_float(pathfinding.to_world_y(160))),
         fx(0.4f)
     );
     const double enqueue_ms = elapsed_ms(enqueue_start, Clock::now());
@@ -366,12 +366,12 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
         if (initial_idx < 0 || final_idx < 0) {
             throw std::runtime_error("Formation workload produced incomplete state");
         }
-        const float initial_x = rts::to_coord(initial_state.positions_x[initial_idx]);
-        const float initial_y = rts::to_coord(initial_state.positions_y[initial_idx]);
-        const float final_x = rts::to_coord(final_state.positions_x[final_idx]);
-        const float final_y = rts::to_coord(final_state.positions_y[final_idx]);
-        const int grid_x = pathfinding.to_grid_x(rts::to_fixed_floor(final_x));
-        const int grid_y = pathfinding.to_grid_y(rts::to_fixed_floor(final_y));
+        const float initial_x = rts::edge::to_float(initial_state.positions_x[initial_idx]);
+        const float initial_y = rts::edge::to_float(initial_state.positions_y[initial_idx]);
+        const float final_x = rts::edge::to_float(final_state.positions_x[final_idx]);
+        const float final_y = rts::edge::to_float(final_state.positions_y[final_idx]);
+        const int grid_x = pathfinding.to_grid_x(rts::edge::clamped_fixed_floor(final_x));
+        const int grid_y = pathfinding.to_grid_y(rts::edge::clamped_fixed_floor(final_y));
         if (!std::isfinite(final_x) || !std::isfinite(final_y) ||
             !pathfinding.is_walkable(grid_x, grid_y)) {
             throw std::runtime_error("Formation workload produced an invalid position");

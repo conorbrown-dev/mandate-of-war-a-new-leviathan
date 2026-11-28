@@ -29,8 +29,8 @@ int main(int argc, char** argv) {
     std::printf("LAYOUT {\"roads\": [");
     bool first = true;
     for (const auto& segment : simulation.road_network().segments()) {
-        std::printf("%s[%.2f, %.2f, %.2f, %.2f]", first ? "" : ", ", to_coord(segment.start_x), to_coord(segment.start_y),
-                    to_coord(segment.end_x), to_coord(segment.end_y));
+        std::printf("%s[%.2f, %.2f, %.2f, %.2f]", first ? "" : ", ", rts::edge::to_float(segment.start_x), rts::edge::to_float(segment.start_y),
+                    rts::edge::to_float(segment.end_x), rts::edge::to_float(segment.end_y));
         first = false;
     }
     std::printf("], \"buildings\": [");

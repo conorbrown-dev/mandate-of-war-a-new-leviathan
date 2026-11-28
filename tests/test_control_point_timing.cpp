@@ -11,6 +11,7 @@
 
 #include "simulation/control_point_battle.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -23,10 +24,10 @@ void verify(bool condition, const std::string& what) {
 // ---- How these tests talk to the battle ----------------------------------------------------
 constexpr float kRadius = 20.0f;
 bool start(ControlPointBattle& battle, std::uint32_t hold_ticks) {
-    return battle.begin({ControlPointDefinition{to_fixed(0.0f), to_fixed(0.0f), to_fixed(kRadius)}},
+    return battle.begin({ControlPointDefinition{fx(0.0f), fx(0.0f), fx(kRadius)}},
                         FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, hold_ticks);
 }
-ControlPointUnitPresence unit_at(FactionId faction, float x, float y) { return {faction, to_fixed(x), to_fixed(y)}; }
+ControlPointUnitPresence unit_at(FactionId faction, float x, float y) { return {faction, fx(x), fx(y)}; }
 // Whether the point's capture is exactly the single `expected`.
 bool capture_is(const ControlPointSnapshot& point, float expected) {
     return point.capture.bits() == (expected == 0.0f ? 0u : std::bit_cast<std::uint32_t>(expected));

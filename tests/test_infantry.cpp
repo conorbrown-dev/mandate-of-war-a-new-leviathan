@@ -37,7 +37,7 @@ float damage_dealt_by_company(float lost_fraction) {
     const auto target = static_cast<EntityId>(simulation.create_unit_with_type(fx(60.0f), fx(0.0f), static_cast<UnitType>(22) /* Dockhorse Freighter, unarmed */, FactionId::MASS_WARFARE));
     simulation.stop_unit(shooter);
     simulation.stop_unit(target);
-    if (lost_fraction > 0.0f) simulation.apply_damage(shooter, to_amount(to_coord(company.hp) * lost_fraction));
+    if (lost_fraction > 0.0f) simulation.apply_damage(shooter, fx_amount(fl(company.hp) * lost_fraction));
     Amount before, max, after;
     simulation.get_unit_health(target, before, max);
     for (int tick = 0; tick < 100; ++tick) simulation.step();

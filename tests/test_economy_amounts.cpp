@@ -36,7 +36,7 @@ Drive drive_with(int fuel_in_store) {
     s.set_ground_fuel_burn(true);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
     const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
-    s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(static_cast<float>(fuel_in_store)));
+    s.set_reinforcement_resources(side, fx_amount(5000.0f), fx_amount(static_cast<float>(fuel_in_store)));
     const auto unit = static_cast<EntityId>(s.create_unit_with_type(fx(-17000.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
     check(s.issue_move_commands({unit}, side, fx(-9000.0f), fx(-1500.0f), fx(3.0f)) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 600; ++tick) s.step();
@@ -49,7 +49,7 @@ TEST(driving_costs_the_same_fuel_however_full_the_store_is) {
     check(low.x == middle.x && low.x == full.x && low.x > -13000.0f, "the same long trip each time");
     check(low.taken == middle.taken && low.taken == full.taken, "the same fuel, to the millionth");
     // 4 units of fuel a kilometre.
-    const Amount due = to_amount((low.x + 17000.0f) / 250.0f);
+    const Amount due = fx_amount((low.x + 17000.0f) / 250.0f);
     check(mow::sim::abs(low.taken - due) < Amount::from_ratio(1, 100), "and it is the fuel_per_km rate");
 }
 
@@ -63,7 +63,7 @@ TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
     s.set_ground_fuel_burn(true);
     const auto side = FactionId::ELITE_PRECISION;
     const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
-    s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
+    s.set_reinforcement_resources(side, fx_amount(5000.0f), fx_amount(5000.0f));
     const EntityId unit = s.create_unit(fx(-17000.0f), fx(-1500.0f)).id;   // an Elite unit
     s.component_manager().add_component(unit, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
     check(s.issue_move_commands({unit}, side, fx(-16000.0f), fx(-1500.0f), fx(3.0f)) == 1, "the vehicle sets off");
@@ -84,7 +84,7 @@ TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
     // A large store, where floating point could no longer hold the small charges.
     store.materials.max = Amount::from_int(100000);
     store.materials.current = Amount::from_int(31000);
-    check(s.production_manager().queue_structure(post, side, 2, rts::to_fixed(-15000.0f), rts::to_fixed(-1500.0f)), "an airfield is queued");   // 600 Materials, 36 s
+    check(s.production_manager().queue_structure(post, side, 2, fx(-15000.0f), fx(-1500.0f)), "an airfield is queued");   // 600 Materials, 36 s
     Amount previous = store.materials.current;
     for (int tick = 0; tick < 20 * 40; ++tick) {
         s.step();
@@ -103,7 +103,7 @@ TEST(a_ship_with_a_huge_bunker_still_burns_its_fuel) {
     LogisticsManager logistics;
     logistics.set_component_manager(&components);
     const Amount bunker = Amount::from_int(100000);
-    components.add_component<NavalVessel>(7, NavalVessel{rts::Fixed::zero(), rts::Fixed::zero(), bunker, bunker, to_amount(0.001f), false});
+    components.add_component<NavalVessel>(7, NavalVessel{rts::Fixed::zero(), rts::Fixed::zero(), bunker, bunker, fx_amount(0.001f), false});
     for (int tick = 0; tick < 20 * 300; ++tick) logistics.update_naval_endurance(7);
     check(bunker - components.get_component<NavalVessel>(7)->fuel == Amount::from_ratio(3, 10), "five minutes burns exactly 0.3");
 }
@@ -113,8 +113,8 @@ TEST(an_aircraft_runs_dry_on_the_exact_tick) {
     LogisticsManager logistics;
     logistics.set_component_manager(&components);
     Aircraft craft{};
-    craft.fuel = to_amount(3.7f);                      // exactly a hundred seconds of flying
-    craft.fuel_consumption_rate = to_amount(0.037f);
+    craft.fuel = fx_amount(3.7f);                      // exactly a hundred seconds of flying
+    craft.fuel_consumption_rate = fx_amount(0.037f);
     craft.status = Aircraft::Status::AIRBORNE;
     components.add_component<Aircraft>(3, craft);
     for (int tick = 1; tick < 2000; ++tick) logistics.update_aircraft_endurance(3);
@@ -141,13 +141,13 @@ TEST(the_shot_that_should_destroy_a_target_does) {
     ComponentManager components;
     SpatialGrid grid(Fixed::from_int(10));
     components.add_component(EntityId{1}, Position{fx(5), fx(0), fx(0)});
-    components.add_component(EntityId{1}, Health{rts::to_amount(8100), rts::to_amount(8100)});
+    components.add_component(EntityId{1}, Health{fx_amount(8100), fx_amount(8100)});
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
     grid.insert(1, fx(5), fx(0));
     ProjectileManager shells(1);
     for (int shot = 1; shot <= 750; ++shot) {
         check(!components.get_component<Health>(1)->is_dead, "still standing before its last shot");
-        fire_shell(shells, 0.0f, 0.0f, 1.0f, 0.0f, 200.0f, amount_from_data(10.8), 0.0f, 3.0f, FactionId::ELITE_PRECISION);
+        fire_shell(shells, 0.0f, 0.0f, 1.0f, 0.0f, 200.0f, fx_data_amount(10.8), 0.0f, 3.0f, FactionId::ELITE_PRECISION);
         shells.update(grid, components);
     }
     check(components.get_component<Health>(1)->is_dead && components.get_component<Health>(1)->current == Amount::zero(),
@@ -155,15 +155,15 @@ TEST(the_shot_that_should_destroy_a_target_does) {
 }
 
 TEST(todays_unit_data_and_map_values_become_exact_amounts) {
-    for (const int whole : {0, 1, 260, 300, 7800, 10000, 50000}) check(to_amount(static_cast<float>(whole)) == Amount::from_int(whole), "whole numbers");
-    check(to_amount(0.1f) == Amount::from_ratio(1, 10) && to_amount(0.5f) == Amount::from_ratio(1, 2), "the short decimals");
-    check(to_amount(-12.25f) == Amount::from_ratio(-1225, 100), "negative too");
+    for (const int whole : {0, 1, 260, 300, 7800, 10000, 50000}) check(fx_amount(static_cast<float>(whole)) == Amount::from_int(whole), "whole numbers");
+    check(fx_amount(0.1f) == Amount::from_ratio(1, 10) && fx_amount(0.5f) == Amount::from_ratio(1, 2), "the short decimals");
+    check(fx_amount(-12.25f) == Amount::from_ratio(-1225, 100), "negative too");
     // Burn rates and tank sizes, to their decimals.
-    check(to_amount(0.001f) == Amount::from_ratio(1, 1000) && to_amount(0.05f) == Amount::from_ratio(5, 100) &&
-              to_amount(100000.0f) == Amount::from_int(100000), "rates and the largest tank");
+    check(fx_amount(0.001f) == Amount::from_ratio(1, 1000) && fx_amount(0.05f) == Amount::from_ratio(5, 100) &&
+              fx_amount(100000.0f) == Amount::from_int(100000), "rates and the largest tank");
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         const Amount list = prototype.material_cost;
         check(list == Amount::from_int(list.round_int()), "every list price is a whole number");
-        check(to_amount(to_coord(list)) == list, "and survives the trip through the numbers the views take");
+        check(fx_amount(fl(list)) == list, "and survives the trip through the numbers the views take");
     }
 }

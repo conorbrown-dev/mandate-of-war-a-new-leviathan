@@ -72,19 +72,19 @@ void the_old_way(Simulation& s) {
         for (int radius = 1; radius < 9; ++radius)
             for (const auto& d : dirs) offsets.push_back({d[0] * radius * 500.0f, d[1] * radius * 500.0f});
         for (const auto& [ox, oy] : offsets) {
-            if (!s.validate_engineer_placement(rts::to_fixed(sx + ox), rts::to_fixed(sy + oy))) continue;
+            if (!s.validate_engineer_placement(fx(sx + ox), fx(sy + oy))) continue;
             summary.engineer[index] = static_cast<uint32_t>(s.create_unit_with_type(fx(sx + ox), fx(sy + oy), UnitType::INDUSTRIAL_ENGINEERING, faction));
             break;
         }
     }
     for (const char* name : {"player", "ai"}) {
         const auto faction = static_cast<FactionId>(static_cast<int>(src.get(name)->get("faction_id")->as_number()));
-        s.set_reinforcement_resources(faction, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
+        s.set_reinforcement_resources(faction, fx_amount(5000.0f), fx_amount(5000.0f));
     }
     // _spawn_material_sites
     struct Site { uint32_t id; float x, y; int owner; };
     for (const Site& site : {Site{900, -10500, -3500, -1}, Site{901, -15500, 4000, -1}, Site{902, -17500, -8500, 1}, Site{903, -12500, -9500, 1}}) {
-        ResourceNode node{to_fixed(site.x), to_fixed(site.y), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false};
+        ResourceNode node{fx(site.x), fx(site.y), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false};
         s.production_manager().add_resource_node(site.id, node);
         if (site.owner >= 0) s.assign_material_site(site.id, static_cast<FactionId>(site.owner));
     }
@@ -93,7 +93,7 @@ void the_old_way(Simulation& s) {
         const auto position = *d.get("position");
         const float stock = f(*d.get("stock"));
         const auto id = static_cast<uint32_t>(d.get("id")->as_number());
-        s.production_manager().add_resource_node(id, ResourceNode{to_fixed(pt(position, 0)), to_fixed(pt(position, 1)), to_amount(stock), to_amount(stock), ResourceNode::Type::ENERGY, false});
+        s.production_manager().add_resource_node(id, ResourceNode{fx(pt(position, 0)), fx(pt(position, 1)), fx_amount(stock), fx_amount(stock), ResourceNode::Type::ENERGY, false});
         const int owner = d.get("owner") ? static_cast<int>(d.get("owner")->as_number()) : -1;
         if (owner >= 0) s.assign_fuel_depot(id, static_cast<FactionId>(owner));
     }
@@ -104,15 +104,15 @@ void the_old_way(Simulation& s) {
         node.id = static_cast<uint32_t>(n.get("id")->as_number());
         const std::string kind = n.get("kind")->as_string();
         node.kind = kind == "station" ? PowerNodeKind::STATION : kind == "load" ? PowerNodeKind::LOAD : PowerNodeKind::JUNCTION;
-        node.x = to_fixed(pt(*n.get("position"), 0)); node.y = to_fixed(pt(*n.get("position"), 1));
+        node.x = fx(pt(*n.get("position"), 0)); node.y = fx(pt(*n.get("position"), 1));
         node.owner = n.get("owner") ? static_cast<int>(n.get("owner")->as_number()) : -1;
-        node.output_mw = to_amount(n.get("output_mw") ? f(*n.get("output_mw")) : 0.0f);
-        node.demand_mw = to_amount(n.get("demand_mw") ? f(*n.get("demand_mw")) : 0.0f);
+        node.output_mw = fx_amount(n.get("output_mw") ? f(*n.get("output_mw")) : 0.0f);
+        node.demand_mw = fx_amount(n.get("demand_mw") ? f(*n.get("demand_mw")) : 0.0f);
         s.power_grid().add_node(node);
     }
     for (const auto& l : arr(grid, "lines")) {
         std::vector<std::array<Fixed, 2>> via;
-        if (l.get("via")) for (const auto& b : arr(l, "via")) via.push_back({to_fixed(pt(b, 0)), to_fixed(pt(b, 1))});
+        if (l.get("via")) for (const auto& b : arr(l, "via")) via.push_back({fx(pt(b, 0)), fx(pt(b, 1))});
         const int owner = l.get("owner") ? static_cast<int>(l.get("owner")->as_number()) : -1;
         s.power_grid().add_line(static_cast<uint32_t>(l.get("id")->as_number()), static_cast<uint32_t>(l.get("from")->as_number()),
                                 static_cast<uint32_t>(l.get("to")->as_number()),
@@ -120,14 +120,14 @@ void the_old_way(Simulation& s) {
     }
     // _spawn_ports
     for (const auto& p : arr(src, "ports")) {
-        const auto place = [&](const char* name, int axis) { return to_fixed(pt(*p.get(name), axis)); };
+        const auto place = [&](const char* name, int axis) { return fx(pt(*p.get(name), axis)); };
         s.add_port(static_cast<uint32_t>(p.get("id")->as_number()), place("quay", 0), place("quay", 1),
                    place("berth", 0), place("berth", 1), place("entry", 0), place("entry", 1),
                    static_cast<int>(p.get("owner")->as_number()));
     }
     summary.built = true;
     s.record_world_summary(summary);
-    s.set_delivery_rule(DeliveryRule{true, summary.faction[0], to_fixed(1200.0f)});  // main.gd opened the delivery when an airfield stood
+    s.set_delivery_rule(DeliveryRule{true, summary.faction[0], fx(1200.0f)});  // main.gd opened the delivery when an airfield stood
     // _begin_battle
     s.ai_manager().set_doctrine(*find_ai_doctrine("balanced"));
     s.ai_manager().set_difficulty(*find_ai_difficulty("normal"));
@@ -144,8 +144,8 @@ void the_old_way(Simulation& s) {
         for (const char* mode : {"road", "rail"}) {
             const auto route = *side.get(mode);
             s.configure_transport_route(faction, std::string(mode) == "road" ? Simulation::GroundTransport::ROAD : Simulation::GroundTransport::RAIL,
-                                        to_fixed(pt(*route.get("entry"), 0)), to_fixed(pt(*route.get("entry"), 1)),
-                                        to_fixed(pt(*route.get("terminal"), 0)), to_fixed(pt(*route.get("terminal"), 1)));
+                                        fx(pt(*route.get("entry"), 0)), fx(pt(*route.get("entry"), 1)),
+                                        fx(pt(*route.get("terminal"), 0)), fx(pt(*route.get("terminal"), 1)));
         }
     }
     const auto area = arr(*src.get("ai")->get("assault"), "search_area");
@@ -297,19 +297,19 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
     Simulation s;
     content::install_file_host_io();
     check(s.build_world(load(1.0, false)).empty(), "built");
-    check(s.delivery_rule().enabled && s.delivery_rule().faction == 0 && s.delivery_rule().radius == to_fixed(1200.0f),
+    check(s.delivery_rule().enabled && s.delivery_rule().faction == 0 && s.delivery_rule().radius == fx(1200.0f),
           "the scenario's rule is in the world");
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::REJECTED &&
               s.reinforcement_delivery().reason() == "AIRFIELD REQUIRED FOR REINFORCEMENTS",
           "without an airfield the delivery says one is required");
-    s.territorial_control_manager().add_installation(to_fixed(-12500.0f), to_fixed(0.0f), InstallationType::AIRFIELD, static_cast<FactionId>(0));
+    s.territorial_control_manager().add_installation(fx(-12500.0f), fx(0.0f), InstallationType::AIRFIELD, static_cast<FactionId>(0));
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED &&
-              s.reinforcement_delivery().zone_radius() == to_fixed(1200.0f) && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),
+              s.reinforcement_delivery().zone_radius() == fx(1200.0f) && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),
           "one tick after the airfield stands, the delivery is open and anchored to it");
     // Left alone once open: a delivery under way is not cancelled by the next tick.
-    s.set_reinforcement_resources(static_cast<FactionId>(0), rts::to_amount(600.0f), rts::to_amount(400.0f));
+    s.set_reinforcement_resources(static_cast<FactionId>(0), fx_amount(600.0f), fx_amount(400.0f));
     check(s.request_reinforcement_delivery(static_cast<FactionId>(0)), "a funded request is accepted");
     for (int tick = 0; tick < 3; ++tick) s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INCOMING, "and stays under way");

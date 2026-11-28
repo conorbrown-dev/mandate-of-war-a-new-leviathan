@@ -34,7 +34,7 @@ constexpr int kStepY[] = {-1, 1, 0, 0};
 // A float place as the grid is asked about it: rounded down, as the grid always rounded it.
 Fixed at(float value) { return fx_floor(value); }
 Pathfinding make_grid(int side, float cell, float origin) {
-    return Pathfinding(side, side, to_fixed(cell), to_fixed(origin), to_fixed(origin));
+    return Pathfinding(side, side, fx(cell), fx(origin), fx(origin));
 }
 bool sees(const Pathfinding& grid, float sx, float sy, float dx, float dy) {
     return grid.has_line_of_sight(at(sx), at(sy), at(dx), at(dy));
@@ -139,7 +139,7 @@ void scatter(mow::sim::Pcg32& rng, Pathfinding& grid, Reference& reference, int 
             } else if (costs) {
                 const float choices[] = {0.25f, 0.68f, 1.0f, 2.0f, 4.0f};
                 const float value = choices[rng.bounded(5)];
-                grid.set_traversal_cost(x, y, to_fixed(value));
+                grid.set_traversal_cost(x, y, fx(value));
                 reference.cost[y * kSide + x] = value;
             }
         }
@@ -311,7 +311,7 @@ TEST(a_flow_field_leads_every_reachable_cell_to_the_goal_by_a_cheapest_route) {
 TEST(blocking_a_circle_covers_the_cells_the_floating_point_rule_covered) {
     for (const float radius : {0.0f, 1.0f, 124.0f, 125.0f, 126.0f, 250.0f, 500.0f, 901.0f, 3000.0f}) {
         Pathfinding grid = make_grid(kSide, kCell, kOrigin);
-        grid.block_world_area(at(12.0f), at(-7.0f), to_fixed_ceil(radius));
+        grid.block_world_area(at(12.0f), at(-7.0f), fx_up(radius));
         const int cx = Reference::cell(12.0f), cy = Reference::cell(-7.0f);
         const int reach = std::max(0, static_cast<int>(std::ceil(radius / kCell)));
         for (int y = 0; y < kSide; ++y) {
@@ -334,7 +334,7 @@ TEST(blocking_a_footprint_covers_the_cells_the_floating_point_rule_covered) {
         const float half_x = trial % 3 == 0 ? 62.5f : static_cast<float>(rng.bounded(2000)) * 0.25f;
         const float half_y = trial % 5 == 0 ? 0.0f : static_cast<float>(rng.bounded(2000)) * 0.25f;
         Pathfinding grid = make_grid(kSide, kCell, kOrigin);
-        grid.block_world_rectangle(to_fixed(x), to_fixed(y), to_fixed(half_x), to_fixed(half_y));
+        grid.block_world_rectangle(fx(x), fx(y), fx(half_x), fx(half_y));
         const int low_x = Reference::cell(x - half_x - kCell * 0.5f), high_x = Reference::cell(x + half_x + kCell * 0.5f);
         const int low_y = Reference::cell(y - half_y - kCell * 0.5f), high_y = Reference::cell(y + half_y + kCell * 0.5f);
         for (int row = 0; row < kSide; ++row) {

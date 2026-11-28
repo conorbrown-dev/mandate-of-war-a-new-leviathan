@@ -108,14 +108,14 @@ struct Hills {
 
 // The sight grid asked and told in metres, as the floating-point original was.
 VisionMap& configured(VisionMap& map, float width, float height) {
-    map.configure(to_fixed(width), to_fixed(height));
+    map.configure(fx(width), fx(height));
     return map;
 }
 template <typename At> void sample(VisionMap& map, At at) {
-    map.sample_terrain([&](Fixed x, Fixed y) { return to_fixed(at(to_coord(x), to_coord(y))); });
+    map.sample_terrain([&](Fixed x, Fixed y) { return fx(at(fl(x), fl(y))); });
 }
 void reveal(VisionMap& map, FactionId side, float x, float y, float range, float eye) {
-    map.reveal(side, fx_floor(x), fx_floor(y), to_fixed(range), to_fixed(eye));
+    map.reveal(side, fx_floor(x), fx_floor(y), fx(range), fx(eye));
 }
 bool seen_at(const VisionMap& map, FactionId side, float x, float y) { return map.visible(side, fx_floor(x), fx_floor(y)); }
 

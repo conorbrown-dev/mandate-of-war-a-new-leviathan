@@ -31,15 +31,15 @@ struct FuelTheater {
         engineer = simulation.create_unit(fx(0.0f), fx(0.0f)).id;
         simulation.set_unit_faction(engineer, FactionId::ELITE_PRECISION);
         simulation.production_manager().add_resource_node(kDepot,
-            ResourceNode{rts::to_fixed(kDepotX), rts::to_fixed(0.0f), to_amount(kDepotStock), to_amount(kDepotStock), ResourceNode::Type::ENERGY, false});
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
+            ResourceNode{fx(kDepotX), fx(0.0f), fx_amount(kDepotStock), fx_amount(kDepotStock), ResourceNode::Type::ENERGY, false});
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(kStartMaterials), fx_amount(0.0f));
     }
 
     ~FuelTheater() { simulation.stop(); }
 
-    float fuel(EntityId base) { return to_coord(simulation.production_manager().tactical_resources(base)->fuel.current); }
-    float materials(EntityId base) { return to_coord(simulation.production_manager().tactical_resources(base)->materials.current); }
-    float stock() { return to_coord(simulation.production_manager().resource_nodes().at(kDepot).amount); }
+    float fuel(EntityId base) { return fl(simulation.production_manager().tactical_resources(base)->fuel.current); }
+    float materials(EntityId base) { return fl(simulation.production_manager().tactical_resources(base)->materials.current); }
+    float stock() { return fl(simulation.production_manager().resource_nodes().at(kDepot).amount); }
     int owner() { return simulation.fuel_depots().at(0).owner; }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order_capture() {
@@ -49,7 +49,7 @@ struct FuelTheater {
         for (int tick = 0; tick < 4000 && owner() != 0; ++tick) simulation.step();
     }
     void add_airfield() {
-        simulation.territorial_control_manager().add_installation(to_fixed(-1000.0f), to_fixed(0.0f),
+        simulation.territorial_control_manager().add_installation(fx(-1000.0f), fx(0.0f),
             InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
     }
 };
@@ -74,7 +74,7 @@ TEST(fuel_depot_is_captured_on_arrival_not_on_order) {
     theater.run_until_captured();
     verify(theater.owner() == 0, "the unit captures the depot when it arrives");
     const float engineer_gap = std::abs(fl(theater.simulation.get_unit_x(theater.engineer)) - kDepotX);
-    verify(engineer_gap <= to_coord(kFuelDepotCaptureRadius) + 5.0f, "capture happens at the depot");
+    verify(engineer_gap <= fl(kFuelDepotCaptureRadius) + 5.0f, "capture happens at the depot");
 }
 
 TEST(captured_fuel_depot_moves_its_finite_stock_and_runs_dry) {
@@ -86,7 +86,7 @@ TEST(captured_fuel_depot_moves_its_finite_stock_and_runs_dry) {
     verify(moved > 0.0f, "stock reaches the fuel store");
     verify(std::abs(moved + theater.stock() - kDepotStock) < 0.01f, "fuel moved equals stock lost");
 
-    theater.run(static_cast<int>(kDepotStock / to_coord(kFuelDepotDrawPerTick)) + 10);
+    theater.run(static_cast<int>(kDepotStock / fl(kFuelDepotDrawPerTick)) + 10);
     verify(theater.stock() == 0.0f, "the depot runs dry");
     const float final_fuel = theater.fuel(theater.player_base);
     verify(std::abs(final_fuel - kDepotStock) < 0.01f, "the whole stock was delivered once");
@@ -149,20 +149,20 @@ TEST(fuel_shipment_needs_an_airfield_and_arrives_after_its_flight) {
 
     theater.add_airfield();
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "airfield accepts a shipment");
-    verify(theater.materials(theater.player_base) == kStartMaterials - to_coord(kFuelShipmentMaterialCost), "the shipment costs Materials");
+    verify(theater.materials(theater.player_base) == kStartMaterials - fl(kFuelShipmentMaterialCost), "the shipment costs Materials");
     verify(!theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "one shipment at a time");
-    verify(theater.materials(theater.player_base) == kStartMaterials - to_coord(kFuelShipmentMaterialCost), "a second request costs nothing");
+    verify(theater.materials(theater.player_base) == kStartMaterials - fl(kFuelShipmentMaterialCost), "a second request costs nothing");
 
     // The load flies in on a cargo aircraft from the west map edge.
     const auto* shipment = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION);
     verify(shipment && shipment->transport != INVALID_ENTITY, "a cargo aircraft carries it");
-    verify(fl(theater.simulation.get_unit_x(shipment->transport)) < to_coord(theater.simulation.pathfinding().west_centre()), "starting off the west map edge");
+    verify(fl(theater.simulation.get_unit_x(shipment->transport)) < fl(theater.simulation.pathfinding().west_centre()), "starting off the west map edge");
     const int flight_ticks = static_cast<int>(shipment->total_ticks);
     verify(flight_ticks > 20 * 100, "so the flight takes as long as the trip from the edge");
     theater.run(flight_ticks - 40);
     verify(theater.fuel(theater.player_base) == 0.0f, "fuel does not arrive early");
     for (int tick = 0; tick < 20 * 10 && theater.fuel(theater.player_base) == 0.0f; ++tick) theater.run(1);
-    verify(theater.fuel(theater.player_base) == to_coord(kFuelShipmentLoad), "the whole load arrives");
+    verify(theater.fuel(theater.player_base) == fl(kFuelShipmentLoad), "the whole load arrives");
     verify(theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION) == nullptr, "the flight is over");
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "another shipment can follow");
 }
@@ -171,7 +171,7 @@ TEST(fuel_shipment_is_lost_without_a_surviving_airfield) {
     FuelTheater theater;
     theater.add_airfield();
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "airfield accepts a shipment");
-    theater.simulation.territorial_control_manager().remove_installation(to_fixed(-1000.0f), to_fixed(0.0f), InstallationType::AIRFIELD);
+    theater.simulation.territorial_control_manager().remove_installation(fx(-1000.0f), fx(0.0f), InstallationType::AIRFIELD);
     for (int tick = 0; tick < 20 * 400 && theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION); ++tick) theater.run(1);
     verify(theater.fuel(theater.player_base) == 0.0f, "no airfield means no delivery");
     verify(theater.simulation.fuel_supply_reason(FactionId::ELITE_PRECISION).find("LOST") != std::string::npos,
@@ -198,9 +198,9 @@ TEST(unit_inside_a_large_footprint_walks_out) {
 TEST(demolishing_a_site_leaves_other_claimed_sites_with_their_owners) {
     FuelTheater theater;
     auto& production = theater.simulation.production_manager();
-    production.add_resource_node(900, ResourceNode{rts::to_fixed(-50.0f), rts::to_fixed(0.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
-    production.add_resource_node(901, ResourceNode{rts::to_fixed(-60.0f), rts::to_fixed(200.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
-    production.add_resource_node(911, ResourceNode{rts::to_fixed(-70.0f), rts::to_fixed(400.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::ENERGY, false});
+    production.add_resource_node(900, ResourceNode{fx(-50.0f), fx(0.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
+    production.add_resource_node(901, ResourceNode{fx(-60.0f), fx(200.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
+    production.add_resource_node(911, ResourceNode{fx(-70.0f), fx(400.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::ENERGY, false});
     verify(theater.simulation.assign_fuel_depot(kDepot, FactionId::MASS_WARFARE), "enemy holds the first depot");
     verify(theater.simulation.assign_fuel_depot(911, FactionId::MASS_WARFARE), "enemy holds the second depot");
     verify(theater.simulation.issue_harvest_commands({theater.engineer}, FactionId::ELITE_PRECISION, fx(-50.0f), fx(0.0f)) == 1, "first site claimed");
@@ -217,7 +217,7 @@ TEST(key_site_victory_requires_a_continuous_hold_and_keeps_posts_intact) {
     auto& sim = theater.simulation;
     auto& production = sim.production_manager();
     for (EntityId id : {EntityId{911}, EntityId{912}})
-        production.add_resource_node(id, ResourceNode{rts::to_fixed(600.0f + float(id - 911) * 100.0f), rts::Fixed::zero(),
+        production.add_resource_node(id, ResourceNode{fx(600.0f + float(id - 911) * 100.0f), rts::Fixed::zero(),
             Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
     sim.begin_match(theater.player_base, theater.enemy_base);
     verify(!sim.configure_key_site_victory({910, 910, 911}, 2, 3), "duplicate key sites are rejected");
@@ -245,7 +245,7 @@ TEST(key_site_victory_can_lose_and_command_post_loss_takes_precedence) {
     FuelTheater enemy;
     auto& sim = enemy.simulation;
     sim.production_manager().add_resource_node(911,
-        ResourceNode{rts::to_fixed(600.0f), rts::to_fixed(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
+        ResourceNode{fx(600.0f), fx(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
     sim.begin_match(enemy.player_base, enemy.enemy_base);
     verify(sim.configure_key_site_victory({910, 911}, 2, 3), "enemy victory rule configures");
     verify(sim.assign_fuel_depot(910, FactionId::MASS_WARFARE) &&
@@ -256,12 +256,12 @@ TEST(key_site_victory_can_lose_and_command_post_loss_takes_precedence) {
     FuelTheater posts;
     auto& other = posts.simulation;
     other.production_manager().add_resource_node(911,
-        ResourceNode{rts::to_fixed(600.0f), rts::to_fixed(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
+        ResourceNode{fx(600.0f), fx(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
     other.begin_match(posts.player_base, posts.enemy_base);
     verify(other.configure_key_site_victory({910, 911}, 2, 1), "post-priority rule configures");
     verify(other.assign_fuel_depot(910, FactionId::ELITE_PRECISION) &&
            other.assign_fuel_depot(911, FactionId::ELITE_PRECISION), "player holds the sites");
-    other.apply_damage(posts.player_base, to_amount(100000.0f));
+    other.apply_damage(posts.player_base, fx_amount(100000.0f));
     posts.run(1);
     verify(other.match_result() == 1 && other.match_victory_reason() == 0,
            "destroyed command post takes precedence over site hold");
@@ -271,7 +271,7 @@ TEST(a_fuel_shipment_shot_down_on_the_way_never_arrives) {
     for (const bool defended : {false, true}) {
         FuelTheater theater;
         theater.add_airfield();
-        theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
+        theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(kStartMaterials), fx_amount(0.0f));
         if (defended) {
             // A line of enemy anti-air under the flight path, which runs along y = 0.
             for (int index = 0; index < 8; ++index) {
@@ -286,7 +286,7 @@ TEST(a_fuel_shipment_shot_down_on_the_way_never_arrives) {
             verify(theater.fuel(theater.player_base) == 0.0f, "anti-air under the route shoots the cargo aircraft down");
             verify(theater.simulation.fuel_supply_reason(FactionId::ELITE_PRECISION) == "FUEL SHIPMENT SHOT DOWN", "and the player is told");
         } else {
-            verify(theater.fuel(theater.player_base) == to_coord(kFuelShipmentLoad), "an unopposed shipment arrives");
+            verify(theater.fuel(theater.player_base) == fl(kFuelShipmentLoad), "an unopposed shipment arrives");
         }
     }
 }
@@ -320,7 +320,7 @@ float health_of(Simulation& simulation, EntityId unit) {
 TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     FuelTheater theater;
     theater.add_airfield();
-    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
+    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(kStartMaterials), fx_amount(0.0f));
     // The same line as the anti-air test, but main battle tanks.
     std::vector<EntityId> tanks;
     for (int index = 0; index < 8; ++index) {
@@ -345,8 +345,8 @@ TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     }
     verify(shots == 0, "the tanks do not even fire at it");
     verify(ordered, "the cargo aircraft passes over the tanks");
-    verify(lowest == to_coord(get_unit_prototypes().at(static_cast<UnitType>(17)).hp), "it takes no damage from them");
-    verify(theater.fuel(theater.player_base) == to_coord(kFuelShipmentLoad), "and the fuel arrives");
+    verify(lowest == fl(get_unit_prototypes().at(static_cast<UnitType>(17)).hp), "it takes no damage from them");
+    verify(theater.fuel(theater.player_base) == fl(kFuelShipmentLoad), "and the fuel arrives");
     verify(theater.simulation.combat_manager().explicit_attack_targets().empty(), "the attack order on it was refused");
 }
 
@@ -382,8 +382,8 @@ TEST(a_ground_shot_passes_under_an_aircraft_in_flight) {
     theater.simulation.stop_unit(behind);
     auto& shots = theater.simulation.combat_manager().projectile_manager();
     // A shell fired straight through the aircraft's position, ahead of it.
-    fire_shell(shots, x + 400.0f, y, -1.0f, 0.0f, 300.0f, to_amount(500.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
-    fire_shell(shots, x + 400.0f, y + 0.5f, -1.0f, 0.0f, 300.0f, to_amount(1.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, false, true);
+    fire_shell(shots, x + 400.0f, y, -1.0f, 0.0f, 300.0f, fx_amount(500.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
+    fire_shell(shots, x + 400.0f, y + 0.5f, -1.0f, 0.0f, 300.0f, fx_amount(1.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, false, true);
     // 650 m at 300 m/s, inside the shells' three-second lifetime.
     theater.run(20 * 3);
     verify(before - health_of(theater.simulation, cargo) <= 1.0f, "the ground shell does nothing to it; only the air shot hits");

@@ -183,14 +183,14 @@ TEST(grid_questions_about_a_position_round_it_down) {
     // Land from x = 0 east, so the cells west of the line x = 0 are water.
     simulation.configure_theater_landmasses(fx(50.0f), fx(0.0f), fx(100.0f), fx(100.0f), fx(-150.0f), fx(0.0f), fx(10.0f), fx(10.0f));
     const float hair = -1.0e-20f;   // to the nearest 1/65536 this is 0, which is land
-    check(to_fixed(hair) == Fixed::zero() && to_fixed_floor(hair) < Fixed::zero(), "the two roundings differ here");
+    check(fx(hair) == Fixed::zero() && fx_down(hair) < Fixed::zero(), "the two roundings differ here");
     // The host's question (src/bridge/arguments.hpp), which is where a number that is not Fixed yet arrives.
     check(bridge::is_land_position(simulation, 0.0f, 0.5f), "on the line is land");
     check(!bridge::is_land_position(simulation, hair, 0.5f), "a hair west of it is water");
-    check(!simulation.is_land_position(to_fixed_floor(hair), fx(0.5f)) && simulation.is_land_position(to_fixed(hair), fx(0.5f)),
+    check(!simulation.is_land_position(fx_down(hair), fx(0.5f)) && simulation.is_land_position(fx(hair), fx(0.5f)),
           "the simulation is asked about the cell the position was rounded down into");
     // The nearest Fixed west of the line, which is where such a position is when it is rounded down.
-    const Fixed west = to_fixed_floor(hair);
+    const Fixed west = fx_down(hair);
     check(simulation.create_faction_base(FactionId::ELITE_PRECISION, west, fx(0.5f)) == INVALID_ENTITY, "no base on that water");
     check(simulation.create_unit_with_type(west, fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) < 0,
           "no tank on that water");

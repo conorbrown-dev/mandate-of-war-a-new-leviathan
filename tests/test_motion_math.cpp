@@ -128,7 +128,7 @@ TEST(a_float_heading_survives_the_trip_through_the_binary_angle) {
     for (int i = 0; i < 5000; ++i) {
         float heading = (static_cast<float>(rng.bounded(6283185)) - 3141592.0f) / 1000000.0f;
         const float start = heading;
-        for (int tick = 0; tick < 200; ++tick) heading = to_radians(to_angle(heading));
+        for (int tick = 0; tick < 200; ++tick) heading = fl(fx_angle(heading));
         check(std::abs(heading - start) < 1e-6f, "200 round trips move a heading by less than a microradian");
     }
 }
@@ -175,11 +175,11 @@ TEST(movement_tuning_is_what_the_float_constants_were_read_as) {
         {m::kYieldHomeArrivalMeters, 1.0f}, {m::kYieldGoalSnapMeters, 3.0f}, {m::kYieldTurnPenaltyMeters, 6.0f},
         {m::kYieldReversePenaltyMeters, 12.0f}, {m::kFormationHullSpacing, 1.25f},
     };
-    for (const auto& [kept, written] : rows) check(kept == rts::to_fixed(written), "a tuning constant");
+    for (const auto& [kept, written] : rows) check(kept == fx(written), "a tuning constant");
     // And a unit nobody tuned steers as before.
     const GroundSteering plain{};
     check(plain.acceleration == fx(5.0f) && plain.deceleration == fx(8.0f) && plain.turn_rate == fx(1.8f) &&
-          plain.reverse_preference_threshold == fx(2.2f) && plain.reverse_preference_angle == rts::to_angle(2.2f),
+          plain.reverse_preference_threshold == fx(2.2f) && plain.reverse_preference_angle == fx_angle(2.2f),
           "the default steering");
 }
 
@@ -188,7 +188,7 @@ TEST(spiral_placement_angles_agree_with_the_c_library_even_after_many_turns) {
     // count times 2.4 radians, millions of radians late in a long match.
     for (const std::uint32_t count : {0u, 1u, 7u, 100u, 5000u, 123456u, 4000000u}) {
         const float angle = static_cast<float>(count) * 2.39996323f;
-        const motion::Angle bearing = to_angle(angle);
+        const motion::Angle bearing = fx_angle(angle);
         check(std::abs(real(mow::sim::cos(bearing)) - std::cos(static_cast<double>(angle))) < 5e-5 &&
                   std::abs(real(mow::sim::sin(bearing)) - std::sin(static_cast<double>(angle))) < 5e-5,
               "the same direction as the library gives for that float angle");

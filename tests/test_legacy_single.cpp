@@ -10,6 +10,7 @@
 #include "simulation/coord.hpp"
 #include "simulation/legacy_single.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using rts::legacy::Single;
 
@@ -104,10 +105,10 @@ TEST(legacy_single_converts_whole_numbers_ratios_and_fixed_values_as_single_prec
 
         const auto raw = static_cast<int64_t>((static_cast<uint64_t>(draws.next()) << 32) | draws.next()) >> (20 + draws.next() % 44);
         const auto fixed = mow::sim::Fixed::from_raw(raw);
-        same(Single::from_fixed(fixed), rts::to_coord(fixed), "from Fixed", round);
+        same(Single::from_fixed(fixed), fl(fixed), "from Fixed", round);
 
         const float value = draws.value();
-        if (from_float(value).to_fixed() != rts::to_fixed(value)) {
+        if (from_float(value).to_fixed() != fx(value)) {
             throw std::runtime_error("to Fixed differs in round " + std::to_string(round));
         }
     }

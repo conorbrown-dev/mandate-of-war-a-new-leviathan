@@ -92,7 +92,7 @@ TEST(a_site_order_destroys_only_a_site_in_reach) {
     s.enable_ai(false);
     s.create_faction_base(FactionId::ELITE_PRECISION, fx(-100.0f), fx(0.0f));
     const auto unit = static_cast<EntityId>(s.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    s.production_manager().add_resource_node(900001, ResourceNode{rts::to_fixed(100.0f), rts::to_fixed(100.0f), Amount::from_int(500), Amount::from_int(500), ResourceNode::Type::METAL, false});
+    s.production_manager().add_resource_node(900001, ResourceNode{fx(100.0f), fx(100.0f), Amount::from_int(500), Amount::from_int(500), ResourceNode::Type::METAL, false});
     check(!s.destroy_site_refusal(unit, fx(500.0f), fx(500.0f)).empty(), "no site there");
     check(s.issue_destroy_site_command(unit, FactionId::ELITE_PRECISION, fx(500.0f), fx(500.0f)) == 0, "nothing to order");
     check(s.destroy_site_refusal(unit, fx(100.0f), fx(100.0f)).empty(), "a site is accepted");
@@ -108,16 +108,16 @@ TEST(a_delivery_is_selected_and_requested_by_commands_and_pays_once) {
     s.start();
     s.enable_ai(false);
     s.create_faction_base(FactionId::ELITE_PRECISION, fx(-100.0f), fx(0.0f));
-    s.territorial_control_manager().add_installation(to_fixed(2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    s.territorial_control_manager().add_installation(to_fixed(-2000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    check(s.configure_reinforcement_delivery(to_fixed(0.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery configured");
+    s.territorial_control_manager().add_installation(fx(2000.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.territorial_control_manager().add_installation(fx(-2000.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    check(s.configure_reinforcement_delivery(fx(0.0f), fx(0.0f), fx(20.0f), FactionId::ELITE_PRECISION), "delivery configured");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "two airfields need a choice");
     const auto line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);
     const Amount before = s.production_manager().storages().at(line).metal_storage;
 
     check(!s.reinforcement_request_refusal(FactionId::ELITE_PRECISION).empty(), "no airfield chosen, no request");
     check(s.issue_reinforcement_request_command(FactionId::ELITE_PRECISION) == 0, "so it is not queued");
-    check(!s.reinforcement_zone_refusal(FactionId::ELITE_PRECISION, to_fixed(9000.0f), to_fixed(9000.0f)).empty(), "a click far from any airfield is refused");
+    check(!s.reinforcement_zone_refusal(FactionId::ELITE_PRECISION, fx(9000.0f), fx(9000.0f)).empty(), "a click far from any airfield is refused");
     check(s.issue_reinforcement_zone_command(FactionId::ELITE_PRECISION, fx(2000.0f), fx(0.0f)) == 1, "clicking an airfield queues the choice");
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::READY, "which has not happened yet");
     s.step();
@@ -234,6 +234,6 @@ TEST(the_simulation_keeps_the_players_last_known_record_of_enemies_itself) {
     for (int i = 0; i < 40; ++i) s.step();
     const Intelligence* stale = record_for(s, near_enemy);
     check(stale && !stale->currently_observed && stale->last_x == last_seen_x, "a stale record keeps the last-known position, not the live one");
-    check(to_fixed(fl(s.get_unit_x(near_enemy))) != last_seen_x, "(the live unit is no longer where it was last seen)");
+    check(fx(fl(s.get_unit_x(near_enemy))) != last_seen_x, "(the live unit is no longer where it was last seen)");
     check(s.simulation_tick() - stale->last_seen_tick >= 40, "and its age keeps growing");
 }

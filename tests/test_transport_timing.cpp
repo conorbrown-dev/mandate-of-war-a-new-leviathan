@@ -30,12 +30,12 @@ void verify(bool condition, const std::string& what) {
 // ---- The only places that speak the transport API's own number type -------------------------
 
 void set_zone(Simulation& simulation, FactionId faction, float x, float y) {
-    verify(simulation.set_landing_zone(faction, to_fixed(x), to_fixed(y)), "the landing zone is set");
+    verify(simulation.set_landing_zone(faction, fx(x), fx(y)), "the landing zone is set");
 }
 void set_route(Simulation& simulation, FactionId faction, Simulation::GroundTransport mode,
                float entry_x, float entry_y, float terminal_x, float terminal_y) {
-    verify(simulation.configure_transport_route(faction, mode, to_fixed(entry_x), to_fixed(entry_y),
-                                                to_fixed(terminal_x), to_fixed(terminal_y)),
+    verify(simulation.configure_transport_route(faction, mode, fx(entry_x), fx(entry_y),
+                                                fx(terminal_x), fx(terminal_y)),
            "the route is accepted: " + std::to_string(entry_y) + " to " + std::to_string(terminal_y));
 }
 
@@ -43,7 +43,7 @@ void set_route(Simulation& simulation, FactionId faction, Simulation::GroundTran
 
 std::uint32_t old_ticks(float seconds) { return static_cast<std::uint32_t>(std::ceil(seconds * 20.0f)); }
 float old_length(float ax, float ay, float bx, float by) {
-    return to_coord(motion::length(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay)));
+    return fl(motion::length(fx(bx) - fx(ax), fx(by) - fx(ay)));
 }
 std::uint32_t old_air(float build) { return old_ticks(build + 20.0f); }
 struct Due {
@@ -224,10 +224,10 @@ TEST(sea_forces_and_warships_launch_and_are_due_on_the_same_ticks) {
         for (const float lane : lanes) {
             yard.renew(faction);
             verify(yard.simulation.cargo_ship_type(faction) &&
-                   get_unit_prototypes().at(*yard.simulation.cargo_ship_type(faction)).speed == to_fixed(ship_speed), "the freighters make 22 m/s");
+                   get_unit_prototypes().at(*yard.simulation.cargo_ship_type(faction)).speed == fx(ship_speed), "the freighters make 22 m/s");
             verify(yard.simulation.add_port(1, Fixed::from_int(-120), Fixed::zero(), Fixed::from_int(-100), Fixed::zero(),
-                       Fixed::from_int(-100), to_fixed(lane), side), "a port");
-            const float entry_y = to_coord(to_fixed(lane));
+                       Fixed::from_int(-100), fx(lane), side), "a port");
+            const float entry_y = fl(fx(lane));
             const float measured = old_length(-100.0f, entry_y, -100.0f, 0.0f);
             for (int queued = 0; queued < 10; ++queued) {
                 const UnitType type = types[static_cast<std::size_t>(queued + checked) % types.size()];
@@ -275,7 +275,7 @@ struct DropRange {
     }
     ~DropRange() { simulation.stop(); }
     float entry_x() {
-        return to_coord(simulation.pathfinding().west_centre()) - to_coord(simulation.pathfinding().cell_extent());
+        return fl(simulation.pathfinding().west_centre()) - fl(simulation.pathfinding().cell_extent());
     }
 };
 }  // namespace

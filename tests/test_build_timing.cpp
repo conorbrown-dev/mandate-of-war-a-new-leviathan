@@ -52,8 +52,8 @@ float old_earthworks_seconds(const Terrain& terrain, float x, float y, float foo
     float total_height = 0.0f;
     for (int row = 0; row < 5; ++row) {
         for (int column = 0; column < 5; ++column) {
-            heights[row][column] = to_coord(terrain.height_at(to_fixed(x - half_x + sample_x * static_cast<float>(column)),
-                                                            to_fixed(y - half_y + sample_y * static_cast<float>(row))));
+            heights[row][column] = fl(terrain.height_at(fx(x - half_x + sample_x * static_cast<float>(column)),
+                                                            fx(y - half_y + sample_y * static_cast<float>(row))));
             total_height += heights[row][column];
         }
     }
@@ -252,8 +252,8 @@ void check_spread(const std::vector<Job>& jobs, std::size_t sites, int lowest, i
 int old_road_ticks(float sx, float sy, float ex, float ey) {
     const auto& settings = get_road_settings();
     const float length = distance_between(sx, sy, ex, ey);
-    const float seconds = to_coord(settings.construction_time_base_seconds) + length * to_coord(settings.construction_time_per_meter);
-    const Fixed step = Fixed::from_int(50) / (to_fixed(seconds) * Fixed::from_int(1000));
+    const float seconds = fl(settings.construction_time_base_seconds) + length * fl(settings.construction_time_per_meter);
+    const Fixed step = Fixed::from_int(50) / (fx(seconds) * Fixed::from_int(1000));
     Fixed progress;
     for (int tick = 1; tick <= 100000; ++tick) {
         progress = mow::sim::min(Fixed::one(), progress + step);

@@ -37,20 +37,20 @@ void verify(bool condition, const std::string& what) {
 
 // ---- The only places that speak the logistics types ----------------------------------------
 
-void set_cruise(Aircraft& aircraft, float metres_per_second) { aircraft.cruise_speed = to_fixed(metres_per_second); }
+void set_cruise(Aircraft& aircraft, float metres_per_second) { aircraft.cruise_speed = fx(metres_per_second); }
 // The return time as a view shows it: milliseconds, infinite when there is no way home.
 float return_ms(const Aircraft& aircraft) {
-    return aircraft.predicted_return_time_ms ? to_coord(*aircraft.predicted_return_time_ms)
+    return aircraft.predicted_return_time_ms ? fl(*aircraft.predicted_return_time_ms)
                                              : std::numeric_limits<float>::infinity();
 }
-float freshness_of(const Intelligence& record) { return to_coord(record.freshness()); }
+float freshness_of(const Intelligence& record) { return fl(record.freshness()); }
 void see(LogisticsManager& logistics, EntityId id, std::uint32_t tick) {
     logistics.update_intelligence(id, Fixed::from_int(12), Fixed::from_int(-7), tick);
 }
 void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
     Airbase base{};
-    base.x = to_fixed(x);
-    base.y = to_fixed(y);
+    base.x = fx(x);
+    base.y = fx(y);
     base.runway_capacity = 1;
     base.refuel_rate = 20;
     base.rearm_rate = 7;
@@ -61,8 +61,8 @@ void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
 }
 void add_deck(LogisticsManager& logistics, EntityId id, float x, float y) {
     Carrier deck{};
-    deck.x = to_fixed(x);
-    deck.y = to_fixed(y);
+    deck.x = fx(x);
+    deck.y = fx(y);
     deck.runway_capacity = 1;
     deck.deck_capacity = 4;
     deck.runway_usable = true;
@@ -72,7 +72,7 @@ void add_deck(LogisticsManager& logistics, EntityId id, float x, float y) {
 // ---- The rules as the floating-point code had them -----------------------------------------
 
 float old_length(float ax, float ay, float bx, float by) {
-    return to_coord(motion::length(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay)));
+    return fl(motion::length(fx(bx) - fx(ax), fx(by) - fx(ay)));
 }
 struct OldReturn {
     float flight_ms;
@@ -81,7 +81,7 @@ struct OldReturn {
 OldReturn old_return(float ax, float ay, float bx, float by, float cruise, Amount energy_rate, Amount material_rate) {
     const float distance = old_length(ax, ay, bx, by) + 25.0f;
     const float seconds = distance / cruise;
-    return {seconds * 1000.0f, mow::sim::times(energy_rate, to_fixed(seconds)), mow::sim::times(material_rate, to_fixed(seconds))};
+    return {seconds * 1000.0f, mow::sim::times(energy_rate, fx(seconds)), mow::sim::times(material_rate, fx(seconds))};
 }
 bool old_has_time(std::uint32_t airborne, std::uint32_t most, float flight_ms) {
     return most == 0 || ms_of_ticks(airborne) + flight_ms <= ms_of_ticks(most);
@@ -104,8 +104,8 @@ struct Yard {
         aircraft.type = Aircraft::Type::CONVENTIONAL;
         aircraft.fuel = aircraft.max_fuel = Amount::from_int(1000000);
         aircraft.material = aircraft.max_material = Amount::from_int(1000000);
-        aircraft.fuel_consumption_rate = to_amount(0.5f);
-        aircraft.material_consumption_rate = to_amount(0.02f);
+        aircraft.fuel_consumption_rate = fx_amount(0.5f);
+        aircraft.material_consumption_rate = fx_amount(0.02f);
         aircraft.target_base = INVALID_ENTITY;
         components.add_component(kPlane, aircraft);
     }
@@ -189,7 +189,7 @@ TEST(with_one_facility_the_return_is_safe_up_to_the_same_millionth_of_fuel_and_m
         const float cruise = cruises[step % 5];
         const float x = 3.7f + 0.37f * static_cast<float>(step), y = -2.1f + 0.23f * static_cast<float>(step % 37);
         Yard yard(x, y, cruise, true);
-        const OldReturn old = old_return(x, y, 0.0f, 0.0f, cruise, to_amount(0.5f), to_amount(0.02f));
+        const OldReturn old = old_return(x, y, 0.0f, 0.0f, cruise, fx_amount(0.5f), fx_amount(0.02f));
         yard.plane().fuel = old.energy;
         yard.plane().material = old.material;
         SafeReturnEstimate estimate = yard.estimate();
@@ -216,7 +216,7 @@ TEST(with_one_facility_the_return_is_safe_up_to_the_same_tick_of_airborne_time) 
             const float whole = cruise * 0.05f * static_cast<float>(k) - 25.0f;
             if (whole <= 1.0f) continue;
             for (const float distance : {whole, std::nextafter(whole, 1.0e9f), whole + 1.1f}) {
-                const OldReturn old = old_return(distance, 0.0f, 0.0f, 0.0f, cruise, to_amount(0.5f), to_amount(0.02f));
+                const OldReturn old = old_return(distance, 0.0f, 0.0f, 0.0f, cruise, fx_amount(0.5f), fx_amount(0.02f));
                 const auto about = static_cast<std::uint32_t>(old.flight_ms / 50.0f);
                 Yard yard(distance, 0.0f, cruise, true);
                 // Long-serving airframes too, where the milliseconds in use no longer hold the fraction.
@@ -257,10 +257,10 @@ TEST(a_long_flight_burns_the_same_totals_and_ends_on_the_same_tick) {
     for (const auto& flight : flights) {
         Yard yard(50.0f, 0.0f, 100.0f, true);
         Aircraft& plane = yard.plane();
-        plane.fuel = to_amount(flight.fuel);
-        plane.fuel_consumption_rate = to_amount(flight.fuel_per_second);
-        plane.material = to_amount(flight.material);
-        plane.material_consumption_rate = to_amount(flight.material_per_second);
+        plane.fuel = fx_amount(flight.fuel);
+        plane.fuel_consumption_rate = fx_amount(flight.fuel_per_second);
+        plane.material = fx_amount(flight.material);
+        plane.material_consumption_rate = fx_amount(flight.material_per_second);
         plane.max_airborne_ticks = flight.most;
         std::uint32_t ticks = 0;
         Amount fuel_at_3000, material_at_3000;
@@ -281,7 +281,7 @@ TEST(a_long_flight_burns_the_same_totals_and_ends_on_the_same_tick) {
     logistics.set_component_manager(&components);
     NavalVessel boat{};
     boat.fuel = boat.max_fuel = Amount::from_int(500);
-    boat.fuel_consumption_rate = to_amount(0.12345f);
+    boat.fuel_consumption_rate = fx_amount(0.12345f);
     components.add_component<NavalVessel>(9, boat);
     std::uint32_t ticks = 0;
     while (!components.get_component<NavalVessel>(9)->is_stranded && ticks < 200000) {
@@ -350,16 +350,16 @@ TEST(a_plane_turns_for_home_on_the_same_tick) {
         simulation.enable_ai(false);
         const FactionId elite = FactionId::ELITE_PRECISION;
         simulation.create_faction_base(elite, fx(-15000.0f), fx(-15000.0f));
-        simulation.territorial_control_manager().add_installation(to_fixed(0.0f), to_fixed(0.0f), InstallationType::AIRFIELD, elite);
+        simulation.territorial_control_manager().add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, elite);
         const int id = simulation.create_unit_with_type(fx(start.x), fx(start.y), UnitType::ELITE_T1_FIGHTER, elite);
         verify(id >= 0, "a fighter");
         Aircraft& plane = *simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id));
         plane.status = Aircraft::Status::AIRBORNE;
         plane.mission = Aircraft::Mission::PATROL;
-        plane.fuel = to_amount(start.fuel);
-        plane.fuel_consumption_rate = to_amount(0.37f);
-        plane.material = to_amount(start.material);
-        plane.material_consumption_rate = to_amount(0.021f);
+        plane.fuel = fx_amount(start.fuel);
+        plane.fuel_consumption_rate = fx_amount(0.37f);
+        plane.material = fx_amount(start.material);
+        plane.material_consumption_rate = fx_amount(0.021f);
         plane.airborne_ticks = 0;
         plane.max_airborne_ticks = start.airborne_left;
         int ticks = 0;

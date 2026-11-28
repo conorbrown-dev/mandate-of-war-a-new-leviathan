@@ -12,7 +12,7 @@ namespace {
 int checks=0;
 void verify(bool condition,const char* reason) { ++checks; if(!condition) throw std::runtime_error(reason); }
 // The height at a place given in metres, as a number the checks can compare.
-float height_of(const Terrain& terrain, float x, float y) { return to_coord(terrain.height_at(to_fixed(x), to_fixed(y))); }
+float height_of(const Terrain& terrain, float x, float y) { return fl(terrain.height_at(fx(x), fx(y))); }
 }
 
 TEST(terrain_load_heightfield_file) {
@@ -30,7 +30,7 @@ TEST(terrain_load_heightfield_file) {
     verify(terrain.data().size() == 320 * 320, "terrain data size matches grid");
     for (int y = 0; y < 320; ++y) {
         for (int x = 0; x < 320; ++x) {
-            verify(std::abs(to_coord(terrain.data()[y * 320 + x]) - static_cast<float>(y * 320 + x)) < 0.01f, 
+            verify(std::abs(fl(terrain.data()[y * 320 + x]) - static_cast<float>(y * 320 + x)) < 0.01f, 
                    "terrain height value matches test data");
         }
     }
@@ -81,7 +81,7 @@ TEST(terrain_ground_units_follow_heightfield) {
     Simulation simulation;
     simulation.start();
     simulation.terrain().load_from_file(path);
-    simulation.terrain().set_world_bounds(to_fixed(320.0f), to_fixed(320.0f));
+    simulation.terrain().set_world_bounds(fx(320.0f), fx(320.0f));
     const auto entity = simulation.create_unit_with_type(fx(-100.0f), fx(-100.0f),
         UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(entity > 0, "ground unit created for heightfield collision test");
@@ -103,11 +103,11 @@ TEST(terrain_flatten_rect_levels_touching_points_only) {
     }
     write_heightfield(path, 320, 320, data);
     Terrain terrain;
-    terrain.set_world_bounds(to_fixed(40000.0f), to_fixed(40000.0f));
+    terrain.set_world_bounds(fx(40000.0f), fx(40000.0f));
     terrain.load_from_file(path);
 
     const uint32_t before = terrain.revision();
-    verify(terrain.flatten_rect(rts::to_fixed(0.0f), rts::to_fixed(0.0f), rts::to_fixed(30.0f), rts::to_fixed(30.0f), rts::to_fixed(500.0f)), "loaded terrain can be levelled");
+    verify(terrain.flatten_rect(fx(0.0f), fx(0.0f), fx(30.0f), fx(30.0f), fx(500.0f)), "loaded terrain can be levelled");
     verify(terrain.revision() == before + 1, "levelling advances the terrain revision");
     for (float x : {-30.0f, 0.0f, 30.0f}) {
         for (float y : {-30.0f, 0.0f, 30.0f}) {
@@ -142,13 +142,13 @@ TEST(structure_sites_sort_ground_into_direct_earthworks_and_refused) {
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.terrain().load_from_file(path);
 
-    const auto direct = simulation.assess_structure_site(0, rts::to_fixed(-12000.0f), rts::to_fixed(0.0f));
+    const auto direct = simulation.assess_structure_site(0, fx(-12000.0f), fx(0.0f));
     verify(direct.buildable && !direct.earthworks, "gentle ground takes a structure directly");
-    const auto graded = simulation.assess_structure_site(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f));
+    const auto graded = simulation.assess_structure_site(0, fx(0.0f), fx(0.0f));
     verify(graded.buildable && graded.earthworks && graded.material > Amount::zero() && graded.fuel > Amount::zero() &&
            graded.seconds > legacy::Single(),
         "steep ground needs earthworks paid in Materials and fuel");
-    const auto cliff = simulation.assess_structure_site(0, rts::to_fixed(12000.0f), rts::to_fixed(0.0f));
+    const auto cliff = simulation.assess_structure_site(0, fx(12000.0f), fx(0.0f));
     verify(!cliff.buildable, "a cliff stays unbuildable");
     simulation.stop();
 }
@@ -162,18 +162,18 @@ TEST(structure_orders_reserve_direct_ground_before_construction) {
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "construction resources exist");
     funds->materials.current = Amount::from_int(5000);
-    verify(simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "flat site starts clear");
-    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "first direct order is accepted");
+    verify(simulation.validate_structure_placement(0, fx(0.0f), fx(0.0f)), "flat site starts clear");
+    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, fx(0.0f), fx(0.0f)), "first direct order is accepted");
     const auto queue_size = simulation.production_manager().production_lines().at(line).queue.size();
     const Amount materials = funds->materials.current;
-    verify(!simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "ghost rejects reserved direct site");
-    verify(simulation.structure_site_claimed(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "placement reports a reserved native footprint");
-    verify(!simulation.validate_structure_placement(1, rts::to_fixed(10.0f), rts::to_fixed(0.0f)), "different structure rejects partial overlap");
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 1, rts::to_fixed(10.0f), rts::to_fixed(0.0f)), "overlapping order is refused");
+    verify(!simulation.validate_structure_placement(0, fx(0.0f), fx(0.0f)), "ghost rejects reserved direct site");
+    verify(simulation.structure_site_claimed(0, fx(0.0f), fx(0.0f)), "placement reports a reserved native footprint");
+    verify(!simulation.validate_structure_placement(1, fx(10.0f), fx(0.0f)), "different structure rejects partial overlap");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 1, fx(10.0f), fx(0.0f)), "overlapping order is refused");
     verify(simulation.production_manager().production_lines().at(line).queue.size() == queue_size &&
         funds->materials.current == materials, "refusal leaves queue and Materials unchanged");
-    verify(simulation.validate_structure_placement(0, rts::to_fixed(300.0f), rts::to_fixed(0.0f)), "distant site remains available");
-    verify(!simulation.structure_site_claimed(0, rts::to_fixed(300.0f), rts::to_fixed(0.0f)), "distant site is not claimed");
+    verify(simulation.validate_structure_placement(0, fx(300.0f), fx(0.0f)), "distant site remains available");
+    verify(!simulation.structure_site_claimed(0, fx(300.0f), fx(0.0f)), "distant site is not claimed");
 }
 
 TEST(command_post_footprint_refuses_overlapping_construction) {
@@ -186,15 +186,15 @@ TEST(command_post_footprint_refuses_overlapping_construction) {
     verify(funds != nullptr, "command post has construction resources");
     funds->materials.current = Amount::from_int(5000);
     const Amount materials = funds->materials.current;
-    verify(simulation.structure_site_claimed(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "post centre is claimed");
-    verify(!simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "outpost ghost rejects the post");
-    verify(!simulation.validate_structure_placement(2, rts::to_fixed(100.0f), rts::to_fixed(0.0f)), "airfield ghost rejects partial post overlap");
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 2, rts::to_fixed(100.0f), rts::to_fixed(0.0f)),
+    verify(simulation.structure_site_claimed(0, fx(0.0f), fx(0.0f)), "post centre is claimed");
+    verify(!simulation.validate_structure_placement(0, fx(0.0f), fx(0.0f)), "outpost ghost rejects the post");
+    verify(!simulation.validate_structure_placement(2, fx(100.0f), fx(0.0f)), "airfield ghost rejects partial post overlap");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 2, fx(100.0f), fx(0.0f)),
         "native airfield order cannot cover the command post");
     verify(funds->materials.current == materials &&
         simulation.production_manager().production_lines().at(line).queue.empty(),
         "rejected post overlap leaves resources and queue unchanged");
-    verify(simulation.validate_structure_placement(0, rts::to_fixed(200.0f), rts::to_fixed(0.0f)), "clear ground beside post remains buildable");
+    verify(simulation.validate_structure_placement(0, fx(200.0f), fx(0.0f)), "clear ground beside post remains buildable");
 }
 
 TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
@@ -210,19 +210,19 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     funds->materials.current = Amount::from_int(5000);
     funds->fuel.current = Amount::from_int(5000);
 
-    const auto site = simulation.assess_structure_site(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f));
+    const auto site = simulation.assess_structure_site(0, fx(0.0f), fx(0.0f));
     verify(site.earthworks, "fixture site needs earthworks");
     const float low_edge = height_of(simulation.terrain(), -30.0f, 0.0f);
     const float high_edge = height_of(simulation.terrain(), 30.0f, 0.0f);
     verify(high_edge - low_edge > 10.0f, "fixture site starts sloped");
 
     funds->fuel.current = site.fuel - Amount::one();
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "earthworks need enough fuel");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, fx(0.0f), fx(0.0f)), "earthworks need enough fuel");
     funds->fuel.current = Amount::from_int(5000);
-    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "structure is accepted");
+    verify(simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, fx(0.0f), fx(0.0f)), "structure is accepted");
     const auto queue_size = simulation.production_manager().production_lines().at(line).queue.size();
-    verify(!simulation.validate_structure_placement(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "claimed earthworks site is unavailable immediately");
-    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, rts::to_fixed(0.0f), rts::to_fixed(0.0f)), "duplicate structure order is refused");
+    verify(!simulation.validate_structure_placement(0, fx(0.0f), fx(0.0f)), "claimed earthworks site is unavailable immediately");
+    verify(!simulation.queue_structure(line, FactionId::ELITE_PRECISION, 0, fx(0.0f), fx(0.0f)), "duplicate structure order is refused");
     verify(simulation.production_manager().production_lines().at(line).queue.size() == queue_size,
         "refused overlapping order does not add a construction job");
     const auto& queue = simulation.production_manager().production_lines().at(line).queue;
@@ -241,7 +241,7 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     const Amount after_earthworks = Amount::from_int(5000) - site.material;
     verify(funds->materials.current <= after_earthworks && funds->materials.current >= after_earthworks - Amount::from_int(5),
         "earthworks spend their Materials");
-    verify(!simulation.assess_structure_site(0, rts::to_fixed(40.0f), rts::to_fixed(0.0f)).earthworks, "levelled ground needs no more earthworks beside it");
+    verify(!simulation.assess_structure_site(0, fx(40.0f), fx(0.0f)).earthworks, "levelled ground needs no more earthworks beside it");
 
     const auto ground = simulation.create_unit_with_type(fx(0.0f), fx(20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(ground > 0, "unit fixture is created on the pad");
@@ -255,13 +255,13 @@ TEST(terrain_height_scale_keeps_slopes_at_every_map_size) {
     // scaled by the same factor, must keep every slope and the same shape.
     const float reference = 40000.0f;
     Terrain authored;
-    authored.set_world_bounds(to_fixed(reference), to_fixed(reference));
+    authored.set_world_bounds(fx(reference), fx(reference));
     authored.load_from_file("godot/project/scenarios/terrain.json");
     for (const float size : {5000.0f, 10000.0f, 20000.0f, 40000.0f, 80000.0f}) {
         const float scale = size / reference;
         Terrain scaled;
-        scaled.set_world_bounds(to_fixed(size), to_fixed(size));
-        scaled.load_from_file("godot/project/scenarios/terrain.json", to_fixed(scale));
+        scaled.set_world_bounds(fx(size), fx(size));
+        scaled.load_from_file("godot/project/scenarios/terrain.json", fx(scale));
         verify(scaled.data().size() == authored.data().size(), "scaled terrain keeps its grid");
         for (const float fx : {-0.4f, -0.1f, 0.0f, 0.23f, 0.45f}) {
             for (const float fy : {-0.45f, -0.2f, 0.0f, 0.3f, 0.41f}) {
@@ -277,17 +277,17 @@ TEST(terrain_height_scale_keeps_slopes_at_every_map_size) {
 }
 
 TEST(coord_converts_to_fixed_the_same_way_on_every_machine) {
-    verify(to_fixed(0.0f).raw() == 0 && to_fixed(1.0f).raw() == 65536 && to_fixed(-1.0f).raw() == -65536, "whole numbers");
-    verify(to_fixed(0.5f).raw() == 32768 && to_fixed(-0.25f).raw() == -16384, "binary fractions are exact");
+    verify(fx(0.0f).raw() == 0 && fx(1.0f).raw() == 65536 && fx(-1.0f).raw() == -65536, "whole numbers");
+    verify(fx(0.5f).raw() == 32768 && fx(-0.25f).raw() == -16384, "binary fractions are exact");
     // 1/131072 is exactly half a raw step: halves round away from zero, both ways.
-    verify(to_fixed(1.0f / 131072.0f).raw() == 1 && to_fixed(-1.0f / 131072.0f).raw() == -1, "halves round away from zero");
-    verify(to_fixed(1.0f / 262144.0f).raw() == 0, "a quarter step rounds to nothing");
-    verify(to_fixed(std::numeric_limits<float>::quiet_NaN()).raw() == 0, "NaN is zero");
-    verify(to_fixed(std::numeric_limits<float>::infinity()) == Fixed::max(), "infinity saturates");
-    verify(to_fixed(-std::numeric_limits<float>::infinity()) == Fixed::min(), "negative infinity saturates");
-    verify(to_fixed(1.0e30f) == Fixed::max() && to_fixed(-1.0e30f) == Fixed::min(), "huge values saturate");
+    verify(fx(1.0f / 131072.0f).raw() == 1 && fx(-1.0f / 131072.0f).raw() == -1, "halves round away from zero");
+    verify(fx(1.0f / 262144.0f).raw() == 0, "a quarter step rounds to nothing");
+    verify(fx(std::numeric_limits<float>::quiet_NaN()).raw() == 0, "NaN is zero");
+    verify(fx(std::numeric_limits<float>::infinity()) == Fixed::max(), "infinity saturates");
+    verify(fx(-std::numeric_limits<float>::infinity()) == Fixed::min(), "negative infinity saturates");
+    verify(fx(1.0e30f) == Fixed::max() && fx(-1.0e30f) == Fixed::min(), "huge values saturate");
     for (const float value : {0.0f, 1.0f, -3.5f, 12345.0f, 0.015625f, -20000.0f}) {
-        verify(to_coord(to_fixed(value)) == value, "values on the 1/65536 grid survive a round trip");
+        verify(fl(fx(value)) == value, "values on the 1/65536 grid survive a round trip");
     }
     verify(is_finite(1.0f) && !is_finite(std::numeric_limits<float>::infinity()) &&
                !is_finite(std::numeric_limits<float>::quiet_NaN()), "is_finite");
@@ -303,7 +303,7 @@ TEST(terrain_interpolates_steep_ground_to_five_millimetres_at_forty_kilometres) 
         for (int column = 0; column < 320; ++column) data[row * 320 + column] = static_cast<float>(column) * 250.0f;
     write_heightfield(path, 320, 320, data);
     Terrain terrain;
-    terrain.set_world_bounds(to_fixed(40000.0f), to_fixed(40000.0f));
+    terrain.set_world_bounds(fx(40000.0f), fx(40000.0f));
     terrain.load_from_file(path);
     const double cell = 40000.0 / 319.0;
     for (const double world : {-19999.0, -12345.678, -1.0, 0.0, 777.7, 15000.123, 19999.0}) {
@@ -319,9 +319,9 @@ TEST(terrain_state_round_trips_as_integers) {
     for (size_t i = 0; i < data.size(); ++i) data[i] = static_cast<float>(i % 977) * 0.37f;
     write_heightfield(path, 320, 320, data);
     Terrain a;
-    a.set_world_bounds(to_fixed(40000.0f), to_fixed(30000.0f));
-    a.load_from_file(path, to_fixed(1.5f));
-    a.flatten_rect(rts::to_fixed(100.0f), rts::to_fixed(200.0f), rts::to_fixed(300.0f), rts::to_fixed(300.0f), rts::to_fixed(42.0f));
+    a.set_world_bounds(fx(40000.0f), fx(30000.0f));
+    a.load_from_file(path, fx(1.5f));
+    a.flatten_rect(fx(100.0f), fx(200.0f), fx(300.0f), fx(300.0f), fx(42.0f));
     mow::sim::ByteWriter out;
     a.write(out);
     Terrain b;

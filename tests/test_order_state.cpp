@@ -31,11 +31,11 @@ OrderState sample() {
     FerryFlight ferry;
     ferry.sortie = true; ferry.taxiing = true; ferry.parking_slot = 3; ferry.taxi_leg = 2;
     ferry.airfield_x = fx(40.0f); ferry.airfield_y = fx(-60.0f);
-    ferry.approach.emplace(fx(-2000.0f), fx(3000.0f), to_angle(1.2f), fx(40.0f), fx(-60.0f), fx(90.0f));
+    ferry.approach.emplace(fx(-2000.0f), fx(3000.0f), fx_angle(1.2f), fx(40.0f), fx(-60.0f), fx(90.0f));
     for (int tick = 0; tick < 80; ++tick) ferry.approach->advance();   // 4 s of flight
     s.ferry_flights[32] = ferry;
     s.ferry_flights[33] = FerryFlight{};  // no approach yet
-    s.air_orbits[31] = AirOrbit{fx(1.0f), fx(2.0f), to_angle(0.5f), fx(800.0f)};
+    s.air_orbits[31] = AirOrbit{fx(1.0f), fx(2.0f), fx_angle(0.5f), fx(800.0f)};
     s.placed_builds = {PlacedBuild{7, 102, Position{fx(10), fx(20), fx(0)}}, PlacedBuild{7, 100, Position{fx(30), fx(40), fx(0)}}};
     s.pending_builds[7] = {PendingBuild{102, Position{fx(10), fx(20), fx(0)}, Position{fx(5), fx(20), fx(0)}, true}, PendingBuild{100, Position{fx(30), fx(40), fx(0)}, Position{}, false}};
     return s;

@@ -25,9 +25,9 @@ void verify(bool condition, const char* reason) {
 // The AI's times as ticks, and its radius and health share as the rules take them. Each takes either
 // kind of number, so the pins below were run against the single-precision file first.
 Amount amount_of(Amount value) { return value; }
-Amount amount_of(float value) { return to_amount(value); }
+Amount amount_of(float value) { return fx_amount(value); }
 Fixed length_of(Fixed value) { return value; }
-Fixed length_of(float value) { return to_fixed(value); }
+Fixed length_of(float value) { return fx(value); }
 uint32_t seconds_as_ticks(float seconds) { return static_cast<uint32_t>(std::lround(seconds * 20.0f)); }
 template <typename Style>
 std::array<uint32_t, 2> flight_ticks(const Style& style) {
@@ -98,7 +98,7 @@ struct Front {
     }
     void fund(float materials) {
         auto& production = simulation.production_manager();
-        production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = to_amount(materials);
+        production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = fx_amount(materials);
     }
     std::map<int, int> fighters_by_type() {
         std::map<int, int> counts;
@@ -387,7 +387,7 @@ std::optional<Simulation::InboundForce> first_ai_drop(const char* style, float m
     front.simulation.stop_unit(target);
     front.simulation.stop_unit(spotter);
     front.run(20);
-    const float price = to_coord(front.simulation.production_manager().get_unit_metal_cost(FactionId::MASS_WARFARE, static_cast<UnitType>(15)));
+    const float price = fl(front.simulation.production_manager().get_unit_metal_cost(FactionId::MASS_WARFARE, static_cast<UnitType>(15)));
     front.fund(price * materials_per_scout_price);
     front.run(40);
     for (const auto& force : front.simulation.inbound_forces()) {
@@ -430,7 +430,7 @@ struct RecordedBattle {
     explicit RecordedBattle(bool ai_on, bool forces_by_transport = false) {
         simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
-        simulation.terrain().set_world_bounds(rts::to_fixed(40000.0f), rts::to_fixed(40000.0f));
+        simulation.terrain().set_world_bounds(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(ai_on);
         simulation.ai_manager().set_doctrine(doctrine("swarm"));
@@ -444,7 +444,7 @@ struct RecordedBattle {
         }
         if (forces_by_transport) {
             simulation.set_forces_by_transport(true);
-            simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
+            simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(5000.0f), fx_amount(5000.0f));
             const EntityId engineer = simulation.create_unit_with_type(fx(-14900.0f), fx(-6300.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
             simulation.stop_unit(engineer);
         }
@@ -491,7 +491,7 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
     verify(record.hashes().size() == 60, "a state hash every second");
     verify(record.samples().size() == 6, "a sample every ten seconds");
     verify(record.samples().back().factions[0].fighters == 6, "the samples count the player's army");
-    battle.simulation.apply_damage(battle.enemy_post, to_amount(1.0e6f));
+    battle.simulation.apply_damage(battle.enemy_post, fx_amount(1.0e6f));
     battle.play(1, false);
     verify(!record.recording() && record.result() == 0, "the record closes with the result");
     const std::string json = record.to_json();
@@ -517,11 +517,11 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
 
 TEST(a_match_record_writes_the_sides_figures_and_the_hosts_actions) {
     RecordedBattle battle(false);
-    battle.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(4321.5f), rts::to_amount(100.0f));
+    battle.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(4321.5f), fx_amount(100.0f));
     RecordedBattle::record_action(battle.simulation, "landing_zone_set",
                                   {1, -12500.25, 2000.0, 0.1, std::numeric_limits<float>::quiet_NaN()});
     battle.play(399, false);
-    battle.simulation.apply_damage(battle.enemy_post, to_amount(1.0e6f));
+    battle.simulation.apply_damage(battle.enemy_post, fx_amount(1.0e6f));
     battle.play(1, false);
     const auto record = data::JsonParser::parse(battle.simulation.match_record().to_json());
     verify(record.has_value(), "the record is valid JSON");

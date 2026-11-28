@@ -8,6 +8,7 @@
 #include "simulation/simulation.hpp"
 #include "ecs/entity.hpp"
 #include "production/production_manager.hpp"
+#include "fx.hpp"
 
 TEST(unit_health_manager_initializes_health) {
     using namespace rts;
@@ -16,16 +17,16 @@ TEST(unit_health_manager_initializes_health) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{rts::to_amount(50.0f), rts::to_amount(100.0f), false});
+    cm.add_component<Health>(entity.id, Health{fx_amount(50.0f), fx_amount(100.0f), false});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
         throw std::runtime_error("Health component should exist");
     }
-    if (to_coord(health->current) != 50.0f) {
+    if (fl(health->current) != 50.0f) {
         throw std::runtime_error("Initial health should be 50");
     }
-    if (to_coord(health->max) != 100.0f) {
+    if (fl(health->max) != 100.0f) {
         throw std::runtime_error("Max health should be 100");
     }
 }
@@ -37,15 +38,15 @@ TEST(unit_health_applies_damage) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    cm.add_component<Health>(entity.id, Health{fx_amount(100.0f), fx_amount(100.0f), false});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
         throw std::runtime_error("Health component should exist");
     }
     
-    health->current = to_amount(75.0f);
-    if (to_coord(health->current) != 75.0f) {
+    health->current = fx_amount(75.0f);
+    if (fl(health->current) != 75.0f) {
         throw std::runtime_error("Health should be 75 after damage");
     }
 }
@@ -57,7 +58,7 @@ TEST(unit_health_detects_death) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{rts::to_amount(0.0f), rts::to_amount(100.0f)});
+    cm.add_component<Health>(entity.id, Health{fx_amount(0.0f), fx_amount(100.0f)});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
@@ -75,15 +76,15 @@ TEST(unit_health_restores_health) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{rts::to_amount(50.0f), rts::to_amount(100.0f), false});
+    cm.add_component<Health>(entity.id, Health{fx_amount(50.0f), fx_amount(100.0f), false});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
         throw std::runtime_error("Health component should exist");
     }
     
-    health->current = to_amount(75.0f);
-    if (to_coord(health->current) != 75.0f) {
+    health->current = fx_amount(75.0f);
+    if (fl(health->current) != 75.0f) {
         throw std::runtime_error("Health should restore to 75");
     }
 }
@@ -128,7 +129,7 @@ TEST(tactical_extraction_routes_legacy_energy_to_fuel) {
     storage.metal_capacity = Amount::from_int(100);
     storage.energy_capacity = Amount::from_int(100);
     production.add_storage(1, storage);
-    production.add_resource_node(2, ResourceNode{rts::to_fixed(0), rts::to_fixed(0), Amount::from_int(50), Amount::from_int(50), ResourceNode::Type::ENERGY, false});
+    production.add_resource_node(2, ResourceNode{fx(0), fx(0), Amount::from_int(50), Amount::from_int(50), ResourceNode::Type::ENERGY, false});
     production.extractors()[3] = Extractor{Fixed::zero(), Fixed::zero(), 2, Amount::from_int(10), 0u, true, 1};
     production.extract_resource(3);
     if (production.tactical_resources(1)->fuel.current != Amount::from_int(10))

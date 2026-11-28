@@ -85,7 +85,7 @@ struct Range {
     void unit(EntityId id, float x, float y, FactionId side) {
         components.add_component(id, Position{fx(x), fx(y), fx(0.0f)});
         components.add_component(id, Faction{side});
-        components.add_component(id, Health{rts::to_amount(1.0e9f), rts::to_amount(1.0e9f)});
+        components.add_component(id, Health{fx_amount(1.0e9f), fx_amount(1.0e9f)});
         grid.insert(id, fx(x), fx(y));
     }
     // A target the weapon can engage: on the ground, or in flight for one that only hits air.
@@ -386,7 +386,7 @@ TEST(a_target_exactly_at_reach_is_in_range_and_one_beyond_it_is_not) {
     const auto fires = [&](float x, float y, float view) {
         Range field;
         field.shooter(weapon, 0.0f, 0.0f);
-        if (view > 0.0f) field.components.add_component(1, UnitData{Fixed::zero(), to_fixed(view)});
+        if (view > 0.0f) field.components.add_component(1, UnitData{Fixed::zero(), fx(view)});
         field.target(2, x, y, weapon);
         field.combat.update(field.grid, field.components);
         return field.shots() == 1;
@@ -404,7 +404,7 @@ TEST(a_gun_reaches_a_target_at_its_ceiling_and_not_above_it) {
         Range field;
         field.shooter(weapon, 0.0f, 0.0f);
         field.target(2, 50.0f, 0.0f, weapon);
-        field.components.add_component(2, UnitData{Fixed::zero(), Fixed::zero(), -1, Fixed::zero(), to_fixed(altitude)});
+        field.components.add_component(2, UnitData{Fixed::zero(), Fixed::zero(), -1, Fixed::zero(), fx(altitude)});
         field.combat.update(field.grid, field.components);
         return field.shots() == 1;
     };
@@ -416,7 +416,7 @@ namespace {
 
 // A shell's coordinate in metres, whatever type the shell keeps it in.
 float metres(float value) { return value; }
-float metres(Fixed value) { return to_coord(value); }
+float metres(Fixed value) { return fl(value); }
 
 // The shell's place after ticks 1, 2, 10, 30 and 60 of a flight that meets nothing, and the
 // update on which it expires.
@@ -489,7 +489,7 @@ TEST(defending_a_spot_stands_30_metres_off_it_toward_the_nearest_enemy_within_80
         check(defend(x, y, {{0.0f, 0.0f}}).empty(), "an enemy on the spot itself: it only stops");
     }
     // A spot with digits below the fixed-point step goes on as the order carries it, to the nearest 1/65536.
-    check(defend(12.3456f, -7.89123f, {}) == Path{{to_coord(fx(12.3456f)), to_coord(fx(-7.89123f))}},
+    check(defend(12.3456f, -7.89123f, {}) == Path{{fl(fx(12.3456f)), fl(fx(-7.89123f))}},
           "the spot is the order's own");
 }
 

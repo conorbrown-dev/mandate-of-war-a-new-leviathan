@@ -94,7 +94,7 @@ double angle_gap(double a, double b) { return std::abs(std::remainder(a - b, 2 *
 
 // The approach as the game makes one, from the float figures the cases are written in.
 AirfieldApproach approach_of(float x, float y, float heading, float ax, float ay, float speed) {
-    return AirfieldApproach(fx(x), fx(y), to_angle(heading), fx(ax), fx(ay), fx(speed));
+    return AirfieldApproach(fx(x), fx(y), fx_angle(heading), fx(ax), fx(ay), fx(speed));
 }
 // Its pose in the reference's numbers.
 ReferenceApproach::Out seen(const AirfieldApproach::Pose& pose) {

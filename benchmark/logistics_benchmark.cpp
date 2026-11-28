@@ -58,9 +58,9 @@ std::uint64_t state_hash(const rts::SimulationState& state) {
     hash = fnv_mix(hash, state.tick_number);
     for (size_t i = 0; i < state.entity_ids.size(); ++i) {
         hash = fnv_mix(hash, state.entity_ids[i]);
-        hash = fnv_mix(hash, static_cast<uint32_t>(rts::to_coord(state.positions_x[i]) * 1000.0f));
-        hash = fnv_mix(hash, static_cast<uint32_t>(rts::to_coord(state.positions_y[i]) * 1000.0f));
-        hash = fnv_mix(hash, static_cast<uint32_t>(rts::to_coord(state.health_current[i]) * 1000.0f));
+        hash = fnv_mix(hash, static_cast<uint32_t>(rts::edge::to_float(state.positions_x[i]) * 1000.0f));
+        hash = fnv_mix(hash, static_cast<uint32_t>(rts::edge::to_float(state.positions_y[i]) * 1000.0f));
+        hash = fnv_mix(hash, static_cast<uint32_t>(rts::edge::to_float(state.health_current[i]) * 1000.0f));
         hash = fnv_mix(hash, state.is_dead[i] ? 1U : 0U);
     }
     return hash;
@@ -108,7 +108,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         const float offset_y = static_cast<float>((i * 11) % 50) - 25.0f;
         const rts::Entity aircraft = simulation.create_unit(fx(offset_x), fx(offset_y));
         simulation.component_manager().remove_component<rts::Weapon>(aircraft.id);
-        simulation.logistics_manager().add_aircraft(aircraft.id, fx(offset_x), fx(offset_y), rts::to_amount(100.0f));
+        simulation.logistics_manager().add_aircraft(aircraft.id, fx(offset_x), fx(offset_y), rts::edge::clamped_amount(100.0f));
         aircraft_ids.push_back(aircraft.id);
     }
 
@@ -117,8 +117,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
     const rts::Entity airbase_entity = simulation.create_unit(fx(-250.0f), fx(0.0f));
     simulation.component_manager().remove_component<rts::Weapon>(airbase_entity.id);
     rts::Airbase airbase{};
-    airbase.x = rts::to_fixed(-250.0f);
-    airbase.y = rts::to_fixed(0.0f);
+    airbase.x = rts::edge::clamped_fixed(-250.0f);
+    airbase.y = rts::edge::clamped_fixed(0.0f);
     airbase.runway_capacity = 2;
     airbase.runway_usable = true;
     simulation.logistics_manager().add_airbase(airbase_entity.id, airbase);
@@ -138,8 +138,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         // Add carrier component to the entity
         rts::Carrier carrier{};
         carrier.tier = rts::Carrier::Tier::T1_LIGHT;
-        carrier.x = rts::to_fixed(x);
-        carrier.y = rts::to_fixed(y);
+        carrier.x = rts::edge::clamped_fixed(x);
+        carrier.y = rts::edge::clamped_fixed(y);
         carrier.runway_capacity = 2;
         carrier.runway_usable = true;
         carrier.deck_capacity = 10;
@@ -149,7 +149,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         carrier.current_fuel = rts::Amount::from_int(1000);
         carrier.max_munitions = rts::Amount::from_int(100);
         carrier.current_munitions = rts::Amount::from_int(100);
-        carrier.max_speed = rts::to_fixed(50.0f);
+        carrier.max_speed = rts::edge::clamped_fixed(50.0f);
         
         simulation.logistics_manager().add_carrier(carrier_id, carrier);
         carrier_ids.push_back(carrier_id);
@@ -175,11 +175,11 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
                     const float new_x = std::cos(move_angle + static_cast<float>(i) * 0.5f) * base_radius;
                     const float new_y = std::sin(move_angle + static_cast<float>(i) * 0.5f) * base_radius;
                     simulation.logistics_manager().update_recovery_facility_position(
-                        carrier_ids[i], rts::to_fixed(new_x), rts::to_fixed(new_y)
+                        carrier_ids[i], rts::edge::clamped_fixed(new_x), rts::edge::clamped_fixed(new_y)
                     );
                     if (auto* position = simulation.component_manager().get_component<rts::Position>(carrier_ids[i])) {
-                        position->x = rts::to_fixed(new_x);
-                        position->y = rts::to_fixed(new_y);
+                        position->x = rts::edge::clamped_fixed(new_x);
+                        position->y = rts::edge::clamped_fixed(new_y);
                     }
                 }
             }

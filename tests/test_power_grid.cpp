@@ -24,7 +24,7 @@ constexpr float kStartMaterials = 1000.0f;
 constexpr float kWorkRadius = 40.0f;   // kPowerWorkRadius, for positions read as float
 
 // The tests place things in quarter metres, which Fixed holds exactly.
-Fixed at(float metres) { return to_fixed(metres); }
+Fixed at(float metres) { return fx(metres); }
 constexpr Amount mw(int whole) { return Amount::from_int(whole); }
 
 void verify(bool condition, const char* reason) {
@@ -53,8 +53,8 @@ struct PowerTheater {
             fx(900.0f), fx(-300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
         raider = static_cast<EntityId>(simulation.create_unit_with_type(
             fx(1100.0f), fx(-300.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
-        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
+        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(kStartMaterials), fx_amount(0.0f));
+        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(kStartMaterials), fx_amount(0.0f));
 
         PowerGrid& grid = simulation.power_grid();
         verify(grid.add_node({kStation, PowerNodeKind::STATION, at(0.0f), at(0.0f), -1, kStationOutput, mw(0)}), "station");
@@ -69,7 +69,7 @@ struct PowerTheater {
     ~PowerTheater() { simulation.stop(); }
 
     const Power& power(EntityId base) { return simulation.production_manager().tactical_resources(base)->power; }
-    float materials(EntityId base) { return to_coord(simulation.production_manager().tactical_resources(base)->materials.current); }
+    float materials(EntityId base) { return fl(simulation.production_manager().tactical_resources(base)->materials.current); }
     const PowerLine& line(uint32_t id) { return *simulation.power_grid().line(id); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order(EntityId unit, FactionId side, Simulation::PowerOrder work, uint32_t target) {
@@ -80,7 +80,7 @@ struct PowerTheater {
         return done();
     }
     float gap_to_line(EntityId unit, uint32_t id) {
-        return to_coord(*simulation.power_grid().distance_to_line(id, at(fl(simulation.get_unit_x(unit))), at(fl(simulation.get_unit_y(unit)))));
+        return fl(*simulation.power_grid().distance_to_line(id, at(fl(simulation.get_unit_x(unit))), at(fl(simulation.get_unit_y(unit)))));
     }
 };
 }
@@ -142,10 +142,10 @@ TEST(only_an_engineer_repairs_a_power_line_and_it_costs_materials) {
     theater.run(2);
     verify(theater.materials(theater.player_base) == kStartMaterials, "nothing is paid before the engineer arrives");
     verify(theater.run_until([&] { return theater.line(kPlayerFeed).repair_ticks_left > 0; }), "the repair starts on arrival");
-    verify(std::hypot(fl(theater.simulation.get_unit_x(theater.engineer)) - to_coord(theater.line(kPlayerFeed).cut_x),
-                      fl(theater.simulation.get_unit_y(theater.engineer)) - to_coord(theater.line(kPlayerFeed).cut_y)) <= kWorkRadius + 20.0f,
+    verify(std::hypot(fl(theater.simulation.get_unit_x(theater.engineer)) - fl(theater.line(kPlayerFeed).cut_x),
+                      fl(theater.simulation.get_unit_y(theater.engineer)) - fl(theater.line(kPlayerFeed).cut_y)) <= kWorkRadius + 20.0f,
         "the engineer works at the break, not anywhere along the line");
-    const float cost = to_coord(grid.repair_cost(kPlayerFeed));
+    const float cost = fl(grid.repair_cost(kPlayerFeed));
     verify(cost > 0.0f && std::abs(theater.materials(theater.player_base) - (kStartMaterials - cost)) < 0.01f,
         "the repair is paid for once, in Materials");
     verify(!theater.line(kPlayerFeed).intact, "the line stays down while it is repaired");
@@ -172,7 +172,7 @@ TEST(wooden_power_lines_cost_less_than_steel_ones) {
 TEST(power_line_repair_is_refused_without_the_materials) {
     PowerTheater theater;
     verify(theater.simulation.power_grid().sever_line(kPlayerFeed, at(1000.0f), at(-250.0f)), "the line is cut");
-    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(5.0f), rts::to_amount(0.0f));
+    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(5.0f), fx_amount(0.0f));
     verify(!theater.order(theater.engineer, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "a side that cannot pay is refused");
     verify(theater.simulation.power_order_refusal(theater.engineer, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed) ==
@@ -266,7 +266,7 @@ TEST(a_power_lines_length_samples_and_distances_agree_with_plain_geometry) {
         verify(grid.add_line(9, 1, 2, kind, -1, {{at(bx), at(by)}}), "bent line");
         const double first = std::hypot(static_cast<double>(bx) - ax, static_cast<double>(by) - ay);
         const double second = std::hypot(static_cast<double>(cx) - bx, static_cast<double>(cy) - by);
-        const float length = to_coord(grid.line(9)->length);
+        const float length = fl(grid.line(9)->length);
         verify(std::abs(length - (first + second)) < 0.01, "the same length");
 
         const PowerLineRules rules = power_line_rules(kind);
@@ -279,15 +279,15 @@ TEST(a_power_lines_length_samples_and_distances_agree_with_plain_geometry) {
         verify(samples.front()[0] == at(ax) && samples.front()[1] == at(ay), "samples start at one end");
         verify(samples.back()[0] == at(cx) && samples.back()[1] == at(cy), "and finish at the other");
         for (size_t i = 1; i < samples.size(); ++i) {
-            verify(std::hypot(to_coord(samples[i][0] - samples[i - 1][0]), to_coord(samples[i][1] - samples[i - 1][1])) < 20.01f,
+            verify(std::hypot(fl(samples[i][0] - samples[i - 1][0]), fl(samples[i][1] - samples[i - 1][1])) < 20.01f,
                    "no further apart than asked");
         }
         // A point 30 m to the side of the middle of the first stretch is at most 30 m from the line.
         const float side_x = static_cast<float>((ax + bx) * 0.5 - (by - ay) / first * 30.0);
         const float side_y = static_cast<float>((ay + by) * 0.5 + (bx - ax) / first * 30.0);
         Fixed near_x, near_y;
-        const float distance = to_coord(*grid.distance_to_line(9, at(side_x), at(side_y), &near_x, &near_y));
-        const float nx = to_coord(near_x), ny = to_coord(near_y);
+        const float distance = fl(*grid.distance_to_line(9, at(side_x), at(side_y), &near_x, &near_y));
+        const float nx = fl(near_x), ny = fl(near_y);
         verify(distance < 30.01f, "never further than the stretch it is beside");
         verify(std::abs(distance - std::hypot(static_cast<double>(side_x) - nx, static_cast<double>(side_y) - ny)) < 0.005,
                "and the nearest point given is that far away");

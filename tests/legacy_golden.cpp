@@ -70,9 +70,9 @@ uint64_t state_fingerprint(Simulation& simulation) {
     f.add(state.tick_number);
     for (size_t i = 0; i < state.entity_ids.size(); ++i) {
         f.add(state.entity_ids[i]);
-        f.real(to_coord(state.positions_x[i])); f.real(to_coord(state.positions_y[i]));
-        f.real(to_coord(state.velocities_x[i])); f.real(to_coord(state.velocities_y[i]));
-        f.real(to_coord(state.health_current[i])); f.real(to_coord(state.health_max[i]));
+        f.real(fl(state.positions_x[i])); f.real(fl(state.positions_y[i]));
+        f.real(fl(state.velocities_x[i])); f.real(fl(state.velocities_y[i]));
+        f.real(fl(state.health_current[i])); f.real(fl(state.health_max[i]));
         f.add(state.is_dead[i]);
     }
     return f.h;

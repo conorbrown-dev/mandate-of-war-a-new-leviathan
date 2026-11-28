@@ -16,7 +16,7 @@ void require(bool condition, const char* message) {
 EntityId spawn(Simulation& sim, float x, FactionId faction, float vision = 20.0f) {
     const auto entity = sim.create_unit(fx(x), fx(0.0f));
     sim.set_unit_faction(entity.id, faction);
-    sim.component_manager().add_component(entity.id, UnitData{Fixed::from_int(10), to_fixed(vision)});
+    sim.component_manager().add_component(entity.id, UnitData{Fixed::from_int(10), fx(vision)});
     return entity.id;
 }
 }
@@ -52,7 +52,7 @@ TEST(ai_visibility_rejects_dead_and_invalid_sensors) {
     const auto observer = spawn(sim, 0, FactionId::MASS_WARFARE);
     const auto enemy = spawn(sim, 10, FactionId::ELITE_PRECISION);
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-    sim.component_manager().get_component<UnitData>(observer)->view_range = to_fixed(std::numeric_limits<float>::quiet_NaN());
+    sim.component_manager().get_component<UnitData>(observer)->view_range = fx(std::numeric_limits<float>::quiet_NaN());
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Non-finite sensor range must fail closed");
     sim.component_manager().get_component<UnitData>(observer)->view_range = Fixed::from_int(20);
@@ -60,7 +60,7 @@ TEST(ai_visibility_rejects_dead_and_invalid_sensors) {
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Dead enemy must not be perceived as active");
     sim.component_manager().get_component<Health>(enemy)->is_dead = false;
-    sim.component_manager().get_component<Health>(observer)->current = to_amount(0);
+    sim.component_manager().get_component<Health>(observer)->current = fx_amount(0);
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_visible_units().empty(), "Dead observer must not remain controllable");
     require(sim.ai_manager().get_enemy_units().empty(), "Dead observer must not reveal enemies");
@@ -152,8 +152,8 @@ TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
             sim.ai_manager().army_groups().front() == std::vector<EntityId>({
                 EntityId{static_cast<uint32_t>(healthy)}, EntityId{static_cast<uint32_t>(damaged)}}),
             "Operational planner groups mobile units in stable entity order");
-    require(std::abs(to_coord(sim.ai_manager().front_x()) - fl(sim.get_unit_x(enemy))) < 0.001f &&
-            std::abs(to_coord(sim.ai_manager().staging_x()) - (fl(sim.get_unit_x(base)) + fl(sim.get_unit_x(enemy))) * 0.5f) < 0.001f,
+    require(std::abs(fl(sim.ai_manager().front_x()) - fl(sim.get_unit_x(enemy))) < 0.001f &&
+            std::abs(fl(sim.ai_manager().staging_x()) - (fl(sim.get_unit_x(base)) + fl(sim.get_unit_x(enemy))) * 0.5f) < 0.001f,
             "Operational plan derives deterministic front and staging positions from public observed state");
 
     bool healthy_attacks = false, damaged_retreats = false;
@@ -218,8 +218,8 @@ TEST(ai_strategic_expansion_claims_best_unclaimed_resource_with_authoritative_co
     sim.start();
     sim.create_faction_base(FactionId::MASS_WARFARE, fx(0), fx(0));
     const auto scout = sim.create_unit_with_type(fx(5), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-    sim.production_manager().add_resource_node(42, ResourceNode{rts::to_fixed(30), rts::to_fixed(0), Amount::from_int(100), Amount::from_int(100), ResourceNode::Type::METAL, false});
-    sim.production_manager().add_resource_node(43, ResourceNode{rts::to_fixed(40), rts::to_fixed(0), Amount::from_int(200), Amount::from_int(200), ResourceNode::Type::METAL, false});
+    sim.production_manager().add_resource_node(42, ResourceNode{fx(30), fx(0), Amount::from_int(100), Amount::from_int(100), ResourceNode::Type::METAL, false});
+    sim.production_manager().add_resource_node(43, ResourceNode{fx(40), fx(0), Amount::from_int(200), Amount::from_int(200), ResourceNode::Type::METAL, false});
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().expansion_target() == 43, "Strategic expansion chooses the richest unclaimed resource with stable tie-breaking");

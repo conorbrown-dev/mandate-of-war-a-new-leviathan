@@ -56,20 +56,20 @@ template<> bool same(const Position& a, const Position& b) { return SAME(x) && S
 template<> void fill(Velocity& c, int k) { c = {fx(n(k)), fx(n(k + 1)), fx(n(k + 2))}; }
 template<> bool same(const Velocity& a, const Velocity& b) { return SAME(x) && SAME(y) && SAME(z); }
 
-template<> void fill(Health& c, int k) { c.current = to_amount(n(k)); c.max = to_amount(n(k + 1)); c.is_dead = true; }
+template<> void fill(Health& c, int k) { c.current = fx_amount(n(k)); c.max = fx_amount(n(k + 1)); c.is_dead = true; }
 template<> bool same(const Health& a, const Health& b) { return SAME(current) && SAME(max) && SAME(is_dead); }
 
-template<> void fill(Material& c, int k) { c = {to_amount(n(k)), to_amount(n(k + 1)), to_amount(n(k + 2))}; }
+template<> void fill(Material& c, int k) { c = {fx_amount(n(k)), fx_amount(n(k + 1)), fx_amount(n(k + 2))}; }
 template<> bool same(const Material& a, const Material& b) { return SAME(current) && SAME(max) && SAME(generation_rate); }
 
 template<> void fill(Faction& c, int k) { c.faction_id = k == 3 ? FactionId::INDUSTRIAL_EXPERIMENTAL : FactionId::MASS_WARFARE; }
 template<> bool same(const Faction& a, const Faction& b) { return SAME(faction_id); }
 
 template<> void fill(Weapon& c, int k) {
-    c.damage = to_amount(n(k)); c.range = to_fixed(n(k + 1)); c.reload_ticks = static_cast<uint32_t>(k + 600);
-    c.projectile_speed = to_fixed(n(k + 4)); c.lead_bias = to_fixed(n(k + 5)); c.aoe_radius = to_fixed(n(k + 6));
+    c.damage = fx_amount(n(k)); c.range = fx(n(k + 1)); c.reload_ticks = static_cast<uint32_t>(k + 600);
+    c.projectile_speed = fx(n(k + 4)); c.lead_bias = fx(n(k + 5)); c.aoe_radius = fx(n(k + 6));
     c.cooldown_ticks = static_cast<uint32_t>(k + 700);
-    c.hits_ground = false; c.hits_air = true; c.max_target_altitude = to_fixed(n(k + 8));
+    c.hits_ground = false; c.hits_air = true; c.max_target_altitude = fx(n(k + 8));
 }
 template<> bool same(const Weapon& a, const Weapon& b) {
     return SAME(damage) && SAME(range) && SAME(reload_ticks) && SAME(projectile_speed) && SAME(lead_bias) &&
@@ -77,8 +77,8 @@ template<> bool same(const Weapon& a, const Weapon& b) {
 }
 
 template<> void fill(UnitData& c, int k) {
-    c.speed = to_fixed(n(k)); c.view_range = to_fixed(n(k + 1)); c.unit_type = 7 + k;
-    c.intel_range = to_fixed(n(k + 2)); c.flight_altitude = to_fixed(n(k + 3));
+    c.speed = fx(n(k)); c.view_range = fx(n(k + 1)); c.unit_type = 7 + k;
+    c.intel_range = fx(n(k + 2)); c.flight_altitude = fx(n(k + 3));
 }
 template<> bool same(const UnitData& a, const UnitData& b) {
     return SAME(speed) && SAME(view_range) && SAME(unit_type) && SAME(intel_range) && SAME(flight_altitude);
@@ -105,13 +105,13 @@ template<> bool same(const GroundSteering& a, const GroundSteering& b) {
 }
 
 template<> void fill(Aircraft& c, int k) {
-    c.x = fx(n(k)); c.y = fx(n(k + 1)); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4));
-    c.material = to_amount(n(k + 5)); c.max_material = to_amount(n(k + 6)); c.material_consumption_rate = to_amount(n(k + 7));
-    c.ammunition = to_amount(n(k + 8)); c.max_ammunition = to_amount(n(k + 9)); c.cruise_speed = to_fixed(n(k + 10)); c.airborne_ticks = static_cast<uint32_t>(n(k + 11));
-    c.max_airborne_ticks = static_cast<uint32_t>(n(k + 12)); c.range = to_fixed(n(k + 13));
+    c.x = fx(n(k)); c.y = fx(n(k + 1)); c.fuel = fx_amount(n(k + 2)); c.max_fuel = fx_amount(n(k + 3)); c.fuel_consumption_rate = fx_amount(n(k + 4));
+    c.material = fx_amount(n(k + 5)); c.max_material = fx_amount(n(k + 6)); c.material_consumption_rate = fx_amount(n(k + 7));
+    c.ammunition = fx_amount(n(k + 8)); c.max_ammunition = fx_amount(n(k + 9)); c.cruise_speed = fx(n(k + 10)); c.airborne_ticks = static_cast<uint32_t>(n(k + 11));
+    c.max_airborne_ticks = static_cast<uint32_t>(n(k + 12)); c.range = fx(n(k + 13));
     c.status = Aircraft::Status::LANDING; c.mission = Aircraft::Mission::RECON; c.type = Aircraft::Type::VTOL;
     c.target_base = 41; c.closest_recovery_facility = 42;
-    c.predicted_return_energy = to_amount(n(k + 14)); c.predicted_return_material = to_amount(n(k + 15)); c.predicted_return_time_ms = to_fixed(n(k + 16));
+    c.predicted_return_energy = fx_amount(n(k + 14)); c.predicted_return_material = fx_amount(n(k + 15)); c.predicted_return_time_ms = fx(n(k + 16));
     c.safe_return = true; c.queue_slot = -3;
 }
 template<> bool same(const Aircraft& a, const Aircraft& b) {
@@ -124,8 +124,8 @@ template<> bool same(const Aircraft& a, const Aircraft& b) {
 }
 
 void fill_airbase(Airbase& c, int k) {
-    c.x = to_fixed(n(k)); c.y = to_fixed(n(k + 1)); c.runway_capacity = 3 + k; c.refuel_rate = 4 + k; c.rearm_rate = 5 + k;
-    c.max_fuel = to_amount(n(k + 2)); c.current_fuel = to_amount(n(k + 3)); c.max_munitions = to_amount(n(k + 4)); c.current_munitions = to_amount(n(k + 5));
+    c.x = fx(n(k)); c.y = fx(n(k + 1)); c.runway_capacity = 3 + k; c.refuel_rate = 4 + k; c.rearm_rate = 5 + k;
+    c.max_fuel = fx_amount(n(k + 2)); c.current_fuel = fx_amount(n(k + 3)); c.max_munitions = fx_amount(n(k + 4)); c.current_munitions = fx_amount(n(k + 5));
     c.runway_usable = true;
 }
 bool same_airbase(const Airbase& a, const Airbase& b) {
@@ -137,7 +137,7 @@ template<> bool same(const Airbase& a, const Airbase& b) { return same_airbase(a
 
 template<> void fill(Carrier& c, int k) {
     fill_airbase(c, k);
-    c.tier = Carrier::Tier::T3_SUPER; c.speed = to_fixed(n(k + 6)); c.max_speed = to_fixed(n(k + 7));
+    c.tier = Carrier::Tier::T3_SUPER; c.speed = fx(n(k + 6)); c.max_speed = fx(n(k + 7));
     c.deck_capacity = 11; c.deck_occupancy = 12; c.launch_queue_size = 13;
 }
 template<> bool same(const Carrier& a, const Carrier& b) {
@@ -145,24 +145,24 @@ template<> bool same(const Carrier& a, const Carrier& b) {
            SAME(deck_occupancy) && SAME(launch_queue_size);
 }
 
-template<> void fill(NavalVessel& c, int k) { c.x = fx(n(k)); c.y = fx(n(k + 1)); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4)); c.is_stranded = true; }
+template<> void fill(NavalVessel& c, int k) { c.x = fx(n(k)); c.y = fx(n(k + 1)); c.fuel = fx_amount(n(k + 2)); c.max_fuel = fx_amount(n(k + 3)); c.fuel_consumption_rate = fx_amount(n(k + 4)); c.is_stranded = true; }
 template<> bool same(const NavalVessel& a, const NavalVessel& b) {
     return SAME(x) && SAME(y) && SAME(fuel) && SAME(max_fuel) && SAME(fuel_consumption_rate) && SAME(is_stranded);
 }
 
 template<> void fill(RecoveryFacility& c, int k) {
-    c.x = to_fixed(n(k)); c.y = to_fixed(n(k + 1)); c.max_recovery_distance = to_fixed(n(k + 2));
+    c.x = fx(n(k)); c.y = fx(n(k + 1)); c.max_recovery_distance = fx(n(k + 2));
     c.type = RecoveryFacility::Type::NAVAL_BASE; c.capabilities = 3;
 }
 template<> bool same(const RecoveryFacility& a, const RecoveryFacility& b) {
     return SAME(x) && SAME(y) && SAME(max_recovery_distance) && SAME(type) && SAME(capabilities);
 }
 
-template<> void fill(Recovered& c, int k) { c = {to_fixed(n(k)), to_fixed(n(k + 1)), to_amount(n(k + 2))}; }
+template<> void fill(Recovered& c, int k) { c = {fx(n(k)), fx(n(k + 1)), fx_amount(n(k + 2))}; }
 template<> bool same(const Recovered& a, const Recovered& b) { return SAME(x) && SAME(y) && SAME(recovery_rate); }
 
 template<> void fill(Intelligence& c, int k) {
-    c.entity_id = 77; c.last_x = to_fixed(n(k)); c.last_y = to_fixed(n(k + 1)); c.last_seen_tick = 900 + k; c.fresh_ticks_left = 100u + static_cast<uint32_t>(k);
+    c.entity_id = 77; c.last_x = fx(n(k)); c.last_y = fx(n(k + 1)); c.last_seen_tick = 900 + k; c.fresh_ticks_left = 100u + static_cast<uint32_t>(k);
     c.confidence = Intelligence::Confidence::LOW; c.currently_observed = true;
 }
 template<> bool same(const Intelligence& a, const Intelligence& b) {
@@ -306,6 +306,6 @@ TEST(every_component_in_a_real_match_is_covered_by_the_writer) {
     const uint64_t before = s.full_state_hash();
     const auto ids = s.component_manager().entities_with<Health>();
     check(!ids.empty(), "units have health");
-    s.component_manager().get_component<Health>(ids.front())->current += to_amount(1.0f);
+    s.component_manager().get_component<Health>(ids.front())->current += fx_amount(1.0f);
     check(s.full_state_hash() != before, "a change to a component changes the full-state hash");
 }

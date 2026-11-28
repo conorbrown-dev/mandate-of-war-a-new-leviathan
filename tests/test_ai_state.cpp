@@ -5,6 +5,7 @@
 #include "ai/ai_state.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -90,7 +91,7 @@ TEST(the_ai_decides_every_whole_number_of_ticks_and_never_every_none) {
     AIManager manager;
     AIDifficulty difficulty;
     const auto interval = [&](float seconds) {
-        difficulty.decision_ticks = ai_ticks(to_amount(seconds));
+        difficulty.decision_ticks = ai_ticks(fx_amount(seconds));
         manager.set_difficulty(difficulty);
         return manager.state().decision_interval_ticks;
     };

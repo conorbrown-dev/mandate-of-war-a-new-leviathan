@@ -7,6 +7,7 @@
 #include "content/scenario_loader.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -36,7 +37,7 @@ float distance(float ax, float ay, float bx, float by) { return std::hypot(ax - 
 std::vector<std::pair<float, float>> road_samples(const Simulation& simulation) {
     std::vector<std::pair<float, float>> points;
     for (const auto& road : simulation.road_network().segments()) {
-        struct { float start_x, start_y, end_x, end_y; } segment{to_coord(road.start_x), to_coord(road.start_y), to_coord(road.end_x), to_coord(road.end_y)};
+        struct { float start_x, start_y, end_x, end_y; } segment{fl(road.start_x), fl(road.start_y), fl(road.end_x), fl(road.end_y)};
         const float length = distance(segment.start_x, segment.start_y, segment.end_x, segment.end_y);
         const int steps = std::max(1, static_cast<int>(std::ceil(length / 60.0f)));
         for (int step = 0; step <= steps; ++step) {
@@ -77,7 +78,7 @@ TEST(generated_roads_are_real_public_roads_between_nearby_places) {
     check(segments.size() == world.simulation.layout().roads_built && segments.size() >= 30, "the roads exist and are counted");
     for (const auto& segment : segments) {
         check(segment.completed && segment.owner == FactionId::ELITE_PRECISION && segment.engineer == INVALID_ENTITY, "finished scenery that belongs to nobody");
-        const float length = distance(to_coord(segment.start_x), to_coord(segment.start_y), to_coord(segment.end_x), to_coord(segment.end_y));
+        const float length = distance(fl(segment.start_x), fl(segment.start_y), fl(segment.end_x), fl(segment.end_y));
         check(length >= 100.0f && length <= 9000.0f, "each road is between 100 m and 9 km");
     }
     // Places that were linked share a road end, so they form groups; there should be few of them.
@@ -90,7 +91,7 @@ TEST(generated_roads_are_real_public_roads_between_nearby_places) {
         return ends.size() - 1;
     };
     for (const auto& segment : segments) {
-        const size_t a = id_of(to_coord(segment.start_x), to_coord(segment.start_y)), b = id_of(to_coord(segment.end_x), to_coord(segment.end_y));
+        const size_t a = id_of(fl(segment.start_x), fl(segment.start_y)), b = id_of(fl(segment.end_x), fl(segment.end_y));
         links[a].push_back(b);
         links[b].push_back(a);
     }
@@ -122,20 +123,20 @@ TEST(buildings_stand_on_land_and_keep_clear_of_roads_bases_sites_and_routes) {
         check(bare.simulation.is_land_position(building.x, building.y), "on land");
         check(building.type < definition.layout.building_types.size(), "a known building type");
         check(building.scale_permille >= 820 && building.scale_permille <= 1160, "scale within its range");
-        for (const auto& side : definition.sides) check(distance(to_coord(building.x), to_coord(building.y), to_coord(side.spawn_x), to_coord(side.spawn_y)) >= 650.0f, "clear of a base");
-        for (const auto& site : definition.sites) check(distance(to_coord(building.x), to_coord(building.y), to_coord(site.x), to_coord(site.y)) >= 650.0f, "clear of a site or depot");
-        for (const auto& port : definition.ports) check(distance(to_coord(building.x), to_coord(building.y), to_coord(port.quay_x), to_coord(port.quay_y)) >= 650.0f, "clear of a port");
-        for (const auto& node : definition.power_nodes) check(distance(to_coord(building.x), to_coord(building.y), to_coord(node.x), to_coord(node.y)) >= 650.0f, "clear of a power node");
+        for (const auto& side : definition.sides) check(distance(fl(building.x), fl(building.y), fl(side.spawn_x), fl(side.spawn_y)) >= 650.0f, "clear of a base");
+        for (const auto& site : definition.sites) check(distance(fl(building.x), fl(building.y), fl(site.x), fl(site.y)) >= 650.0f, "clear of a site or depot");
+        for (const auto& port : definition.ports) check(distance(fl(building.x), fl(building.y), fl(port.quay_x), fl(port.quay_y)) >= 650.0f, "clear of a port");
+        for (const auto& node : definition.power_nodes) check(distance(fl(building.x), fl(building.y), fl(node.x), fl(node.y)) >= 650.0f, "clear of a power node");
         for (const auto& route : definition.routes) {
-            const float length = distance(to_coord(route.entry_x), to_coord(route.entry_y), to_coord(route.terminal_x), to_coord(route.terminal_y));
+            const float length = distance(fl(route.entry_x), fl(route.entry_y), fl(route.terminal_x), fl(route.terminal_y));
             const int steps = std::max(1, static_cast<int>(std::ceil(length / 100.0f)));
             for (int step = 0; step <= steps; ++step) {
                 const float along = static_cast<float>(step) / static_cast<float>(steps);
-                check(distance(to_coord(building.x), to_coord(building.y), to_coord(route.entry_x) + (to_coord(route.terminal_x) - to_coord(route.entry_x)) * along,
-                               to_coord(route.entry_y) + (to_coord(route.terminal_y) - to_coord(route.entry_y)) * along) >= 160.0f, "clear of a transport route");
+                check(distance(fl(building.x), fl(building.y), fl(route.entry_x) + (fl(route.terminal_x) - fl(route.entry_x)) * along,
+                               fl(route.entry_y) + (fl(route.terminal_y) - fl(route.entry_y)) * along) >= 160.0f, "clear of a transport route");
             }
         }
-        for (const auto& point : roads) check(distance(to_coord(building.x), to_coord(building.y), point.first, point.second) >= 40.0f, "clear of a road");
+        for (const auto& point : roads) check(distance(fl(building.x), fl(building.y), point.first, point.second) >= 40.0f, "clear of a road");
     }
 }
 
@@ -173,11 +174,11 @@ TEST(a_village_cluster_draws_only_from_its_own_stream) {
     changed.layout.clusters.back().seed += 1;
     World other(changed);
     const auto far_from_it = [&moved](const GeneratedBuilding& b) {
-        return distance(to_coord(b.x), to_coord(b.y), to_coord(moved.center_x), to_coord(moved.center_y)) > std::max(to_coord(moved.spread_x), to_coord(moved.spread_y)) * 1.5f + 100.0f;
+        return distance(fl(b.x), fl(b.y), fl(moved.center_x), fl(moved.center_y)) > std::max(fl(moved.spread_x), fl(moved.spread_y)) * 1.5f + 100.0f;
     };
     std::vector<std::pair<float, float>> a, b;
-    for (const auto& building : base.simulation.layout().buildings) if (far_from_it(building)) a.push_back({to_coord(building.x), to_coord(building.y)});
-    for (const auto& building : other.simulation.layout().buildings) if (far_from_it(building)) b.push_back({to_coord(building.x), to_coord(building.y)});
+    for (const auto& building : base.simulation.layout().buildings) if (far_from_it(building)) a.push_back({fl(building.x), fl(building.y)});
+    for (const auto& building : other.simulation.layout().buildings) if (far_from_it(building)) b.push_back({fl(building.x), fl(building.y)});
     check(a == b && !a.empty(), "every other village is unchanged when one village's seed changes");
     check(base.simulation.layout().buildings.size() != 0, "(and there are villages)");
 }

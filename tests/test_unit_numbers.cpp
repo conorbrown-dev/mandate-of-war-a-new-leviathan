@@ -26,9 +26,9 @@ void verify(bool condition, const std::string& what) {
 }
 
 Amount amount_of(Amount value) { return value; }
-Amount amount_of(float value) { return to_amount(value); }
+Amount amount_of(float value) { return fx_amount(value); }
 Fixed fixed_of_number(Fixed value) { return value; }
-Fixed fixed_of_number(float value) { return to_fixed(value); }
+Fixed fixed_of_number(float value) { return fx(value); }
 std::uint32_t single_bits(float value) { return value == 0.0f ? 0u : std::bit_cast<std::uint32_t>(value); }
 std::uint32_t single_bits(legacy::Single value) { return value.bits(); }
 legacy::Single single_of(float value) { return legacy::Single::from_bits(single_bits(value)).value(); }
@@ -66,7 +66,7 @@ struct Entry {
         verify(got == millionths(field), key + "." + field + " is " + std::to_string(got.raw()) + " millionths");
     }
     void length(const char* field, Fixed got, decltype(1.0e6) missing = 0) const {
-        verify(got == to_fixed(single(field, missing)), key + "." + field + " is " + std::to_string(got.raw()) + "/65536");
+        verify(got == fx(single(field, missing)), key + "." + field + " is " + std::to_string(got.raw()) + "/65536");
     }
 };
 
@@ -203,7 +203,7 @@ TEST(unit_numbers_a_new_unit_carries_the_datas_figures) {
             entry.length("footprint_radius", fixed_of_number(steering->footprint_radius), 4);
             // Separation asks whether a unit may back away: the cosine of its reversing angle.
             verify(mow::sim::cos(steering->reverse_preference_angle) ==
-                       mow::sim::cos(to_angle(part.single("reverse_preference_threshold"))),
+                       mow::sim::cos(fx_angle(part.single("reverse_preference_threshold"))),
                    entry.key + " backs away within the same angle");
         }
     });

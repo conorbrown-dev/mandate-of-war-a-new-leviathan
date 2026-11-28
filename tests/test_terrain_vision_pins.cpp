@@ -58,8 +58,8 @@ std::string heights_of(const Terrain& terrain) {
 std::string layout_of(const Simulation& simulation) {
     Digest digest;
     for (const GeneratedBuilding& building : simulation.layout().buildings) {
-        digest.add(to_coord(building.x));
-        digest.add(to_coord(building.y));
+        digest.add(fl(building.x));
+        digest.add(fl(building.y));
         digest.add(static_cast<std::uint64_t>(building.type));
     }
     for (const auto& road : simulation.road_network().segments()) {
@@ -219,14 +219,14 @@ TEST(sight_questions_about_a_position_round_it_down) {
     require(post != INVALID_ENTITY && other != INVALID_ENTITY, "two command posts");
     simulation.begin_match(post, other);
     const float hair = -1.0e-20f;
-    require(to_fixed(hair) == Fixed::zero(), "to the nearest 1/65536 the hair is on the line");
+    require(fx(hair) == Fixed::zero(), "to the nearest 1/65536 the hair is on the line");
     // The host's question (src/bridge/arguments.hpp), which is where a number that is not Fixed yet arrives.
     constexpr FactionId side = FactionId::ELITE_PRECISION;
     require(bridge::can_see(simulation, side, 0.0f, 50.0f, false), "on the line is in the watched cell");
     require(!bridge::can_see(simulation, side, hair, 50.0f, false), "a hair west of it is not");
     require(!bridge::can_see(simulation, side, hair, 50.0f, true), "nor in the sky");
     require(bridge::can_see(simulation, side, 0.0f, 50.0f, true), "the sky on the line is");
-    require(!simulation.is_position_visible_to(side, to_fixed_floor(hair), fx(50.0f)) &&
+    require(!simulation.is_position_visible_to(side, fx_down(hair), fx(50.0f)) &&
                 simulation.is_position_visible_to(side, Fixed::zero(), fx(50.0f)),
             "by either question, of the position rounded down");
     const float none = std::numeric_limits<float>::quiet_NaN(), endless = std::numeric_limits<float>::infinity();

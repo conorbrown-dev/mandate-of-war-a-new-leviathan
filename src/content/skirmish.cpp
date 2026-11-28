@@ -9,6 +9,7 @@
 #include <filesystem>
 #include "util/sha256.hpp"
 #include "content/environment.hpp"
+#include "edge/numbers.hpp"
 
 namespace rts {
 namespace {
@@ -148,31 +149,31 @@ bool Skirmish::load(const std::string& path) {
                 const float amount = number(field(resource, "amount"));
                 if (amount <= 0) throw std::runtime_error("Resource amount must be positive");
                 simulation_.production_manager().add_resource_node(id, ResourceNode{
-                    to_fixed(number(position[0])), to_fixed(number(position[1])), to_amount(amount), to_amount(amount), type, false});
+                    edge::clamped_fixed(number(position[0])), edge::clamped_fixed(number(position[1])), edge::clamped_amount(amount), edge::clamped_amount(amount), type, false});
             }
         }
         for (int f=0;f<2;++f) {
-            bases_[f]=simulation_.create_faction_base(static_cast<FactionId>(f),to_fixed(x[f]),to_fixed(y[f]));
+            bases_[f]=simulation_.create_faction_base(static_cast<FactionId>(f),edge::clamped_fixed(x[f]),edge::clamped_fixed(y[f]));
             for(size_t i=0;i<roster[f].size();++i) {
-                auto id=simulation_.create_unit_with_type(to_fixed(x[f]+static_cast<int>(i%10)*3-13.5f),
-                    to_fixed(y[f]+static_cast<int>(i/10)*3-13.5f),roster[f][i],static_cast<FactionId>(f));
+                auto id=simulation_.create_unit_with_type(edge::clamped_fixed(x[f]+static_cast<int>(i%10)*3-13.5f),
+                    edge::clamped_fixed(y[f]+static_cast<int>(i/10)*3-13.5f),roster[f][i],static_cast<FactionId>(f));
                 simulation_.stop_unit(id);
             }
         }
-        Airbase airbase{}; airbase.x=to_fixed(x[0]); airbase.y=to_fixed(y[0]); airbase.runway_capacity=2;
+        Airbase airbase{}; airbase.x=edge::clamped_fixed(x[0]); airbase.y=edge::clamped_fixed(y[0]); airbase.runway_capacity=2;
         airbase.refuel_rate=20; airbase.rearm_rate=10; airbase.max_fuel=airbase.current_fuel=Amount::from_int(10000);
         airbase.max_munitions=airbase.current_munitions=Amount::from_int(10000); airbase.runway_usable=true;
         simulation_.logistics_manager().add_airbase(bases_[0],airbase);
-        simulation_.logistics_manager().add_naval_base(bases_[0], to_fixed(x[0]), to_fixed(y[0]), Fixed::from_int(80));
+        simulation_.logistics_manager().add_naval_base(bases_[0], edge::clamped_fixed(x[0]), edge::clamped_fixed(y[0]), Fixed::from_int(80));
         for(int i=0;i<planes;++i) {
-            auto id=simulation_.create_unit_with_type(to_fixed(x[0]),to_fixed(y[0]+2*i),UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
+            auto id=simulation_.create_unit_with_type(edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]+2*i),UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
             auto* aircraft=simulation_.component_manager().get_component<Aircraft>(id);
-            aircraft->fuel=aircraft->max_fuel=to_amount(aircraft_fuel);
+            aircraft->fuel=aircraft->max_fuel=edge::clamped_amount(aircraft_fuel);
         }
-        const auto boat=simulation_.create_unit_with_type(to_fixed(naval_x),to_fixed(naval_y),UnitType::ELITE_PATROL_BOAT,FactionId::ELITE_PRECISION);
+        const auto boat=simulation_.create_unit_with_type(edge::clamped_fixed(naval_x),edge::clamped_fixed(naval_y),UnitType::ELITE_PATROL_BOAT,FactionId::ELITE_PRECISION);
         simulation_.stop_unit(boat);
         simulation_.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-        simulation_.ai_manager().set_objective(to_fixed(x[0]),to_fixed(y[0]));
+        simulation_.ai_manager().set_objective(edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]));
         checksums_.clear(); elapsed_=0; result_=-1; error_.clear();
         return true;
     } catch (const std::exception& error) { error_=error.what(); return false; }

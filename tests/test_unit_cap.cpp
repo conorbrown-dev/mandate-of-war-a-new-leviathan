@@ -74,9 +74,9 @@ TEST(unit_cap_pauses_production_without_spending_then_resumes) {
 TEST(unit_cap_rejects_reinforcement_without_charging) {
     Simulation s; s.start();
     s.create_faction_base(FactionId::ELITE_PRECISION, fx(-100), fx(0));
-    s.territorial_control_manager().add_installation(to_fixed(-1000.0f), to_fixed(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-    s.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(600.0f), rts::to_amount(400.0f));
-    require(s.configure_reinforcement_delivery(to_fixed(-999.0f), to_fixed(0.0f), to_fixed(20.0f), FactionId::ELITE_PRECISION), "delivery configures");
+    s.territorial_control_manager().add_installation(fx(-1000.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+    s.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(600.0f), fx_amount(400.0f));
+    require(s.configure_reinforcement_delivery(fx(-999.0f), fx(0.0f), fx(20.0f), FactionId::ELITE_PRECISION), "delivery configures");
     s.step();
     s.set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION));
     const EntityId line = s.production_manager().faction_line(FactionId::ELITE_PRECISION);

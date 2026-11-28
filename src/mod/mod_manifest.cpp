@@ -496,17 +496,17 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     auto* weapon = components.get_component<Weapon>(entity.id);
     auto* faction = components.get_component<Faction>(entity.id);
     if (!health || !weapon || !faction) return {};
-    *health = {to_amount(found->health), to_amount(found->health)};
+    *health = {edge::clamped_amount(found->health), edge::clamped_amount(found->health)};
     // Known fault, kept as it is by this change: damage and range are the wrong way round here.
     // The cooldown as the single it is. An endless one counts to the most a timer holds, and one
     // too small for a normal single to a single tick.
     const auto cooldown = legacy::Single::from_bits(std::bit_cast<std::uint32_t>(found->attack_cooldown));
     const auto reload = combat::reload_ticks(
         cooldown.value_or(found->attack_cooldown > 1.0f ? legacy::Single::from_int(3600) : legacy::Single::from_ratio(1, 20)));
-    *weapon = {to_amount(found->attack_range), to_fixed(found->attack_damage), reload,
-               to_fixed(found->attack_range), Fixed::from_ratio(1, 2), Fixed::zero(), 0};
+    *weapon = {edge::clamped_amount(found->attack_range), edge::clamped_fixed(found->attack_damage), reload,
+               edge::clamped_fixed(found->attack_range), Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     *faction = {faction_id};
-    components.add_component(entity.id, UnitData{to_fixed(found->speed), to_fixed(found->view_range)});
+    components.add_component(entity.id, UnitData{edge::clamped_fixed(found->speed), edge::clamped_fixed(found->view_range)});
     return entity;
 }
 

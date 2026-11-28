@@ -4,6 +4,7 @@
 #include "production/production_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -17,7 +18,7 @@ std::vector<uint8_t> bytes_of(const ProductionState& state) {
 }
 
 ResourceNode node(float x, float y, ResourceNode::Type type = ResourceNode::Type::METAL) {
-    return ResourceNode{to_fixed(x), to_fixed(y), Amount::from_int(1000), Amount::from_int(1000), type, false};
+    return ResourceNode{fx(x), fx(y), Amount::from_int(1000), Amount::from_int(1000), type, false};
 }
 
 // A manager with something in every table, so a round trip has work to do.
