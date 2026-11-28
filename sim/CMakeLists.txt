@@ -15,13 +15,15 @@ endif()
 
 # Warnings are errors and floating-point shortcuts are off, as a safety net even
 # though the rules use no floating point (see CLAUDE.md, "Determinism rules").
+# An equality between floating-point numbers is one of those errors (-Wfloat-equal;
+# MSVC has no such warning).
 function(mow_sim_apply_strict_flags target)
     set_target_properties(${target} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /permissive- /fp:strict /utf-8)
     else()
         target_compile_options(${target} PRIVATE
-            -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror
+            -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wfloat-equal -Werror
             -fno-fast-math -ffp-contract=off)
     endif()
 endfunction()
@@ -98,6 +100,10 @@ set_target_properties(mow_sim_legacy PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQ
 if(MSVC)
     target_compile_definitions(mow_sim_legacy PRIVATE NOMINMAX _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
     target_compile_options(mow_sim_legacy PRIVATE /utf-8 /bigobj)
+else()
+    # Its other warnings are not errors, but this one is: no rule may rest on two
+    # floating-point results being exactly equal.
+    target_compile_options(mow_sim_legacy PRIVATE -Wfloat-equal -Werror=float-equal)
 endif()
 
 add_executable(mow_sim_tests

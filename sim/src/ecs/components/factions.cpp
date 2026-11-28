@@ -78,7 +78,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
     const auto id_opt = obj.get("id");
     if (!id_opt || id_opt->type() != rts::data::JsonValue::Type::Number ||
         id_opt->as_number() < 0.0 || id_opt->as_number() > 255.0 ||
-        id_opt->as_number() != std::floor(id_opt->as_number())) {
+        !(std::floor(id_opt->as_number()) >= id_opt->as_number())) {
         throw std::runtime_error("Unit prototype needs an integer id from 0 to 255");
     }
     const std::optional<UnitType> type = static_cast<UnitType>(static_cast<int>(id_opt->as_number()));
@@ -128,7 +128,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
     if (const auto soldiers = obj.get("soldiers"); soldiers) {
         if (soldiers->type() != rts::data::JsonValue::Type::Number || !std::isfinite(soldiers->as_number()) ||
             soldiers->as_number() < 1.0 || soldiers->as_number() > 100000.0 ||
-            soldiers->as_number() != std::floor(soldiers->as_number()))
+            !(std::floor(soldiers->as_number()) >= soldiers->as_number()))
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid soldiers count");
         prototype.soldiers = static_cast<int>(soldiers->as_number());
         const auto echelon = obj.get("echelon");

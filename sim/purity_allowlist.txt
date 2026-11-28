@@ -53,7 +53,7 @@ src/network/types.hpp | float-literal | 1 | the old input command's position sca
 src/network/types.hpp | include:<cmath> | 1 | refusing an input-command position that is not a number | S26
 src/network/portable_snapshot.hpp | float | 23 | the old portable snapshot's interface and wire layout | S26
 src/network/portable_snapshot.cpp | float | 36 | writing, checking and reading the old portable snapshot | S26
-src/network/portable_snapshot.cpp | float-literal | 10 | the old portable snapshot's range checks and zeroes | S26
+src/network/portable_snapshot.cpp | float-literal | 9 | the old portable snapshot's range checks and zeroes | S26
 
 # Formatting of log messages.
 src/util/host_io.cpp | include:<cstdio> | 1 | std::vsnprintf into a buffer for log_message; no file or console is touched (the host does that), and the rules log too, so no planned step removes it | kept until the user decides

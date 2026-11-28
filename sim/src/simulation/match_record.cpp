@@ -185,7 +185,8 @@ bool MatchRecord::commands_from_json(const std::string& json, std::vector<InputC
             const auto& value = entry.as_array()[field];
             if (value.type() != data::JsonValue::Type::Number) return false;
             const auto written = value.as_number();
-            if (!(written - written == 0)) return false;   // not a finite number
+            const auto rest = written - written;   // zero for a number, NaN for an infinity or NaN
+            if (!(rest >= 0 && rest <= 0)) return false;
             const Amount number = data::amount_from_data(written);
             if (number < Amount::from_int(kLeast[field]) || number > Amount::from_int(kMost[field])) return false;
             fields[field] = number.raw() / Amount::kOneRaw;   // toward zero

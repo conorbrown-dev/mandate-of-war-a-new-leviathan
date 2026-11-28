@@ -27,7 +27,8 @@ JsonValue require(const JsonValue& object, const char* field, JsonValue::Type ty
 Amount number(const JsonValue& object, const char* field, const std::string& where, Amount min, Amount max) {
     const Amount value = data::amount_from_data(require(object, field, JsonValue::Type::Number, where).as_number());
     const auto written = require(object, field, JsonValue::Type::Number, where).as_number();
-    if (!(written - written == 0) || value < min || value > max) {
+    const auto rest = written - written;   // zero for a number, NaN for an infinity or NaN
+    if (!(rest >= 0 && rest <= 0) || value < min || value > max) {
         throw std::runtime_error("ai_doctrines.json: " + where + "." + field + " is out of range");
     }
     return value;

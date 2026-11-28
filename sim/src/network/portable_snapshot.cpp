@@ -257,7 +257,7 @@ rts::SnapshotError rts::encode_portable_snapshot(const uint32_t* entity_ids, con
     }
     
     auto normalize_zero = [](float value) -> float {
-        if (value == 0.0f) {
+        if (std::fpclassify(value) == FP_ZERO) {   // either zero
             return 0.0f;
         }
         return value;
