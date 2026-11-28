@@ -21,15 +21,20 @@ endif()
 
 # Warnings are errors and floating-point shortcuts are off, as a safety net even
 # though the rules use no floating point (see CLAUDE.md, "Determinism rules").
-# An equality between floating-point numbers is one of those errors (-Wfloat-equal;
-# MSVC has no such warning).
+# Both simulation libraries get these, so they hold for every file under src/.
+# GCC and Clang also refuse an equality between floating-point numbers
+# (-Wfloat-equal), a float widened to double unasked (-Wdouble-promotion) and an
+# unmarked sign change (-Wsign-conversion: Clang's -Wconversion includes it, GCC's
+# does not for C++). MSVC's /W4 has none of these three, so only a GCC or Clang
+# build checks them.
 function(mow_sim_apply_strict_flags target)
     set_target_properties(${target} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /permissive- /fp:strict /utf-8)
     else()
         target_compile_options(${target} PRIVATE
-            -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wfloat-equal -Werror
+            -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wfloat-equal
+            -Wdouble-promotion -Werror
             -fno-fast-math -ffp-contract=off)
     endif()
 endfunction()
@@ -54,8 +59,7 @@ set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # reason and what removes each; tools/check_sim_purity.py scans it, and the list
 # may only shrink.
 # It is part of this project, so the standalone configure builds it with no
-# Godot, godot-cpp, glm or network in reach. It does not yet get the strict flags
-# above, apart from -Wfloat-equal: it builds with the defaults it always had.
+# Godot, godot-cpp, glm or network in reach.
 set(MOW_SIM_LEGACY_SOURCES
     src/ecs/entity.cpp
     src/ecs/component_manager.cpp
@@ -104,14 +108,11 @@ add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})
 add_library(mow::sim_legacy ALIAS mow_sim_legacy)
 target_include_directories(mow_sim_legacy PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(mow_sim_legacy PUBLIC mow_sim)
-set_target_properties(mow_sim_legacy PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+mow_sim_apply_strict_flags(mow_sim_legacy)
+set_target_properties(mow_sim_legacy PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
     target_compile_definitions(mow_sim_legacy PRIVATE NOMINMAX _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
-    target_compile_options(mow_sim_legacy PRIVATE /utf-8 /bigobj)
-else()
-    # Its other warnings are not errors, but this one is: no rule may rest on two
-    # floating-point results being exactly equal.
-    target_compile_options(mow_sim_legacy PRIVATE -Wfloat-equal -Werror=float-equal)
+    target_compile_options(mow_sim_legacy PRIVATE /bigobj)
 endif()
 
 add_executable(mow_sim_tests
