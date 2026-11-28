@@ -23,6 +23,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 
 #include "map/map_loader.hpp"
+#include "mow/sim/ticks.hpp"
 #include "ecs/components/factions.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
@@ -39,6 +40,10 @@
 using namespace godot;
 
 namespace {
+// The simulation's tick, for the figures the HUD shows in seconds.
+constexpr int kTicksPerSecond = static_cast<int>(mow::sim::kTicksPerSecond);
+constexpr float kTickSeconds = 1.0f / static_cast<float>(mow::sim::kTicksPerSecond);
+static_assert(kTickSeconds == 0.05f, "the HUD's second counts are as they were");
 // The one bridge session of the one simulation: its frame clock and snapshots are session
 // pacing and presentation data, not match state. A new match resets it (start_simulation,
 // reset_simulation, skirmish_load, scenario_start).
@@ -361,7 +366,7 @@ protected:
             ids.push_back(static_cast<rts::EntityId>(id));
         }
         return rts::runtime_simulation()->configure_key_site_victory(ids, static_cast<int>(required),
-            static_cast<uint32_t>(hold_seconds * 20));
+            static_cast<uint32_t>(hold_seconds * kTicksPerSecond));
     }
 
     Dictionary match_state() const {
@@ -372,10 +377,10 @@ protected:
         state["key_sites_required"] = simulation->key_sites_required();
         state["key_sites_player"] = simulation->key_sites_held(rts::FactionId::ELITE_PRECISION);
         state["key_sites_enemy"] = simulation->key_sites_held(rts::FactionId::MASS_WARFARE);
-        state["key_site_hold_player_seconds"] = simulation->key_site_hold_ticks(rts::FactionId::ELITE_PRECISION) / 20.0;
-        state["key_site_hold_enemy_seconds"] = simulation->key_site_hold_ticks(rts::FactionId::MASS_WARFARE) / 20.0;
-        state["key_site_hold_target_seconds"] = simulation->key_site_hold_ticks_required() / 20.0;
-        state["seconds"] = static_cast<float>(simulation->match_ticks()) * 0.05f;
+        state["key_site_hold_player_seconds"] = simulation->key_site_hold_ticks(rts::FactionId::ELITE_PRECISION) / static_cast<double>(kTicksPerSecond);
+        state["key_site_hold_enemy_seconds"] = simulation->key_site_hold_ticks(rts::FactionId::MASS_WARFARE) / static_cast<double>(kTicksPerSecond);
+        state["key_site_hold_target_seconds"] = simulation->key_site_hold_ticks_required() / static_cast<double>(kTicksPerSecond);
+        state["seconds"] = static_cast<float>(simulation->match_ticks()) * kTickSeconds;
         state["waves"] = simulation->ai_manager().waves_launched();
         return state;
     }
@@ -463,7 +468,7 @@ protected:
             if (sighting.in_view || !sighting.mobile) continue;
             last_known.append(rts::edge::to_float(sighting.x));
             last_known.append(rts::edge::to_float(sighting.y));
-            last_known.append(static_cast<float>(tick - sighting.tick) / 20.0f);
+            last_known.append(static_cast<float>(tick - sighting.tick) / static_cast<float>(kTicksPerSecond));
             last_known.append(static_cast<float>(sighting.unit_type));
         }
         state["last_known"] = last_known;
@@ -910,7 +915,7 @@ public:
             for (const auto& [id, extractor] : production.extractors()) {
                 const auto node=production.resource_nodes().find(extractor.resource_node_id);
                 if(extractor.storage_id==base && extractor.active && node!=production.resource_nodes().end() && !node->second.depleted)
-                    rates[static_cast<int>(node->second.type)] += rts::edge::to_float(extractor.extraction_rate) * 20;
+                    rates[static_cast<int>(node->second.type)] += rts::edge::to_float(extractor.extraction_rate) * kTicksPerSecond;
             }
             state["material_income"] = rates[0]; state["fuel_income"] = rates[1];
         }
@@ -1318,7 +1323,7 @@ public:
             entry["is_structure"] = item.type == rts::ConstructionQueueEntry::Type::BUILDING;
             entry["name"] = item.display_name.empty() ? String(rts::get_unit_prototypes().at(item.unit_type).name.c_str()) : String(item.display_name.c_str());
             entry["progress"] = build_fraction(item);
-            entry["remaining_seconds"] = static_cast<float>(item.total_ticks - item.done_ticks) * 0.05f;
+            entry["remaining_seconds"] = static_cast<float>(item.total_ticks - item.done_ticks) * kTickSeconds;
             entry["reserved_material"] = rts::edge::to_float(item.total_cost_metal);
             entry["reserved_fuel"] = rts::edge::to_float(item.total_cost_fuel);
             entry["target_x"] = rts::edge::to_float(item.target_x);
@@ -1560,7 +1565,7 @@ public:
                 entry["in_transit"] = force.transport != rts::INVALID_ENTITY;
             }
             entry["remaining_ms"] = force.arrive_tick > simulation.simulation_tick()
-                ? static_cast<double>(force.arrive_tick - simulation.simulation_tick()) * 50.0 : 0.0;
+                ? static_cast<double>(force.arrive_tick - simulation.simulation_tick()) * mow::sim::kTickMilliseconds : 0.0;
             inbound.append(entry);
         }
         state["inbound"] = inbound;

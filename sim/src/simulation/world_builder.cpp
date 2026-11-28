@@ -148,7 +148,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
     if (!scenario.victory.key_sites.empty()) {
         std::vector<EntityId> key_sites(scenario.victory.key_sites.begin(), scenario.victory.key_sites.end());
         if (!configure_key_site_victory(key_sites, scenario.victory.required,
-                                        static_cast<uint32_t>(scenario.victory.hold_seconds) * 20u)) {
+                                        static_cast<uint32_t>(scenario.victory.hold_seconds) * mow::sim::kTicksPerSecond)) {
             return "the key-site victory rule could not be configured";
         }
     }
