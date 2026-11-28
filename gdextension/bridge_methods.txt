@@ -37,6 +37,7 @@ is_land_position | QUERY |
 block_civilian_area | DEBUG | dev: test scripts block ground; the layout generator does it in the game
 validate_structure_placement | QUERY | 
 validate_engineer_placement | QUERY | 
+resolve_structure_site | QUERY | where a structure order goes for an inexact click, or refused; the simulation decides
 validate_road_placement | QUERY | 
 queue_road | COMMAND | QUEUE_ROAD; answers from the read-only refusal, the next tick applies it
 get_road_segments | QUERY | 

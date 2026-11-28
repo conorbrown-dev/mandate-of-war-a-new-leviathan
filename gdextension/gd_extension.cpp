@@ -119,6 +119,7 @@ protected:
         ClassDB::bind_method(D_METHOD("is_land_position", "x", "y"), &RtsExtension::is_land_position);
         ClassDB::bind_method(D_METHOD("block_civilian_area", "x", "y", "radius"), &RtsExtension::block_civilian_area);
         ClassDB::bind_method(D_METHOD("validate_structure_placement", "structure_type", "x", "y"), &RtsExtension::validate_structure_placement);
+        ClassDB::bind_method(D_METHOD("resolve_structure_site", "engineer_id", "structure_type", "x", "y", "tolerance"), &RtsExtension::resolve_structure_site);
         ClassDB::bind_method(D_METHOD("validate_engineer_placement", "x", "y"), &RtsExtension::validate_engineer_placement);
         ClassDB::bind_method(D_METHOD("validate_road_placement", "start_x", "start_y", "end_x", "end_y"), &RtsExtension::validate_road_placement);
         ClassDB::bind_method(D_METHOD("queue_road", "engineer_id", "faction_id", "start_x", "start_y", "end_x", "end_y"), &RtsExtension::queue_road);
@@ -1264,6 +1265,20 @@ public:
         const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
         return at_x && at_y && rts::runtime_simulation()->validate_structure_placement(
             static_cast<uint8_t>(structure_type), *at_x, *at_y);
+    }
+
+    // Where a structure order goes for a click at (x, y) that is `tolerance` metres inexact:
+    // that place, one near it, or Vector2.INF when it is refused. The simulation decides.
+    Vector2 resolve_structure_site(int64_t engineer_id, int64_t structure_type, double x, double y, double tolerance) const {
+        const Vector2 refused(std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity());
+        if (structure_type < 0 || structure_type > 3) return refused;
+        const auto engineer = engineer_id > 0 ? static_cast<rts::EntityId>(engineer_id) : rts::INVALID_ENTITY;
+        const auto place = rts::bridge::resolve_structure_site(*rts::runtime_simulation(), engineer,
+            static_cast<uint8_t>(structure_type), x, y, tolerance);
+        if (!place) return refused;
+        // A place that was not moved goes back exactly as it came.
+        if (!place->moved) return Vector2(static_cast<float>(x), static_cast<float>(y));
+        return Vector2(rts::edge::to_float(place->x), rts::edge::to_float(place->y));
     }
 
     bool validate_engineer_placement(double x, double y) const {

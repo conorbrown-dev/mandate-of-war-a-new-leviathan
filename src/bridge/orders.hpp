@@ -70,6 +70,18 @@ inline bool engineer_build(Simulation& simulation, EntityId engineer, FactionId 
     return at && simulation.issue_engineer_build_command(engineer, side, build_type, at->x, at->y, queued) == 1;
 }
 
+// Where a structure order goes for a click `tolerance` metres inexact, or empty if it is refused
+// (Simulation::resolve_structure_site, which decides). A tolerance that is no number allows no
+// moving.
+inline std::optional<Simulation::SitePlace> resolve_structure_site(const Simulation& simulation, EntityId engineer,
+                                                                   std::uint8_t structure_type, double x, double y,
+                                                                   double tolerance) {
+    const auto at = order_place(x, y);
+    if (!at) return std::nullopt;
+    const auto reach = edge::fixed_from(tolerance);
+    return simulation.resolve_structure_site(engineer, structure_type, at->x, at->y, reach ? *reach : Fixed::zero());
+}
+
 inline bool queue_road(Simulation& simulation, EntityId engineer, FactionId side,
                        double start_x, double start_y, double end_x, double end_y) {
     const auto from = order_place(start_x, start_y), to = order_place(end_x, end_y);

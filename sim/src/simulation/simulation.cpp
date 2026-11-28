@@ -9,6 +9,7 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "mow/sim/trig.hpp"
 #include "combat/legacy_timing.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/movement_tuning.hpp"
@@ -1978,7 +1979,14 @@ std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId fact
     if (!is_construction_unit(engineer)) return "NOT A CONSTRUCTION UNIT";
     const auto* owner = component_manager_.get_component<Faction>(engineer);
     if (!owner || owner->faction_id != faction) return "NOT THIS SIDE'S ENGINEER";
-    if (build_type >= 100) return structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), x, y);
+    if (build_type >= 100) {
+        const std::string refusal = structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), x, y);
+        if (!refusal.empty()) return refusal;
+        if (overlaps_builds(waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
+            return "SITE TAKEN BY A WAITING BUILD";
+        }
+        return {};
+    }
     if (build_type > 255) return "UNKNOWN BUILD";
     return unit_order_refusal(faction, static_cast<UnitType>(build_type));
 }
@@ -2034,7 +2042,93 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     return true;
 }
 
+bool Simulation::overlaps_builds(const std::deque<PendingBuild>& waiting, uint8_t structure_type, Fixed x, Fixed y,
+                                 Fixed slack) const {
+    const Fixed two = Fixed::from_int(2);
+    const StructureSiteRules rules = structure_site_rules(structure_type);
+    // The same clearance a claimed site keeps (site_claimed).
+    const Fixed margin = pathfinding_.cell_extent() - slack;
+    for (const PendingBuild& build : waiting) {
+        if (build.build_type < 100) continue;
+        const StructureSiteRules other = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
+        if (mow::sim::abs(x - build.target.x) < rules.footprint_x / two + other.footprint_x / two + margin &&
+            mow::sim::abs(y - build.target.y) < rules.footprint_y / two + other.footprint_y / two + margin) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
+    std::deque<PendingBuild> waiting;
+    const auto found = orders_.pending_builds.find(engineer);
+    if (found != orders_.pending_builds.end()) waiting = found->second;
+    for (const InputCommand& cmd : command_manager_.get_local_commands()) {
+        if (static_cast<EntityId>(cmd.entity_id) != engineer ||
+            cmd.cmd_type != static_cast<uint8_t>(CommandType::ENGINEER_BUILD)) continue;
+        if ((cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) == 0) waiting.clear();
+        PendingBuild build;
+        build.build_type = static_cast<uint16_t>(cmd.extra & 0xFFFFu);
+        build.target = Position{command_metres(cmd.target_x), command_metres(cmd.target_y), Fixed::zero()};
+        waiting.push_back(build);
+    }
+    return waiting;
+}
+
+bool Simulation::structure_site_occupied(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y) const {
+    return structure_site_claimed(structure_type, x, y) ||
+           overlaps_builds(waiting_builds(engineer), structure_type, x, y, Fixed::zero());
+}
+
+namespace {
+// The directions and rings a refused click is searched in (they were main.gd's).
+constexpr uint32_t kSnapDirections = 16;
+constexpr int kSnapRings = 4;
+// Far beyond any theatre: nothing is searched there, and no sum below can overflow.
+constexpr Fixed kFarthestSnapMeters = Fixed::from_raw(INT64_C(10000000) * Fixed::kOneRaw);
+// To the nearest 1/256 m.
+Fixed on_snap_step(Fixed value) { return Fixed::from_raw(((value.raw() + 128) >> 8) * 256); }
+}  // namespace
+
+std::optional<Simulation::SitePlace> Simulation::resolve_structure_site(EntityId engineer, uint8_t structure_type,
+                                                                        Fixed x, Fixed y, Fixed tolerance) const {
+    if (structure_site_rules(structure_type).footprint_x <= Fixed::zero()) return std::nullopt;
+    const std::deque<PendingBuild> waiting = waiting_builds(engineer);
+    const auto occupied = [&](Fixed at_x, Fixed at_y) {
+        return structure_site_claimed(structure_type, at_x, at_y) ||
+               overlaps_builds(waiting, structure_type, at_x, at_y, Fixed::zero());
+    };
+    // An occupied spot stays under the cursor: the player is pointing at a structure.
+    if (occupied(x, y)) return std::nullopt;
+    if (validate_structure_placement(structure_type, x, y)) return SitePlace{x, y, false};
+    if (tolerance <= Fixed::zero() || tolerance > kFarthestSnapMeters || mow::sim::abs(x) > kFarthestSnapMeters ||
+        mow::sim::abs(y) > kFarthestSnapMeters) return std::nullopt;
+    for (int ring = 1; ring <= kSnapRings; ++ring) {
+        const Fixed radius = mow::sim::mul_div(tolerance, ring, kSnapRings);
+        for (uint32_t step = 0; step < kSnapDirections; ++step) {
+            const auto angle = mow::sim::Angle::from_turn_fraction(step, kSnapDirections);
+            const Fixed at_x = on_snap_step(x + radius * mow::sim::cos(angle));
+            const Fixed at_y = on_snap_step(y + radius * mow::sim::sin(angle));
+            if (!occupied(at_x, at_y) && validate_structure_placement(structure_type, at_x, at_y)) {
+                return SitePlace{at_x, at_y, true};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 void Simulation::order_engineer_build(EntityId engineer, uint16_t build_type, Fixed x, Fixed y, bool queued) {
+    // The order is judged again as it runs: a structure may not overlap one the engineer is
+    // already waiting to build. The command carries the place rounded to its step, which may
+    // bring a site that was accepted up to half a step closer, so a step is allowed for.
+    if (build_type >= 100) {
+        const auto waiting = orders_.pending_builds.find(engineer);
+        if (waiting != orders_.pending_builds.end() &&
+            overlaps_builds(waiting->second, static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
+            log_message("VALIDATE_FAIL: build site overlaps a waiting build (entity=%u type=%u)\n", engineer, build_type);
+            return;
+        }
+    }
     auto& builds = orders_.pending_builds[engineer];
     if (!queued) builds.clear();
     PendingBuild build;

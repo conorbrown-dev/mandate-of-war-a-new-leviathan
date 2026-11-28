@@ -145,6 +145,22 @@ public:
     std::string reinforcement_request_refusal(FactionId player) const;
     size_t issue_reinforcement_request_command(FactionId player);
     std::string fuel_shipment_refusal(FactionId player, bool by_sea) const;
+    // The one rule for where a structure order may be put, beside the ground itself: it may not
+    // overlap another structure's claimed ground or the command post, nor a structure waiting in
+    // the same engineer's builds (counting build orders queued for it that no tick has run yet).
+    bool structure_site_occupied(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y) const;
+    // Where an order for this structure goes when the player points at (x, y) with a click that is
+    // `tolerance` metres inexact. An occupied spot is refused, never moved. A free spot that can
+    // be built on is taken as it is. Otherwise the nearest of 16 directions on 4 rings out to
+    // the tolerance, nearest ring first, that is free and can be built on; the moved place is on
+    // a 1/256 m step, which a host's single-precision numbers hold exactly. Empty: refused. A
+    // read-only query, for the preview and for giving the order.
+    struct SitePlace {
+        Fixed x, y;
+        bool moved = false;
+    };
+    std::optional<SitePlace> resolve_structure_site(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y,
+                                                    Fixed tolerance) const;
     // An engineer is told to build something at a site. The simulation walks it to a
     // spot just outside the footprint (10 m beyond it; 7 m from a unit site), and places
     // the order there, once it is within 4 m. `queued` adds to its list instead of
@@ -824,6 +840,11 @@ private:
     void update_reinforcements();
     void refresh_vision_when_due();
     void update_engineer_builds();
+    // Whether a structure here would overlap one of these builds. `slack` shrinks the distance
+    // that counts as overlapping.
+    bool overlaps_builds(const std::deque<PendingBuild>& builds, uint8_t structure_type, Fixed x, Fixed y, Fixed slack) const;
+    // The engineer's builds as they will be once the build orders queued for it have run.
+    std::deque<PendingBuild> waiting_builds(EntityId engineer) const;
     // An engineer given a move, stop, attack or similar order gives up its builds.
     void drop_builds_on_new_order(const InputCommand& cmd);
     void order_engineer_build(EntityId engineer, uint16_t build_type, Fixed x, Fixed y, bool queued);

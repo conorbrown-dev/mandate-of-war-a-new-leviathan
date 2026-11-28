@@ -4453,48 +4453,13 @@ func _click_tolerance_meters() -> float:
 	return meters_per_pixel * APPROXIMATE_CLICK_PIXELS
 
 
+## Where a structure order goes for a click at `target`, or Vector2.INF when it is
+## refused. The simulation decides; this only says how inexact the click is at this zoom.
 func _resolve_build_target(build_type: int, target: Vector2) -> Vector2:
 	if build_type < 100:
 		return target
-	var structure_type := build_type - 100
-	# An occupied site stays under the cursor and turns the ghost red. Do not
-	# search for a nearby substitute when the player points at a structure.
-	if _build_site_occupied(structure_type, target):
-		return Vector2.INF
-	if bool(extension.call("validate_structure_placement", structure_type, target.x, target.y)):
-		return target
-	var tolerance := _click_tolerance_meters()
-	if tolerance <= 0.0:
-		return Vector2.INF
-	for ring in range(1, 5):
-		var radius := tolerance * float(ring) / 4.0
-		for step in range(16):
-			var candidate := target + Vector2.RIGHT.rotated(TAU * float(step) / 16.0) * radius
-			if not _build_site_occupied(structure_type, candidate) and bool(extension.call("validate_structure_placement", structure_type, candidate.x, candidate.y)):
-				return candidate
-	return Vector2.INF
-
-
-func _build_site_occupied(structure_type: int, target: Vector2) -> bool:
-	var site: Dictionary = extension.call("get_structure_site", structure_type, target.x, target.y)
-	if bool(site.get("claimed", false)):
-		return true
-	var half := Vector2(float(site.get("footprint_x", 0.0)), float(site.get("footprint_y", 0.0))) * 0.5
-	var margin := float(site.get("claim_margin", 0.0))
-	var orders: Array[Dictionary] = []
-	if not pending_build_order.is_empty():
-		orders.append(pending_build_order)
-	orders.append_array(queued_build_orders)
-	for order in orders:
-		var other_type := int(order.get("type", -1))
-		if other_type < 100:
-			continue
-		var other_target: Vector2 = order.target
-		var other: Dictionary = extension.call("get_structure_site", other_type - 100, other_target.x, other_target.y)
-		var other_half := Vector2(float(other.get("footprint_x", 0.0)), float(other.get("footprint_y", 0.0))) * 0.5
-		if absf(target.x - other_target.x) < half.x + other_half.x + margin and absf(target.y - other_target.y) < half.y + other_half.y + margin:
-			return true
-	return false
+	return extension.call("resolve_structure_site", _player_engineer_id(), build_type - 100,
+		target.x, target.y, _click_tolerance_meters())
 
 
 func _begin_build_placement(build_type: int) -> void:
