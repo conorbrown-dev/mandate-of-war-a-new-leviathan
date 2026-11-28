@@ -97,17 +97,17 @@ private:
     void order_paradrop(EntityId base);
     Amount own_fuel() const;
     bool holding_for_fuel(Amount price) const;
-    bool find_airfield_site(EntityId base, Coord& site_x, Coord& site_y) const;
+    bool find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) const;
     // False when the transport rule would refuse this unit now.
     bool can_receive(UnitType type) const;
     bool holding_for_repair(Amount price) const;
     bool airfield_expected() const;
-    size_t stalest_sector(Coord x, Coord y, EntityId scout = INVALID_ENTITY, EntityId group = INVALID_ENTITY) const;
+    size_t stalest_sector(Fixed x, Fixed y, EntityId scout = INVALID_ENTITY, EntityId group = INVALID_ENTITY) const;
     static EntityId sweep_group(EntityId unit) { return unit / 3; }
-    bool sweep_target(EntityId unit, Coord& x, Coord& y) const;
-    size_t plot_recon_flight(Coord view_range, Coord base_x, Coord base_y);
+    bool sweep_target(EntityId unit, Fixed& x, Fixed& y) const;
+    size_t plot_recon_flight(Fixed view_range, Fixed base_x, Fixed base_y);
     bool is_recon_asset(EntityId unit) const;
-    bool nearest_contact(Coord x, Coord y, Coord& contact_x, Coord& contact_y) const;
+    bool nearest_contact(Fixed x, Fixed y, Fixed& contact_x, Fixed& contact_y) const;
     void update_waves();
     void update_port_squad();
     void update_port_repair();
