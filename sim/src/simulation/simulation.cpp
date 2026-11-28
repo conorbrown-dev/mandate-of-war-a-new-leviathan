@@ -54,68 +54,53 @@ Simulation::~Simulation() {
     if (network_) network_->simulation_destroyed();
 }
 
+// A new match. Every resource of the world (world.hpp) goes back to what a new world holds, so that
+// a Simulation which has run a match goes on exactly as a new one given the same set-up and commands
+// (tests/test_world_reuse.cpp). Kept is only what a host sets up before a start: the theatre, the
+// ground's heights, the navigation cells, the command position scale and the unit cap override.
 void Simulation::start() {
-    // Reset simulation state for fresh world
+    const int32_t command_position_scale = world_.run.command_position_scale;
     clear_entities();
+    world_.run = RunState{};
+    world_.run.running = true;
+    world_.run.command_position_scale = command_position_scale;
+    if (network_) network_->reset();
+    world_.commands.clear();
+    world_.command_log.clear();
+    world_.match = MatchState{};
+    world_.sites = SiteState{};
+    world_.fuel = FuelState{};
+    world_.power_work = PowerWorkState{};
+    world_.transport = TransportState{};
+    world_.production = ProductionState{};
+    world_.combat = CombatState{};
+    world_.projectiles = ProjectileState{};
+    world_.ai = AiState{};
+    ai_manager_->restore_default_doctrine();
+    world_.roads.reset();
+    world_.power_grid.reset();
+    world_.ports.reset();
+    world_.territory = TerritorialControlManager{};
+    world_.control_points = ControlPointBattle{};
+    world_.reinforcement_delivery = ReinforcementDelivery{};
+    world_.reinforcement_delivery.reset();   // takes the package from the balance data
+    world_.requisitions = RequisitionState{};
+    world_.logistics = LogisticsState{};
+    world_.sight = SightState{};
+    world_.contacts = ContactGrid{};
+    world_.observers = CombatObservers{};
+    // The event numbers go on from where they were: a view keeps a cursor into them.
     world_.events.combat.clear();
     for (auto& events : world_.events.radio) events.clear();
     world_.events.air_threats = {};
-    world_.run.running = true;
-    world_.run.tick = 0;
-
-    // Reset subsystems
-    world_.grids.ground.clear_cache();
-    logistics_manager_.reset();
-    combat_manager_.reset();
-    production_manager_.reset();
-    if (network_) network_->reset();
-    ai_manager_->reset();
-    world_.commands.clear();
-    world_.command_log.clear();
-    world_.run.ai_enabled = true;
-    world_.run.intelligence_tracking = false;
-    ai_manager_->restore_default_doctrine();
+    world_.playback = PlaybackScript{};
     world_.match_record.clear();
-    world_.playback.orders.clear();
-    world_.playback.cursor = 0;
-    world_.territory.reset();
-    world_.control_points.reset();
-    world_.reinforcement_delivery.reset();
-    world_.transport.by_transport = false;
-    world_.fuel.ground_burn = false;
-    world_.fuel.starved.fill(0);
-    world_.transport.has_landing_zone.fill(false);
-    world_.transport.inbound.clear();
-    world_.transport.routes = {};
-    world_.transport.next_order_id = 1;
-    world_.transport.paradrop_sequence = 0;
-    world_.transport.paradrops_lost.fill(0);
-    world_.transport.ships_lost.fill(0);
-    world_.ports.reset();
-    world_.roads.reset();
-    world_.power_grid.reset();
-    world_.power_work.tasks.clear();
-    world_.power_work.notices.fill({});
-    world_.sites.claims.clear();
-    world_.fuel.captures.clear();
-    world_.sites.captures.clear();
-    world_.fuel.shipments.clear();
-    world_.fuel.reasons.fill({});
-    world_.match.player_post = world_.match.enemy_post = INVALID_ENTITY;
-    world_.match.result = -1;
-    world_.match.victory_reason = 0;
-    world_.match.key_sites.clear();
-    world_.match.key_sites_required = 0;
-    world_.match.key_site_hold_ticks_required = 0;
-    world_.match.key_sites_held.fill(0);
-    world_.match.key_site_hold_ticks.fill(0);
-    world_.sight.sources.clear();
-    world_.sight.active = false;
-    world_.sight.intel.clear();
-    for (auto& contacts : world_.sight.radar_contacts) contacts.clear();
-    for (auto& log : world_.sight.sightings) log.clear();
+    // The ground itself is set up before a start; the count of changes to it is the match's.
+    world_.terrain.restart_revision();
+    // Roads change what ground costs to cross; which cells are open is set-up.
     world_.grids.ground.clear_traversal_costs();
     world_.grids.naval.clear_traversal_costs();
+    world_.grids.air.clear_traversal_costs();
 }
 
 void Simulation::stop() {
@@ -136,8 +121,8 @@ void Simulation::clear_entities() {
     world_.delivery_rule = DeliveryRule{};
     world_.build_log.placed.clear();
     world_.components.cleanup_all();   // every component, orders and all
-    world_.spatial.clear();
-    world_.entities.clear();
+    world_.spatial = SpatialGrid{Fixed::from_int(100)};
+    world_.entities = EntityManager{false};
     world_.roster.counts.fill(0);
 }
 

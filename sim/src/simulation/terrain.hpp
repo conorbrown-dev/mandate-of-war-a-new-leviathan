@@ -46,6 +46,8 @@ public:
     // Sets every height point touching the rectangle to one level.
     bool flatten_rect(Fixed x, Fixed y, Fixed half_x, Fixed half_y, Fixed level);
     uint32_t revision() const { return revision_; }
+    // A new match counts its changes to the ground from nothing.
+    void restart_revision() { revision_ = 0; }
     const std::vector<Fixed>& data() const { return heights_; }
 private:
     std::vector<Fixed> heights_;

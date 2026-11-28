@@ -646,6 +646,8 @@ private:
     friend class WorldSetup;
     // Reaches the world to check the resource list (tests/test_world_resources.cpp defines it).
     friend struct WorldResourcesProbe;
+    // And to check that a reused simulation starts clean (tests/test_world_reuse.cpp).
+    friend struct WorldReuseProbe;
     // Everything a match is made of (world.hpp).
     MatchWorld world_;
     // Empties the world's entities, as part of start().

@@ -13,6 +13,8 @@
 // tests/test_world_resources.cpp walks this list and fails for a resource it has no way to
 // change, a Saved one whose change the hash does not see or a load does not bring back, and one
 // said not to be saved whose change the hash does see.
+// Simulation::start() puts every resource back for the next match, apart from what a host sets up
+// before it; tests/test_world_reuse.cpp walks the list for that.
 //
 // The systems and the managers hold none of a match's state: a manager is bound to its resource
 // here (ProductionManager to `production`, and so on). A class that is itself the resource
