@@ -606,12 +606,8 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // ended.)
     place_orders(std::move(orders), world_.components, world_.build_log.placed);
 
-    // What is not state is put back the way the code that made it would have: the hooks the
-    // simulation installs on its sub-managers, and the match record, which starts again here.
-    if (world_.sight.active) {
-        combat_manager_.set_sight_check(
-            [this](FactionId faction, EntityId target) { return fog::is_visible_to(sight_view(), faction, target); });
-    }
+    // What is not state is put back the way the code that made it would have: the match record,
+    // which starts again here.
     if (world_.match.player_post != INVALID_ENTITY || world_.match.enemy_post != INVALID_ENTITY) {
         world_.match_record.begin(world_.run.tick, Fixed::from_int(world_.run.command_position_scale));
         world_.match_record.set_info("ai_doctrine", ai_manager_->doctrine().key);

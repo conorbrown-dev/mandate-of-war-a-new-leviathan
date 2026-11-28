@@ -82,8 +82,6 @@ void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     configure_sight_grids();
     sample_sight_terrain();
     world_.sight.active = true;
-    combat_manager_.set_sight_check(
-            [this](FactionId faction, EntityId target) { return fog::is_visible_to(sight_view(), faction, target); });
     refresh_vision();
 }
 

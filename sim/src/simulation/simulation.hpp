@@ -112,6 +112,9 @@ public:
 
 
     SimulationState get_state() const;
+    // Where the combat system tells shots and hits to the view (CombatPass, combat_manager.hpp).
+    // For a caller that runs a piece of combat by itself and wants it told.
+    presentation::CombatEventWorld combat_event_world();
     static constexpr size_t MAX_COMBAT_EVENTS = presentation::kMaxCombatEvents;
     uint64_t combat_event_cursor() const { return world_.events.combat_sequence; }
     uint64_t combat_event_cursor(FactionId viewer) const {
@@ -703,7 +706,6 @@ private:
     units::SpawnWorld spawn_world();
     units::UnitRemovalWorld removal_world();
     fog::SightView sight_view() const;
-    presentation::CombatEventWorld combat_event_world();
     presentation::RadioEventWorld radio_event_world();
 
     // One system of the tick schedule (schedule.hpp). step() walks the schedule.

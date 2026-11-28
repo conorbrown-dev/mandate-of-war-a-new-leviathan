@@ -5,6 +5,7 @@
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
 #include "simulation/world_state.hpp"
+#include "simulation/presentation_events.hpp"
 #include "spatial/spatial_grid.hpp"
 
 namespace rts::combat {
@@ -16,6 +17,8 @@ struct CombatSystemWorld {
     const EntityManager& entities;
     const SightState& sight;
     CombatObservers& observers;
+    fog::SightView view;                      // the match's sight, asked while it is on
+    presentation::CombatEventWorld events;    // where shots and hits are told to the view
 };
 
 void combat_system(const CombatSystemWorld& w);

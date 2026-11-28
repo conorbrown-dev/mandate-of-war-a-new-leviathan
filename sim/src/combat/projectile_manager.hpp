@@ -15,6 +15,7 @@
 namespace rts {
 
 class SpatialGrid;
+namespace presentation { struct CombatEventWorld; }
 
 class ProjectileManager {
 public:
@@ -29,10 +30,11 @@ public:
                bool hits_ground = true, bool hits_air = false,
                Fixed max_target_altitude = default_weapon_ceiling());
     
-    void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
+    // One tick. Hits are reported to `report`, if one is given.
+    void update(SpatialGrid& spatial_grid, ComponentManager& component_manager,
+                const presentation::CombatEventWorld* report = nullptr);
     
     void clear();
-    void set_event_sink(CombatEventSink sink) { event_sink_ = std::move(sink); }
     
     const std::vector<Projectile>& projectiles() const { return state_.projectiles; }
     
@@ -43,14 +45,15 @@ public:
     size_t total_spawned() const { return state_.total_spawned; }
 
 private:
-    CombatEventSink event_sink_;
     // The manager keeps no shells of its own; they are all in the state. It is bound to the
     // world's; one made by itself (as tests do) holds one for itself.
     std::unique_ptr<ProjectileState> own_;
     ProjectileState& state_;
     
-    void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager);
-    void apply_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager);
+    void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager,
+                      const presentation::CombatEventWorld* report);
+    void apply_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager,
+                      const presentation::CombatEventWorld* report);
 };
 
 } // namespace rts

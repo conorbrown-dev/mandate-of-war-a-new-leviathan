@@ -43,9 +43,6 @@ Simulation* runtime_simulation() {
 }
 
 Simulation::Simulation() {
-    combat_manager_.set_event_sink([this](CombatEventKind kind, EntityId entity, Fixed vx, Fixed vy) {
-        presentation::record_combat_event(combat_event_world(), kind, entity, vx, vy);
-    });
     logistics_manager_.set_component_manager(&world_.components);
 
     ai_manager_ = std::make_unique<AIManager>(world_.ai);
@@ -178,7 +175,8 @@ void Simulation::run_system(SystemId id) {
                                                  transport_order_world(), world_.build_log});
             break;
         case SystemId::Combat:
-            combat::combat_system({combat_manager_, world_.spatial, world_.components, world_.entities, world_.sight, world_.observers});
+            combat::combat_system({combat_manager_, world_.spatial, world_.components, world_.entities, world_.sight, world_.observers,
+                                   sight_view(), combat_event_world()});
             break;
         case SystemId::Casualties: combat::casualty_system(removal_world()); break;
         case SystemId::Roads: environment::road_system(world_.roads, world_.grids.ground); break;

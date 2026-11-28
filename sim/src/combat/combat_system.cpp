@@ -21,7 +21,7 @@ void combat_system(const CombatSystemWorld& w) {
         }
         w.observers.active = true;
     }
-    w.combat.update(w.spatial, w.components);
+    w.combat.update(w.spatial, w.components, {w.sight.active ? &w.view : nullptr, &w.events});
     w.observers.active = false;
 }
 

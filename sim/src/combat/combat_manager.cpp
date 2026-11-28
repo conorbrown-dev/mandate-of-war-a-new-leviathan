@@ -1,5 +1,6 @@
 #include "combat/air_domain.hpp"
 #include "combat/combat_manager.hpp"
+#include "simulation/presentation_events.hpp"
 #include <algorithm>
 #include <limits>
 
@@ -69,9 +70,9 @@ InterceptSolution InterceptCalculator::calculate_intercept(
 
 CombatManager::CombatManager() : own_(std::make_unique<CombatState>()), state_(*own_) {}
 
-void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager) {
-    resolve_fire(spatial_grid, component_manager);
-    projectile_manager_.update(spatial_grid, component_manager);
+void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass) {
+    resolve_fire(spatial_grid, component_manager, pass);
+    projectile_manager_.update(spatial_grid, component_manager, pass.report);
 }
 
 void CombatManager::register_entity(EntityId /*entity*/) {
@@ -96,7 +97,6 @@ void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, Compon
 }
 
 void CombatManager::reset() {
-    sight_check_ = nullptr;
     projectile_manager_.clear();
     state_.damaged_entities.clear();
     state_.pending_fire.clear();
@@ -109,7 +109,8 @@ FireSolution CombatManager::find_target(
     EntityId explicit_target,
     bool hits_ground,
     bool hits_air,
-    Fixed max_target_altitude
+    Fixed max_target_altitude,
+    const fog::SightView* sight_rule
 ) {
     FireSolution solution{};
     solution.valid = false;
@@ -126,7 +127,7 @@ FireSolution CombatManager::find_target(
             const Fixed dx = target_pos->x - from_x;
             const Fixed dy = target_pos->y - from_y;
 
-            if (motion::within(dx, dy, sight) && (!sight_check_ || sight_check_(faction, explicit_target))) {
+            if (motion::within(dx, dy, sight) && (!sight_rule || fog::is_visible_to(*sight_rule, faction, explicit_target))) {
                 solution.target_id = explicit_target;
                 solution.aim_x = target_pos->x;
                 solution.aim_y = target_pos->y;
@@ -168,7 +169,7 @@ FireSolution CombatManager::find_target(
             const uint64_t squared = ax * ax + ay * ay;
             if ((!solution.valid || squared < best_squared ||
                  (squared == best_squared && candidate.id < solution.target_id)) &&
-                (!sight_check_ || sight_check_(faction, candidate.id))) {
+                (!sight_rule || fog::is_visible_to(*sight_rule, faction, candidate.id))) {
                 solution.target_id = candidate.id;
                 solution.aim_x = candidate.x;
                 solution.aim_y = candidate.y;
@@ -266,7 +267,7 @@ FireSolution CombatManager::calculate_fire_solution(
 }
 
 void CombatManager::resolve_fire(
-    SpatialGrid& spatial_grid, ComponentManager& component_manager
+    SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass
 ) {
     auto entities = spatial_grid.query_all();
     
@@ -337,7 +338,8 @@ void CombatManager::resolve_fire(
                 faction->faction_id,
                 component_manager,
                 ordered != state_.pending_fire.end() ? ordered->second.target_id : 0,
-                weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
+                weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude,
+                pass.sight
             );
             
             if (target.valid) {
@@ -384,8 +386,8 @@ void CombatManager::resolve_fire(
                         weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
                     );
                     
-                    if (event_sink_ && projectile_manager_.total_spawned() != spawned_before)
-                        event_sink_(CombatEventKind::SHOT, entity_id, vel_x, vel_y);
+                    if (pass.report && projectile_manager_.total_spawned() != spawned_before)
+                        presentation::record_combat_event(*pass.report, CombatEventKind::SHOT, entity_id, vel_x, vel_y);
                     weapon->cooldown_ticks = weapon->reload_ticks;
                 }
             }

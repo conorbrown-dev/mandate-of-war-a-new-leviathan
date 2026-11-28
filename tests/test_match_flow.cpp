@@ -1289,7 +1289,8 @@ TEST(combat_presentation_history_is_bounded) {
     auto& projectiles = sim.combat_manager().projectile_manager();
     for (size_t i = 0; i < Simulation::MAX_COMBAT_EVENTS + 20; ++i) {
         fire_shell(projectiles, -4, 0, 100, 0, 100, fx_amount(0.001f), 0, 3, FactionId::ELITE_PRECISION);
-        projectiles.update(sim.spatial_grid(), sim.component_manager());
+        const auto report = sim.combat_event_world();
+        projectiles.update(sim.spatial_grid(), sim.component_manager(), &report);
     }
     const auto events = sim.combat_events_after(0, FactionId::MASS_WARFARE);
     verify(!sim.get_unit_is_dead(victim), "small damage leaves target alive");

@@ -1,14 +1,11 @@
 #pragma once
 #include <cstdint>
 #include <array>
-#include <functional>
 #include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 
 namespace rts {
 enum class CombatEventKind : uint8_t { SHOT, HIT, DESTROYED };
-// The two numbers are a shot's velocity in metres a second; zero for the other kinds.
-using CombatEventSink = std::function<void(CombatEventKind, EntityId, Fixed, Fixed)>;
 
 // Transient presentation evidence, never part of replay/hash/gameplay state.
 struct CombatPresentationEvent {

@@ -3,7 +3,6 @@
 #include <map>
 #include <set>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <vector>
 
@@ -18,6 +17,16 @@ namespace rts {
 
 class SpatialGrid;
 class ComponentManager;
+namespace fog { struct SightView; }
+namespace presentation { struct CombatEventWorld; }
+
+// What one combat pass is given besides the units. In a match, `sight` is given while sides have
+// to see what they shoot at (after begin_match), and `report` is where shots and hits are told to
+// the view. Neither is kept.
+struct CombatPass {
+    const fog::SightView* sight = nullptr;
+    const presentation::CombatEventWorld* report = nullptr;
+};
 
 struct InterceptSolution {
     Fixed aim_x;
@@ -39,10 +48,8 @@ public:
     CombatManager();
     CombatManager(CombatState& state, ProjectileState& shells) : projectile_manager_(shells), state_(state) {}
 
-    using SightCheck = std::function<bool(FactionId, EntityId)>;
-    // Set during a match so nothing fires at a target its side cannot see.
-    void set_sight_check(SightCheck check) { sight_check_ = std::move(check); }
-    void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
+    // One tick. `pass` is what this pass reads of fog of war and where it reports to.
+    void update(SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass = {});
     
     void register_entity(EntityId entity);
     void unregister_entity(EntityId entity);
@@ -54,14 +61,8 @@ public:
     std::vector<EntityId> damaged_entities() const { return state_.damaged_entities; }
     
     void reset();
-    void set_event_sink(CombatEventSink sink) {
-        event_sink_ = std::move(sink);
-        projectile_manager_.set_event_sink(event_sink_);
-    }
     
 private:
-    SightCheck sight_check_;
-    CombatEventSink event_sink_;
     // Live targets for one fire pass, laid out by cell so a volley does not pay
     // a spatial-grid query plus component lookups for every nearby unit.
     struct TargetCandidate {
@@ -102,7 +103,8 @@ public:
         EntityId explicit_target = 0,
         bool hits_ground = true,
         bool hits_air = false,
-        Fixed max_target_altitude = default_weapon_ceiling()
+        Fixed max_target_altitude = default_weapon_ceiling(),
+        const fog::SightView* sight_rule = nullptr   // given, nothing the side cannot see is a target
     );
     
     FireSolution calculate_fire_solution(
@@ -111,7 +113,7 @@ public:
     );
     
     void resolve_fire(
-        SpatialGrid& spatial_grid, ComponentManager& component_manager
+        SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass = {}
     );
 };
 
