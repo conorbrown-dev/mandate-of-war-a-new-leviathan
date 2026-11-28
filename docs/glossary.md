@@ -14,7 +14,7 @@ code.
 |---|---|---|
 | Economy | A side's Materials, fuel and Power: where they are stored, how they arrive and what spends them | `economy/` (the `site_captures`, `fuel_depot_captures`, `fuel_shipments`, `unit_slots` and `harvest` systems, fuel and site orders), `production/` (`ProductionManager`, `ProductionState`), `ecs/components/resources.hpp`, `FuelState` and `SiteState` (`simulation/world_state.hpp`) |
 | Production | Orders that are paid for, take time and produce something: units, structures, earthworks, roads | `production/` (`ProductionLine`, `ConstructionQueueEntry`, `CompletedConstruction`, `RequisitionManager`, the `engineer_builds` and `construction` systems, `construction_sites`) |
-| Combat | Target choice, firing, shells, damage and destruction | `combat/` (the `combat` and `casualties` systems, `CombatManager`, `CombatState`, `ProjectileManager`, `ProjectileState`) |
+| Combat | Target choice, firing, shells, damage and destruction | `combat/` (the `combat` and `casualties` systems, `CombatManager`, `ProjectileManager`, `ProjectileState`; a unit's `PendingFire` and `AttackOrder`, `CombatState` being their shape in a save) |
 | Pathfinding | Where a unit can go and which way | `pathfinding/` (`Pathfinding`: A*, flow fields, line of sight; one grid each for ground, sea and air) |
 | FogOfWar | What each side can see now, and what it remembers | `fog_of_war/` (`sight`, the `vision_refresh` and `player_intelligence` systems), `simulation/vision_map.hpp` (`VisionMap`), `simulation/sighting_log.hpp` (`Sighting`, `FactionSightings`), `SightState`; `Simulation::can_see`, `seen_enemies`, `last_known` |
 | AI | The computer player. It orders units through the same command issuers as a player | `ai/` (`AIManager`, `AiPlayer`, `AiState`, `AIDoctrine`, `AIDifficulty`) |
@@ -36,7 +36,9 @@ code.
 | Resource | A piece of match state that is not a component. All are in one list, which says whether each is saved | `MOW_WORLD_RESOURCES`, `ResourceKind` (`simulation/world.hpp`); plain structs by subject in `simulation/world_state.hpp` and the `*_state.hpp` files |
 | View | A walk over the entities that have some components, in ascending id order or in a given order, without a list being made | `ComponentManager::view` |
 | Command buffer | Structural changes (make, end, add, remove) queued during a walk and applied in queue order | `CommandBuffer` (`ecs/command_buffer.hpp`) |
-| Outliving component | One that ending its entity leaves in place for its own system to take off | `outlives_entity` (`ecs/component_types.hpp`) |
+| Outliving component | One that ending its entity leaves in place until its own system or module takes it off | `outlives_entity` (`ecs/component_types.hpp`) |
+| Table component | What a module keeps for a unit or facility, which a save writes as a table in the module's own section | `TableComponents` (`ecs/component_types.hpp`): `PendingFire`, `AttackOrder`, `FlightDeckOperations`, `SafeReturnCacheEntry`, `UnitCapabilities` |
+| Clean start | What `Simulation::start()` does: every resource as in a new world, keeping only what a host set up before it | `simulation/simulation.cpp`, `tests/test_world_reuse.cpp` |
 | AI player | What an AI may ask about a match and the orders it may give | `AiPlayer` (`ai/ai_player.hpp`) |
 | Combat pass | What one combat pass is given besides the units: the sight rule and where to report | `CombatPass` (`combat/combat_manager.hpp`) |
 | Errand order | The order errands were given in, which is the order they are acted on | `FuelCapture`, `SiteCapture`, `PowerTask` lists |
