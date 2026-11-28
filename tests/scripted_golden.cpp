@@ -13,6 +13,10 @@
 //   ... --print --scenario NAME [--every N]
 //                                        print one match's hashes (N=1 for every tick), to find the
 //                                        exact tick two builds part; compares and writes nothing
+//   ... --reload-every N                 every N ticks, save the match, load the save into a new
+//                                        Simulation and play on in that one. The comparison is the
+//                                        same one, so anything that decides the match and is missing
+//                                        from a save shows as a difference (a CTest does this)
 //   ... --coverage                       also print each match's event counts
 //   ... --verbose                        also print every scripted order that was refused
 //
@@ -53,6 +57,7 @@
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
 #include "ecs/components/naval_vessel.hpp"
+#include "simulation/save_game.hpp"
 #include "simulation/simulation.hpp"
 
 using namespace rts;
@@ -90,6 +95,9 @@ const char* route_name(const Simulation::InboundForce& force) {
 class Probe {
 public:
     void start(Simulation& s) { look(s, false); }
+    // A loaded simulation takes over: what is only for a view (the count of combat events) starts
+    // again at nothing in it.
+    void resume(Simulation& s) { combat_events_ = s.combat_event_cursor(); }
     void after_tick(Simulation& s) { look(s, true); }
     const Counts& counts() const { return counts_; }
     void add(const std::string& name, std::uint64_t amount = 1) {
@@ -284,7 +292,8 @@ struct Scripted {
 };
 
 struct Match {
-    Simulation simulation;
+    std::unique_ptr<Simulation> world = std::make_unique<Simulation>();
+    Simulation& sim() const { return *world; }
     ReplaySetup setup;
     std::vector<Scripted> script;
     std::unique_ptr<AIManager> second_ai;   // the player's side, in the match the AI plays against itself
@@ -292,12 +301,12 @@ struct Match {
     bool verbose = false;
     std::map<std::string, EntityId> unit;   // units the opening named
 
-    FactionId side(int index) const { return static_cast<FactionId>(simulation.world_summary().faction[index]); }
-    EntityId engineer(int index) const { return simulation.world_summary().engineer[index]; }
-    EntityId post(int index) const { return simulation.world_summary().base[index]; }
+    FactionId side(int index) const { return static_cast<FactionId>(world->world_summary().faction[index]); }
+    EntityId engineer(int index) const { return world->world_summary().engineer[index]; }
+    EntityId post(int index) const { return world->world_summary().base[index]; }
 
     EntityId place(const std::string& name, int x, int y, UnitType type, int side_index) {
-        const int id = simulation.create_unit_with_type(m(x), m(y), type, side(side_index));
+        const int id = world->create_unit_with_type(m(x), m(y), type, side(side_index));
         if (id <= 0) throw std::runtime_error("the opening could not place " + name);
         unit[name] = static_cast<EntityId>(id);
         return static_cast<EntityId>(id);
@@ -307,7 +316,7 @@ struct Match {
     EntityId place_engineer(const std::string& name, int x, int y, int side_index) {
         for (int dy = 0; dy < 16; ++dy) {
             for (int dx = 0; dx < 16; ++dx) {
-                if (simulation.validate_engineer_placement(m(x + 25 * dx), m(y - 25 * dy))) {
+                if (world->validate_engineer_placement(m(x + 25 * dx), m(y - 25 * dy))) {
                     return place(name, x + 25 * dx, y - 25 * dy, UnitType::INDUSTRIAL_ENGINEERING, side_index);
                 }
             }
@@ -323,7 +332,7 @@ struct Match {
         std::vector<EntityId> ids;
         for (const auto& name : names) {
             const EntityId id = at_name(name);
-            const auto* health = const_cast<Simulation&>(simulation).component_manager().get_component<Health>(id);
+            const auto* health = world->component_manager().get_component<Health>(id);
             if (health && !health->is_dead) ids.push_back(id);
         }
         return ids;
@@ -332,10 +341,10 @@ struct Match {
     // units during the match, so a script finds them by what they are.
     EntityId newest(int side_index, UnitType type) {
         EntityId found = INVALID_ENTITY;
-        for (const EntityId id : simulation.get_entity_list()) {
-            const auto* data = simulation.component_manager().get_component<UnitData>(id);
-            const auto* owner = simulation.component_manager().get_component<Faction>(id);
-            const auto* health = simulation.component_manager().get_component<Health>(id);
+        for (const EntityId id : world->get_entity_list()) {
+            const auto* data = world->component_manager().get_component<UnitData>(id);
+            const auto* owner = world->component_manager().get_component<Faction>(id);
+            const auto* health = world->component_manager().get_component<Health>(id);
             if (data && owner && owner->faction_id == side(side_index) && static_cast<UnitType>(data->unit_type) == type &&
                 !(health && health->is_dead)) {
                 if (found == INVALID_ENTITY || id > found) found = id;
@@ -374,7 +383,7 @@ void ai_against_ai(Match& match, const char* player_style, const char* player_di
     const AIDifficulty* difficulty = find_ai_difficulty(player_difficulty);
     if (!doctrine || !difficulty) throw std::runtime_error("the AI style or difficulty is not in the data");
     match.second_ai = std::make_unique<AIManager>();
-    match.second_ai->set_simulation(&match.simulation);
+    match.second_ai->set_simulation(&match.sim());
     match.second_ai->set_faction_id(match.side(0));
     match.second_ai->set_doctrine(*doctrine);
     match.second_ai->set_difficulty(*difficulty);
@@ -384,7 +393,7 @@ void ai_against_ai(Match& match, const char* player_style, const char* player_di
 // Logistics on the player's side with the enemy's AI switched off: every way a force or fuel can
 // arrive, building, roads, power, ports, sites, aircraft and warships.
 void logistics_opening(Match& match) {
-    Simulation& s = match.simulation;
+    Simulation& s = match.sim();
     s.enable_ai(false);
     s.set_reinforcement_resources(match.side(0), Amount::from_int(250000), Amount::from_int(1500));
     // Units a scenario would start with, near the places the script sends them.
@@ -399,27 +408,27 @@ void logistics_opening(Match& match) {
 
     const auto engineer_builds = [](std::uint16_t what, int x, int y, bool queued) {
         return [=](Match& g) {
-            return g.simulation.issue_engineer_build_command(g.engineer(0), g.side(0), what, m(x), m(y), queued) > 0;
+            return g.sim().issue_engineer_build_command(g.engineer(0), g.side(0), what, m(x), m(y), queued) > 0;
         };
     };
     const auto move = [](const char* name, int x, int y) {
         return [=](Match& g) {
             const auto ids = g.named({name});
-            return !ids.empty() && g.simulation.issue_move_commands(ids, g.side(0), m(x), m(y), m(10)) > 0;
+            return !ids.empty() && g.sim().issue_move_commands(ids, g.side(0), m(x), m(y), m(10)) > 0;
         };
     };
     const auto power = [](const char* name, Simulation::PowerOrder order, std::uint32_t target) {
         return [=](Match& g) {
             const auto ids = g.named({name});
-            return !ids.empty() && g.simulation.issue_power_command(ids.front(), g.side(0), order, target) > 0;
+            return !ids.empty() && g.sim().issue_power_command(ids.front(), g.side(0), order, target) > 0;
         };
     };
     const auto deliver = [](UnitType type, Simulation::GroundTransport mode) {
-        return [=](Match& g) { return g.simulation.issue_ground_transport_command(g.side(0), type, mode) > 0; };
+        return [=](Match& g) { return g.sim().issue_ground_transport_command(g.side(0), type, mode) > 0; };
     };
     const auto build = [](UnitType type) {
         return [=](Match& g) {
-            return g.simulation.issue_queue_unit_command(g.side(0), type, m(-12300), m(600)) > 0;
+            return g.sim().issue_queue_unit_command(g.side(0), type, m(-12300), m(600)) > 0;
         };
     };
 
@@ -431,34 +440,34 @@ void logistics_opening(Match& match) {
     match.at(6, "tank to take the road-head line", power("grid_tank", Simulation::PowerOrder::CAPTURE_LINE, 101));
     match.at(7, "tank to take a fuel depot", [](Match& g) {
         const auto ids = g.named({"depot_tank"});
-        return !ids.empty() && g.simulation.issue_harvest_commands(ids, g.side(0), m(-9000), m(2500)) > 0;
+        return !ids.empty() && g.sim().issue_harvest_commands(ids, g.side(0), m(-9000), m(2500)) > 0;
     });
     match.at(8, "tank to take a materials site", [](Match& g) {
         const auto ids = g.named({"site_tank"});
-        return !ids.empty() && g.simulation.issue_harvest_commands(ids, g.side(0), m(-10500), m(-3500)) > 0;
+        return !ids.empty() && g.sim().issue_harvest_commands(ids, g.side(0), m(-10500), m(-3500)) > 0;
     });
     match.at(9, "raider cuts the enemy's pylon line", power("raider", Simulation::PowerOrder::SEVER_LINE, 106));
     match.at(10, "tank to the north port", move("north_tank", -5740, 11000));
     match.at(20, "first recon plane", build(static_cast<UnitType>(14)));
     match.at(40, "sea delivery", [](Match& g) {
-        return g.simulation.issue_sea_delivery_command(g.side(0), UnitType::ELITE_MAIN_BATTLE_TANK, 0) > 0;
+        return g.sim().issue_sea_delivery_command(g.side(0), UnitType::ELITE_MAIN_BATTLE_TANK, 0) > 0;
     });
     match.at(41, "second in the same convoy", [](Match& g) {
-        return g.simulation.issue_sea_delivery_command(g.side(0), UnitType::ELITE_ANTI_AIR, 0) > 0;
+        return g.sim().issue_sea_delivery_command(g.side(0), UnitType::ELITE_ANTI_AIR, 0) > 0;
     });
     match.at(60, "warship at the home port", [](Match& g) {
-        return g.simulation.issue_naval_command(g.side(0), UnitType::ELITE_PATROL_BOAT) > 0;
+        return g.sim().issue_naval_command(g.side(0), UnitType::ELITE_PATROL_BOAT) > 0;
     });
-    match.at(80, "fuel by sea", [](Match& g) { return g.simulation.issue_fuel_shipment_command(g.side(0), true) > 0; });
+    match.at(80, "fuel by sea", [](Match& g) { return g.sim().issue_fuel_shipment_command(g.side(0), true) > 0; });
     match.at(100, "road from the post", [](Match& g) {
-        return g.simulation.issue_queue_road_command(g.engineer(1 - 1), g.side(0), m(-12900), m(600), m(-12900), m(1100)) > 0;
+        return g.sim().issue_queue_road_command(g.engineer(1 - 1), g.side(0), m(-12900), m(600), m(-12900), m(1100)) > 0;
     });
 
     // Once the airfield stands: air deliveries, aircraft, the delivery zone and fuel by air.
     for (std::uint32_t tick = 1500; tick <= 6000; tick += 500) {
         match.at(tick, "forward base near the engineer", [](Match& g) {
-            const Fixed x = g.simulation.get_unit_x(g.engineer(0)), y = g.simulation.get_unit_y(g.engineer(0));
-            return g.simulation.issue_install_commands({g.engineer(0)}, g.side(0), x + m(60), y,
+            const Fixed x = g.sim().get_unit_x(g.engineer(0)), y = g.sim().get_unit_y(g.engineer(0));
+            return g.sim().issue_install_commands({g.engineer(0)}, g.side(0), x + m(60), y,
                                                        InstallationType::FORWARD_OPERATING_BASE) > 0;
         });
         if (tick >= 2500) break;
@@ -466,52 +475,52 @@ void logistics_opening(Match& match) {
     match.at(2600, "air delivery", build(UnitType::ELITE_MAIN_BATTLE_TANK));
     match.at(2601, "fighter ferries in", build(UnitType::ELITE_T1_FIGHTER));
     match.at(2602, "VTOL", build(UnitType::ELITE_T1_VTOL));
-    match.at(5800, "fuel by air, after the sea shipment is in", [](Match& g) { return g.simulation.issue_fuel_shipment_command(g.side(0), false) > 0; });
+    match.at(5800, "fuel by air, after the sea shipment is in", [](Match& g) { return g.sim().issue_fuel_shipment_command(g.side(0), false) > 0; });
     match.at(2610, "paradrop a stick of scout cars near the post", [](Match& g) {
-        return g.simulation.issue_paradrop_command(g.side(0), static_cast<UnitType>(13), m(-12300), m(800), 3) > 0;
+        return g.sim().issue_paradrop_command(g.side(0), static_cast<UnitType>(13), m(-12300), m(800), 3) > 0;
     });
     match.at(2620, "choose the delivery zone", [](Match& g) {
-        return g.simulation.issue_reinforcement_zone_command(g.side(0), m(-12500), m(900)) > 0;
+        return g.sim().issue_reinforcement_zone_command(g.side(0), m(-12500), m(900)) > 0;
     });
-    match.at(2640, "request the reinforcement", [](Match& g) { return g.simulation.issue_reinforcement_request_command(g.side(0)) > 0; });
+    match.at(2640, "request the reinforcement", [](Match& g) { return g.sim().issue_reinforcement_request_command(g.side(0)) > 0; });
     match.at(2700, "repair the road-head line if it is cut", power("grid_tank", Simulation::PowerOrder::SEVER_LINE, 101));
     match.at(3000, "and an engineer repairs it", power("line_engineer", Simulation::PowerOrder::REPAIR_LINE, 101));
     match.at(3100, "destroy the materials site", [](Match& g) {
         const auto ids = g.named({"site_tank"});
-        return !ids.empty() && g.simulation.issue_destroy_site_command(ids.front(), g.side(0), m(-10500), m(-3500)) > 0;
+        return !ids.empty() && g.sim().issue_destroy_site_command(ids.front(), g.side(0), m(-10500), m(-3500)) > 0;
     });
     for (const std::uint32_t tick : {3600u, 4200u, 4800u}) {
         match.at(tick, "patrol boat to sea", [](Match& g) {
             const EntityId boat = g.newest(0, UnitType::ELITE_PATROL_BOAT);
-            return boat != INVALID_ENTITY && g.simulation.issue_move_commands({boat}, g.side(0), m(-4300), m(4200), m(10)) > 0;
+            return boat != INVALID_ENTITY && g.sim().issue_move_commands({boat}, g.side(0), m(-4300), m(4200), m(10)) > 0;
         });
         match.at(tick + 20, "fighter goes out", [](Match& g) {
             const EntityId plane = g.newest(0, UnitType::ELITE_T1_FIGHTER);
-            return plane != INVALID_ENTITY && g.simulation.issue_move_commands({plane}, g.side(0), m(-9000), m(5000), m(10)) > 0;
+            return plane != INVALID_ENTITY && g.sim().issue_move_commands({plane}, g.side(0), m(-9000), m(5000), m(10)) > 0;
         });
         match.at(tick + 300, "fighter returns", [](Match& g) {
             const EntityId plane = g.newest(0, UnitType::ELITE_T1_FIGHTER);
-            return plane != INVALID_ENTITY && g.simulation.issue_return_commands({plane}, g.side(0)) > 0;
+            return plane != INVALID_ENTITY && g.sim().issue_return_commands({plane}, g.side(0)) > 0;
         });
         match.at(tick + 450, "VTOL returns", [](Match& g) {
             const EntityId plane = g.newest(0, UnitType::ELITE_T1_VTOL);
-            return plane != INVALID_ENTITY && g.simulation.issue_return_commands({plane}, g.side(0)) > 0;
+            return plane != INVALID_ENTITY && g.sim().issue_return_commands({plane}, g.side(0)) > 0;
         });
         match.at(tick + 310, "VTOL goes out", [](Match& g) {
             const EntityId plane = g.newest(0, UnitType::ELITE_T1_VTOL);
-            return plane != INVALID_ENTITY && g.simulation.issue_move_commands({plane}, g.side(0), m(-11000), m(3500), m(10)) > 0;
+            return plane != INVALID_ENTITY && g.sim().issue_move_commands({plane}, g.side(0), m(-11000), m(3500), m(10)) > 0;
         });
     }
     match.at(4000, "second recon plane", build(static_cast<UnitType>(14)));
     match.at(4100, "recon plane given another target", [](Match& g) {
         const EntityId plane = g.newest(0, static_cast<UnitType>(14));
-        return plane != INVALID_ENTITY && g.simulation.issue_move_commands({plane}, g.side(0), m(-14500), m(-5000), m(10)) > 0;
+        return plane != INVALID_ENTITY && g.sim().issue_move_commands({plane}, g.side(0), m(-14500), m(-5000), m(10)) > 0;
     });
 }
 
 // Two forces a few hundred metres apart ordered into each other, with every combat order.
 void ground_combat_opening(Match& match) {
-    Simulation& s = match.simulation;
+    Simulation& s = match.sim();
     s.enable_ai(false);
     std::vector<std::string> blue, red;
     for (int i = 0; i < 18; ++i) {
@@ -531,13 +540,13 @@ void ground_combat_opening(Match& match) {
     const auto order = [](std::vector<std::string> names, int side, CommandType type, int x, int y) {
         return [=](Match& g) {
             const auto ids = g.named(names);
-            return !ids.empty() && g.simulation.issue_commands(ids, g.side(side), type, m(x), m(y)) > 0;
+            return !ids.empty() && g.sim().issue_commands(ids, g.side(side), type, m(x), m(y)) > 0;
         };
     };
     const auto move = [](std::vector<std::string> names, int side, int x, int y, bool queued) {
         return [=](Match& g) {
             const auto ids = g.named(names);
-            return !ids.empty() && g.simulation.issue_move_commands(ids, g.side(side), m(x), m(y), m(12), queued) > 0;
+            return !ids.empty() && g.sim().issue_move_commands(ids, g.side(side), m(x), m(y), m(12), queued) > 0;
         };
     };
     const std::vector<std::string> blue_front(blue.begin(), blue.begin() + 9), blue_rear(blue.begin() + 9, blue.end());
@@ -550,14 +559,14 @@ void ground_combat_opening(Match& match) {
     match.at(60, "blue front then falls back, queued", move(blue_front, 0, -14000, -3950, true));
     match.at(400, "blue front stops", [blue_front](Match& g) {
         const auto ids = g.named(blue_front);
-        return !ids.empty() && g.simulation.issue_stop_commands(ids, g.side(0)) > 0;
+        return !ids.empty() && g.sim().issue_stop_commands(ids, g.side(0)) > 0;
     });
     for (const std::uint32_t tick : {420u, 600u, 900u, 1300u}) {
         match.at(tick, "blue attacks the first red it sees", [blue](Match& g) {
-            const EntityId target = g.simulation.find_nearest_visible_enemy(g.side(0), m(-13700), m(-3750), m(5000));
+            const EntityId target = g.sim().find_nearest_visible_enemy(g.side(0), m(-13700), m(-3750), m(5000));
             if (target == INVALID_ENTITY) return false;
             bool any = false;
-            for (const EntityId id : g.named(blue)) any = g.simulation.issue_attack_commands({id}, g.side(0), target) > 0 || any;
+            for (const EntityId id : g.named(blue)) any = g.sim().issue_attack_commands({id}, g.side(0), target) > 0 || any;
             return any;
         });
         match.at(tick + 50, "red presses", move(red, 1, -14000, -3750, false));
@@ -567,7 +576,7 @@ void ground_combat_opening(Match& match) {
 
 // The control-point rule over three points, fought over by command.
 void control_point_opening(Match& match) {
-    Simulation& s = match.simulation;
+    Simulation& s = match.sim();
     s.enable_ai(false);
     const std::vector<ControlPointDefinition> points = {
         {m(-13600), m(1200), m(60)}, {m(-13600), m(1600), m(60)}, {m(-13600), m(2000), m(60)}};
@@ -582,7 +591,7 @@ void control_point_opening(Match& match) {
     const auto move = [](std::string name, int side, int x, int y) {
         return [=](Match& g) {
             const auto ids = g.named({name});
-            return !ids.empty() && g.simulation.issue_move_commands(ids, g.side(side), m(x), m(y), m(10)) > 0;
+            return !ids.empty() && g.sim().issue_move_commands(ids, g.side(side), m(x), m(y), m(10)) > 0;
         };
     };
     match.at(1, "challenger takes the middle point", move("challenger", 1, -13600, 1600));
@@ -675,53 +684,78 @@ private:
 
 struct Settings {
     std::uint32_t every_override = 0;
+    std::uint32_t reload_every = 0;
     bool verbose = false;
 };
+
+// Saves the match, loads the save into a new Simulation and hands the match over to it. The second
+// AI is the golden's own, not the simulation's, so its memory is carried across here.
+void reload(const std::string& scenario, Match& match) {
+    const std::vector<std::uint8_t> save = save_to_bytes(match.sim());
+    auto loaded = std::make_unique<Simulation>();
+    if (const std::string problem = load_from_bytes(*loaded, save); !problem.empty()) {
+        throw std::runtime_error(scenario + ": the save made at tick " + std::to_string(match.sim().simulation_tick()) +
+                                 " does not load: " + problem);
+    }
+    std::unique_ptr<AIManager> second;
+    if (match.second_ai) {
+        second = std::make_unique<AIManager>();
+        second->set_simulation(loaded.get());
+        second->state() = match.second_ai->state();
+    }
+    match.second_ai = std::move(second);
+    match.world = std::move(loaded);
+    match.probe.resume(match.sim());
+}
 
 // Plays one match, handing each line to the sink. False at the first line the sink refuses.
 bool play(const Plan& plan, Sink& sink, const Settings& settings, Counts& totals, Counts* counts_out) {
     auto match = std::make_unique<Match>();
     match->setup = plan.setup;
     match->verbose = settings.verbose;
-    Simulation& s = match->simulation;
-    if (const std::string problem = content::start_world(s, plan.setup); !problem.empty()) {
+    Simulation* s = &match->sim();
+    if (const std::string problem = content::start_world(*s, plan.setup); !problem.empty()) {
         throw std::runtime_error(plan.name + ": " + problem);
     }
     plan.opening(*match);
     std::stable_sort(match->script.begin(), match->script.end(),
                      [](const Scripted& a, const Scripted& b) { return a.tick < b.tick; });
     const std::uint32_t every = settings.every_override ? settings.every_override : plan.every;
-    match->probe.start(s);
-    if (!sink.line(plan.name, "  0 " + hex(s.full_state_hash()), 0, true)) return false;
+    match->probe.start(*s);
+    if (!sink.line(plan.name, "  0 " + hex(s->full_state_hash()), 0, true)) return false;
     std::size_t next = 0;
     std::set<std::string> reached;
-    while (s.simulation_tick() < plan.ticks && s.match_result() == -1) {
-        while (next < match->script.size() && match->script[next].tick <= s.simulation_tick()) {
+    while (s->simulation_tick() < plan.ticks && s->match_result() == -1) {
+        while (next < match->script.size() && match->script[next].tick <= s->simulation_tick()) {
             const Scripted& order = match->script[next++];
             const bool taken = order.give(*match);
             match->probe.add(taken ? "script.orders_taken" : "script.orders_refused");
             if (!taken && settings.verbose) {
                 std::cerr << plan.name << " tick " << order.tick << ": refused: " << order.what
-                          << " [" << s.fuel_supply_reason(match->side(0)) << "]\n";
+                          << " [" << s->fuel_supply_reason(match->side(0)) << "]\n";
             }
         }
-        s.step();
+        s->step();
         if (match->second_ai) match->second_ai->update();
-        match->probe.after_tick(s);
-        const std::uint32_t tick = s.simulation_tick();
+        match->probe.after_tick(*s);
+        const std::uint32_t tick = s->simulation_tick();
+        if (settings.reload_every != 0 && tick % settings.reload_every == 0) {
+            reload(plan.name, *match);
+            s = &match->sim();
+        }
         if (settings.verbose) {
             for (const auto& [name, value] : match->probe.counts()) {
                 if (reached.insert(name).second) std::cerr << plan.name << " tick " << tick << ": first " << name << "\n";
             }
         }
-        if (tick % every == 0 && !sink.line(plan.name, "  " + std::to_string(tick) + " " + hex(s.full_state_hash()), tick, true)) {
+        if (tick % every == 0 && !sink.line(plan.name, "  " + std::to_string(tick) + " " + hex(s->full_state_hash()), tick, true)) {
             return false;
         }
     }
-    const std::uint32_t tick = s.simulation_tick();
-    const std::string final_line = "  final tick=" + std::to_string(tick) + " entities=" + std::to_string(s.entity_count()) +
-        " result=" + std::to_string(s.match_result()) + " commands=" + std::to_string(s.command_log().size()) +
-        " hash=" + hex(s.full_state_hash());
+    const std::uint32_t tick = s->simulation_tick();
+    const std::string final_line = "  final tick=" + std::to_string(tick) + " entities=" + std::to_string(s->entity_count()) +
+        " result=" + std::to_string(s->match_result()) + " commands=" + std::to_string(s->command_log().size()) +
+        " hash=" + hex(s->full_state_hash());
     if (!sink.line(plan.name, final_line, tick, true)) return false;
     for (const auto& [name, value] : match->probe.counts()) {
         totals[name] += value;
@@ -782,6 +816,7 @@ int run(int argc, char** argv) {
         else if (argument == "--file" && i + 1 < argc) path = argv[++i];
         else if (argument == "--scenario" && i + 1 < argc) only = argv[++i];
         else if (argument == "--every" && i + 1 < argc) settings.every_override = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (argument == "--reload-every" && i + 1 < argc) settings.reload_every = static_cast<std::uint32_t>(std::strtoul(argv[++i], nullptr, 10));
         else {
             std::cerr << "scripted_golden: unknown or incomplete argument " << argument << "\n";
             return 1;
@@ -789,6 +824,10 @@ int run(int argc, char** argv) {
     }
     if ((!only.empty() || settings.every_override != 0) && !print) {
         std::cerr << "scripted_golden: --scenario and --every are for --print; the golden is always every match\n";
+        return 1;
+    }
+    if (record && settings.reload_every != 0) {
+        std::cerr << "scripted_golden: a recording is made by a match that was never reloaded; leave out --reload-every\n";
         return 1;
     }
     content::install_file_host_io();

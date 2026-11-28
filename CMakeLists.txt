@@ -341,6 +341,7 @@ add_executable(rts_integration_tests
     tests/test_world_layout.cpp
     tests/test_lockstep_wire.cpp
     tests/test_lockstep.cpp
+    tests/test_determinism.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_bridge_core rts_content rts_network rts_replay rts_simulation mow_net)
@@ -384,6 +385,13 @@ target_include_directories(mow_scripted_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME scripted_golden COMMAND mow_scripted_golden)
 set_tests_properties(scripted_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800
     PASS_REGULAR_EXPRESSION "scripted_golden: MATCH")
+
+# The same matches, saved and loaded into a new Simulation every 197 ticks (a prime, so the saves
+# fall at every phase of the periodic refreshes): anything that decides a match and is missing
+# from a save shows as a difference from the golden.
+add_test(NAME scripted_golden_survives_save_and_load COMMAND mow_scripted_golden --reload-every 197)
+set_tests_properties(scripted_golden_survives_save_and_load PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    TIMEOUT 1800 PASS_REGULAR_EXPRESSION "scripted_golden: MATCH")
 
 # The headless runner (migration S13): runs the simulation with no Godot, and saves, loads,
 # records and replays. Lands in build/tools/ (and build/tools/<config>/ with a multi-config generator).
