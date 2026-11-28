@@ -1,6 +1,7 @@
 #include "test_framework.hpp"
 #include "ai/ai_doctrine.hpp"
 #include "data/json_parser.hpp"
+#include "edge/numbers.hpp"
 #include "ecs/components/faction.hpp"
 #include "simulation/simulation.hpp"
 
@@ -449,6 +450,19 @@ struct RecordedBattle {
     }
     ~RecordedBattle() { simulation.stop(); }
 
+    // A call from the presentation layer, with the host's numbers. Takes either form of the
+    // argument list, so the pin below was run on the double-precision record first.
+    template <typename Host>
+    static void record_action(Host& host, const char* name, const std::vector<decltype(1.0e6)>& values) {
+        if constexpr (requires { host.record_external_action(name, values); }) {
+            host.record_external_action(name, values);
+        } else {
+            std::vector<std::optional<Amount>> numbers;
+            for (const auto value : values) numbers.push_back(rts::edge::amount_from(value));
+            host.record_external_action(name, numbers);
+        }
+    }
+
     // The player's orders. Played back from the record, never repeated by hand.
     void play(int ticks, bool give_orders) {
         for (int tick = 0; tick < ticks; ++tick) {
@@ -487,6 +501,39 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
         return a.tick_id == b.tick_id && a.entity_id == b.entity_id && a.player_id == b.player_id && a.cmd_type == b.cmd_type &&
                a.target_x == b.target_x && a.target_y == b.target_y && a.extra == b.extra;
     }), "every field survives the round trip");
+}
+
+TEST(a_match_record_writes_the_sides_figures_and_the_hosts_actions) {
+    RecordedBattle battle(false);
+    battle.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(4321.5f), rts::to_amount(100.0f));
+    RecordedBattle::record_action(battle.simulation, "landing_zone_set",
+                                  {1, -12500.25, 2000.0, 0.1, std::numeric_limits<float>::quiet_NaN()});
+    battle.play(399, false);
+    battle.simulation.apply_damage(battle.enemy_post, 1.0e6f);
+    battle.play(1, false);
+    const auto record = data::JsonParser::parse(battle.simulation.match_record().to_json());
+    verify(record.has_value(), "the record is valid JSON");
+    const auto near_to = [](const data::JsonValue& value, decltype(1.0e6) wanted, decltype(1.0e6) slack) {
+        return value.type() == data::JsonValue::Type::Number && std::abs(value.as_number() - wanted) <= slack;
+    };
+    verify(near_to(*record->get("match_seconds"), 20.0, 0.00001), "a match of 400 ticks lasted 20 seconds");
+    verify(near_to(*record->get("command_position_scale"), 1.0, 0.0), "orders on a 40 km map are in whole metres");
+    const auto args = record->get("actions")->as_array().at(0).get("args")->as_array();
+    verify(args.size() == 5 && near_to(args[0], 1.0, 0.0) && near_to(args[1], -12500.25, 0.0) && near_to(args[2], 2000.0, 0.0) &&
+               near_to(args[3], 0.1, 0.0000001) && args[4].type() == data::JsonValue::Type::Null,
+           "the host's numbers are written, and what is not a number is null");
+
+    // The last sample: each side's army centre and stock, as the world stands.
+    const auto samples = record->get("samples")->as_array();
+    const auto side = samples.back().get("factions")->as_array().at(0).as_array();
+    verify(near_to(side[1], 6.0, 0.0), "six fighting units");
+    float x = 0.0f, y = 0.0f;
+    for (const EntityId tank : battle.player_tanks) {
+        x += battle.simulation.get_unit_x(tank);
+        y += battle.simulation.get_unit_y(tank);
+    }
+    verify(near_to(side[3], x / 6.0f, 0.002) && near_to(side[4], y / 6.0f, 0.002), "the centre of the army");
+    verify(near_to(side[2], 4321.5, 0.001), "the materials in store");
 }
 
 TEST(the_same_match_plays_out_the_same_way_twice) {
