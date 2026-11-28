@@ -1,8 +1,5 @@
 #include "production/production_system.hpp"
 
-#include <algorithm>
-#include <vector>
-
 namespace rts::construction {
 
 void extract_resource(ProductionState& state, EntityId extractor_id) {
@@ -43,18 +40,13 @@ void extract_resource(ProductionState& state, EntityId extractor_id) {
 }
 
 void run_extractors(ProductionState& state) {
-    std::vector<EntityId> ids;
-    for (const auto& [id, extractor] : state.extractors) ids.push_back(id);
-    std::sort(ids.begin(), ids.end());   // total-order: ids are unique
-    for (auto id : ids) extract_resource(state, id);
+    // The table is in id order, and working an extractor adds and removes none.
+    for (const auto& [id, extractor] : state.extractors) extract_resource(state, id);
 }
 
 void run_production_lines(ProductionState& state) {
-    std::vector<EntityId> ids;
-    for (const auto& [id, line] : state.production_lines) ids.push_back(id);
-    std::sort(ids.begin(), ids.end());   // total-order: ids are unique
-    for (auto id : ids) {
-        auto& line = state.production_lines.at(id);
+    // In id order, which is the table's own; working a line adds and removes none.
+    for (auto& [id, line] : state.production_lines) {
         line.active_jobs = 0;
         if (line.queue.empty()) continue;
         auto& entry = line.queue.front();
