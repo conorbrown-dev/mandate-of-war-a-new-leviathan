@@ -103,7 +103,7 @@ TEST(a_ship_with_a_huge_bunker_still_burns_its_fuel) {
     LogisticsManager logistics;
     logistics.set_component_manager(&components);
     const Amount bunker = Amount::from_int(100000);
-    components.add_component<NavalVessel>(7, NavalVessel{0.0f, 0.0f, bunker, bunker, to_amount(0.001f), false});
+    components.add_component<NavalVessel>(7, NavalVessel{rts::Fixed::zero(), rts::Fixed::zero(), bunker, bunker, to_amount(0.001f), false});
     for (int tick = 0; tick < 20 * 300; ++tick) logistics.update_naval_endurance(7);
     check(bunker - components.get_component<NavalVessel>(7)->fuel == Amount::from_ratio(3, 10), "five minutes burns exactly 0.3");
 }
@@ -140,10 +140,10 @@ TEST(the_shot_that_should_destroy_a_target_does) {
     // alive after the 750th.
     ComponentManager components;
     SpatialGrid grid(Fixed::from_int(10));
-    components.add_component(EntityId{1}, Position{5, 0, 0});
-    components.add_component(EntityId{1}, Health{8100, 8100});
+    components.add_component(EntityId{1}, Position{fx(5), fx(0), fx(0)});
+    components.add_component(EntityId{1}, Health{rts::to_amount(8100), rts::to_amount(8100)});
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
-    grid.insert(1, 5, 0);
+    grid.insert(1, fx(5), fx(0));
     ProjectileManager shells(1);
     for (int shot = 1; shot <= 750; ++shot) {
         check(!components.get_component<Health>(1)->is_dead, "still standing before its last shot");

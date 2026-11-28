@@ -19,6 +19,7 @@
 #include "simulation/vision_map.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -161,12 +162,12 @@ TEST(logistics_pathfinding_spatial_and_vision_state_are_fully_written) {
     check(warmed.cached_flow_field_count() == 1, "(and the field really was cached)");
 
     SpatialGrid cells_a(to_fixed(100.0f)), cells_b(to_fixed(100.0f));
-    for (const EntityId id : {1u, 2u, 3u}) cells_a.insert(id, static_cast<float>(id) * 250.0f, 0.0f);
-    for (const EntityId id : {3u, 1u, 2u}) cells_b.insert(id, static_cast<float>(id) * 250.0f, 0.0f);
+    for (const EntityId id : {1u, 2u, 3u}) cells_a.insert(id, fx(static_cast<float>(id) * 250.0f), fx(0.0f));
+    for (const EntityId id : {3u, 1u, 2u}) cells_b.insert(id, fx(static_cast<float>(id) * 250.0f), fx(0.0f));
     check(bytes_of(cells_a) == bytes_of(cells_b), "cells are written in key order, whatever order they were created in");
     SpatialGrid moved(to_fixed(100.0f));
-    for (const EntityId id : {1u, 2u, 3u}) moved.insert(id, static_cast<float>(id) * 250.0f, 0.0f);
-    moved.update(2, 10.0f, 10.0f);
+    for (const EntityId id : {1u, 2u, 3u}) moved.insert(id, fx(static_cast<float>(id) * 250.0f), fx(0.0f));
+    moved.update(2, fx(10.0f), fx(10.0f));
     check(bytes_of(cells_a) != bytes_of(moved), "a unit moving changes the index");
 
     VisionMap clear_map, seen_map;
@@ -196,7 +197,7 @@ TEST(sub_manager_state_is_in_the_full_simulation_hash) {
     check(hash_after([](Simulation& s) { s.territorial_control().assign_zone(to_fixed(0.0f), to_fixed(0.0f), to_fixed(40.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
     check(hash_after([](Simulation& s) { s.logistics_manager().update_intelligence(8, to_fixed(1.0f), to_fixed(1.0f), 1); s.logistics_manager().archive_intelligence(8); }) != reference, "logistics");
     check(hash_after([](Simulation& s) { s.requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, rts::to_fixed(1.0f), rts::to_fixed(1.0f), INVALID_ENTITY); }) != reference, "requisition");
-    check(hash_after([](Simulation& s) { s.spatial_grid().insert(777, 1.0f, 1.0f); }) != reference, "spatial index");
+    check(hash_after([](Simulation& s) { s.spatial_grid().insert(777, fx(1.0f), fx(1.0f)); }) != reference, "spatial index");
 }
 
 TEST(an_ai_match_has_identical_full_hashes_on_every_checkpoint) {
@@ -223,11 +224,11 @@ TEST(spatial_queries_return_ascending_ids_whatever_the_arrival_order) {
         SpatialGrid grid(to_fixed(100.0f));
         std::vector<EntityId> order = ids;
         if (reverse) std::reverse(order.begin(), order.end());
-        for (const EntityId id : order) grid.insert(id, static_cast<float>(id % 3) * 150.0f + 10.0f, static_cast<float>(id % 2) * 150.0f);
+        for (const EntityId id : order) grid.insert(id, fx(static_cast<float>(id % 3) * 150.0f + 10.0f), fx(static_cast<float>(id % 2) * 150.0f));
         if (move_some) {  // leave and re-enter a cell: a different history, the same positions
             for (const EntityId id : {7u, 12u, 99u}) {
-                grid.update(id, 5000.0f, 5000.0f);
-                grid.update(id, static_cast<float>(id % 3) * 150.0f + 10.0f, static_cast<float>(id % 2) * 150.0f);
+                grid.update(id, fx(5000.0f), fx(5000.0f));
+                grid.update(id, fx(static_cast<float>(id % 3) * 150.0f + 10.0f), fx(static_cast<float>(id % 2) * 150.0f));
             }
         }
         return grid;

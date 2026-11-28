@@ -562,8 +562,8 @@ void AIManager::update_visibility() {
     for (EntityId observer : state_.visible_units) {
         const auto* position = components.get_component<Position>(observer);
         const auto* unit = components.get_component<UnitData>(observer);
-        if (!position || !unit || unit->view_range <= Fixed::zero() || !is_finite(position->x) || !is_finite(position->y)) continue;
-        sensors.push_back({to_fixed(position->x), to_fixed(position->y), unit->view_range});
+        if (!position || !unit || unit->view_range <= Fixed::zero()) continue;
+        sensors.push_back({position->x, position->y, unit->view_range});
     }
     // Each enemy stops at the first sensor that sees it, so a large battle does
     // not pay for every observer and enemy pair on a decision tick.
@@ -571,8 +571,7 @@ void AIManager::update_visibility() {
         const auto* faction = components.get_component<Faction>(candidate);
         const auto* position = components.get_component<Position>(candidate);
         if (!faction || faction->faction_id == state_.faction_id || !position || !alive(candidate)) continue;
-        if (!is_finite(position->x) || !is_finite(position->y)) continue;
-        const Fixed at_x = to_fixed(position->x), at_y = to_fixed(position->y);
+        const Fixed at_x = position->x, at_y = position->y;
         for (const auto& sensor : sensors) {
             if (motion::within(at_x - sensor.x, at_y - sensor.y, sensor.range)) {
                 state_.enemy_units.push_back(candidate);
@@ -1009,7 +1008,7 @@ void AIManager::attack_enemy() {
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, retreat.x, retreat.y);
             continue;
         }
-        const Fixed unit_x = to_fixed(position->x), unit_y = to_fixed(position->y);
+        const Fixed unit_x = position->x, unit_y = position->y;
         if (state_.focus_target != INVALID_ENTITY) {
             const auto focus = place_of(*simulation_, state_.focus_target);
             if (!motion::within(focus.x - unit_x, focus.y - unit_y, closing_range(weapon->range, sensor->view_range))) {

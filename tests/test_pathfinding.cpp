@@ -8,13 +8,14 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include "fx.hpp"
 
 namespace {
 
 using WorldPoint = rts::GridPoint;
 
 // A place in metres. Every figure used here is a whole number of 1/65536ths or rounds down.
-rts::Fixed m(float value) { return rts::grid_query(value); }
+rts::Fixed m(float value) { return fx_floor(value); }
 
 bool near(rts::Fixed lhs, float rhs) {
     return mow::sim::abs(lhs - m(rhs)) <= mow::sim::Fixed::from_raw(6);   // under 0.0001 m

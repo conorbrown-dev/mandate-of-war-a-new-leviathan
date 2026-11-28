@@ -1139,8 +1139,8 @@ public:
         for (const auto& build : found->second) {
             Dictionary entry;
             entry["type"] = static_cast<int64_t>(build.build_type);
-            entry["x"] = build.target.x; entry["y"] = build.target.y;
-            entry["approach_x"] = build.approach.x; entry["approach_y"] = build.approach.y;
+            entry["x"] = rts::edge::to_float(build.target.x); entry["y"] = rts::edge::to_float(build.target.y);
+            entry["approach_x"] = rts::edge::to_float(build.approach.x); entry["approach_y"] = rts::edge::to_float(build.approach.y);
             entry["started"] = build.started;
             builds.append(entry);
         }
@@ -1157,7 +1157,7 @@ public:
             Dictionary entry;
             entry["engineer"] = static_cast<int64_t>(log[index].engineer);
             entry["type"] = static_cast<int64_t>(log[index].build_type);
-            entry["x"] = log[index].target.x; entry["y"] = log[index].target.y;
+            entry["x"] = rts::edge::to_float(log[index].target.x); entry["y"] = rts::edge::to_float(log[index].target.y);
             items.append(entry);
         }
         result["items"] = items;

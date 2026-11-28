@@ -59,8 +59,8 @@ public:
     SafeReturnEstimate estimate_safe_return(EntityId aircraft_id, const Pathfinding& pathfinding);
 
     // Recovery facility lookup
-    EntityId find_nearest_recovery_facility(Coord x, Coord y, RecoveryFacility::Type type, EntityId observer = INVALID_ENTITY);
-    EntityId find_nearest_aircraft_recovery_facility(Coord x, Coord y, EntityId observer = INVALID_ENTITY);
+    EntityId find_nearest_recovery_facility(Fixed x, Fixed y, RecoveryFacility::Type type, EntityId observer = INVALID_ENTITY);
+    EntityId find_nearest_aircraft_recovery_facility(Fixed x, Fixed y, EntityId observer = INVALID_ENTITY);
     bool compatible_facility(EntityId observer, EntityId facility) const;
     bool update_recovery_facility_position(EntityId facility_id, Fixed x, Fixed y);
     bool set_airbase_runway_usable(EntityId airbase_id, bool usable);
@@ -105,8 +105,8 @@ public:
     size_t facility_lookup_cache_misses() const { return facility_lookup_cache_misses_; }
 
     // ECS convenience methods for simulation.cpp
-    void add_aircraft(EntityId airbase_id, Coord x, Coord y, Amount fuel);
-    void add_naval_vessel(EntityId vessel_id, Coord x, Coord y, Amount fuel);
+    void add_aircraft(EntityId airbase_id, Fixed x, Fixed y, Amount fuel);
+    void add_naval_vessel(EntityId vessel_id, Fixed x, Fixed y, Amount fuel);
 
     // Batch recovery for performance
     void batch_safe_return_check(const std::vector<EntityId>& aircraft_ids, const Pathfinding& pathfinding);
@@ -162,17 +162,17 @@ private:
     struct FacilityLookupCacheEntry {
         EntityId facility_id = INVALID_ENTITY;
         uint64_t facility_revision = 0;
-        // Where the lookup was asked from: a unit's place, still held as units hold theirs.
-        Coord origin_x{};
-        Coord origin_y{};
+        // Where the lookup was asked from: a unit's place.
+        Fixed origin_x;
+        Fixed origin_y;
         // The answer holds this far from there; unset when it holds anywhere.
         std::optional<Fixed> stable_radius = Fixed();
     };
 
     struct SafeReturnCacheEntry {
-        // Where the aircraft was, as Aircraft holds it.
-        Coord x{};
-        Coord y{};
+        // Where the aircraft was.
+        Fixed x;
+        Fixed y;
         Fixed facility_x;
         Fixed facility_y;
         Fixed cruise_speed;

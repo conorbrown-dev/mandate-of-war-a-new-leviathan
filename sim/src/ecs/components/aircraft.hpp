@@ -8,7 +8,7 @@
 namespace rts {
 
 struct Aircraft {
-    Coord x, y;   // its place, as Position has it: converted with the positions
+    Fixed x, y;   // its place, as Position has it
     Amount fuel;
     Amount max_fuel;
     Amount fuel_consumption_rate;       // per second

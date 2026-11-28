@@ -140,10 +140,11 @@ struct UnitPrototype {
     Fixed steering_turn_rate_at_speed = Fixed::one();
     Fixed steering_minimum_turn_radius = Fixed::from_int(8);
     Fixed steering_max_reverse_speed;
-    // Radians. Left as single precision holds it: unit separation turns this very figure into a
-    // binary angle, and rounding it to 1/65536 first moves its cosine (an anti-air vehicle would
-    // back away within a slightly different angle). It goes with GroundSteering, in movement.
-    Coord steering_reverse_preference_threshold = 2.2f;
+    // The one authored angle, kept twice (GroundSteering says why). Neither is worked out from
+    // the other: a cosine taken from the radians after rounding to 1/65536 would move, and an
+    // anti-air vehicle would back away within a slightly different angle.
+    Fixed steering_reverse_preference_threshold = mow::sim::fixed_ratio(11, 5);   // radians
+    mow::sim::Angle steering_reverse_preference_angle = mow::sim::Angle::from_raw(0x59A2D537u);   // the same figure
     Fixed steering_response = Fixed::one();
     // Radians/second available only while slowing below normal driving speed.
     // Zero preserves radius-only steering for legacy content.

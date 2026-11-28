@@ -19,9 +19,9 @@ void verify(bool condition, const char* reason) {
 
 void place_unit(Simulation& simulation, EntityId unit, float x, float y) {
     auto* position = simulation.component_manager().get_component<Position>(unit);
-    position->x = x;
-    position->y = y;
-    simulation.spatial_grid().update(unit, x, y);
+    position->x = fx(x);
+    position->y = fx(y);
+    simulation.spatial_grid().update(unit, fx(x), fx(y));
 }
 
 float unit_hit_points(Simulation& simulation, EntityId unit) {
@@ -252,7 +252,7 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
            std::abs(y - site_y) > rts::to_coord(rules.footprint_y) * 0.5f,
         "the engineer is no longer on the runway");
     auto& navigation = simulation.pathfinding();
-    verify(navigation.is_walkable(navigation.to_grid_x(rts::grid_query(x)), navigation.to_grid_y(rts::grid_query(y))),
+    verify(navigation.is_walkable(navigation.to_grid_x(fx_floor(x)), navigation.to_grid_y(fx_floor(y))),
         "the engineer stands on walkable ground");
     verify(simulation.issue_commands({engineer}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(site_x - 1500.0f), fx(site_y)) == 1,
         "the engineer accepts a move order");

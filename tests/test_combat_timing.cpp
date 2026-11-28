@@ -83,10 +83,10 @@ struct Range {
     CombatManager combat;
 
     void unit(EntityId id, float x, float y, FactionId side) {
-        components.add_component(id, Position{x, y, 0.0f});
+        components.add_component(id, Position{fx(x), fx(y), fx(0.0f)});
         components.add_component(id, Faction{side});
-        components.add_component(id, Health{1.0e9f, 1.0e9f});
-        grid.insert(id, x, y);
+        components.add_component(id, Health{rts::to_amount(1.0e9f), rts::to_amount(1.0e9f)});
+        grid.insert(id, fx(x), fx(y));
     }
     // A target the weapon can engage: on the ground, or in flight for one that only hits air.
     void target(EntityId id, float x, float y, const Weapon& weapon) {
@@ -204,13 +204,13 @@ int lead_strike_tick(const Weapon& weapon, float ox, float oy, float distance, f
     Aircraft flying{};
     flying.status = Aircraft::Status::AIRBORNE;
     field.components.add_component(2, flying);
-    field.components.add_component(2, Velocity{vx, vy, 0.0f});
+    field.components.add_component(2, Velocity{fx(vx), fx(vy), fx(0.0f)});
     for (int tick = 1; tick <= 70; ++tick) {
         // The shell moves after the target has: as in a match, where movement comes before combat.
         auto* at = field.components.get_component<Position>(2);
         if (tick > 1) {
-            at->x += vx * 0.05f;
-            at->y += vy * 0.05f;
+            at->x = fx(fl(at->x) + vx * 0.05f);
+            at->y = fx(fl(at->y) + vy * 0.05f);
             field.grid.update(2, at->x, at->y);
         }
         field.combat.update(field.grid, field.components);
@@ -410,26 +410,6 @@ TEST(a_gun_reaches_a_target_at_its_ceiling_and_not_above_it) {
     };
     check(fires(30000.0f), "a target at the ceiling is reached");
     check(!fires(30001.0f), "one above it is not");
-}
-
-TEST(a_unit_whose_position_is_not_a_number_fires_nothing) {
-    const Weapon weapon = shipped_weapon("MASS_SWARM_TANK");
-    const float nan = std::numeric_limits<float>::quiet_NaN();
-    // The target stands where a converted not-a-number would read as: (0, 0).
-    Range field;
-    field.shooter(weapon, 0.0f, 0.0f);
-    field.components.get_component<Position>(1)->x = nan;
-    field.components.get_component<Position>(1)->y = nan;
-    field.target(2, 20.0f, 0.0f, weapon);
-    for (int tick = 0; tick < 30; ++tick) field.combat.update(field.grid, field.components);
-    check(field.shots() == 0 && !field.struck(2), "no shot from nowhere");
-    // Nor is a shot led at an aircraft whose velocity is not a number.
-    Range chase;
-    chase.shooter(shipped_weapon("ELITE_ANTI_AIR"), 0.0f, 0.0f);
-    chase.target(2, 50.0f, 0.0f, shipped_weapon("ELITE_ANTI_AIR"));
-    chase.components.add_component(2, Velocity{nan, 0.0f, 0.0f});
-    for (int tick = 0; tick < 30; ++tick) chase.combat.update(chase.grid, chase.components);
-    check(chase.shots() == 0, "no shot led at nonsense");
 }
 
 namespace {

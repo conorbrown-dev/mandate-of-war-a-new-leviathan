@@ -10,6 +10,9 @@
 #include "mow/sim/rng.hpp"
 #include "simulation/motion_math.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
+#include "simulation/movement_tuning.hpp"
+#include "spatial/spatial_grid.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -141,18 +144,43 @@ TEST(an_orbit_turns_at_the_rate_its_speed_and_radius_give) {
     check(motion::orbit_step(whole(100), Fixed::zero()) == motion::Angle::zero(), "no radius, no turn");
 }
 
-TEST(point_distances_at_the_coord_edge_match_the_c_library) {
+TEST(point_distances_match_the_c_library) {
     mow::sim::Pcg32 rng(20, 1);
+    const auto within = [](float ax, float ay, float bx, float by, float reach) {
+        return motion::within(fx(bx) - fx(ax), fx(by) - fx(ay), fx(reach));
+    };
     for (int i = 0; i < 20000; ++i) {
         const auto place = [&rng] { return static_cast<float>(static_cast<int>(rng.bounded(160001)) - 80000) * 0.25f; };
         const float ax = place(), ay = place(), bx = place(), by = place();
         const double exact = std::hypot(static_cast<double>(bx) - ax, static_cast<double>(by) - ay);
-        check(std::abs(motion::distance_between(ax, ay, bx, by) - exact) < 0.005 + exact * 1e-7, "the same distance");
+        check(std::abs(distance_between(ax, ay, bx, by) - exact) < 0.005 + exact * 1e-7, "the same distance");
         const float reach = static_cast<float>(rng.bounded(40000)) * 0.25f;
-        if (std::abs(exact - reach) > 0.001) check(motion::in_reach(ax, ay, bx, by, reach) == (exact <= reach), "the same side of the circle");
+        if (std::abs(exact - reach) > 0.001) check(within(ax, ay, bx, by, reach) == (exact <= reach), "the same side of the circle");
     }
-    check(motion::in_reach(0.0f, 0.0f, 300.0f, 400.0f, 500.0f) && !motion::in_reach(0.0f, 0.0f, 300.0f, 400.0f, 499.99f),
+    check(within(0.0f, 0.0f, 300.0f, 400.0f, 500.0f) && !within(0.0f, 0.0f, 300.0f, 400.0f, 499.99f),
           "exactly on the circle is within it");
+}
+
+// The constants movement is tuned with are the numbers the rules always read: each float literal
+// they were written as, to the nearest 1/65536.
+TEST(movement_tuning_is_what_the_float_constants_were_read_as) {
+    namespace m = rts::movement;
+    const std::pair<Fixed, float> rows[] = {
+        {m::kArrivalRadiusMeters, 0.75f}, {m::kMinimumFormationSpacingMeters, 3.0f}, {m::kMaximumFormationSpacingMeters, 100.0f},
+        {m::kRoadMarchSpeedMultiplier, 1.6f}, {m::kRoadMarchMinimumDistanceMeters, 150.0f}, {m::kContactCellMeters, 450.0f},
+        {m::kRoadMarchWearShare, 1.0f / 1.6f},
+        {m::kSeparationResolveFraction, 0.5f}, {m::kSeparationMaxPushMeters, 0.4f}, {m::kSeparationContactSlack, 1.15f},
+        {m::kCrowdedArrivalMeters, 60.0f}, {m::kSeparationOnSpotFraction, 0.75f}, {m::kSeparationMoverShare, 0.9f},
+        {m::kYieldOverlapFraction, 0.9f}, {m::kSeparationDeepFraction, 0.5f}, {m::kYieldMarginMeters, 0.75f},
+        {m::kYieldHomeArrivalMeters, 1.0f}, {m::kYieldGoalSnapMeters, 3.0f}, {m::kYieldTurnPenaltyMeters, 6.0f},
+        {m::kYieldReversePenaltyMeters, 12.0f}, {m::kFormationHullSpacing, 1.25f},
+    };
+    for (const auto& [kept, written] : rows) check(kept == rts::to_fixed(written), "a tuning constant");
+    // And a unit nobody tuned steers as before.
+    const GroundSteering plain{};
+    check(plain.acceleration == fx(5.0f) && plain.deceleration == fx(8.0f) && plain.turn_rate == fx(1.8f) &&
+          plain.reverse_preference_threshold == fx(2.2f) && plain.reverse_preference_angle == rts::to_angle(2.2f),
+          "the default steering");
 }
 
 TEST(spiral_placement_angles_agree_with_the_c_library_even_after_many_turns) {

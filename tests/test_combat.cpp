@@ -51,9 +51,9 @@ TEST(projectile_manager_apply_damage) {
     ComponentManager cm;
     
     auto entity = EntityManager().create_entity();
-    cm.add_component<Position>(entity.id, Position{100.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(entity.id, Health{100.0f, 100.0f, false});
-    grid.insert(entity.id, 100.0f, 100.0f);
+    cm.add_component<Position>(entity.id, Position{fx(100.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(entity.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    grid.insert(entity.id, fx(100.0f), fx(100.0f));
     
     auto entities_before = grid.query_in_region(to_fixed(100.0f), to_fixed(100.0f), to_fixed(15.0f));
     (void)entities_before;
@@ -87,19 +87,19 @@ TEST(projectile_manager_aoe_damage) {
     EntityManager em;
     
     auto e1 = em.create_entity();
-    cm.add_component<Position>(e1.id, Position{100.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(e1.id, Health{100.0f, 100.0f, false});
-    grid.insert(e1.id, 100.0f, 100.0f);
+    cm.add_component<Position>(e1.id, Position{fx(100.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(e1.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    grid.insert(e1.id, fx(100.0f), fx(100.0f));
     
     auto e2 = em.create_entity();
-    cm.add_component<Position>(e2.id, Position{105.0f, 105.0f, 0.0f});
-    cm.add_component<Health>(e2.id, Health{100.0f, 100.0f, false});
-    grid.insert(e2.id, 105.0f, 105.0f);
+    cm.add_component<Position>(e2.id, Position{fx(105.0f), fx(105.0f), fx(0.0f)});
+    cm.add_component<Health>(e2.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    grid.insert(e2.id, fx(105.0f), fx(105.0f));
     
     auto e3 = em.create_entity();
-    cm.add_component<Position>(e3.id, Position{200.0f, 200.0f, 0.0f});
-    cm.add_component<Health>(e3.id, Health{100.0f, 100.0f, false});
-    grid.insert(e3.id, 200.0f, 200.0f);
+    cm.add_component<Position>(e3.id, Position{fx(200.0f), fx(200.0f), fx(0.0f)});
+    cm.add_component<Health>(e3.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    grid.insert(e3.id, fx(200.0f), fx(200.0f));
     
     fire_shell(pm, 100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
@@ -197,8 +197,8 @@ TEST(combat_manager_opposing_units_fire_automatically) {
     
     ComponentManager& cm = sim.component_manager();
     
-    cm.add_component<Health>(e1.id, Health{100.0f, 100.0f, false});
-    cm.add_component<Health>(e2.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Health>(e1.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    cm.add_component<Health>(e2.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     
     sim.combat_manager().update(sim.spatial_grid(), cm);
     
@@ -273,9 +273,9 @@ TEST(projectile_manager_health_death) {
     ComponentManager cm;
     
     auto entity = EntityManager().create_entity();
-    cm.add_component<Position>(entity.id, Position{100.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(entity.id, Health{20.0f, 100.0f, false});
-    grid.insert(entity.id, 100.0f, 100.0f);
+    cm.add_component<Position>(entity.id, Position{fx(100.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(entity.id, Health{rts::to_amount(20.0f), rts::to_amount(100.0f), false});
+    grid.insert(entity.id, fx(100.0f), fx(100.0f));
     
     fire_shell(pm, 100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     pm.update(grid, cm);
@@ -328,16 +328,16 @@ TEST(projectile_manager_source_filtering) {
     EntityManager em;
     auto shooter = em.create_entity();
     fprintf(stderr, "shooter entity ID = %d\n", shooter.id);
-    cm.add_component<Position>(shooter.id, Position{100.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(shooter.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Position>(shooter.id, Position{fx(100.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(shooter.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     cm.add_component<Faction>(shooter.id, Faction{FactionId::ELITE_PRECISION});
-    grid.insert(shooter.id, 100.0f, 100.0f);
+    grid.insert(shooter.id, fx(100.0f), fx(100.0f));
     
     auto target = em.create_entity();
     fprintf(stderr, "target entity ID = %d\n", target.id);
-    cm.add_component<Position>(target.id, Position{150.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(target.id, Health{100.0f, 100.0f, false});
-    grid.insert(target.id, 150.0f, 100.0f);
+    cm.add_component<Position>(target.id, Position{fx(150.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(target.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
+    grid.insert(target.id, fx(150.0f), fx(100.0f));
     
     printf("Before update: shooter at (100,100), target at (150,100)\n");
     fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(50.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
@@ -380,24 +380,24 @@ TEST(projectile_manager_faction_filtering) {
     
     auto e1 = em.create_entity();
     fprintf(stderr, "e1 ID = %d\n", e1.id);
-    cm.add_component<Position>(e1.id, Position{100.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(e1.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Position>(e1.id, Position{fx(100.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(e1.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     cm.add_component<Faction>(e1.id, Faction{FactionId::ELITE_PRECISION});
-    grid.insert(e1.id, 100.0f, 100.0f);
+    grid.insert(e1.id, fx(100.0f), fx(100.0f));
     
     auto e2 = em.create_entity();
     fprintf(stderr, "e2 ID = %d\n", e2.id);
-    cm.add_component<Position>(e2.id, Position{102.0f, 102.0f, 0.0f});
-    cm.add_component<Health>(e2.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Position>(e2.id, Position{fx(102.0f), fx(102.0f), fx(0.0f)});
+    cm.add_component<Health>(e2.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     cm.add_component<Faction>(e2.id, Faction{FactionId::ELITE_PRECISION});
-    grid.insert(e2.id, 102.0f, 102.0f);
+    grid.insert(e2.id, fx(102.0f), fx(102.0f));
     
     auto e3 = em.create_entity();
     fprintf(stderr, "e3 ID = %d\n", e3.id);
-    cm.add_component<Position>(e3.id, Position{135.0f, 135.0f, 0.0f});
-    cm.add_component<Health>(e3.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Position>(e3.id, Position{fx(135.0f), fx(135.0f), fx(0.0f)});
+    cm.add_component<Health>(e3.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     cm.add_component<Faction>(e3.id, Faction{FactionId::MASS_WARFARE});
-    grid.insert(e3.id, 135.0f, 135.0f);
+    grid.insert(e3.id, fx(135.0f), fx(135.0f));
     
     fire_shell(pm, 100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     for_ms(1000, [&] { pm.update(grid, cm); });
@@ -500,16 +500,16 @@ TEST(projectile_manager_friendly_fire_disabled) {
     EntityManager em;
     
     auto shooter = em.create_entity();
-    cm.add_component<Position>(shooter.id, Position{100.0f, 100.0f, 0.0f});
-    cm.add_component<Health>(shooter.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Position>(shooter.id, Position{fx(100.0f), fx(100.0f), fx(0.0f)});
+    cm.add_component<Health>(shooter.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     cm.add_component<Faction>(shooter.id, Faction{FactionId::ELITE_PRECISION});
-    grid.insert(shooter.id, 100.0f, 100.0f);
+    grid.insert(shooter.id, fx(100.0f), fx(100.0f));
     
     auto ally = em.create_entity();
-    cm.add_component<Position>(ally.id, Position{110.0f, 110.0f, 0.0f});
-    cm.add_component<Health>(ally.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Position>(ally.id, Position{fx(110.0f), fx(110.0f), fx(0.0f)});
+    cm.add_component<Health>(ally.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     cm.add_component<Faction>(ally.id, Faction{FactionId::ELITE_PRECISION});
-    grid.insert(ally.id, 110.0f, 110.0f);
+    grid.insert(ally.id, fx(110.0f), fx(110.0f));
     
     fire_shell(pm, 100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     for_ms(1000, [&] { pm.update(grid, cm); });

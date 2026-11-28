@@ -20,6 +20,7 @@
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/coord.hpp"
+#include "simulation/legacy_float.hpp"
 #include "simulation/scenario_definition.hpp"
 #include "simulation/order_state.hpp"
 #include "simulation/schedule.hpp"
@@ -50,7 +51,7 @@
 namespace rts {
 
 // Every entity with a place, in ascending id order. Places and velocities (metres, and metres a
-// second) are movement's own to the nearest 1/65536.
+// second) are movement's own.
 struct SimulationState {
     uint32_t tick_number = 0;
     std::vector<EntityId> entity_ids;
@@ -678,10 +679,10 @@ private:
     // with the scale is rounded to single precision and then to a step, halves away from zero, as
     // it always has been: what an order puts on the wire has not changed.
     bool encode_command_steps(Fixed metres, int16_t& steps) const;
-    // A command's steps read back: over the scale at single precision, for the movement code that
-    // still keeps its places in Coord, and the nearest Fixed of that for the rules that do not.
-    Coord command_coord(int64_t steps) const { return static_cast<Coord>(steps) / static_cast<Coord>(command_position_scale_); }
-    Fixed command_metres(int64_t steps) const { return to_fixed(command_coord(steps)); }
+    // A command's steps read back: over the scale at single precision, which is where the order
+    // then sends the unit, to the nearest 1/65536.
+    legacy::Single command_single(int64_t steps) const { return legacy::Single::from_ratio(steps, command_position_scale_); }
+    Fixed command_metres(int64_t steps) const { return command_single(steps).to_fixed(); }
     bool theater_water_rules_enabled_{false};
 
     EntityManager entity_manager_{false}; // Match references never alias a later spawn.
@@ -698,20 +699,9 @@ private:
     std::function<void(Simulation&)> tick_observer_;
     // Every standing movement order and flight plan: a world resource, not private memory.
     OrderState orders_;
-    bool assign_move_target(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
-    // Movement still keeps its places in Coord. These are the orders and spawns the simulation gives
-    // itself, and what a command is read into; the public forms above convert into them once.
-    void move_unit_at(EntityId entity, Coord x, Coord y) { move_with_route_at(entity, x, y, x, y); }
-    void move_with_route_at(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
-    bool queue_move_at(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
-    void patrol_at(EntityId entity, Coord x, Coord y);
-    void harvest_at(EntityId entity, Coord x, Coord y);
-    void defend_at(EntityId entity, Coord x, Coord y);
-    int spawn_unit_at(Coord x, Coord y, UnitType unit_type, FactionId faction_id);
-    // A heading in radians as the movement code holds and turns it; get_unit_heading is its view.
-    Coord heading_of(EntityId entity) const;
-    bool trace_route_leg(EntityId entity, Coord from_x, Coord from_y, const MoveTarget& target,
-                         std::vector<std::pair<Coord, Coord>>& route) const;
+    bool assign_move_target(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y);
+    bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
+                         std::vector<std::pair<Fixed, Fixed>>& route) const;
     Terrain terrain_;
     // Ground a queued or finished structure stands on. x and y are exactly the queued job's target,
     // which is how finished earthworks find the pad to level.
@@ -721,16 +711,14 @@ private:
     bool site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     bool command_post_site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     std::vector<SiteClaim> site_claims_;
-    // For orders and spawns whose positions are still Coord: not a number is not land.
-    bool is_land_at(Coord x, Coord y) const { return is_finite(x) && is_finite(y) && is_land_position(grid_query(x), grid_query(y)); }
     void refresh_contact_grid();
-    bool near_enemy(Coord x, Coord y, FactionId faction) const;
+    bool near_enemy(Fixed x, Fixed y, FactionId faction) const;
     std::array<uint8_t, 128 * 128> contact_grid_{};
     void update_match_result();
     void refresh_vision();
     void update_sightings(FactionId faction);
     bool is_airborne(EntityId entity) const;
-    bool is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const;   // at a unit's own place
+    bool is_watched(FactionId faction, EntityId entity, Fixed x, Fixed y) const;   // at a unit's own place
     bool has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const;
     // Sizes both sight grids to the world, and takes their ground heights from the terrain.
     void configure_sight_grids();
@@ -823,7 +811,7 @@ private:
      std::array<int, FACTION_COUNT> paradrops_lost_{};
      // Puts a side's cargo aircraft in the air at the west map edge, level with
      // its destination, flying straight there. INVALID_ENTITY if it cannot.
-     EntityId launch_cargo_aircraft(FactionId faction, Coord x, Coord y);
+     EntityId launch_cargo_aircraft(FactionId faction, Fixed x, Fixed y);
      void deliver_inbound_forces();
      bool land_paradrop(const InboundForce& force);
      RequisitionManager requisition_manager_;
@@ -847,7 +835,7 @@ private:
     void update_engineer_builds();
     // An engineer given a move, stop, attack or similar order gives up its builds.
     void drop_builds_on_new_order(const InputCommand& cmd);
-    void order_engineer_build(EntityId engineer, uint16_t build_type, Coord x, Coord y, bool queued);
+    void order_engineer_build(EntityId engineer, uint16_t build_type, Fixed x, Fixed y, bool queued);
     // Starts the front build of an engineer: works out where it stands and sends it there.
     // False (and the build is dropped) if there is nowhere to send it.
     bool start_engineer_build(EntityId engineer, PendingBuild& build);

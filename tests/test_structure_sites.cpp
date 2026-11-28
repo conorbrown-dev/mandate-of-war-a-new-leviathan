@@ -114,15 +114,15 @@ TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_fro
     };
     // From due west: an airfield clears 125 m and one and a half cells, 312.5 m, that way.
     const Position west = approach_to(102, -15000.0f, -3000.0f);
-    verify(west.x == -15322.5f && west.y == -3000.0f, "322.5 m short, due west");
+    verify(west.x == fx(-15322.5f) && west.y == fx(-3000.0f), "322.5 m short, due west");
     // From the south-west at 45 degrees to a unit's site: 7 m back along the diagonal.
     const float at_x = std::round(fl(simulation.get_unit_x(engineer))), at_y = std::round(fl(simulation.get_unit_y(engineer)));
     const float from_x = fl(simulation.get_unit_x(engineer)), from_y = fl(simulation.get_unit_y(engineer));
     const float target_x = at_x + 1000.0f, target_y = at_y + 1000.0f;
     const Position diagonal = approach_to(0, target_x, target_y);
     const float length = std::hypot(target_x - from_x, target_y - from_y);
-    verify(std::abs(diagonal.x - (target_x - 7.0f * (target_x - from_x) / length)) < 0.01f &&
-           std::abs(diagonal.y - (target_y - 7.0f * (target_y - from_y) / length)) < 0.01f, "7 m back along the diagonal");
+    verify(std::abs(fl(diagonal.x) - (target_x - 7.0f * (target_x - from_x) / length)) < 0.01f &&
+           std::abs(fl(diagonal.y) - (target_y - 7.0f * (target_y - from_y) / length)) < 0.01f, "7 m back along the diagonal");
 }
 
 TEST(a_unit_caught_inside_a_finished_building_leaves_by_the_nearest_side_the_first_on_a_tie) {

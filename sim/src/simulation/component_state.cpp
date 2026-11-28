@@ -24,12 +24,10 @@ namespace {
 
 using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
-using state_io::get_f32;
 using state_io::get_fixed;
 using state_io::put_fixed;
 using state_io::get_amount;
 using state_io::put_amount;
-using state_io::put_f32;
 
 // FactionId has three values today (see factions.hpp).
 constexpr uint8_t kFactionCount = 3;
@@ -49,13 +47,13 @@ bool read_enum(ByteReader& in, E& value, uint8_t count) {
 template<typename T> struct Codec;
 
 template<> struct Codec<Position> {
-    static void write(ByteWriter& out, const Position& c) { put_f32(out, c.x); put_f32(out, c.y); put_f32(out, c.z); }
-    static bool read(ByteReader& in, Position& c) { c.x = get_f32(in); c.y = get_f32(in); c.z = get_f32(in); return in.ok(); }
+    static void write(ByteWriter& out, const Position& c) { put_fixed(out, c.x); put_fixed(out, c.y); put_fixed(out, c.z); }
+    static bool read(ByteReader& in, Position& c) { c.x = get_fixed(in); c.y = get_fixed(in); c.z = get_fixed(in); return in.ok(); }
 };
 
 template<> struct Codec<Velocity> {
-    static void write(ByteWriter& out, const Velocity& c) { put_f32(out, c.x); put_f32(out, c.y); put_f32(out, c.z); }
-    static bool read(ByteReader& in, Velocity& c) { c.x = get_f32(in); c.y = get_f32(in); c.z = get_f32(in); return in.ok(); }
+    static void write(ByteWriter& out, const Velocity& c) { put_fixed(out, c.x); put_fixed(out, c.y); put_fixed(out, c.z); }
+    static bool read(ByteReader& in, Velocity& c) { c.x = get_fixed(in); c.y = get_fixed(in); c.z = get_fixed(in); return in.ok(); }
 };
 
 template<> struct Codec<Health> {
@@ -105,29 +103,32 @@ template<> struct Codec<UnitData> {
 
 template<> struct Codec<GroundSteering> {
     static void write(ByteWriter& out, const GroundSteering& c) {
-        put_f32(out, c.heading); put_f32(out, c.desired_heading); put_f32(out, c.current_speed);
-        put_f32(out, c.acceleration); put_f32(out, c.deceleration);
-        put_f32(out, c.turn_rate); put_f32(out, c.turn_rate_at_speed); put_f32(out, c.minimum_turn_radius);
-        put_f32(out, c.max_reverse_speed); put_f32(out, c.reverse_preference_threshold);
-        put_f32(out, c.steering_response); put_f32(out, c.maneuver_turn_rate);
+        out.u32(c.heading.turn32); out.u32(c.desired_heading.turn32); put_fixed(out, c.current_speed);
+        put_fixed(out, c.acceleration); put_fixed(out, c.deceleration);
+        put_fixed(out, c.turn_rate); put_fixed(out, c.turn_rate_at_speed); put_fixed(out, c.minimum_turn_radius);
+        put_fixed(out, c.max_reverse_speed); put_fixed(out, c.reverse_preference_threshold);
+        out.u32(c.reverse_preference_angle.turn32);
+        put_fixed(out, c.steering_response); put_fixed(out, c.maneuver_turn_rate);
         out.boolean(c.can_pivot_turn);
-        put_f32(out, c.footprint_radius);
-        out.boolean(c.has_settled_goal); put_f32(out, c.settled_goal_x); put_f32(out, c.settled_goal_y);
+        put_fixed(out, c.footprint_radius);
+        out.boolean(c.has_settled_goal); put_fixed(out, c.settled_goal_x); put_fixed(out, c.settled_goal_y);
         out.boolean(c.yielding); out.u16(c.yield_ticks_left); out.u16(c.yield_cooldown); out.u8(c.yield_retry);
-        out.boolean(c.yield_home_valid); put_f32(out, c.yield_home_x); put_f32(out, c.yield_home_y);
+        out.boolean(c.yield_home_valid); put_fixed(out, c.yield_home_x); put_fixed(out, c.yield_home_y);
         out.u16(c.yield_home_wait);
     }
     static bool read(ByteReader& in, GroundSteering& c) {
-        c.heading = get_f32(in); c.desired_heading = get_f32(in); c.current_speed = get_f32(in);
-        c.acceleration = get_f32(in); c.deceleration = get_f32(in);
-        c.turn_rate = get_f32(in); c.turn_rate_at_speed = get_f32(in); c.minimum_turn_radius = get_f32(in);
-        c.max_reverse_speed = get_f32(in); c.reverse_preference_threshold = get_f32(in);
-        c.steering_response = get_f32(in); c.maneuver_turn_rate = get_f32(in);
+        c.heading = mow::sim::Angle::from_raw(in.u32()); c.desired_heading = mow::sim::Angle::from_raw(in.u32());
+        c.current_speed = get_fixed(in);
+        c.acceleration = get_fixed(in); c.deceleration = get_fixed(in);
+        c.turn_rate = get_fixed(in); c.turn_rate_at_speed = get_fixed(in); c.minimum_turn_radius = get_fixed(in);
+        c.max_reverse_speed = get_fixed(in); c.reverse_preference_threshold = get_fixed(in);
+        c.reverse_preference_angle = mow::sim::Angle::from_raw(in.u32());
+        c.steering_response = get_fixed(in); c.maneuver_turn_rate = get_fixed(in);
         c.can_pivot_turn = in.boolean();
-        c.footprint_radius = get_f32(in);
-        c.has_settled_goal = in.boolean(); c.settled_goal_x = get_f32(in); c.settled_goal_y = get_f32(in);
+        c.footprint_radius = get_fixed(in);
+        c.has_settled_goal = in.boolean(); c.settled_goal_x = get_fixed(in); c.settled_goal_y = get_fixed(in);
         c.yielding = in.boolean(); c.yield_ticks_left = in.u16(); c.yield_cooldown = in.u16(); c.yield_retry = in.u8();
-        c.yield_home_valid = in.boolean(); c.yield_home_x = get_f32(in); c.yield_home_y = get_f32(in);
+        c.yield_home_valid = in.boolean(); c.yield_home_x = get_fixed(in); c.yield_home_y = get_fixed(in);
         c.yield_home_wait = in.u16();
         return in.ok();
     }
@@ -135,7 +136,7 @@ template<> struct Codec<GroundSteering> {
 
 template<> struct Codec<Aircraft> {
     static void write(ByteWriter& out, const Aircraft& c) {
-        put_f32(out, c.x); put_f32(out, c.y);
+        put_fixed(out, c.x); put_fixed(out, c.y);
         put_amount(out, c.fuel); put_amount(out, c.max_fuel); put_amount(out, c.fuel_consumption_rate);
         put_amount(out, c.material); put_amount(out, c.max_material); put_amount(out, c.material_consumption_rate);
         put_amount(out, c.ammunition); put_amount(out, c.max_ammunition);
@@ -149,7 +150,7 @@ template<> struct Codec<Aircraft> {
         out.i32(c.queue_slot);
     }
     static bool read(ByteReader& in, Aircraft& c) {
-        c.x = get_f32(in); c.y = get_f32(in);
+        c.x = get_fixed(in); c.y = get_fixed(in);
         c.fuel = get_amount(in); c.max_fuel = get_amount(in); c.fuel_consumption_rate = get_amount(in);
         c.material = get_amount(in); c.max_material = get_amount(in); c.material_consumption_rate = get_amount(in);
         c.ammunition = get_amount(in); c.max_ammunition = get_amount(in);
@@ -204,12 +205,12 @@ template<> struct Codec<Carrier> {
 
 template<> struct Codec<NavalVessel> {
     static void write(ByteWriter& out, const NavalVessel& c) {
-        put_f32(out, c.x); put_f32(out, c.y);
+        put_fixed(out, c.x); put_fixed(out, c.y);
         put_amount(out, c.fuel); put_amount(out, c.max_fuel); put_amount(out, c.fuel_consumption_rate);
         out.boolean(c.is_stranded);
     }
     static bool read(ByteReader& in, NavalVessel& c) {
-        c.x = get_f32(in); c.y = get_f32(in);
+        c.x = get_fixed(in); c.y = get_fixed(in);
         c.fuel = get_amount(in); c.max_fuel = get_amount(in); c.fuel_consumption_rate = get_amount(in);
         c.is_stranded = in.boolean();
         return in.ok();

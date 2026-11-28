@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <span>
 
-#include "simulation/coord.hpp"
 
 namespace rts {
 
@@ -48,10 +47,6 @@ enum class SystemId : uint8_t {
     MatchRecord,
     NetworkUpdate,
 };
-
-// The length of one tick. 20 ticks per second; changing it changes every
-// golden hash.
-inline constexpr Coord kTickMilliseconds = 50.0f;
 
 struct ScheduledSystem {
     SystemId id;

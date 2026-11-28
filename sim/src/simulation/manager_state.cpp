@@ -38,13 +38,11 @@ namespace rts {
 namespace {
 using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
-using state_io::get_f32;
 using state_io::get_fixed;
 using state_io::put_fixed;
 using state_io::get_ids;
 using state_io::get_string;
 using state_io::plausible;
-using state_io::put_f32;
 using state_io::get_amount;
 using state_io::put_amount;
 using state_io::put_string;
@@ -261,13 +259,13 @@ void LogisticsManager::write(ByteWriter& out) const {
         out.i32(key.faction);
         out.u32(entry.facility_id);
         out.u64(entry.facility_revision);
-        put_f32(out, entry.origin_x); put_f32(out, entry.origin_y);
+        put_fixed(out, entry.origin_x); put_fixed(out, entry.origin_y);
         state_io::put_optional_fixed(out, entry.stable_radius);
     }
     out.u32(static_cast<uint32_t>(safe_return_cache_.size()));
     for (const auto& [id, entry] : safe_return_cache_) {
         out.u32(id);
-        put_f32(out, entry.x); put_f32(out, entry.y);
+        put_fixed(out, entry.x); put_fixed(out, entry.y);
         put_fixed(out, entry.facility_x); put_fixed(out, entry.facility_y);
         put_fixed(out, entry.cruise_speed);
         put_amount(out, entry.energy_rate); put_amount(out, entry.material_rate);
@@ -611,7 +609,7 @@ bool LogisticsManager::read(ByteReader& in) {
     crashed_aircraft_count_ = static_cast<size_t>(in.u64());
     stranded_naval_count_ = static_cast<size_t>(in.u64());
     const uint32_t lookups = in.u32();
-    if (!plausible(in, lookups, 45)) return false;
+    if (!plausible(in, lookups, 53)) return false;
     for (uint32_t i = 0; i < lookups; ++i) {
         FacilityLookupKey key;
         key.x = in.i32(); key.y = in.i32();
@@ -622,16 +620,16 @@ bool LogisticsManager::read(ByteReader& in) {
         FacilityLookupCacheEntry entry;
         entry.facility_id = in.u32();
         entry.facility_revision = in.u64();
-        entry.origin_x = get_f32(in); entry.origin_y = get_f32(in);
+        entry.origin_x = get_fixed(in); entry.origin_y = get_fixed(in);
         entry.stable_radius = state_io::get_optional_fixed(in);
         if (!in.ok() || !facility_lookup_cache_.emplace(key, entry).second) return false;
     }
     const uint32_t returns = in.u32();
-    if (!plausible(in, returns, 99)) return false;
+    if (!plausible(in, returns, 107)) return false;
     for (uint32_t i = 0; i < returns; ++i) {
         const EntityId id = in.u32();
         SafeReturnCacheEntry entry;
-        entry.x = get_f32(in); entry.y = get_f32(in);
+        entry.x = get_fixed(in); entry.y = get_fixed(in);
         entry.facility_x = get_fixed(in); entry.facility_y = get_fixed(in);
         entry.cruise_speed = get_fixed(in);
         entry.energy_rate = get_amount(in); entry.material_rate = get_amount(in);

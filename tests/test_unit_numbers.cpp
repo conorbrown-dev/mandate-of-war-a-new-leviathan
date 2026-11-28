@@ -202,7 +202,7 @@ TEST(unit_numbers_a_new_unit_carries_the_datas_figures) {
             same("maneuver_turn_rate", fixed_of_number(prototype.steering_maneuver_turn_rate), steering->maneuver_turn_rate);
             entry.length("footprint_radius", fixed_of_number(steering->footprint_radius), 4);
             // Separation asks whether a unit may back away: the cosine of its reversing angle.
-            verify(mow::sim::cos(to_angle(steering->reverse_preference_threshold)) ==
+            verify(mow::sim::cos(steering->reverse_preference_angle) ==
                        mow::sim::cos(to_angle(part.single("reverse_preference_threshold"))),
                    entry.key + " backs away within the same angle");
         }

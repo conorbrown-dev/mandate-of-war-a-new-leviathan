@@ -103,15 +103,6 @@ inline std::int64_t grid_cell(Fixed value, int cell_metres) {
     return index;
 }
 
-// The distance between two points given at the Coord edge, and whether it is within `reach`
-// (exact: squared, with no square root).
-inline Coord distance_between(Coord ax, Coord ay, Coord bx, Coord by) {
-    return to_coord(motion::length(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay)));
-}
-inline bool in_reach(Coord ax, Coord ay, Coord bx, Coord by, Coord reach) {
-    return within(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay), to_fixed(reach));
-}
-
 // The point `step` of `count` equal steps from `a` to `b`, on one axis: a + (b - a) * step / count,
 // multiplied before it is divided and rounded once, to 1/65536 with halves away from zero. (A 16-bit
 // fraction times 40 km is out by up to 0.3 m.) Step 0 is `a` and step `count` is `b` exactly; other

@@ -15,7 +15,6 @@ namespace rts {
 namespace {
 
 using mow::sim::ByteWriter;
-using state_io::put_f32;
 using state_io::put_fixed;
 
 void put_input_command(ByteWriter& out, const InputCommand& command) {
@@ -260,7 +259,6 @@ void Simulation::write_full_state(ByteWriter& out) const {
 namespace {
 
 using mow::sim::ByteReader;
-using state_io::get_f32;
 using state_io::get_fixed;
 using state_io::get_ids;
 using state_io::plausible;

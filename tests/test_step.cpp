@@ -35,7 +35,7 @@ TEST(simulation_runs_with_no_network_attached_and_detaches_cleanly) {
             void send_command(const InputCommand&) override {}
             bool receive_command(InputCommand&) override { return false; }
             void receive_packets() override { ++packets; }
-            void update(float) override { ++updates; }
+            void end_tick() override { ++updates; }
             void reset() override {}
             void simulation_destroyed() override { destroyed = true; }
             int packets = 0, updates = 0;

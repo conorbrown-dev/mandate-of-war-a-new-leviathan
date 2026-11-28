@@ -108,7 +108,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         const float offset_y = static_cast<float>((i * 11) % 50) - 25.0f;
         const rts::Entity aircraft = simulation.create_unit(fx(offset_x), fx(offset_y));
         simulation.component_manager().remove_component<rts::Weapon>(aircraft.id);
-        simulation.logistics_manager().add_aircraft(aircraft.id, offset_x, offset_y, rts::to_amount(100.0f));
+        simulation.logistics_manager().add_aircraft(aircraft.id, fx(offset_x), fx(offset_y), rts::to_amount(100.0f));
         aircraft_ids.push_back(aircraft.id);
     }
 
@@ -178,8 +178,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
                         carrier_ids[i], rts::to_fixed(new_x), rts::to_fixed(new_y)
                     );
                     if (auto* position = simulation.component_manager().get_component<rts::Position>(carrier_ids[i])) {
-                        position->x = new_x;
-                        position->y = new_y;
+                        position->x = rts::to_fixed(new_x);
+                        position->y = rts::to_fixed(new_y);
                     }
                 }
             }
@@ -190,8 +190,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
             const rts::EntityId unit_id = aircraft_ids.front();
             auto* unit_pos = simulation.component_manager().get_component<rts::Position>(unit_id);
             if (unit_pos) {
-                simulation.logistics_manager().update_intelligence(unit_id, rts::to_fixed(unit_pos->x),
-                    rts::to_fixed(unit_pos->y),
+                simulation.logistics_manager().update_intelligence(unit_id, unit_pos->x,
+                    unit_pos->y,
                     static_cast<uint32_t>(tick));
             }
         }

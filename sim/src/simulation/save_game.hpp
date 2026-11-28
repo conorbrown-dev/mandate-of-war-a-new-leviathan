@@ -36,6 +36,10 @@
 // 22 shells in flight are Fixed.
 // 23 unit data on each unit (speed, sight, radar and cruise altitude) is Fixed.
 // 24 the AI's memory and its style and difficulty are Fixed, Amount and ticks.
+// 25 to 28 sight sources, the theatre and its buildings, the command scale, sightings and radar
+// contacts. 29 positions and movement: units' places, velocities, steering, standing orders, flight
+// plans and the logistics caches are Fixed, headings are binary angles, and each ground unit keeps
+// its reversing angle both ways.
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -49,7 +53,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 28;
+inline constexpr uint32_t kSaveFormatVersion = 29;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

@@ -25,7 +25,7 @@ namespace rts {
 // directions come from the trig tables (not from turning one ray into the next, which let error
 // build up), and "is this ground above the crest in front of it" compares two slopes by
 // cross-multiplying, with no division at all. A caller whose position is finer than Fixed rounds it
-// down to ask what is seen there (grid_query in simulation/coord.hpp).
+// down to ask what is seen there.
 class VisionMap {
 public:
     // Every field that can change what happens next, in a fixed order, for the

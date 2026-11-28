@@ -102,31 +102,30 @@ MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float t
         const auto* velocity = simulation.component_manager().get_component<Velocity>(id);
         const auto* steering = simulation.component_manager().get_component<GroundSteering>(id);
         const auto* unit_data = simulation.component_manager().get_component<UnitData>(id);
-        if (!velocity || !steering || !std::isfinite(x) || !std::isfinite(y) ||
-            !std::isfinite(steering->heading) || !std::isfinite(steering->current_speed)) {
+        if (!velocity || !steering || !std::isfinite(x) || !std::isfinite(y)) {
             throw std::runtime_error("ground maneuver produced non-finite state");
         }
-        if (!unit_data || steering->current_speed > to_coord(unit_data->speed) + 0.001f ||
-            steering->current_speed < -steering->max_reverse_speed - 0.001f) {
+        if (!unit_data || fl(steering->current_speed) > to_coord(unit_data->speed) + 0.001f ||
+            fl(steering->current_speed) < -fl(steering->max_reverse_speed) - 0.001f) {
             throw std::runtime_error("ground maneuver exceeded its authored speed limits");
         }
-        const float velocity_length = std::hypot(velocity->x, velocity->y);
+        const float velocity_length = std::hypot(fl(velocity->x), fl(velocity->y));
         if (velocity_length > 0.0001f && distance > 0.0001f &&
-            (velocity->x * dx + velocity->y * dy) / (velocity_length * distance) < 0.0f) {
+            (fl(velocity->x) * dx + fl(velocity->y) * dy) / (velocity_length * distance) < 0.0f) {
             ++metrics.negative_alignment_ticks;
         }
-        if (std::abs(steering->current_speed) > 0.01f) {
-            if (had_signed_speed && steering->current_speed * previous_speed < 0.0f) {
+        if (std::abs(fl(steering->current_speed)) > 0.01f) {
+            if (had_signed_speed && fl(steering->current_speed) * previous_speed < 0.0f) {
                 ++metrics.reverse_transitions;
             }
-            previous_speed = steering->current_speed;
+            previous_speed = fl(steering->current_speed);
             had_signed_speed = true;
         }
         metrics.maximum_distance = std::max(metrics.maximum_distance, distance);
         metrics.path_length += std::hypot(x - previous_x, y - previous_y);
         previous_x = x;
         previous_y = y;
-        if (distance <= movement::kArrivalRadiusMeters && std::abs(steering->current_speed) < 0.0001f) {
+        if (distance <= fl(movement::kArrivalRadiusMeters) && std::abs(fl(steering->current_speed)) < 0.0001f) {
             metrics.arrived = true;
             metrics.arrival_tick = tick;
             return metrics;
@@ -190,8 +189,8 @@ TEST(commands_formation_and_stop_behavior) {
     auto a = s.create_unit(fx(0), fx(0)).id, b = s.create_unit(fx(0), fx(2)).id;
     check(s.issue_move_commands({a,b}, FactionId::ELITE_PRECISION, fx(10), fx(0), fx(4)) == 2, "formation accepted");
     for (int i = 0; i < 30; ++i) s.step();
-    if (!(std::abs(fl(s.get_unit_x(a)) - 8) <= movement::kArrivalRadiusMeters &&
-          std::abs(fl(s.get_unit_x(b)) - 12) <= movement::kArrivalRadiusMeters))
+    if (!(std::abs(fl(s.get_unit_x(a)) - 8) <= fl(movement::kArrivalRadiusMeters) &&
+          std::abs(fl(s.get_unit_x(b)) - 12) <= fl(movement::kArrivalRadiusMeters)))
         throw std::runtime_error("formation positions: " + std::to_string(fl(s.get_unit_x(a))) + ", " + std::to_string(fl(s.get_unit_x(b))));
     check(s.issue_move_commands({a}, FactionId::ELITE_PRECISION, fx(40), fx(0), fx(3)) == 1, "second order accepted");
     s.step();
@@ -229,7 +228,7 @@ TEST(commands_queued_waypoints_visit_in_order) {
         for (int index = 0; index < 3; ++index) {
             const float dx = fl(s.get_unit_x(id)) - stops[index].first;
             const float dy = fl(s.get_unit_y(id)) - stops[index].second;
-            if (visited[index] < 0 && std::sqrt(dx * dx + dy * dy) <= movement::kArrivalRadiusMeters + 0.05f)
+            if (visited[index] < 0 && std::sqrt(dx * dx + dy * dy) <= fl(movement::kArrivalRadiusMeters) + 0.05f)
                 visited[index] = tick;
         }
     }
@@ -296,8 +295,8 @@ TEST(commands_typed_ground_units_steer_on_flow_field_detours) {
           "typed ground unit accepts a detour order");
     s.step();
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
-    check(steering && steering->current_speed >= 0.0f && steering->current_speed < 3.5f &&
-              std::abs(steering->heading) > 0.001f,
+    check(steering && fl(steering->current_speed) >= 0.0f && fl(steering->current_speed) < 3.5f &&
+              std::abs(fl(steering->heading)) > 0.001f,
           "flow-field detours turn through bounded ground steering rather than instant strafing");
 }
 
@@ -309,7 +308,7 @@ TEST(commands_wheeled_units_reverse_before_center_axis_spinning) {
           "wheeled engineering unit accepts a destination directly behind its initial heading");
     frame_ms(s, 250);
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
-    check(steering && steering->current_speed < 0.0f && std::abs(steering->heading) < 0.01f,
+    check(steering && fl(steering->current_speed) < 0.0f && std::abs(fl(steering->heading)) < 0.01f,
           "wheeled unit chooses reverse travel instead of spinning in place toward a rear destination");
     check(fl(s.get_unit_y(id)) < 0.0f,
           "wheeled unit begins a reverse maneuver toward its rear destination");
@@ -326,8 +325,8 @@ TEST(commands_engineering_vehicle_converges_on_off_axis_and_retasked_orders) {
             fx(0.0f), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::INDUSTRIAL_EXPERIMENTAL));
         auto* steering = simulation.component_manager().get_component<GroundSteering>(id);
         check(id != INVALID_ENTITY && steering, "engineering vehicle spawns with ground steering");
-        steering->heading = initial_heading;
-        if (maneuver_turn_rate >= 0.0f) steering->maneuver_turn_rate = maneuver_turn_rate;
+        steering->heading = to_angle(initial_heading);
+        if (maneuver_turn_rate >= 0.0f) steering->maneuver_turn_rate = fx(maneuver_turn_rate);
         return run_ground_maneuver(simulation, id, target_x, target_y, maximum_ticks, retask_tick, retask_x, retask_y);
     };
 
@@ -478,8 +477,8 @@ TEST(commands_ground_vehicles_brake_inside_arrival_radius_without_snapping) {
     for (int tick = 0; tick < 240; ++tick) s.step();
     const float settled_x = fl(s.get_unit_x(id));
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
-    check(std::abs(8.0f - settled_x) <= movement::kArrivalRadiusMeters && steering &&
-              std::abs(steering->current_speed) < 0.0001f,
+    check(std::abs(8.0f - settled_x) <= fl(movement::kArrivalRadiusMeters) && steering &&
+              std::abs(fl(steering->current_speed)) < 0.0001f,
           "vehicle settles inside the documented arrival radius at zero speed");
     frame_ms(s, 250);
     check(std::abs(fl(s.get_unit_x(id)) - settled_x) < 0.0001f,
@@ -497,7 +496,7 @@ TEST(commands_wheeled_tank_turns_while_advancing_not_by_pivoting) {
     s.step(); // Queue command.
     s.step(); // Begin the turn arc.
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
-    check(steering && !steering->can_pivot_turn && std::abs(steering->heading) > 0.0001f &&
+    check(steering && !steering->can_pivot_turn && std::abs(fl(steering->heading)) > 0.0001f &&
               std::hypot(fl(s.get_unit_x(id)), fl(s.get_unit_y(id))) > 0.0001f,
           "wheeled tank changes heading only while advancing through its turn arc");
 }
@@ -620,7 +619,7 @@ TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
     check(road_tank != INVALID_ENTITY && off_road_tank != INVALID_ENTITY,
           "wear test creates comparable ground vehicles");
     for (int x = 0; x <= 100; ++x) {
-        s.pathfinding().set_traversal_cost(s.pathfinding().to_grid_x(grid_query(static_cast<float>(x))),
+        s.pathfinding().set_traversal_cost(s.pathfinding().to_grid_x(fx_floor(static_cast<float>(x))),
                                            s.pathfinding().to_grid_y(Fixed::zero()),
                                            get_road_settings().traversal_cost);
     }
@@ -783,7 +782,7 @@ TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
         if (fighter == INVALID_ENTITY) continue;
         const auto* state = s.component_manager().get_component<Aircraft>(fighter);
         if (!state) break;
-        closest = std::min(closest, std::hypot(fl(s.get_unit_x(fighter)) - (airfield_x + kAirfieldRunwayOffsetX), fl(s.get_unit_y(fighter)) - airfield_y));
+        closest = std::min(closest, std::hypot(fl(s.get_unit_x(fighter)) - (airfield_x + fl(kAirfieldRunwayOffsetX)), fl(s.get_unit_y(fighter)) - airfield_y));
         landed = state->status == Aircraft::Status::ON_GROUND;
     }
     check(landed, "ferried fighter touches down instead of hovering");
@@ -861,10 +860,10 @@ TEST(commands_aircraft_returns_to_airfield_before_fuel_runs_out) {
 }
 TEST(combat_projectile_pool_recycles_and_hits_between_ticks) {
     SpatialGrid grid(Fixed::from_int(10)); ComponentManager components;
-    components.add_component(EntityId{1}, Position{5,0,0});
-    components.add_component(EntityId{1}, Health{100,100});
+    components.add_component(EntityId{1}, Position{fx(5),fx(0),fx(0)});
+    components.add_component(EntityId{1}, Health{rts::to_amount(100),rts::to_amount(100)});
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
-    grid.insert(1,5,0);
+    grid.insert(1,fx(5),fx(0));
     ProjectileManager projectiles(1);
     fire_shell(projectiles, 0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
     projectiles.update(grid,components);
@@ -1001,11 +1000,11 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     check(route.size() >= 3, "a route blocked by a wall has at least one turn");
     check(std::hypot(route.front().first - fl(s.get_unit_x(tank)), route.front().second - fl(s.get_unit_y(tank))) < 0.001f,
           "the route starts at the unit");
-    check(std::hypot(route.back().first - 40.0f, route.back().second) < movement::kArrivalRadiusMeters,
+    check(std::hypot(route.back().first - 40.0f, route.back().second) < fl(movement::kArrivalRadiusMeters),
           "the route ends at the ordered destination");
     for (std::size_t index = 0; index + 1 < route.size(); ++index) {
-        check(s.pathfinding().has_line_of_sight(grid_query(route[index].first), grid_query(route[index].second),
-                                                grid_query(route[index + 1].first), grid_query(route[index + 1].second)),
+        check(s.pathfinding().has_line_of_sight(fx_floor(route[index].first), fx_floor(route[index].second),
+                                                fx_floor(route[index + 1].first), fx_floor(route[index + 1].second)),
               "no route leg crosses blocked ground");
     }
     bool bends = false;
@@ -1046,7 +1045,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
         deviation = std::max(deviation, distance_to_drawn(x, y));
         if (tick == 40 && float_route(s, tank, route)) {
             rerouted_from_unit = std::hypot(route.front().first - x, route.front().second - y) < 0.001f &&
-                std::hypot(route.back().first - 40.0f, route.back().second) < movement::kArrivalRadiusMeters;
+                std::hypot(route.back().first - 40.0f, route.back().second) < fl(movement::kArrivalRadiusMeters);
         }
     }
     check(!s.has_move_target(tank), "the vehicle completes the routed order");
@@ -1060,7 +1059,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     // The drawn route is the cell path; the hull swings wide of each turn by
     // up to its turning radius.
     const auto* steering = s.component_manager().get_component<GroundSteering>(tank);
-    const float turn_radius = steering ? steering->minimum_turn_radius : 0.0f;
+    const float turn_radius = steering ? fl(steering->minimum_turn_radius) : 0.0f;
     check(steering != nullptr && deviation < 2.0f * to_coord(s.pathfinding().cell_extent()) + turn_radius,
           "the vehicle stays within two navigation cells plus its turning radius of the route it was shown");
     check(!float_route(s, tank, route) && route.empty(), "an arrived unit reports no route");
@@ -1119,10 +1118,10 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
             if (altitude > 0.1f) check(step >= 3.3f, "winged aircraft keeps forward airspeed while above ground");
             if (altitude < 150 && altitude > 1) {
                 saw_descent = true;
-                check(std::abs(x-(ax+kAirfieldRunwayOffsetX)) < 0.01f, "descent is on the large runway centreline, never taxiway");
+                check(std::abs(x-(ax+fl(kAirfieldRunwayOffsetX))) < 0.01f, "descent is on the large runway centreline, never taxiway");
                 check(std::abs(std::sin(heading)) < 0.001f, "aircraft aligns north/south before descent");
             }
-            if (altitude == 0.0f && step > 0.1f && std::abs(x-(ax+kAirfieldRunwayOffsetX)) < 0.01f) {
+            if (altitude == 0.0f && step > 0.1f && std::abs(x-(ax+fl(kAirfieldRunwayOffsetX))) < 0.01f) {
                 saw_roll = true;
                 check(std::abs(y-ay) <= 300, "ground rollout and taxi exit stay within the long runway");
             }

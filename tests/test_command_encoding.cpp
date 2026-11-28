@@ -166,9 +166,11 @@ TEST(a_command_is_read_back_as_its_steps_over_the_scale) {
         orderer.simulation.step();
         const float x = static_cast<float>(row.steps_x) / static_cast<float>(row.scale);
         const float y = static_cast<float>(row.steps_y) / static_cast<float>(row.scale);
-        // The order as movement holds it, to the last bit, and as it is shown.
+        // The order as movement holds it, to the last raw count (the nearest 1/65536 of that
+        // single), and as it is shown.
         const auto& targets = orderer.simulation.order_state().move_targets;
-        check(targets.size() == 1 && targets.at(orderer.tank).arrival.x == x && targets.at(orderer.tank).arrival.y == y,
+        check(targets.size() == 1 && targets.at(orderer.tank).arrival.x == to_fixed(x) &&
+                  targets.at(orderer.tank).arrival.y == to_fixed(y),
               "where the unit is sent");
         const auto waypoints = orderer.simulation.get_unit_waypoints(orderer.tank);
         check(waypoints.size() == 1 && waypoints[0].first == to_fixed(x) && waypoints[0].second == to_fixed(y), "as shown");

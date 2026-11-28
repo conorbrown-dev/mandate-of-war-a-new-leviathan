@@ -1,12 +1,11 @@
 #pragma once
 
-// Small helpers shared by the state serializers. Floats travel as their
-// IEEE-754 bit pattern (the fixed-point stage replaces them with integers);
-// every layout is field by field, little-endian, never raw struct bytes.
+// Small helpers shared by the state serializers. Numbers travel as whole numbers (Fixed and
+// Amount as their raw counts); every layout is field by field, little-endian, never raw struct
+// bytes.
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,20 +15,6 @@
 #include "mow/sim/fixed.hpp"
 
 namespace rts::state_io {
-
-inline void put_f32(mow::sim::ByteWriter& out, float v) {
-    std::uint32_t bits = 0;
-    static_assert(sizeof(bits) == sizeof(v), "float is 32 bits");
-    std::memcpy(&bits, &v, sizeof(bits));
-    out.u32(bits);
-}
-
-inline float get_f32(mow::sim::ByteReader& in) {
-    const std::uint32_t bits = in.u32();
-    float v = 0.0f;
-    std::memcpy(&v, &bits, sizeof(v));
-    return v;
-}
 
 inline void put_fixed(mow::sim::ByteWriter& out, mow::sim::Fixed v) { out.i64(v.raw()); }
 inline mow::sim::Fixed get_fixed(mow::sim::ByteReader& in) { return mow::sim::Fixed::from_raw(in.i64()); }
@@ -48,20 +33,6 @@ inline std::optional<mow::sim::Fixed> get_optional_fixed(mow::sim::ByteReader& i
 
 inline void put_amount(mow::sim::ByteWriter& out, mow::sim::Amount v) { out.i64(v.raw()); }
 inline mow::sim::Amount get_amount(mow::sim::ByteReader& in) { return mow::sim::Amount::from_raw(in.i64()); }
-
-inline void put_f64(mow::sim::ByteWriter& out, double v) {
-    std::uint64_t bits = 0;
-    static_assert(sizeof(bits) == sizeof(v), "double is 64 bits");
-    std::memcpy(&bits, &v, sizeof(bits));
-    out.u64(bits);
-}
-
-inline double get_f64(mow::sim::ByteReader& in) {
-    const std::uint64_t bits = in.u64();
-    double v = 0.0;
-    std::memcpy(&v, &bits, sizeof(v));
-    return v;
-}
 
 // A count read from a file may not claim more elements than bytes remain.
 inline bool plausible(const mow::sim::ByteReader& in, std::uint64_t count, std::size_t min_bytes_each) {

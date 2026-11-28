@@ -52,16 +52,16 @@ TEST(an_engineer_walks_to_the_site_and_places_the_structure_when_it_arrives) {
     camp.simulation.step();
     check(camp.pending() == 1 && camp.queued() == 0, "the next tick sends the engineer, and nothing is placed yet");
     const auto& build = camp.simulation.order_state().pending_builds.at(camp.engineer).front();
-    check(build.started && build.target.x == -15500.0f, "the build is under way toward its site");
+    check(build.started && build.target.x == fx(-15500.0f), "the build is under way toward its site");
     // It stops short of the footprint, on the side it came from.
-    check(build.approach.x < build.target.x - 7.0f, "the engineer will stand clear of the site, on the side it came from");
+    check(build.approach.x < build.target.x - fx(7.0f), "the engineer will stand clear of the site, on the side it came from");
     check(camp.run_until_idle(), "the engineer arrives and the order is placed");
     check(camp.queued() == 1, "the structure is now in the production queue");
     const auto& placed = camp.simulation.order_state().placed_builds;
-    check(placed.size() == 1 && placed[0].engineer == camp.engineer && placed[0].build_type == kOutpost && placed[0].target.x == -15500.0f,
+    check(placed.size() == 1 && placed[0].engineer == camp.engineer && placed[0].build_type == kOutpost && placed[0].target.x == fx(-15500.0f),
           "and the hand-over is in the log of placed builds, for the presentation to read");
     const auto* position = camp.simulation.component_manager().get_component<Position>(camp.engineer);
-    const float travelled = std::hypot(position->x - -17500.0f, position->y - -1500.0f);
+    const float travelled = std::hypot(fl(position->x) - -17500.0f, fl(position->y) - -1500.0f);
     check(travelled > 500.0f, "and the engineer really walked there");
 }
 
@@ -89,7 +89,7 @@ TEST(a_new_order_replaces_the_list_and_a_move_drops_it) {
     check(camp.pending() == 2, "two waiting");
     camp.simulation.issue_engineer_build_command(camp.engineer, kSide, kOutpost, fx(-16000.0f), fx(-1500.0f), false);
     camp.simulation.step();
-    check(camp.pending() == 1 && camp.simulation.order_state().pending_builds.at(camp.engineer).front().target.x == -16000.0f,
+    check(camp.pending() == 1 && camp.simulation.order_state().pending_builds.at(camp.engineer).front().target.x == fx(-16000.0f),
           "an order that is not added replaces the list");
     check(camp.simulation.issue_move_commands({camp.engineer}, kSide, fx(-17000.0f), fx(-1500.0f), fx(3.0f), false) == 1, "the engineer is told to move");
     camp.simulation.step();
@@ -118,7 +118,7 @@ TEST(an_engineer_stands_off_a_site_on_the_line_it_approaches_from) {
     check(diagonal.simulation.issue_engineer_build_command(walker, kSide, kOutpost, fx(-15500.0f), fx(-1500.0f)) == 1, "the order is queued");
     diagonal.simulation.step();
     const auto& build = diagonal.simulation.order_state().pending_builds.at(walker).front();
-    const float back_x = build.approach.x - build.target.x, back_y = build.approach.y - build.target.y;
+    const float back_x = fl(build.approach.x - build.target.x), back_y = fl(build.approach.y - build.target.y);
     const float distance = std::sqrt(back_x * back_x + back_y * back_y);
     check(distance > 7.0f, "clear of the site");
     check(std::abs(back_x / distance + 0.6f) < 0.001f && std::abs(back_y / distance + 0.8f) < 0.001f, "toward where it came from");
@@ -129,7 +129,7 @@ TEST(an_engineer_stands_off_a_site_on_the_line_it_approaches_from) {
     check(on_top.simulation.issue_engineer_build_command(stander, kSide, kOutpost, fx(-15500.0f), fx(-1500.0f)) == 1, "the order is queued on the spot");
     on_top.simulation.step();
     const auto& here = on_top.simulation.order_state().pending_builds.at(stander).front();
-    check(here.approach.x < here.target.x - 7.0f && std::abs(here.approach.y - here.target.y) < 0.001f, "due west of the site");
+    check(here.approach.x < here.target.x - fx(7.0f) && std::abs(fl(here.approach.y - here.target.y)) < 0.001f, "due west of the site");
 }
 
 TEST(a_build_order_is_refused_for_the_wrong_unit_side_or_site) {

@@ -24,6 +24,7 @@
 #include "simulation/ports.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -49,10 +50,10 @@ template<typename T> bool same(const T&, const T&);
 
 #define SAME(f) (a.f == b.f)
 
-template<> void fill(Position& c, int k) { c = {n(k), n(k + 1), n(k + 2)}; }
+template<> void fill(Position& c, int k) { c = {fx(n(k)), fx(n(k + 1)), fx(n(k + 2))}; }
 template<> bool same(const Position& a, const Position& b) { return SAME(x) && SAME(y) && SAME(z); }
 
-template<> void fill(Velocity& c, int k) { c = {n(k), n(k + 1), n(k + 2)}; }
+template<> void fill(Velocity& c, int k) { c = {fx(n(k)), fx(n(k + 1)), fx(n(k + 2))}; }
 template<> bool same(const Velocity& a, const Velocity& b) { return SAME(x) && SAME(y) && SAME(z); }
 
 template<> void fill(Health& c, int k) { c.current = to_amount(n(k)); c.max = to_amount(n(k + 1)); c.is_dead = true; }
@@ -84,25 +85,27 @@ template<> bool same(const UnitData& a, const UnitData& b) {
 }
 
 template<> void fill(GroundSteering& c, int k) {
-    c.heading = n(k); c.desired_heading = n(k + 1); c.current_speed = n(k + 2); c.acceleration = n(k + 3);
-    c.deceleration = n(k + 4); c.turn_rate = n(k + 5); c.turn_rate_at_speed = n(k + 6); c.minimum_turn_radius = n(k + 7);
-    c.max_reverse_speed = n(k + 8); c.reverse_preference_threshold = n(k + 9); c.steering_response = n(k + 10);
-    c.maneuver_turn_rate = n(k + 11); c.can_pivot_turn = true; c.footprint_radius = n(k + 12);
-    c.has_settled_goal = true; c.settled_goal_x = n(k + 13); c.settled_goal_y = n(k + 14);
+    const auto angle = [](int j) { return mow::sim::Angle::from_raw(1000u + static_cast<std::uint32_t>(j) * 77u); };
+    c.heading = angle(k); c.desired_heading = angle(k + 1); c.current_speed = fx(n(k + 2)); c.acceleration = fx(n(k + 3));
+    c.deceleration = fx(n(k + 4)); c.turn_rate = fx(n(k + 5)); c.turn_rate_at_speed = fx(n(k + 6)); c.minimum_turn_radius = fx(n(k + 7));
+    c.max_reverse_speed = fx(n(k + 8)); c.reverse_preference_threshold = fx(n(k + 9)); c.steering_response = fx(n(k + 10));
+    c.reverse_preference_angle = angle(k + 9);
+    c.maneuver_turn_rate = fx(n(k + 11)); c.can_pivot_turn = true; c.footprint_radius = fx(n(k + 12));
+    c.has_settled_goal = true; c.settled_goal_x = fx(n(k + 13)); c.settled_goal_y = fx(n(k + 14));
     c.yielding = true; c.yield_ticks_left = 301; c.yield_cooldown = 302; c.yield_retry = 5;
-    c.yield_home_valid = true; c.yield_home_x = n(k + 15); c.yield_home_y = n(k + 16); c.yield_home_wait = 303;
+    c.yield_home_valid = true; c.yield_home_x = fx(n(k + 15)); c.yield_home_y = fx(n(k + 16)); c.yield_home_wait = 303;
 }
 template<> bool same(const GroundSteering& a, const GroundSteering& b) {
     return SAME(heading) && SAME(desired_heading) && SAME(current_speed) && SAME(acceleration) && SAME(deceleration) &&
            SAME(turn_rate) && SAME(turn_rate_at_speed) && SAME(minimum_turn_radius) && SAME(max_reverse_speed) &&
-           SAME(reverse_preference_threshold) && SAME(steering_response) && SAME(maneuver_turn_rate) &&
+           SAME(reverse_preference_threshold) && SAME(reverse_preference_angle) && SAME(steering_response) && SAME(maneuver_turn_rate) &&
            SAME(can_pivot_turn) && SAME(footprint_radius) && SAME(has_settled_goal) && SAME(settled_goal_x) &&
            SAME(settled_goal_y) && SAME(yielding) && SAME(yield_ticks_left) && SAME(yield_cooldown) && SAME(yield_retry) &&
            SAME(yield_home_valid) && SAME(yield_home_x) && SAME(yield_home_y) && SAME(yield_home_wait);
 }
 
 template<> void fill(Aircraft& c, int k) {
-    c.x = n(k); c.y = n(k + 1); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4));
+    c.x = fx(n(k)); c.y = fx(n(k + 1)); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4));
     c.material = to_amount(n(k + 5)); c.max_material = to_amount(n(k + 6)); c.material_consumption_rate = to_amount(n(k + 7));
     c.ammunition = to_amount(n(k + 8)); c.max_ammunition = to_amount(n(k + 9)); c.cruise_speed = to_fixed(n(k + 10)); c.airborne_ticks = static_cast<uint32_t>(n(k + 11));
     c.max_airborne_ticks = static_cast<uint32_t>(n(k + 12)); c.range = to_fixed(n(k + 13));
@@ -142,7 +145,7 @@ template<> bool same(const Carrier& a, const Carrier& b) {
            SAME(deck_occupancy) && SAME(launch_queue_size);
 }
 
-template<> void fill(NavalVessel& c, int k) { c.x = n(k); c.y = n(k + 1); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4)); c.is_stranded = true; }
+template<> void fill(NavalVessel& c, int k) { c.x = fx(n(k)); c.y = fx(n(k + 1)); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4)); c.is_stranded = true; }
 template<> bool same(const NavalVessel& a, const NavalVessel& b) {
     return SAME(x) && SAME(y) && SAME(fuel) && SAME(max_fuel) && SAME(fuel_consumption_rate) && SAME(is_stranded);
 }
@@ -277,9 +280,9 @@ TEST(a_component_buffer_that_is_short_or_hostile_is_refused_and_leaves_nothing) 
     fill(plane, 1);
     c.add_component<Aircraft>(1, plane);
     auto bad_enum = bytes_of(c);
-    // Status follows four 4-byte values and ten 8-byte ones (the supplies, cruise speed and range),
-    // after id(4) mask(4) count(4).
-    constexpr size_t kStatusAt = 12 + 4 * 4 + 10 * 8;
+    // Status follows two 4-byte values (the airborne ticks and their limit) and twelve 8-byte ones
+    // (the place, the supplies, cruise speed and range), after id(4) mask(4) count(4).
+    constexpr size_t kStatusAt = 12 + 2 * 4 + 12 * 8;
     check(bad_enum.size() > kStatusAt && bad_enum[kStatusAt] == static_cast<uint8_t>(plane.status), "the byte changed is the status");
     bad_enum[kStatusAt] = 200;
     ComponentManager d;

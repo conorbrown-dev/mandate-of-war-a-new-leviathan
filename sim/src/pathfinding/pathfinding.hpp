@@ -26,8 +26,7 @@ using GridStep = std::pair<int, int>;
 // The grid and all the arithmetic are in Fixed or whole numbers: path costs add up exactly (so
 // equal routes are equal on every machine, and ties go to the lower cell), cells are found by exact
 // floor division, and line of sight compares crossing points as exact fractions. A caller whose
-// position is finer than Fixed rounds it down (grid_query in simulation/coord.hpp), so that a
-// point is never moved across a cell edge.
+// position is finer than Fixed rounds it down, so that a point is never moved across a cell edge.
 class Pathfinding {
 public:
     // Every field that can change what happens next, in a fixed order, for the

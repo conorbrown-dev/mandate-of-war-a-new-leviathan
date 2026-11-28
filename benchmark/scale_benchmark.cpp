@@ -167,8 +167,8 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     const auto fields_start = Clock::now();
     for (int group = 0; group < unique_destinations; ++group) {
         const auto destination = destination_for(simulation.pathfinding(), group);
-        if (!simulation.pathfinding().prewarm_flow_field(rts::grid_query(destination.first),
-                                                         rts::grid_query(destination.second))) {
+        if (!simulation.pathfinding().prewarm_flow_field(rts::to_fixed_floor(destination.first),
+                                                         rts::to_fixed_floor(destination.second))) {
             throw std::runtime_error("Flow-field generation rejected a valid destination");
         }
     }
@@ -231,8 +231,8 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
             throw std::runtime_error("Movement produced a non-finite position");
         }
 
-        const int grid_x = simulation.pathfinding().to_grid_x(rts::grid_query(final_x));
-        const int grid_y = simulation.pathfinding().to_grid_y(rts::grid_query(final_y));
+        const int grid_x = simulation.pathfinding().to_grid_x(rts::to_fixed_floor(final_x));
+        const int grid_y = simulation.pathfinding().to_grid_y(rts::to_fixed_floor(final_y));
         if (!simulation.pathfinding().is_walkable(grid_x, grid_y)) {
             throw std::runtime_error("Movement ended in a blocked or out-of-bounds cell");
         }
@@ -370,8 +370,8 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
         const float initial_y = rts::to_coord(initial_state.positions_y[initial_idx]);
         const float final_x = rts::to_coord(final_state.positions_x[final_idx]);
         const float final_y = rts::to_coord(final_state.positions_y[final_idx]);
-        const int grid_x = pathfinding.to_grid_x(rts::grid_query(final_x));
-        const int grid_y = pathfinding.to_grid_y(rts::grid_query(final_y));
+        const int grid_x = pathfinding.to_grid_x(rts::to_fixed_floor(final_x));
+        const int grid_y = pathfinding.to_grid_y(rts::to_fixed_floor(final_y));
         if (!std::isfinite(final_x) || !std::isfinite(final_y) ||
             !pathfinding.is_walkable(grid_x, grid_y)) {
             throw std::runtime_error("Formation workload produced an invalid position");

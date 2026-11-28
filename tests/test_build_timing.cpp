@@ -251,7 +251,7 @@ void check_spread(const std::vector<Job>& jobs, std::size_t sites, int lowest, i
 // 1/65536, until the bar was full. (So a 12 km road takes 964 ticks, not 960.)
 int old_road_ticks(float sx, float sy, float ex, float ey) {
     const auto& settings = get_road_settings();
-    const float length = motion::distance_between(sx, sy, ex, ey);
+    const float length = distance_between(sx, sy, ex, ey);
     const float seconds = to_coord(settings.construction_time_base_seconds) + length * to_coord(settings.construction_time_per_meter);
     const Fixed step = Fixed::from_int(50) / (to_fixed(seconds) * Fixed::from_int(1000));
     Fixed progress;
@@ -306,7 +306,7 @@ TEST(a_road_of_any_length_is_finished_on_the_same_tick_as_before) {
         lowest = std::min(lowest, ticks[i]);
         highest = std::max(highest, ticks[i]);
         sum += ticks[i];
-        const float nominal = (8.0f + motion::distance_between(o.sx, o.sy, o.ex, o.ey) / 300.0f) * 20.0f;
+        const float nominal = (8.0f + distance_between(o.sx, o.sy, o.ex, o.ey) / 300.0f) * 20.0f;
         off_nominal += std::abs(ticks[i] - static_cast<int>(std::ceil(nominal))) > 1 ? 1 : 0;
     }
     std::cout << "  PIN roads: " << lowest << " to " << highest << " ticks, " << sum << " in all, " << off_nominal

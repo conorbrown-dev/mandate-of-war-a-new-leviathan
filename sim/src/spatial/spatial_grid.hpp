@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "mow/sim/trig.hpp"
 #include "ecs/entity.hpp"
 #include "simulation/coord.hpp"
 #include "simulation/motion_math.hpp"
@@ -16,21 +17,19 @@ namespace mow::sim { class ByteReader; }
 
 namespace rts {
 
+// Where a thing is, in metres, and how far it goes in a second.
 struct Position {
-    Coord x, y, z;
+    Fixed x, y, z;
 };
 
 struct Velocity {
-    Coord x, y, z;
+    Fixed x, y, z;
 };
 
 struct Health {
     Health() : max(Amount::one()), is_dead(false) {}
     Health(Amount c, Amount m) : current(c), max(m), is_dead(c <= Amount::zero()) {}
     Health(Amount c, Amount m, bool d) : current(c), max(m), is_dead(d) {}
-    // Unit data and test fixtures still give these as numbers.
-    Health(Coord c, Coord m) : Health(to_amount(c), to_amount(m)) {}
-    Health(Coord c, Coord m, bool d) : Health(to_amount(c), to_amount(m), d) {}
 
     Amount current;
     Amount max;
@@ -47,30 +46,36 @@ struct UnitData {
 };
 
 // Lightweight deterministic ground-motion state; no rigid bodies required.
+// Headings run from +y toward +x. Lengths are metres, speeds metres a second, turn rates
+// radians a second.
 struct GroundSteering {
-    Coord heading = 0.0f;
-    Coord desired_heading = 0.0f;
-    Coord current_speed = 0.0f;
-    Coord acceleration = 5.0f;
-    Coord deceleration = 8.0f;
-    Coord turn_rate = 1.8f;
-    Coord turn_rate_at_speed = 1.0f;
-    Coord minimum_turn_radius = 8.0f;
-    Coord max_reverse_speed = 0.0f;
-    Coord reverse_preference_threshold = 2.2f;
-    Coord steering_response = 1.0f;
+    mow::sim::Angle heading;
+    mow::sim::Angle desired_heading;
+    Fixed current_speed;
+    Fixed acceleration = Fixed::from_int(5);
+    Fixed deceleration = Fixed::from_int(8);
+    Fixed turn_rate = mow::sim::fixed_ratio(18, 10);
+    Fixed turn_rate_at_speed = Fixed::one();
+    Fixed minimum_turn_radius = Fixed::from_int(8);
+    Fixed max_reverse_speed;
+    // A goal this far round or further from the way the unit faces is reversed to: the angle in
+    // radians, for the steering, and the same figure as a binary angle, for the cosine a unit
+    // making room tests its spots against. Both come straight from the unit data's number.
+    Fixed reverse_preference_threshold = mow::sim::fixed_ratio(11, 5);
+    mow::sim::Angle reverse_preference_angle = mow::sim::Angle::from_raw(0x59A2D537u);   // 2.2 rad
+    Fixed steering_response = Fixed::one();
     // Maximum low-speed yaw authority in radians/second. This permits bounded
     // maneuvering below the speed where a driving-radius-only limit is useful.
-    Coord maneuver_turn_rate = 0.0f;
+    Fixed maneuver_turn_rate;
     bool can_pivot_turn = false;
     // Half the hull length; separation keeps centres this far plus the
     // neighbour's radius apart.
-    Coord footprint_radius = 4.0f;
+    Fixed footprint_radius = Fixed::from_int(4);
     // Where the unit last finished a move. A moving unit whose destination is
     // the same spot may stop when it touches this unit (crowded arrival).
     bool has_settled_goal = false;
-    Coord settled_goal_x = 0.0f;
-    Coord settled_goal_y = 0.0f;
+    Fixed settled_goal_x;
+    Fixed settled_goal_y;
     // A stopped unit that was overlapped drives a short way to a free spot (a
     // real move order, so it turns and accelerates like any other drive). It
     // is yielding until it arrives, is given another order, or times out; for
@@ -85,15 +90,14 @@ struct GroundSteering {
     // it drives back, so a formation that a passing unit shouldered through
     // closes up again. Given up after kYieldReturnWaitTicks if never clear.
     bool yield_home_valid = false;
-    Coord yield_home_x = 0.0f;
-    Coord yield_home_y = 0.0f;
+    Fixed yield_home_x;
+    Fixed yield_home_y;
     uint16_t yield_home_wait = 0;
 };
 
 // Where every unit is, bucketed in square cells so "who is near here" never compares every unit with
-// every other. A position is held as Fixed and a cell is found by exact integer floor division, so
-// the cell a unit is in never depends on a rounding. (Units are still placed in Coord, as their
-// positions are.)
+// every other. A cell is found by exact integer floor division, so the cell a unit is in never
+// depends on a rounding.
 // Cells are an ordered map and units are looked up by id in a vector: nothing here iterates in an
 // order the standard library chooses. Every query returns ascending ids.
 class SpatialGrid {
@@ -114,9 +118,9 @@ public:
         count_ = 0;
     }
 
-    void insert(EntityId entity, Coord x, Coord y) {
+    void insert(EntityId entity, Fixed x, Fixed y) {
         remove(entity);
-        place(entity, to_fixed(x), to_fixed(y));
+        place(entity, x, y);
     }
 
     void remove(EntityId entity) {
@@ -127,8 +131,7 @@ public:
         --count_;
     }
 
-    void update(EntityId entity, Coord x, Coord y) {
-        const Fixed fx = to_fixed(x), fy = to_fixed(y);
+    void update(EntityId entity, Fixed fx, Fixed fy) {
         Slot* slot = slot_of(entity);
         if (slot && slot->cell == cell_key(fx, fy)) {
             slot->x = fx;

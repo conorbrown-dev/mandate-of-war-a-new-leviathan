@@ -1,6 +1,5 @@
 #pragma once
 
-#include "simulation/coord.hpp"
 #include "network/types.hpp"
 
 namespace rts {
@@ -26,7 +25,7 @@ public:
     // Start of every tick: pull what has arrived from the wire.
     virtual void receive_packets() = 0;
     // End of every tick: send, retransmit, compare checksums.
-    virtual void update(Coord delta_ms) = 0;
+    virtual void end_tick() = 0;
 
     virtual void reset() = 0;
     // The simulation is going away; drop every pointer to it.

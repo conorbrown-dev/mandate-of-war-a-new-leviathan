@@ -145,7 +145,7 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
         sim.step();
         for (const EntityId plane : wave) {
             auto* position = sim.component_manager().get_component<Position>(plane);
-            if (position) { position->x = 10.0f; position->y = 10.0f; }
+            if (position) { position->x = fx(10.0f); position->y = fx(10.0f); }
         }
     }
     auto heard = theater.heard(FactionId::ELITE_PRECISION);
@@ -175,9 +175,9 @@ TEST(radio_history_is_bounded) {
     for (size_t round = 0; round < Simulation::MAX_RADIO_EVENTS + 10; ++round) {
         production.assign_fuel_depot(kRadioDepot, INVALID_ENTITY, false);
         auto* position = sim.component_manager().get_component<Position>(theater.engineer);
-        position->x = 0.0f;
-        position->y = 0.0f;
-        sim.spatial_grid().update(theater.engineer, 0.0f, 0.0f);
+        position->x = fx(0.0f);
+        position->y = fx(0.0f);
+        sim.spatial_grid().update(theater.engineer, fx(0.0f), fx(0.0f));
         theater.capture();
     }
     const auto heard = theater.heard(FactionId::ELITE_PRECISION);

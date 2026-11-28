@@ -10,6 +10,7 @@
 #include "network/types.hpp"
 #include "discovery.hpp"
 #include "tcp_transport.hpp"
+#include "mow/sim/ticks.hpp"
 #include "simulation/network_port.hpp"
 
 namespace rts {
@@ -22,7 +23,9 @@ public:
     
     void set_simulation(Simulation* sim);
     
-    void update(float delta_ms) override;
+    void update(float delta_ms);
+    // The simulation's pump at the end of each of its ticks.
+    void end_tick() override { update(static_cast<float>(mow::sim::kTickMilliseconds)); }
     
     bool start_discovery_server(const std::string& server_name, const std::vector<uint8_t>& map_hash);
     bool start_discovery_client();

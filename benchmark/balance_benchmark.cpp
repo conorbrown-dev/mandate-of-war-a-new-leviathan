@@ -109,11 +109,12 @@ void order(Simulation& simulation, const std::vector<Fielded>& force, const std:
         for (const auto& enemy : enemies) {
             const auto* other = components.get_component<Position>(enemy.id);
             if (!other) continue;
-            const float distance = std::hypot(other->x - position->x, other->y - position->y);
+            const float distance = std::hypot(rts::to_coord(other->x) - rts::to_coord(position->x),
+                                              rts::to_coord(other->y) - rts::to_coord(position->y));
             if (distance < nearest) {
                 nearest = distance;
-                target_x = other->x;
-                target_y = other->y;
+                target_x = rts::to_coord(other->x);
+                target_y = rts::to_coord(other->y);
             }
         }
         // A unit stepping aside for a neighbour is not on an order: let it finish.

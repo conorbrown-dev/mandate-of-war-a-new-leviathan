@@ -123,15 +123,13 @@ FireSolution CombatManager::find_target(
             target_faction->faction_id != faction &&
             weapon_reaches(hits_ground, hits_air, is_air_target(component_manager, explicit_target)) &&
             engagement_altitude(explicit_target, component_manager) <= max_target_altitude) {
-            const Fixed dx = to_fixed(target_pos->x) - from_x;
-            const Fixed dy = to_fixed(target_pos->y) - from_y;
+            const Fixed dx = target_pos->x - from_x;
+            const Fixed dy = target_pos->y - from_y;
 
             if (motion::within(dx, dy, sight) && (!sight_check_ || sight_check_(faction, explicit_target))) {
-                // A target whose place is not a number is not shot at, nor is anything else instead.
-                if (!is_finite(target_pos->x) || !is_finite(target_pos->y)) return solution;
                 solution.target_id = explicit_target;
-                solution.aim_x = to_fixed(target_pos->x);
-                solution.aim_y = to_fixed(target_pos->y);
+                solution.aim_x = target_pos->x;
+                solution.aim_y = target_pos->y;
                 solution.projectile_speed = Fixed::zero();
                 solution.damage = Amount::zero();
                 solution.aoe_radius = Fixed::zero();
@@ -205,9 +203,8 @@ void CombatManager::build_target_index(const std::vector<EntityId>& entities, Co
         const auto* position = component_manager.get_component<Position>(entity_id);
         const auto* faction = component_manager.get_component<Faction>(entity_id);
         const auto* health = component_manager.get_component<Health>(entity_id);
-        if (!position || !faction || !health || health->is_dead ||
-            !is_finite(position->x) || !is_finite(position->y)) continue;
-        const Fixed x = to_fixed(position->x), y = to_fixed(position->y);
+        if (!position || !faction || !health || health->is_dead) continue;
+        const Fixed x = position->x, y = position->y;
         target_candidates_.push_back({entity_id, x, y, faction->faction_id,
                                       is_air_target(component_manager, entity_id),
                                       engagement_altitude(entity_id, component_manager)});
@@ -328,8 +325,7 @@ void CombatManager::resolve_fire(
         const auto* aircraft=component_manager.get_component<Aircraft>(entity_id);
         if(aircraft && aircraft->status!=Aircraft::Status::AIRBORNE) continue;
         if (weapon->cooldown_ticks == 0) {
-            // The unit's place, from the positions that are still single precision.
-            const Fixed at_x = to_fixed(pos->x), at_y = to_fixed(pos->y);
+            const Fixed at_x = pos->x, at_y = pos->y;
             const auto* own_data = component_manager.get_component<UnitData>(entity_id);
             FireSolution target = find_target(
                 at_x, at_y,
@@ -345,17 +341,13 @@ void CombatManager::resolve_fire(
                 // An aircraft in flight is too fast for that, so fire control
                 // leads it: the shot goes where it will be.
                 Fixed lead_x, lead_y;
-                bool placed = is_finite(pos->x) && is_finite(pos->y);
                 const auto* target_aircraft = component_manager.get_component<Aircraft>(target.target_id);
                 if (target_aircraft && target_aircraft->status == Aircraft::Status::AIRBORNE) {
                     if (const auto* target_velocity = component_manager.get_component<Velocity>(target.target_id)) {
-                        lead_x = to_fixed(target_velocity->x);
-                        lead_y = to_fixed(target_velocity->y);
-                        placed = placed && is_finite(target_velocity->x) && is_finite(target_velocity->y);
+                        lead_x = target_velocity->x;
+                        lead_y = target_velocity->y;
                     }
                 }
-                // Nothing is fired from, or led by, a number that is not one.
-                if (!placed) continue;
                 FireSolution fire = calculate_fire_solution(
                     at_x, at_y,
                     target.aim_x, target.aim_y,

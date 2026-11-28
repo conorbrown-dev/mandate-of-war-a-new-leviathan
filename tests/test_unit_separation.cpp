@@ -115,7 +115,7 @@ TEST(separation_never_pushes_units_into_blocked_cells) {
         s.step();
         for (const auto id : ids) {
             const auto& nav = s.pathfinding();
-            expect(nav.is_walkable(nav.to_grid_x(grid_query(fl(s.get_unit_x(id)))), nav.to_grid_y(grid_query(fl(s.get_unit_y(id))))),
+            expect(nav.is_walkable(nav.to_grid_x(fx_floor(fl(s.get_unit_x(id)))), nav.to_grid_y(fx_floor(fl(s.get_unit_y(id))))),
                    "separation pushed a unit into a blocked cell");
         }
     }
@@ -151,7 +151,7 @@ struct StepWatcher {
         if (length < 0.05f) return;
         path += length;
         const auto* steering = s.component_manager().get_component<GroundSteering>(id);
-        const float along = std::abs(dx * std::sin(steering->heading) + dy * std::cos(steering->heading));
+        const float along = std::abs(dx * std::sin(fl(steering->heading)) + dy * std::cos(fl(steering->heading)));
         if (std::sqrt(std::max(0.0f, length * length - along * along)) > 0.5f * length) ++slide_steps;
     }
 };

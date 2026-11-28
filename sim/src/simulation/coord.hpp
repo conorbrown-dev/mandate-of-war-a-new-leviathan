@@ -23,11 +23,6 @@ using Coord = float;
 using Fixed = mow::sim::Fixed;
 using Amount = mow::sim::Amount;
 
-// One tick as the legacy arithmetic writes it: 50 ms and 0.05 s. Rules take no time delta; a call
-// is one tick. (S24 replaces these with per-tick amounts.)
-inline constexpr Coord kTickMs = static_cast<Coord>(mow::sim::kTickMilliseconds);
-inline constexpr Coord kTickSeconds = kTickMs / 1000;   // the whole number becomes the same Coord
-
 // True for a number that is neither infinite nor NaN (inf - inf and NaN - NaN are not zero).
 inline bool is_finite(Coord value) { return value - value == 0; }
 
@@ -56,10 +51,6 @@ inline Fixed to_fixed_floor(Coord value) {
     return Fixed::from_raw(raw);
 }
 inline Fixed to_fixed_ceil(Coord value) { return -to_fixed_floor(-value); }
-
-// A position still in Coord, as the navigation grid is asked about it: rounded down, so that it
-// never crosses a cell edge. One that is not a number is off every map (to_fixed would call it 0).
-inline Fixed grid_query(Coord value) { return value == value ? to_fixed_floor(value) : Fixed::max(); }
 
 // Fixed to Coord: the nearest representable value (a conversion and an exact division by 2^16).
 inline Coord to_coord(Fixed value) {

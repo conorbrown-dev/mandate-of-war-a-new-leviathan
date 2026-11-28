@@ -142,7 +142,7 @@ std::string run_shipment(Theater& theater, EntityId post, float destination_x, f
         if (!shipment) break;
         verify(eta_total(*shipment) == total, "the whole trip's estimate does not change");
         const Position& at = *simulation.component_manager().get_component<Position>(shipment->transport);
-        const std::uint32_t old = old_left(old_length(at.x, at.y, destination_x, destination_y));
+        const std::uint32_t old = old_left(old_length(fl(at.x), fl(at.y), destination_x, destination_y));
         verify(eta_left(*shipment) == old, "on tick " + std::to_string(tick) + " the estimate is " +
                std::to_string(eta_left(*shipment)) + " for " + std::to_string(old));
         trail.add(eta_left(*shipment));

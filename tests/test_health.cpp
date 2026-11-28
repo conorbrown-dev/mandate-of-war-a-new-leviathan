@@ -16,7 +16,7 @@ TEST(unit_health_manager_initializes_health) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{50.0f, 100.0f, false});
+    cm.add_component<Health>(entity.id, Health{rts::to_amount(50.0f), rts::to_amount(100.0f), false});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
@@ -37,7 +37,7 @@ TEST(unit_health_applies_damage) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{100.0f, 100.0f, false});
+    cm.add_component<Health>(entity.id, Health{rts::to_amount(100.0f), rts::to_amount(100.0f), false});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
@@ -57,7 +57,7 @@ TEST(unit_health_detects_death) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{0.0f, 100.0f});
+    cm.add_component<Health>(entity.id, Health{rts::to_amount(0.0f), rts::to_amount(100.0f)});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {
@@ -75,7 +75,7 @@ TEST(unit_health_restores_health) {
     EntityManager em;
     
     auto entity = em.create_entity();
-    cm.add_component<Health>(entity.id, Health{50.0f, 100.0f, false});
+    cm.add_component<Health>(entity.id, Health{rts::to_amount(50.0f), rts::to_amount(100.0f), false});
     
     auto* health = cm.get_component<Health>(entity.id);
     if (!health) {

@@ -47,10 +47,10 @@ TEST(scenario_airbase_on_each_landmass) {
     simulation.logistics_manager().add_airbase(101, airbase2);
 
     if (!simulation.logistics_manager().find_nearest_recovery_facility(
-            landmass_width / 2.0f, land_y, RecoveryFacility::Type::AIRBASE))
+            fx(landmass_width / 2.0f), fx(land_y), RecoveryFacility::Type::AIRBASE))
         throw std::runtime_error("scenario_airbase_on_each_landmass_land1");
     if (!simulation.logistics_manager().find_nearest_recovery_facility(
-            ocean_midpoint + landmass_width / 2.0f, land_y, RecoveryFacility::Type::AIRBASE))
+            fx(ocean_midpoint + landmass_width / 2.0f), fx(land_y), RecoveryFacility::Type::AIRBASE))
         throw std::runtime_error("scenario_airbase_on_each_landmass_land2");
 }
 
@@ -62,7 +62,7 @@ TEST(scenario_normal_fighter_cannot_safely_cross_alone) {
     const float mid_ocean = ocean_width / 2.0f;
 
     const Entity fighter = simulation.create_unit(fx(0.0f), fx(0.0f));
-    simulation.logistics_manager().add_aircraft(fighter.id, 0.0f, 0.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(fighter.id, fx(0.0f), fx(0.0f), to_amount(100.0f));
     
     auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter.id);
     if (!fighter_aircraft)
@@ -78,8 +78,8 @@ TEST(scenario_normal_fighter_cannot_safely_cross_alone) {
     fighter_aircraft->max_airborne_ticks = 100;
     fighter_aircraft->status = Aircraft::Status::AIRBORNE;
     fighter_aircraft->type = Aircraft::Type::CONVENTIONAL;
-    fighter_aircraft->x = mid_ocean;
-    fighter_aircraft->y = 0.0f;
+    fighter_aircraft->x = fx(mid_ocean);
+    fighter_aircraft->y = fx(0.0f);
 
     const SafeReturnEstimate estimate = simulation.logistics_manager().estimate_safe_return(
         fighter.id, simulation.pathfinding());
@@ -112,7 +112,7 @@ TEST(scenario_t1_carrier_enables_staged_crossing) {
 
     const Entity fighter1 = simulation.create_unit(fx(carrier_x - 100.0f), fx(0.0f));
     std::cerr << "fighter1.id=" << fighter1.id << "\n";
-    simulation.logistics_manager().add_aircraft(fighter1.id, carrier_x - 100.0f, 0.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(fighter1.id, fx(carrier_x - 100.0f), fx(0.0f), to_amount(100.0f));
     auto* fighter1_aircraft = simulation.component_manager().get_component<Aircraft>(fighter1.id);
     if (!fighter1_aircraft)
         throw std::runtime_error("scenario_t1_carrier_enables_staged_crossing_fighter1");
@@ -127,16 +127,16 @@ TEST(scenario_t1_carrier_enables_staged_crossing) {
 
     auto* aircraft = simulation.component_manager().get_component<Aircraft>(fighter1.id);
     auto* facility = simulation.component_manager().get_component<RecoveryFacility>(200);
-    std::cerr << "PRE-EMBARK: x=" << aircraft->x << ", y=" << aircraft->y << ", carrier=" << to_coord(carrier.x) << "," << to_coord(carrier.y) << "\n";
+    std::cerr << "PRE-EMBARK: x=" << fl(aircraft->x) << ", y=" << fl(aircraft->y) << ", carrier=" << to_coord(carrier.x) << "," << to_coord(carrier.y) << "\n";
     std::cerr << "EMBARK RESULT: " << simulation.logistics_manager().embark_aircraft(fighter1.id, 200) << "\n";
-    std::cerr << "AFTER EMBARK: x=" << aircraft->x << ", y=" << aircraft->y << "\n";
+    std::cerr << "AFTER EMBARK: x=" << fl(aircraft->x) << ", y=" << fl(aircraft->y) << "\n";
 
     std::cerr << "PRE-TAKEOFF INFO: fuel=" << to_coord(aircraft->fuel) << "/" << to_coord(aircraft->max_fuel)
               << ", mat=" << to_coord(aircraft->material) << "/" << to_coord(aircraft->max_material)
               << ", ammo=" << to_coord(aircraft->ammunition) << "/" << to_coord(aircraft->max_ammunition)
               << ", status=" << (int)aircraft->status
               << ", type=" << (int)aircraft->type
-              << ", pos=(" << aircraft->x << "," << aircraft->y << ")\n";
+              << ", pos=(" << fl(aircraft->x) << "," << fl(aircraft->y) << ")\n";
     std::cerr << "FACILITY INFO: pos=(" << to_coord(facility->x) << "," << to_coord(facility->y) << "), max_dist=" << to_coord(facility->max_recovery_distance) << "\n";
     std::cerr << "CARRIER INFO: pos=(" << to_coord(carrier.x) << "," << to_coord(carrier.y) << ")\n";
     if (!simulation.logistics_manager().queue_aircraft_for_takeoff(fighter1.id, 200))
@@ -154,21 +154,21 @@ TEST(scenario_t1_carrier_enables_staged_crossing) {
     if (fighter1_aircraft->status != Aircraft::Status::AIRBORNE)
         throw std::runtime_error("scenario_t1_carrier_enables_staged_crossing_airborne");
 
-    fighter1_aircraft->x = to_coord(carrier.x);
-    fighter1_aircraft->y = to_coord(carrier.y);
+    fighter1_aircraft->x = carrier.x;
+    fighter1_aircraft->y = carrier.y;
     fighter1_aircraft->fuel = to_amount(50.0f);
     if (!simulation.logistics_manager().order_aircraft_return(fighter1.id, 200)) {
         std::cerr << "RETURN ORDER FAIL: status=" << (int)fighter1_aircraft->status << "\n";
         throw std::runtime_error("scenario_t1_carrier_enables_staged_crossing_return");
     }
     auto* fighter1_before_landing = simulation.component_manager().get_component<Aircraft>(fighter1.id);
-    std::cerr << "BEFORE LANDING: status=" << (int)fighter1_before_landing->status << ", pos=(" << fighter1_before_landing->x << "," << fighter1_before_landing->y << ")\n";
+    std::cerr << "BEFORE LANDING: status=" << (int)fighter1_before_landing->status << ", pos=(" << fl(fighter1_before_landing->x) << "," << fl(fighter1_before_landing->y) << ")\n";
     if (!simulation.logistics_manager().queue_aircraft_for_landing(fighter1.id, 200)) {
         std::cerr << "LANDED QUEUE FAIL: status=" << (int)fighter1_before_landing->status << "\n";
         throw std::runtime_error("scenario_t1_carrier_enables_staged_crossing_landing_queue");
     }
     auto* fighter1_after_queue = simulation.component_manager().get_component<Aircraft>(fighter1.id);
-    std::cerr << "AFTER QUEUE: status=" << (int)fighter1_after_queue->status << ", pos=(" << fighter1_after_queue->x << "," << fighter1_after_queue->y << "), fuel=" << to_coord(fighter1_after_queue->fuel) << "\n";
+    std::cerr << "AFTER QUEUE: status=" << (int)fighter1_after_queue->status << ", pos=(" << fl(fighter1_after_queue->x) << "," << fl(fighter1_after_queue->y) << "), fuel=" << to_coord(fighter1_after_queue->fuel) << "\n";
     for (int i = 0; i < 33; i++) {
         std::cerr << "=== Before update i=" << i << " ===\n";
         simulation.step();
@@ -209,7 +209,7 @@ TEST(scenario_fighter_refuel_recover_on_carrier) {
     simulation.logistics_manager().add_carrier(210, carrier);
 
     const Entity fighter = simulation.create_unit(fx(-50.0f), fx(0.0f));
-    simulation.logistics_manager().add_aircraft(fighter.id, -50.0f, 0.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(fighter.id, fx(-50.0f), fx(0.0f), to_amount(100.0f));
     auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter.id);
     if (!fighter_aircraft)
         throw std::runtime_error("scenario_fighter_refuel_recover_on_carrier_create");
@@ -287,7 +287,7 @@ TEST(scenario_conventional_aircraft_requires_runway_deck_recovery) {
     simulation.start();
 
     const Entity fighter = simulation.create_unit(fx(0.0f), fx(0.0f));
-    simulation.logistics_manager().add_aircraft(fighter.id, 0.0f, 0.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(fighter.id, fx(0.0f), fx(0.0f), to_amount(100.0f));
     auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter.id);
     if (!fighter_aircraft)
         throw std::runtime_error("scenario_conventional_aircraft_requires_runway_create");
@@ -306,7 +306,7 @@ TEST(scenario_vtol_does_not_require_runway) {
     simulation.start();
 
     const Entity vtol = simulation.create_unit(fx(100.0f), fx(0.0f));
-    simulation.logistics_manager().add_aircraft(vtol.id, 100.0f, 0.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(vtol.id, fx(100.0f), fx(0.0f), to_amount(100.0f));
     auto* vtol_aircraft = simulation.component_manager().get_component<Aircraft>(vtol.id);
     if (!vtol_aircraft)
         throw std::runtime_error("scenario_vtol_does_not_require_runway_create");
@@ -331,7 +331,7 @@ TEST(scenario_overextended_conventional_aircraft_crashes) {
     simulation.start();
 
     const Entity aircraft = simulation.create_unit(fx(1000.0f), fx(0.0f));
-    simulation.logistics_manager().add_aircraft(aircraft.id, 1000.0f, 0.0f, to_amount(1.0f));
+    simulation.logistics_manager().add_aircraft(aircraft.id, fx(1000.0f), fx(0.0f), to_amount(1.0f));
     auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft.id);
     if (!aircraft_ptr)
         throw std::runtime_error("scenario_overextended_conventional_aircraft_crashes_create");
@@ -361,7 +361,7 @@ TEST(scenario_destroyer_has_finite_endurance) {
     simulation.start();
 
     const Entity vessel = simulation.create_unit(fx(0.0f), fx(0.0f));
-    simulation.logistics_manager().add_naval_vessel(vessel.id, 0.0f, 0.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_naval_vessel(vessel.id, fx(0.0f), fx(0.0f), to_amount(100.0f));
     auto* vessel_ptr = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_ptr)
         throw std::runtime_error("scenario_destroyer_has_finite_endurance_create");
@@ -380,7 +380,7 @@ TEST(scenario_destroyer_becomes_stranded_when_depleted) {
     simulation.start();
 
     const Entity vessel = simulation.create_unit(fx(0.0f), fx(0.0f));
-    simulation.logistics_manager().add_naval_vessel(vessel.id, 0.0f, 0.0f, to_amount(50.0f));
+    simulation.logistics_manager().add_naval_vessel(vessel.id, fx(0.0f), fx(0.0f), to_amount(50.0f));
     auto* vessel_ptr = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_ptr)
         throw std::runtime_error("scenario_destroyer_becomes_stranded_create");
@@ -399,7 +399,7 @@ TEST(scenario_naval_base_restores_it) {
     simulation.start();
 
     const Entity vessel = simulation.create_unit(fx(0.0f), fx(0.0f));
-    simulation.logistics_manager().add_naval_vessel(vessel.id, 0.0f, 0.0f, to_amount(10.0f));
+    simulation.logistics_manager().add_naval_vessel(vessel.id, fx(0.0f), fx(0.0f), to_amount(10.0f));
     auto* vessel_ptr = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_ptr)
         throw std::runtime_error("scenario_naval_base_restores_it_create");
@@ -459,7 +459,7 @@ TEST(scenario_complete_logistics_test_map) {
     simulation.logistics_manager().add_naval_base(300, to_fixed(100.0f), to_fixed(land_y + 200.0f), to_fixed(500.0f));
 
     Entity fighter1 = simulation.create_unit(fx(1500.0f), fx(land_y));
-    simulation.logistics_manager().add_aircraft(fighter1.id, 1500.0f, land_y, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(fighter1.id, fx(1500.0f), fx(land_y), to_amount(100.0f));
     auto* fighter1_aircraft = simulation.component_manager().get_component<Aircraft>(fighter1.id);
     if (!fighter1_aircraft)
         throw std::runtime_error("scenario_complete_logistics_test_map_fighter1");
@@ -473,7 +473,7 @@ TEST(scenario_complete_logistics_test_map) {
     fighter1_aircraft->max_ammunition = to_amount(10.0f);
 
     Entity fighter2 = simulation.create_unit(fx(1500.0f), fx(land_y));
-    simulation.logistics_manager().add_aircraft(fighter2.id, 1500.0f, land_y, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(fighter2.id, fx(1500.0f), fx(land_y), to_amount(100.0f));
     auto* fighter2_aircraft = simulation.component_manager().get_component<Aircraft>(fighter2.id);
     if (!fighter2_aircraft)
         throw std::runtime_error("scenario_complete_logistics_test_map_fighter2");
@@ -487,7 +487,7 @@ TEST(scenario_complete_logistics_test_map) {
     fighter2_aircraft->max_ammunition = to_amount(10.0f);
 
     Entity vtol = simulation.create_unit(fx(1500.0f), fx(land_y + 100.0f));
-    simulation.logistics_manager().add_aircraft(vtol.id, 1500.0f, land_y + 100.0f, to_amount(100.0f));
+    simulation.logistics_manager().add_aircraft(vtol.id, fx(1500.0f), fx(land_y + 100.0f), to_amount(100.0f));
     auto* vtol_aircraft = simulation.component_manager().get_component<Aircraft>(vtol.id);
     if (!vtol_aircraft)
         throw std::runtime_error("scenario_complete_logistics_test_map_vtol");
@@ -499,7 +499,7 @@ TEST(scenario_complete_logistics_test_map) {
     vtol_aircraft->max_material = to_amount(10.0f);
 
     Entity destroyer = simulation.create_unit(fx(1500.0f), fx(land_y + 300.0f));
-    simulation.logistics_manager().add_naval_vessel(destroyer.id, 1500.0f, land_y + 300.0f, to_amount(500.0f));
+    simulation.logistics_manager().add_naval_vessel(destroyer.id, fx(1500.0f), fx(land_y + 300.0f), to_amount(500.0f));
     auto* destroyer_ptr = simulation.component_manager().get_component<NavalVessel>(destroyer.id);
     if (!destroyer_ptr)
         throw std::runtime_error("scenario_complete_logistics_test_map_destroyer");
@@ -509,7 +509,7 @@ TEST(scenario_complete_logistics_test_map) {
     const float initial_destroyer_fuel = to_coord(destroyer_ptr->fuel);
 
     Entity recon = simulation.create_unit(fx(1500.0f), fx(land_y + 400.0f));
-    simulation.logistics_manager().add_aircraft(recon.id, 1500.0f, land_y + 400.0f, to_amount(200.0f));
+    simulation.logistics_manager().add_aircraft(recon.id, fx(1500.0f), fx(land_y + 400.0f), to_amount(200.0f));
     auto* recon_aircraft = simulation.component_manager().get_component<Aircraft>(recon.id);
     if (!recon_aircraft)
         throw std::runtime_error("scenario_complete_logistics_test_map_recon");
@@ -531,8 +531,8 @@ TEST(scenario_complete_logistics_test_map) {
     }
     if (fighter1_aircraft->status != Aircraft::Status::AIRBORNE)
         throw std::runtime_error("scenario_complete_logistics_test_map_fighter1_airborne");
-    fighter1_aircraft->x = ocean_width;
-    fighter1_aircraft->y = land_y;
+    fighter1_aircraft->x = fx(ocean_width);
+    fighter1_aircraft->y = fx(land_y);
 
     if (!simulation.logistics_manager().embark_aircraft(fighter2.id, 200))
         throw std::runtime_error("scenario_complete_logistics_test_map_fighter2_embark");
@@ -541,8 +541,8 @@ TEST(scenario_complete_logistics_test_map) {
         vtol_aircraft->status != Aircraft::Status::AIRBORNE)
         throw std::runtime_error("scenario_complete_logistics_test_map_vtol_launch");
 
-    vtol_aircraft->x = ocean_width;
-    vtol_aircraft->y = land_y;
+    vtol_aircraft->x = fx(ocean_width);
+    vtol_aircraft->y = fx(land_y);
     vtol_aircraft->fuel = to_amount(50.0f);
 
     if (!simulation.logistics_manager().land_vtol(vtol.id) ||
@@ -562,8 +562,8 @@ TEST(scenario_complete_logistics_test_map) {
     if (!destroyer_after || destroyer_after->is_stranded)
         throw std::runtime_error("scenario_complete_logistics_test_map_destroyer_resupplied");
 
-    recon_aircraft->x = 100.0f;
-    recon_aircraft->y = land_y;
+    recon_aircraft->x = fx(100.0f);
+    recon_aircraft->y = fx(land_y);
     if (!simulation.logistics_manager().queue_aircraft_for_takeoff(recon.id, 100))
         throw std::runtime_error("scenario_complete_logistics_test_map_recon_takeoff");
     for (int tick = 0; tick < 21; ++tick) {
@@ -575,8 +575,8 @@ TEST(scenario_complete_logistics_test_map) {
     if (recon_aircraft->status != Aircraft::Status::AIRBORNE)
         throw std::runtime_error("scenario_complete_logistics_test_map_recon_airborne");
 
-    recon_aircraft->x = ocean_width;
-    recon_aircraft->y = land_y;
+    recon_aircraft->x = fx(ocean_width);
+    recon_aircraft->y = fx(land_y);
     simulation.logistics_manager().update_intelligence(recon.id, to_fixed(1500.0f), to_fixed(land_y), 2000);
 
      simulation.destroy_unit(recon.id);
@@ -609,7 +609,7 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
      simulation.logistics_manager().add_airbase(100, airbase1);
 
      const Entity recon = simulation.create_unit(fx(100.0f), fx(land_y));
-     simulation.logistics_manager().add_aircraft(recon.id, 100.0f, land_y, to_amount(200.0f));
+     simulation.logistics_manager().add_aircraft(recon.id, fx(100.0f), fx(land_y), to_amount(200.0f));
      auto* recon_aircraft = simulation.component_manager().get_component<Aircraft>(recon.id);
      if (!recon_aircraft)
          throw std::runtime_error("scenario_t3_recon_aircraft_crosses_theater_and_returns_create");
@@ -631,10 +631,10 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
      if (recon_aircraft->status != Aircraft::Status::AIRBORNE)
          throw std::runtime_error("scenario_t3_recon_aircraft_crosses_theater_and_returns_airborne");
 
-     recon_aircraft->x = ocean_width;
-     recon_aircraft->y = land_y;
+     recon_aircraft->x = fx(ocean_width);
+     recon_aircraft->y = fx(land_y);
 
-     std::cerr << "Before return: recon at (" << recon_aircraft->x << ", " << recon_aircraft->y 
+     std::cerr << "Before return: recon at (" << fl(recon_aircraft->x) << ", " << fl(recon_aircraft->y) 
                << "), airbase at (" << to_coord(airbase1.x) << ", " << to_coord(airbase1.y) << ")\n";
 
      if (!simulation.logistics_manager().order_aircraft_return(recon.id, 100)) {
@@ -642,9 +642,9 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
          throw std::runtime_error("scenario_t3_recon_aircraft_crosses_theater_and_returns_return");
      }
 
-     recon_aircraft->x = to_coord(airbase1.x) + 400.0f;
-     recon_aircraft->y = to_coord(airbase1.y);
-     std::cerr << "Recon moved near airbase: (" << recon_aircraft->x << ", " << recon_aircraft->y << ")\n";
+     recon_aircraft->x = fx(to_coord(airbase1.x) + 400.0f);
+     recon_aircraft->y = airbase1.y;
+     std::cerr << "Recon moved near airbase: (" << fl(recon_aircraft->x) << ", " << fl(recon_aircraft->y) << ")\n";
 
      if (!simulation.logistics_manager().queue_aircraft_for_landing(recon.id, 100)) {
          std::cerr << "queue_aircraft_for_landing failed\n";
@@ -654,7 +654,7 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
       for (int tick = 0; tick < 33; ++tick) {
           simulation.step();
       }
-      std::cerr << "After updates: recon at (" << recon_aircraft->x << ", " << recon_aircraft->y << "), status="<<(int)recon_aircraft->status
+      std::cerr << "After updates: recon at (" << fl(recon_aircraft->x) << ", " << fl(recon_aircraft->y) << "), status="<<(int)recon_aircraft->status
                 << ", target_base=" << recon_aircraft->target_base << ", fuel=" << to_coord(recon_aircraft->fuel) << ", material=" << to_coord(recon_aircraft->material) << "\n";
       if (recon_aircraft->status != Aircraft::Status::ON_GROUND)
           throw std::runtime_error("scenario_t3_recon_aircraft_crosses_theater_and_returns_landed");

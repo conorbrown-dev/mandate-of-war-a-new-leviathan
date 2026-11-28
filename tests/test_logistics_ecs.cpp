@@ -44,8 +44,8 @@ TEST(aircraft_component_registration) {
     EntityId aircraft_id = 2;
     
     Aircraft aircraft{};
-    aircraft.x = 150.0f;
-    aircraft.y = 250.0f;
+    aircraft.x = fx(150.0f);
+    aircraft.y = fx(250.0f);
     aircraft.fuel = to_amount(80.0f);
     aircraft.status = Aircraft::Status::AIRBORNE;
     component_manager.add_component<Aircraft>(aircraft_id, aircraft);
@@ -81,8 +81,8 @@ TEST(naval_vessel_component_registration) {
     EntityId naval_vessel_id = 4;
     
     NavalVessel vessel{};
-    vessel.x = 350.0f;
-    vessel.y = 450.0f;
+    vessel.x = fx(350.0f);
+    vessel.y = fx(450.0f);
     vessel.fuel = to_amount(400.0f);
     component_manager.add_component<NavalVessel>(naval_vessel_id, vessel);
     
@@ -310,7 +310,7 @@ TEST(recovery_facility_supports_air_and_naval_capabilities) {
     const auto* facility = component_manager.get_component<RecoveryFacility>(90);
     if (!facility || !facility->supports(RecoveryFacility::Type::AIRBASE) ||
         !facility->supports(RecoveryFacility::Type::NAVAL_BASE) ||
-        manager.find_nearest_recovery_facility(10.0f, 20.0f, RecoveryFacility::Type::NAVAL_BASE) != 90) {
+        manager.find_nearest_recovery_facility(fx(10.0f), fx(20.0f), RecoveryFacility::Type::NAVAL_BASE) != 90) {
         throw std::runtime_error("recovery_facility_missing_combined_capabilities");
     }
 }
@@ -372,8 +372,8 @@ TEST(fixed_wing_airbase_lifecycle) {
     manager.add_airbase(airbase_id, airbase);
 
     Aircraft aircraft{};
-    aircraft.x = to_coord(airbase.x);
-    aircraft.y = to_coord(airbase.y);
+    aircraft.x = airbase.x;
+    aircraft.y = airbase.y;
     aircraft.fuel = to_amount(100.0f);
     aircraft.max_fuel = to_amount(100.0f);
     aircraft.fuel_consumption_rate = to_amount(1.0f);
@@ -415,12 +415,12 @@ TEST(fixed_wing_airbase_lifecycle) {
         aircraft_ptr->status != Aircraft::Status::RETURNING)
         throw std::runtime_error("aircraft_return_order_failed");
 
-    aircraft_ptr->x = 1000.0f;
-    aircraft_ptr->y = 1000.0f;
+    aircraft_ptr->x = fx(1000.0f);
+    aircraft_ptr->y = fx(1000.0f);
     if (manager.queue_aircraft_for_landing(aircraft_id, airbase_id))
         throw std::runtime_error("out_of_range_aircraft_entered_landing_queue");
-    aircraft_ptr->x = 110.0f;
-    aircraft_ptr->y = 200.0f;
+    aircraft_ptr->x = fx(110.0f);
+    aircraft_ptr->y = fx(200.0f);
     if (!manager.queue_aircraft_for_landing(aircraft_id, airbase_id) ||
         aircraft_ptr->status != Aircraft::Status::QUEUED_FOR_LANDING)
         throw std::runtime_error("aircraft_landing_queue_failed");
@@ -430,7 +430,7 @@ TEST(fixed_wing_airbase_lifecycle) {
         throw std::runtime_error("landing_did_not_start");
     for_ms(1000, [&] { manager.update_all(); });
     if (aircraft_ptr->status != Aircraft::Status::RECOVERING ||
-        aircraft_ptr->x != to_coord(airbase.x) || aircraft_ptr->y != to_coord(airbase.y))
+        aircraft_ptr->x != fx(to_coord(airbase.x)) || aircraft_ptr->y != fx(to_coord(airbase.y)))
         throw std::runtime_error("landing_did_not_enter_recovery");
 
     const Amount fuel_before_service = aircraft_ptr->fuel;
@@ -503,8 +503,8 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     manager.add_carrier(41, carrier);
 
     Aircraft aircraft{};
-    aircraft.x = 0.0f;
-    aircraft.y = 0.0f;
+    aircraft.x = fx(0.0f);
+    aircraft.y = fx(0.0f);
     aircraft.fuel = to_amount(10.0f);
     aircraft.max_fuel = to_amount(10.0f);
     aircraft.fuel_consumption_rate = to_amount(2.0f);
@@ -535,7 +535,7 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
         throw std::runtime_error("cached_safe_return_did_not_recheck_reserves");
 
     aircraft_ptr->fuel = to_amount(10.0f);
-    aircraft_ptr->x = 10.0f;
+    aircraft_ptr->x = fx(10.0f);
     const SafeReturnEstimate nearby_cached = manager.estimate_safe_return(42, pathfinding);
     if (!nearby_cached.safe || manager.safe_return_cache_hits() != 2)
         throw std::runtime_error("nearby_safe_return_cache_missed");
@@ -547,7 +547,7 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
         throw std::runtime_error("facility_move_did_not_invalidate_safe_return_cache");
 
     const size_t lookup_hits_before = manager.facility_lookup_cache_hits();
-    if (manager.find_nearest_recovery_facility(11.0f, 0.0f, RecoveryFacility::Type::AIRBASE) != 40 ||
+    if (manager.find_nearest_recovery_facility(fx(11.0f), fx(0.0f), RecoveryFacility::Type::AIRBASE) != 40 ||
         manager.facility_lookup_cache_hits() != lookup_hits_before + 1)
         throw std::runtime_error("facility_sector_lookup_cache_missed");
 }
@@ -564,8 +564,8 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
 
     const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
-    aircraft.x = 0.0f;
-    aircraft.y = 0.0f;
+    aircraft.x = fx(0.0f);
+    aircraft.y = fx(0.0f);
     aircraft.fuel = to_amount(20.0f);
     aircraft.max_fuel = to_amount(20.0f);
     aircraft.fuel_consumption_rate = to_amount(2.0f);
@@ -615,9 +615,9 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
 
     const auto* position = simulation.component_manager().get_component<Position>(carrier_entity.id);
     const auto* facility = simulation.component_manager().get_component<RecoveryFacility>(carrier_entity.id);
-    if (!position || !facility || position->x <= 0.0f ||
-        std::abs(position->x - to_coord(facility->x)) > 0.0001f ||
-        std::abs(position->y - to_coord(facility->y)) > 0.0001f) {
+    if (!position || !facility || position->x <= Fixed::zero() ||
+        std::abs(fl(position->x - facility->x)) > 0.0001f ||
+        std::abs(fl(position->y - facility->y)) > 0.0001f) {
         throw std::runtime_error("moving_carrier_recovery_position_desynchronized");
     }
 }
@@ -656,8 +656,8 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
 
     const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
-    aircraft.x = 0.0f;
-    aircraft.y = 0.0f;
+    aircraft.x = fx(0.0f);
+    aircraft.y = fx(0.0f);
     aircraft.fuel = to_amount(0.05f);
     aircraft.max_fuel = to_amount(1.0f);
     aircraft.fuel_consumption_rate = to_amount(2.0f);
@@ -799,8 +799,8 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     manager.add_carrier(carrier_id, carrier);
 
     Aircraft first{};
-    first.x = to_coord(carrier.x);
-    first.y = to_coord(carrier.y);
+    first.x = carrier.x;
+    first.y = carrier.y;
     first.fuel = to_amount(100.0f);
     first.max_fuel = to_amount(100.0f);
     first.fuel_consumption_rate = to_amount(1.0f);
@@ -816,7 +816,7 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     first.target_base = INVALID_ENTITY;
     first.queue_slot = -1;
     component_manager.add_component<Aircraft>(first_aircraft_id, first);
-    component_manager.add_component<Position>(first_aircraft_id, {first.x, first.y, 0.0f});
+    component_manager.add_component<Position>(first_aircraft_id, {first.x, first.y, Fixed::zero()});
 
     Aircraft second = first;
     second.status = Aircraft::Status::AIRBORNE;
@@ -840,8 +840,8 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
         throw std::runtime_error("carrier_move_failed");
     auto* first_ptr = component_manager.get_component<Aircraft>(first_aircraft_id);
     auto* first_position = component_manager.get_component<Position>(first_aircraft_id);
-    if (!first_ptr || !first_position || first_ptr->x != 120.0f || first_ptr->y != 220.0f ||
-        first_position->x != 120.0f || first_position->y != 220.0f)
+    if (!first_ptr || !first_position || first_ptr->x != fx(120.0f) || first_ptr->y != fx(220.0f) ||
+        first_position->x != fx(120.0f) || first_position->y != fx(220.0f))
         throw std::runtime_error("embarked_aircraft_did_not_follow_carrier");
 
     if (!manager.queue_aircraft_for_takeoff(first_aircraft_id, carrier_id) ||
@@ -859,12 +859,12 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     first_ptr->fuel = to_amount(20.0f);
     first_ptr->material = to_amount(0.0f);
     first_ptr->ammunition = to_amount(0.0f);
-    first_ptr->x = to_coord(carrier_ptr->x);
-    first_ptr->y = to_coord(carrier_ptr->y);
+    first_ptr->x = carrier_ptr->x;
+    first_ptr->y = carrier_ptr->y;
     auto* second_ptr = component_manager.get_component<Aircraft>(second_aircraft_id);
     second_ptr->status = Aircraft::Status::AIRBORNE;
-    second_ptr->x = to_coord(carrier_ptr->x);
-    second_ptr->y = to_coord(carrier_ptr->y);
+    second_ptr->x = carrier_ptr->x;
+    second_ptr->y = carrier_ptr->y;
 
     if (!manager.order_aircraft_return(first_aircraft_id, carrier_id) ||
         !manager.queue_aircraft_for_landing(first_aircraft_id, carrier_id) ||

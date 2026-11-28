@@ -23,44 +23,26 @@ src/data/json_parser.hpp | double | 3 | legacy, not yet converted (game rules us
 src/data/json_parser.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/data/json_parser.hpp | unordered_ | 3 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
 src/ecs/component_manager.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
-src/ecs/components/aircraft.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/ecs/components/factions.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
 src/ecs/components/factions.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S25
 src/ecs/components/factions.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.cpp | include:<unordered_set> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.cpp | unordered_ | 15 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/ecs/components/factions.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
 src/ecs/components/factions.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.hpp | unordered_ | 4 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/ecs/components/naval_vessel.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/network/portable_snapshot.cpp | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/types.hpp | float | 9 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/types.hpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S24
-src/spatial/spatial_grid.hpp | float | 27 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S15
 src/util/host_io.cpp | include:<cstdio> | 1 | legacy, not yet converted (no file or console I/O in the simulation) | S25
-src/util/state_io.hpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
-src/util/state_io.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
-src/logistics/logistics.cpp | float | 16 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/logistics/logistics.hpp | float | 12 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/ai/ai_doctrine.cpp | float | 1 | Coord, the one step from the data's number to the defence radius | S24b
-src/simulation/movement_tuning.hpp | float | 20 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/network_port.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/order_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/order_state.hpp | float | 7 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/schedule.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.cpp | float | 112 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
-src/simulation/simulation.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S17
 src/simulation/simulation.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/simulation.cpp | std::sort | 7 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
-src/simulation/simulation.hpp | float | 40 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/simulation.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/terrain.cpp | float | 1 | heights keep the single-precision rounding of the parser's number, bit for bit; goes with the floating-point parser | S25
-src/simulation/coord.hpp | float | 21 | the one alias for the legacy scalar in the S12 order API; new code writes Coord, never float | S24
+src/simulation/coord.hpp | float | 17 | the one alias for the legacy scalar in the S12 order API; new code writes Coord, never float | S24
 
 # Files whose floating point was already written as rts::Coord, which the check did not count
 # until S24b-2. They are edges of converted modules.
-src/simulation/airfield_approach.hpp | float | 10 | Coord, the float edge of a converted module | S24b
-src/simulation/motion_math.hpp | float | 10 | Coord, the float edge of a converted module | S24b
 src/simulation/off_road.cpp | float | 4 | Coord, the float edge of a converted module | S24b
 src/simulation/road_network.cpp | float | 3 | Coord, the float edge of a converted module | S24b

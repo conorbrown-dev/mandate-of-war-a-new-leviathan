@@ -49,9 +49,9 @@ std::array<uint32_t, 3> level_ticks(const Level& level) {
 
 void place_unit(Simulation& simulation, EntityId unit, float x, float y) {
     auto* position = simulation.component_manager().get_component<Position>(unit);
-    position->x = x;
-    position->y = y;
-    simulation.spatial_grid().update(unit, x, y);
+    position->x = fx(x);
+    position->y = fx(y);
+    simulation.spatial_grid().update(unit, fx(x), fx(y));
 }
 
 const AIDoctrine& doctrine(const char* key) {

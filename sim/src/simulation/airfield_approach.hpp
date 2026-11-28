@@ -7,8 +7,9 @@
 
 #include "mow/sim/bytes.hpp"
 #include "mow/sim/fixed.hpp"
+#include "mow/sim/ticks.hpp"
 #include "mow/sim/trig.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/legacy_float.hpp"
 #include "util/state_io.hpp"
 
 namespace rts {
@@ -16,13 +17,13 @@ namespace rts {
 // Metres, seconds and radians. The site origin is NOT the runway centre.
 // Inspired by SupCom's Winged/MinAirspeed/TurnSpeed/BankFactor separation;
 // these are our own metre-scale approach rules, not its engine or game assets.
-inline constexpr Coord kAirfieldRunwayOffsetX = -55;
+inline constexpr mow::sim::Fixed kAirfieldRunwayOffsetX = mow::sim::Fixed::from_int(-55);
 
 // The path a landing aircraft flies: a quintic curve from where it is to a fix 1800 m out on the
 // runway line, a straight final, a flare, and a rollout to rest. Since S15 the curve, the distance
 // flown and the clocks are Fixed, the angles come from the trig tables, and nothing here calls the
-// C library; `pose` stays in Coord because the flight code outside this class still reads and
-// writes it directly (it moves with the aircraft slice).
+// C library. The flight code outside this class reads and writes `pose` directly; its figures are
+// held as single precision held them (legacy_float.hpp).
 class AirfieldApproach {
     using Fixed = mow::sim::Fixed;
     using Angle = mow::sim::Angle;
@@ -62,25 +63,25 @@ class AirfieldApproach {
 
 public:
     struct Pose {
-        Coord x = 0, y = 0, altitude = 160, heading = 0, pitch = 0, bank = 0, speed = 0;
+        Fixed x, y;
+        Fixed altitude = Fixed::from_int(160);
+        Angle heading, pitch, bank;
+        Fixed speed;
         bool finished = false;
     } pose;
 
     AirfieldApproach() = default;
-    AirfieldApproach(Coord start_x, Coord start_y, Coord heading, Coord airfield_x, Coord airfield_y, Coord speed) {
-        const Fixed x = to_fixed(start_x), y = to_fixed(start_y);
-        const Fixed ay = to_fixed(airfield_y);
-        runway_x_ = to_fixed(airfield_x) + to_fixed(kAirfieldRunwayOffsetX);
-        runway_y_ = ay;
-        sign_ = y >= ay ? Fixed::one() : -Fixed::one();
-        cruise_ = mow::sim::clamp(to_fixed(speed), kLandingSpeed, Fixed::from_int(120));
+    AirfieldApproach(Fixed x, Fixed y, Angle heading, Fixed airfield_x, Fixed airfield_y, Fixed speed) {
+        runway_x_ = airfield_x + kAirfieldRunwayOffsetX;
+        runway_y_ = airfield_y;
+        sign_ = y >= airfield_y ? Fixed::one() : -Fixed::one();
+        cruise_ = mow::sim::clamp(speed, kLandingSpeed, Fixed::from_int(120));
         const Point fix{runway_x_, runway_y_ + sign_ * Fixed::from_int(1800)};
         const Fixed handle = mow::sim::clamp(mow::sim::length(fix.x - x, fix.y - y) * Fixed::from_ratio(28, 100),
                                              Fixed::from_int(1000), Fixed::from_int(4000));
         // Quintic entry has zero curvature at both ends: no bank snap where
         // cruise joins the turn or where the turn joins the straight final.
-        const Angle angle = to_angle(heading);
-        const Fixed east = mow::sim::sin(angle) * handle, north = mow::sim::cos(angle) * handle;
+        const Fixed east = mow::sim::sin(heading) * handle, north = mow::sim::cos(heading) * handle;
         controls_ = {{{x, y},
             {x + east, y + north},
             {x + east * Fixed::from_int(2), y + north * Fixed::from_int(2)},
@@ -91,7 +92,7 @@ public:
             lengths_[i] = lengths_[i - 1] + mow::sim::length(point.x - before.x, point.y - before.y);
             before = point;
         }
-        pose = {start_x, start_y, to_coord(kCruiseHeight), heading, 0, 0, to_coord(cruise_), false};
+        pose = {x, y, kCruiseHeight, heading, Angle::zero(), Angle::zero(), legacy::held(cruise_), false};
     }
 
     // Every field, so a flight in progress can be hashed and saved: the Fixed state as raw
@@ -101,9 +102,9 @@ public:
         for (const Fixed length : lengths_) out.i64(length.raw());
         out.i64(distance_.raw()); out.i64(roll_time_.raw()); out.i64(sign_.raw());
         out.i64(runway_x_.raw()); out.i64(runway_y_.raw()); out.i64(cruise_.raw());
-        state_io::put_f32(out, pose.x); state_io::put_f32(out, pose.y); state_io::put_f32(out, pose.altitude);
-        state_io::put_f32(out, pose.heading); state_io::put_f32(out, pose.pitch); state_io::put_f32(out, pose.bank);
-        state_io::put_f32(out, pose.speed);
+        state_io::put_fixed(out, pose.x); state_io::put_fixed(out, pose.y); state_io::put_fixed(out, pose.altitude);
+        out.u32(pose.heading.turn32); out.u32(pose.pitch.turn32); out.u32(pose.bank.turn32);
+        state_io::put_fixed(out, pose.speed);
         out.boolean(pose.finished);
     }
 
@@ -113,18 +114,18 @@ public:
         for (Fixed& length : lengths_) length = fixed();
         distance_ = fixed(); roll_time_ = fixed(); sign_ = fixed();
         runway_x_ = fixed(); runway_y_ = fixed(); cruise_ = fixed();
-        pose.x = state_io::get_f32(in); pose.y = state_io::get_f32(in); pose.altitude = state_io::get_f32(in);
-        pose.heading = state_io::get_f32(in); pose.pitch = state_io::get_f32(in); pose.bank = state_io::get_f32(in);
-        pose.speed = state_io::get_f32(in);
+        pose.x = fixed(); pose.y = fixed(); pose.altitude = fixed();
+        pose.heading = Angle::from_raw(in.u32()); pose.pitch = Angle::from_raw(in.u32()); pose.bank = Angle::from_raw(in.u32());
+        pose.speed = fixed();
         pose.finished = in.boolean();
         return in.ok();
     }
 
-    // Flies for `seconds` (one tick is 0.05). Distances are worked out from milliseconds, so a
-    // 50 ms tick at 100 m/s is exactly 5 m rather than 5.0003 (0.05 is not a binary fraction).
-    void advance(Coord seconds) {
+    // Flies one tick. Distances are worked out from milliseconds, so a 50 ms tick at 100 m/s is
+    // exactly 5 m rather than 5.0003 (0.05 is not a binary fraction).
+    void advance() {
         if (pose.finished) return;
-        const Fixed step_ms = to_fixed(seconds * 1000);
+        const Fixed step_ms = Fixed::from_int(mow::sim::kTickMilliseconds);
         const Fixed step_seconds = step_ms / Fixed::from_int(1000);
         const Fixed curve_length = lengths_.back();
         const Fixed touchdown = curve_length + kFinalLength;
@@ -178,7 +179,7 @@ public:
                 const Fixed sideways = cross / pace;
                 const Fixed argument = sideways * speed * speed / (pace * pace * Fixed::from_ratio(981, 100));
                 const Angle tilt = mow::sim::atan2(argument, Fixed::one());
-                const std::int32_t limit = static_cast<std::int32_t>(to_angle(static_cast<Coord>(0.45)).turn32);
+                constexpr std::int32_t limit = 307604366;   // 0.45 radians, from 0.45 in single precision
                 const std::int32_t signed_tilt = static_cast<std::int32_t>(tilt.turn32);
                 bank = Angle::from_raw(static_cast<std::uint32_t>(std::clamp(signed_tilt, -limit, limit)));
             }
@@ -192,8 +193,8 @@ public:
             pitch = mow::sim::atan2(-kCruiseHeight * Fixed::from_int(6) * t * (Fixed::one() - t) / kFinalLength, Fixed::one());
         }
         const bool finished = roll_time_ >= roll_total;
-        pose = {to_coord(point.x), to_coord(point.y), to_coord(altitude), to_radians(heading), to_radians(pitch),
-                to_radians(bank), to_coord(speed), finished};
+        pose = {legacy::held(point.x), legacy::held(point.y), legacy::held(altitude), legacy::held_angle(heading),
+                legacy::held_angle(pitch), legacy::held_angle(bank), legacy::held(speed), finished};
     }
 };
 } // namespace rts

@@ -496,7 +496,7 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     auto* weapon = components.get_component<Weapon>(entity.id);
     auto* faction = components.get_component<Faction>(entity.id);
     if (!health || !weapon || !faction) return {};
-    *health = {found->health, found->health};
+    *health = {to_amount(found->health), to_amount(found->health)};
     // Known fault, kept as it is by this change: damage and range are the wrong way round here.
     // The cooldown as the single it is. An endless one counts to the most a timer holds, and one
     // too small for a normal single to a single tick.

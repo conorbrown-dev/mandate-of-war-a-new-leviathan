@@ -1,4 +1,3 @@
-#include "simulation/coord.hpp"
 #include "logistics/logistics.hpp"
 
 #include <algorithm>
@@ -6,6 +5,7 @@
 #include "ecs/component_manager.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "ecs/components/faction.hpp"
+#include "simulation/legacy_float.hpp"
 #include "simulation/motion_math.hpp"
 
 namespace rts {
@@ -63,7 +63,6 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
 
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
     if (!aircraft || !is_in_powered_flight(aircraft->status) ||
-        !is_finite(aircraft->x) || !is_finite(aircraft->y) ||
         aircraft->cruise_speed <= Fixed::zero() ||
         aircraft->fuel_consumption_rate < Amount::zero() || aircraft->material_consumption_rate < Amount::zero()) {
         if (aircraft) {
@@ -88,10 +87,9 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
 
     auto cached = safe_return_cache_.find(aircraft_id);
     if (cached != safe_return_cache_.end()) {
-        const Coord dx = aircraft->x - cached->second.x;
-        const Coord dy = aircraft->y - cached->second.y;
-        const Coord reach = to_coord(SAFE_RETURN_CACHE_DISTANCE);
-        const bool position_is_cached = dx * dx + dy * dy <= reach * reach;
+        // Compared in single precision, as it always was.
+        const bool position_is_cached = legacy::single_within(
+            aircraft->x - cached->second.x, aircraft->y - cached->second.y, SAFE_RETURN_CACHE_DISTANCE);
         const auto* cached_facility = component_manager_->get_component<RecoveryFacility>(
             cached->second.estimate.facility_id
         );
@@ -136,13 +134,11 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
         return estimate;
     }
 
-    const Fixed straight_line_distance = motion::length(facility->x - to_fixed(aircraft->x),
-                                                        facility->y - to_fixed(aircraft->y));
+    const Fixed straight_line_distance = motion::length(facility->x - aircraft->x, facility->y - aircraft->y);
     // Use the authoritative route when the theater has a traversable path.
     // Aircraft may legitimately cross water or leave the configured grid, so
     // retain a deterministic straight-line fallback when A* has no route.
-    // (The aircraft's place is still Coord.)
-    const Fixed from_x = grid_query(aircraft->x), from_y = grid_query(aircraft->y);
+    const Fixed from_x = aircraft->x, from_y = aircraft->y;
     const int start_x = pathfinding.to_grid_x(from_x);
     const int start_y = pathfinding.to_grid_y(from_y);
     const int goal_x = pathfinding.to_grid_x(facility->x);
@@ -196,15 +192,15 @@ bool LogisticsManager::compatible_facility(EntityId observer, EntityId facility)
     return !facility_owner || (owner && owner->faction_id == facility_owner->faction_id) || observer == INVALID_ENTITY;
 }
 
-EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, RecoveryFacility::Type type, EntityId observer) {
-    if (!component_manager_ || !is_finite(x) || !is_finite(y)) {
+EntityId LogisticsManager::find_nearest_recovery_facility(Fixed x, Fixed y, RecoveryFacility::Type type, EntityId observer) {
+    if (!component_manager_) {
         return INVALID_ENTITY;
     }
 
     const auto* owner = component_manager_->get_component<Faction>(observer);
     const FacilityLookupKey key{
-        static_cast<int>(motion::grid_cell(to_fixed_floor(x), FACILITY_LOOKUP_CELL_METRES)),
-        static_cast<int>(motion::grid_cell(to_fixed_floor(y), FACILITY_LOOKUP_CELL_METRES)),
+        static_cast<int>(motion::grid_cell(x, FACILITY_LOOKUP_CELL_METRES)),
+        static_cast<int>(motion::grid_cell(y, FACILITY_LOOKUP_CELL_METRES)),
         type,
         owner ? static_cast<int>(owner->faction_id) : -1
     };
@@ -212,10 +208,8 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
     if (cached != facility_lookup_cache_.end() &&
         cached->second.facility_revision == facility_revision_ &&
         compatible_facility(observer, cached->second.facility_id)) {
-        const Coord dx = x - cached->second.origin_x;
-        const Coord dy = y - cached->second.origin_y;
         const auto& radius = cached->second.stable_radius;
-        if (!radius || dx * dx + dy * dy <= to_coord(*radius) * to_coord(*radius)) {
+        if (!radius || legacy::single_within(x - cached->second.origin_x, y - cached->second.origin_y, *radius)) {
             ++facility_lookup_cache_hits_;
             return cached->second.facility_id;
         }
@@ -239,7 +233,6 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
         return INVALID_ENTITY;
     }
 
-    const Fixed from_x = to_fixed(x), from_y = to_fixed(y);
     for (EntityId entity_id : facilities->second) {   // ascending ids, so of two as near the lower is kept
         auto* facility = component_manager_->get_component<RecoveryFacility>(entity_id);
         if (!facility || !facility->supports(type) || !compatible_facility(observer, entity_id)) {
@@ -255,7 +248,7 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
             continue;
         }
 
-        const Fixed dx = facility->x - from_x, dy = facility->y - from_y;
+        const Fixed dx = facility->x - x, dy = facility->y - y;
         const Fixed distance = motion::length(dx, dy);
         if (nearest == INVALID_ENTITY || motion::squared_less(dx, dy, nearest_dx, nearest_dy)) {
             if (nearest != INVALID_ENTITY) second_distance = nearest_distance;
@@ -283,7 +276,7 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
     return nearest;
 }
 
-EntityId LogisticsManager::find_nearest_aircraft_recovery_facility(Coord x, Coord y, EntityId observer) {
+EntityId LogisticsManager::find_nearest_aircraft_recovery_facility(Fixed x, Fixed y, EntityId observer) {
     const EntityId airbase = find_nearest_recovery_facility(x, y, RecoveryFacility::Type::AIRBASE, observer);
     const EntityId carrier = find_nearest_recovery_facility(x, y, RecoveryFacility::Type::CARRIER, observer);
     if (airbase == INVALID_ENTITY) {
@@ -302,9 +295,8 @@ EntityId LogisticsManager::find_nearest_aircraft_recovery_facility(Coord x, Coor
         return airbase;
     }
 
-    const Fixed from_x = to_fixed(x), from_y = to_fixed(y);
-    return motion::squared_less(carrier_facility->x - from_x, carrier_facility->y - from_y,
-                                airbase_facility->x - from_x, airbase_facility->y - from_y) ? carrier : airbase;
+    return motion::squared_less(carrier_facility->x - x, carrier_facility->y - y,
+                                airbase_facility->x - x, airbase_facility->y - y) ? carrier : airbase;
 }
 
 void LogisticsManager::index_recovery_facility(EntityId facility_id, RecoveryFacility::Type type) {
@@ -344,12 +336,12 @@ bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, F
         if (operations != flight_deck_operations_.end()) {
             for (EntityId aircraft_id : operations->second.stored_aircraft) {
                 if (auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id)) {
-                    aircraft->x = to_coord(x);
-                    aircraft->y = to_coord(y);
+                    aircraft->x = legacy::held(x);
+                    aircraft->y = legacy::held(y);
                 }
                 if (auto* position = component_manager_->get_component<Position>(aircraft_id)) {
-                    position->x = to_coord(x);
-                    position->y = to_coord(y);
+                    position->x = legacy::held(x);
+                    position->y = legacy::held(y);
                 }
             }
         }
@@ -655,8 +647,8 @@ bool LogisticsManager::embark_aircraft(EntityId aircraft_id, EntityId carrier_id
     }
 
     operations->second.stored_aircraft.push_back(aircraft_id);
-    aircraft->x = to_coord(carrier->x);
-    aircraft->y = to_coord(carrier->y);
+    aircraft->x = legacy::held(carrier->x);
+    aircraft->y = legacy::held(carrier->y);
     aircraft->target_base = carrier_id;
     if (auto* position = component_manager_->get_component<Position>(aircraft_id)) {
         position->x = aircraft->x;
@@ -833,12 +825,10 @@ bool LogisticsManager::is_aircraft_near_facility(const Aircraft& aircraft, Entit
     if (!facility) {
         return false;
     }
-    // Measured where the aircraft's own place is still measured, in Coord: a returning plane
-    // comes to the edge of this circle step by step, and the tick it is inside is decided here.
-    const Coord dx = aircraft.x - to_coord(facility->x);
-    const Coord dy = aircraft.y - to_coord(facility->y);
-    const Coord reach = to_coord(facility->max_recovery_distance);
-    return dx * dx + dy * dy <= reach * reach;
+    // Measured in single precision: a returning plane comes to the edge of this circle step by
+    // step, and the tick it is inside is decided here.
+    return legacy::single_within(aircraft.x - legacy::held(facility->x), aircraft.y - legacy::held(facility->y),
+                                 legacy::held(facility->max_recovery_distance));
 }
 
 void LogisticsManager::update_queue_slots(FlightDeckOperations& operations) {
@@ -944,8 +934,8 @@ void LogisticsManager::update_flight_deck_operations() {
                      }
                   } else {
                       aircraft->status = Aircraft::Status::RECOVERING;
-                      aircraft->x = to_coord(flight_deck->x);
-                      aircraft->y = to_coord(flight_deck->y);
+                      aircraft->x = legacy::held(flight_deck->x);
+                      aircraft->y = legacy::held(flight_deck->y);
                      if (auto* position = component_manager_->get_component<Position>(operation.aircraft_id)) {
                          position->x = aircraft->x;
                          position->y = aircraft->y;
@@ -1042,7 +1032,7 @@ void LogisticsManager::add_naval_base(EntityId base_id, Fixed x, Fixed y, Fixed 
     invalidate_facility_caches();
 }
 
-void LogisticsManager::add_aircraft(EntityId aircraft_id, Coord x, Coord y, Amount fuel) {
+void LogisticsManager::add_aircraft(EntityId aircraft_id, Fixed x, Fixed y, Amount fuel) {
     if (!component_manager_) {
         return;
     }
@@ -1075,7 +1065,7 @@ void LogisticsManager::add_aircraft(EntityId aircraft_id, Coord x, Coord y, Amou
     component_manager_->add_component<Aircraft>(aircraft_id, aircraft);
 }
 
-void LogisticsManager::add_naval_vessel(EntityId vessel_id, Coord x, Coord y, Amount fuel) {
+void LogisticsManager::add_naval_vessel(EntityId vessel_id, Fixed x, Fixed y, Amount fuel) {
     if (!component_manager_) {
         return;
     }

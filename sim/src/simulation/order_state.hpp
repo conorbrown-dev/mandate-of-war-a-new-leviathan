@@ -27,8 +27,8 @@ struct PatrolOrder {
 
 // A recon plane flying its plan (a player order takes it off the plan).
 struct ReconFlight {
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x;
+    Fixed y;
     uint32_t loiter_ticks_left = 0;
     bool on_station = false;
     bool leaving = false;
@@ -47,17 +47,17 @@ struct FerryFlight {
     bool taxiing = false;
     int parking_slot = -1;
     size_t taxi_leg = 0;
-    Coord airfield_x = 0, airfield_y = 0;
+    Fixed airfield_x, airfield_y;
     std::optional<AirfieldApproach> approach;
 };
 
 // A conventional aircraft cannot hold still: with no order it flies a wide
 // circle that passes through the point it was sent to.
 struct AirOrbit {
-    Coord cx = 0.0f;
-    Coord cy = 0.0f;
-    Coord angle = 0.0f;
-    Coord radius = 0.0f;
+    Fixed cx;
+    Fixed cy;
+    mow::sim::Angle angle;   // the mathematical one, from +x toward +y
+    Fixed radius;
 };
 
 // One thing an engineer has been told to build, and where it will stand to do it.

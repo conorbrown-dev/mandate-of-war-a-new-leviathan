@@ -11,6 +11,7 @@
 #include "mow/sim/bytes.hpp"
 #include "simulation/airfield_approach.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -34,7 +35,7 @@ struct ReferenceApproach {
     }
 
     ReferenceApproach(double x, double y, double heading, double ax, double ay, double speed) {
-        runway_x = ax + kAirfieldRunwayOffsetX;
+        runway_x = ax + fl(kAirfieldRunwayOffsetX);
         runway_y = ay;
         sign = y >= ay ? 1 : -1;
         cruise = std::clamp(speed, kLanding, 120.0);
@@ -91,6 +92,15 @@ struct ReferenceApproach {
 
 double angle_gap(double a, double b) { return std::abs(std::remainder(a - b, 2 * std::numbers::pi)); }
 
+// The approach as the game makes one, from the float figures the cases are written in.
+AirfieldApproach approach_of(float x, float y, float heading, float ax, float ay, float speed) {
+    return AirfieldApproach(fx(x), fx(y), to_angle(heading), fx(ax), fx(ay), fx(speed));
+}
+// Its pose in the reference's numbers.
+ReferenceApproach::Out seen(const AirfieldApproach::Pose& pose) {
+    return {fl(pose.x), fl(pose.y), fl(pose.altitude), fl(pose.heading), fl(pose.pitch), fl(pose.bank), fl(pose.speed), pose.finished};
+}
+
 }  // namespace
 
 TEST(the_fixed_point_approach_flies_the_same_path_as_the_floating_point_original) {
@@ -102,22 +112,23 @@ TEST(the_fixed_point_approach_flies_the_same_path_as_the_floating_point_original
         {-14000.0f, 6000.0f, -2.0f, -15500.0f, 1000.0f, 70.0f},            // slowest cruise, heading away
     };
     for (const Case& c : cases) {
-        AirfieldApproach fixed(c.x, c.y, c.heading, c.ax, c.ay, c.speed);
+        AirfieldApproach fixed = approach_of(c.x, c.y, c.heading, c.ax, c.ay, c.speed);
         ReferenceApproach reference(c.x, c.y, c.heading, c.ax, c.ay, c.speed);
         double worst_position = 0, worst_altitude = 0, worst_heading = 0, worst_bank = 0, worst_pitch = 0, worst_speed = 0;
         int fixed_lands = -1, reference_lands = -1;
         for (int tick = 1; tick <= 20 * 600 && (fixed_lands < 0 || reference_lands < 0); ++tick) {
-            if (fixed_lands < 0) fixed.advance(0.05f);
+            if (fixed_lands < 0) fixed.advance();
             if (reference_lands < 0) reference.advance(0.05);
             if (fixed_lands < 0 && fixed.pose.finished) fixed_lands = tick;
             if (reference_lands < 0 && reference.pose.finished) reference_lands = tick;
             if (fixed_lands >= 0 || reference_lands >= 0) continue;   // compared while both are still flying
-            worst_position = std::max(worst_position, std::hypot(fixed.pose.x - reference.pose.x, fixed.pose.y - reference.pose.y));
-            worst_altitude = std::max(worst_altitude, std::abs(fixed.pose.altitude - reference.pose.altitude));
-            worst_heading = std::max(worst_heading, angle_gap(fixed.pose.heading, reference.pose.heading));
-            worst_bank = std::max(worst_bank, std::abs(fixed.pose.bank - reference.pose.bank));
-            worst_pitch = std::max(worst_pitch, std::abs(fixed.pose.pitch - reference.pose.pitch));
-            worst_speed = std::max(worst_speed, std::abs(fixed.pose.speed - reference.pose.speed));
+            const ReferenceApproach::Out flown = seen(fixed.pose);
+            worst_position = std::max(worst_position, std::hypot(flown.x - reference.pose.x, flown.y - reference.pose.y));
+            worst_altitude = std::max(worst_altitude, std::abs(flown.altitude - reference.pose.altitude));
+            worst_heading = std::max(worst_heading, angle_gap(flown.heading, reference.pose.heading));
+            worst_bank = std::max(worst_bank, std::abs(flown.bank - reference.pose.bank));
+            worst_pitch = std::max(worst_pitch, std::abs(flown.pitch - reference.pose.pitch));
+            worst_speed = std::max(worst_speed, std::abs(flown.speed - reference.pose.speed));
         }
         check(fixed_lands > 0 && reference_lands > 0, "both land");
         check(std::abs(fixed_lands - reference_lands) <= 2, "within two ticks of when the original lands");
@@ -130,11 +141,11 @@ TEST(the_fixed_point_approach_flies_the_same_path_as_the_floating_point_original
 }
 
 TEST(a_fixed_point_approach_flies_identically_twice_and_after_a_save) {
-    AirfieldApproach a(-15200.0f, 4400.0f, 3.14159265f, -15500.0f, 1000.0f, 95.0f);
-    AirfieldApproach b(-15200.0f, 4400.0f, 3.14159265f, -15500.0f, 1000.0f, 95.0f);
+    AirfieldApproach a = approach_of(-15200.0f, 4400.0f, 3.14159265f, -15500.0f, 1000.0f, 95.0f);
+    AirfieldApproach b = approach_of(-15200.0f, 4400.0f, 3.14159265f, -15500.0f, 1000.0f, 95.0f);
     for (int tick = 0; tick < 900; ++tick) {
-        a.advance(0.05f);
-        b.advance(0.05f);
+        a.advance();
+        b.advance();
     }
     mow::sim::ByteWriter first, second;
     a.write(first);
@@ -144,8 +155,8 @@ TEST(a_fixed_point_approach_flies_identically_twice_and_after_a_save) {
     mow::sim::ByteReader in(first.data());
     check(loaded.read(in) && in.remaining() == 0, "a flight in progress reads back");
     for (int tick = 0; tick < 1500; ++tick) {
-        a.advance(0.05f);
-        loaded.advance(0.05f);
+        a.advance();
+        loaded.advance();
     }
     mow::sim::ByteWriter after_a, after_loaded;
     a.write(after_a);

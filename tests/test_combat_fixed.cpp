@@ -15,6 +15,7 @@
 #include "mow/sim/rng.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -41,10 +42,10 @@ struct Field {
     CombatManager combat;
 
     void unit(EntityId id, float x, float y, FactionId side, float hp = 100.0f) {
-        components.add_component(id, Position{x, y, 0.0f});
+        components.add_component(id, Position{fx(x), fx(y), fx(0.0f)});
         components.add_component(id, Faction{side});
-        components.add_component(id, Health{hp, hp});
-        grid.insert(id, x, y);
+        components.add_component(id, Health{rts::to_amount(hp), rts::to_amount(hp)});
+        grid.insert(id, fx(x), fx(y));
     }
     void arm(EntityId id, float range, float reload_seconds, float damage = 1.0f, float speed = 200.0f) {
         Weapon weapon{to_amount(damage), to_fixed(range), combat::reload_ticks(written(reload_seconds)), to_fixed(speed),
@@ -154,15 +155,15 @@ TEST(fire_control_picks_the_nearest_enemy_it_may_shoot_with_ties_to_the_lower_id
         }
         check(field.combat.projectile_manager().total_spawned() == 1, "one shot");
         const auto* target = field.components.get_component<Position>(expected);
-        if (target->x == 0.0f && target->y == 0.0f) continue;
+        if (fl(target->x) == 0.0f && fl(target->y) == 0.0f) continue;
         // The shell may already have hit; when it is still flying, it points at the chosen enemy.
         if (!shots.empty()) {
-            const double aim = std::atan2(target->y, target->x),
+            const double aim = std::atan2(fl(target->y), fl(target->x)),
                          flying = std::atan2(to_coord(shots[0].vel_y), to_coord(shots[0].vel_x));
             check(std::abs(std::remainder(aim - flying, 6.283185307179586)) < 2e-4, "fired at the nearest");
         } else {
             check(to_coord(field.components.get_component<Health>(expected)->current) < 100.0f ||
-                      std::hypot(target->x, target->y) < 12.0f,
+                      std::hypot(fl(target->x), fl(target->y)) < 12.0f,
                   "or it has already struck at close range");
         }
     }

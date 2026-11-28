@@ -65,7 +65,7 @@ TEST(skirmish_logistics_orders_recover_and_resupply) {
     match.update(50);
     for(int i=0;i<159;++i) match.update(50);
     plane=simulation.component_manager().get_component<Aircraft>(aircraft);
-    if (plane) std::cout << "recovery status=" << int(plane->status) << " fuel=" << to_coord(plane->fuel) << " max=" << to_coord(plane->max_fuel) << " x=" << plane->x << " y=" << plane->y << "\n";
+    if (plane) std::cout << "recovery status=" << int(plane->status) << " fuel=" << to_coord(plane->fuel) << " max=" << to_coord(plane->max_fuel) << " x=" << to_coord(plane->x) << " y=" << to_coord(plane->y) << "\n";
     verify(plane && plane->status==Aircraft::Status::ON_GROUND && plane->fuel==plane->max_fuel,"recovery lands and refuels aircraft");
     for(int i=0;i<201;++i) match.update(50);
     auto* boat=simulation.component_manager().get_component<NavalVessel>(vessel);

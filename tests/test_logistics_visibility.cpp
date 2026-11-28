@@ -5,6 +5,7 @@
 #include "ecs/components/aircraft.hpp"
 #include "logistics/logistics.hpp"
 #include "simulation/simulation.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -43,11 +44,11 @@ TEST(logistics_visibility_carrier_occupancy) {
     
     {
         Aircraft aircraft{};
-        aircraft.x = x;
-        aircraft.y = y;
+        aircraft.x = fx(x);
+        aircraft.y = fx(y);
         aircraft.fuel = to_amount(100.0f);
         aircraft.status = Aircraft::Status::AIRBORNE;
-        manager.add_aircraft(1, x, y, to_amount(100.0f));
+        manager.add_aircraft(1, fx(x), fx(y), to_amount(100.0f));
     }
     
     Simulation simulation;
@@ -87,7 +88,7 @@ TEST(logistics_visibility_is_safe_return) {
         manager.add_carrier(carrier_id, carrier);
     }
     
-    manager.add_aircraft(aircraft_id, x, y, to_amount(50.0f));
+    manager.add_aircraft(aircraft_id, fx(x), fx(y), to_amount(50.0f));
     
     Pathfinding pathfinding(32, 32, Fixed::from_int(10));
     
@@ -109,7 +110,7 @@ TEST(logistics_visibility_safe_return_uses_detour_route) {
     carrier.max_munitions = carrier.current_munitions = Amount::from_int(1000);
     manager.add_carrier(41, carrier);
     Aircraft aircraft{};
-    aircraft.x = 1.0f; aircraft.y = 1.0f; aircraft.fuel = to_amount(100.0f); aircraft.max_fuel = to_amount(100.0f);
+    aircraft.x = fx(1.0f); aircraft.y = fx(1.0f); aircraft.fuel = to_amount(100.0f); aircraft.max_fuel = to_amount(100.0f);
     aircraft.fuel_consumption_rate = to_amount(0.5f); aircraft.material = aircraft.max_material = Amount::from_int(20);
     aircraft.material_consumption_rate = to_amount(0.02f); aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.status = Aircraft::Status::AIRBORNE; aircraft.type = Aircraft::Type::CONVENTIONAL;

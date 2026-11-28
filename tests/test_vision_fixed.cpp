@@ -13,6 +13,7 @@
 #include "simulation/coord.hpp"
 #include "simulation/vision_map.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -114,9 +115,9 @@ template <typename At> void sample(VisionMap& map, At at) {
     map.sample_terrain([&](Fixed x, Fixed y) { return to_fixed(at(to_coord(x), to_coord(y))); });
 }
 void reveal(VisionMap& map, FactionId side, float x, float y, float range, float eye) {
-    map.reveal(side, grid_query(x), grid_query(y), to_fixed(range), to_fixed(eye));
+    map.reveal(side, fx_floor(x), fx_floor(y), to_fixed(range), to_fixed(eye));
 }
-bool seen_at(const VisionMap& map, FactionId side, float x, float y) { return map.visible(side, grid_query(x), grid_query(y)); }
+bool seen_at(const VisionMap& map, FactionId side, float x, float y) { return map.visible(side, fx_floor(x), fx_floor(y)); }
 
 }  // namespace
 
@@ -149,7 +150,7 @@ TEST(the_fixed_point_vision_map_sees_what_the_floating_point_one_saw) {
                     ground_differ += old_sees != new_sees ? 1 : 0;
                     const float px = (static_cast<float>(cx) + 0.5f) * 100.0f - extent / 2;
                     const float py = (static_cast<float>(cy) + 0.5f) * 100.0f - extent / 2;
-                    const bool sky = fixed.visible_in_sky(FactionId::ELITE_PRECISION, grid_query(px), grid_query(py));
+                    const bool sky = fixed.visible_in_sky(FactionId::ELITE_PRECISION, fx_floor(px), fx_floor(py));
                     sky_differ += sky != (reference.sky_cells[at] != 0) ? 1 : 0;
                 }
             }
@@ -214,5 +215,5 @@ TEST(a_place_four_thousand_million_cells_away_is_not_on_the_sight_map) {
     check(seen_at(map, FactionId::ELITE_PRECISION, 0.0f, 0.0f), "the whole map is watched");
     check(!seen_at(map, FactionId::ELITE_PRECISION, far, 0.0f) && !seen_at(map, FactionId::ELITE_PRECISION, 0.0f, far),
           "and nothing that far away");
-    check(!map.visible_in_sky(FactionId::ELITE_PRECISION, grid_query(far), Fixed::zero()), "nor in its sky");
+    check(!map.visible_in_sky(FactionId::ELITE_PRECISION, fx_floor(far), Fixed::zero()), "nor in its sky");
 }

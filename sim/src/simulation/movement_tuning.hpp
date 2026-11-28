@@ -3,23 +3,30 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "simulation/coord.hpp"
+#include "mow/sim/fixed.hpp"
 
 namespace rts::movement {
 
+using mow::sim::Fixed;
+using mow::sim::fixed_ratio;
+
 // Shared command-level constraints for deterministic ground movement. Chassis
 // speed and steering values remain authored per unit in unit_faction_stats.json.
-inline constexpr Coord kArrivalRadiusMeters = 0.75f;
-inline constexpr Coord kMinimumFormationSpacingMeters = 3.0f;
-inline constexpr Coord kMaximumFormationSpacingMeters = 100.0f;
+inline constexpr Fixed kArrivalRadiusMeters = fixed_ratio(3, 4);
+inline constexpr Fixed kMinimumFormationSpacingMeters = Fixed::from_int(3);
+inline constexpr Fixed kMaximumFormationSpacingMeters = Fixed::from_int(100);
+
+// How much less a road march wears the ground: one over the speed multiplier. (Exactly 5/8: it is
+// the figure single precision gave for 1 / 1.6, which is not quite one over the Fixed 1.6.)
+inline constexpr Fixed kRoadMarchWearShare = fixed_ratio(5, 8);
 
 // Authored unit speeds are realistic cross-country speeds. On long moves away
 // from the enemy, ground units march at their road speed instead, about 1.6
 // times cross-country for real armoured vehicles (70 against 43 km/h), and
 // drop back to cross-country speed near an enemy.
-inline constexpr Coord kRoadMarchSpeedMultiplier = 1.6f;
-inline constexpr Coord kRoadMarchMinimumDistanceMeters = 150.0f;
-inline constexpr Coord kContactCellMeters = 450.0f;
+inline constexpr Fixed kRoadMarchSpeedMultiplier = fixed_ratio(8, 5);
+inline constexpr Fixed kRoadMarchMinimumDistanceMeters = Fixed::from_int(150);
+inline constexpr Fixed kContactCellMeters = Fixed::from_int(450);
 inline constexpr int kContactGridCells = 128;
 inline constexpr uint32_t kContactRefreshTicks = 10;
 
@@ -30,20 +37,20 @@ inline constexpr uint32_t kContactRefreshTicks = 10;
 // unit occupies its destination, or when it is within kCrowdedArrivalMeters
 // of its destination and touches a unit that has already stopped after a move
 // to the same spot.
-inline constexpr Coord kSeparationResolveFraction = 0.5f;
-inline constexpr Coord kSeparationMaxPushMeters = 0.4f;
+inline constexpr Fixed kSeparationResolveFraction = fixed_ratio(1, 2);
+inline constexpr Fixed kSeparationMaxPushMeters = fixed_ratio(2, 5);
 // A completely overfilled cell has quadratically many pairs. Resolve a
 // deterministic bounded set per body each tick; ordinary platoons are below
 // this limit and still check every nearby pair.
 inline constexpr size_t kSeparationMaxNeighbors = 64;
-inline constexpr Coord kSeparationContactSlack = 1.15f;
-inline constexpr Coord kCrowdedArrivalMeters = 60.0f;
+inline constexpr Fixed kSeparationContactSlack = fixed_ratio(23, 20);
+inline constexpr Fixed kCrowdedArrivalMeters = Fixed::from_int(60);
 // A unit is on a destination when its centre is within this fraction of the
 // two hulls' contact distance of it.
-inline constexpr Coord kSeparationOnSpotFraction = 0.75f;
+inline constexpr Fixed kSeparationOnSpotFraction = fixed_ratio(3, 4);
 // Share of a push taken by a moving unit when it meets a stopped one, so
 // columns slide around parked units instead of shoving them off their slots.
-inline constexpr Coord kSeparationMoverShare = 0.9f;
+inline constexpr Fixed kSeparationMoverShare = fixed_ratio(9, 10);
 // Making room. A stopped unit that a neighbour overlaps by more than
 // (1 - kYieldOverlapFraction) of contact drives to a free spot instead of being
 // slid: the neighbour that has stopped gives way to one that is still moving,
@@ -56,25 +63,25 @@ inline constexpr Coord kSeparationMoverShare = 0.9f;
 // counting its distance, how far the unit must turn, and a penalty for reversing.
 // Only when no spot is clear, and for two moving units overlapping deeper than
 // kSeparationDeepFraction of contact, are hulls pushed apart as before.
-inline constexpr Coord kYieldOverlapFraction = 0.9f;
-inline constexpr Coord kSeparationDeepFraction = 0.5f;
+inline constexpr Fixed kYieldOverlapFraction = fixed_ratio(9, 10);
+inline constexpr Fixed kSeparationDeepFraction = fixed_ratio(1, 2);
 inline constexpr size_t kYieldMaxPerTick = 16;
 inline constexpr uint8_t kYieldRetryTicks = 8;
 inline constexpr uint16_t kYieldMaxTicks = 160;
 inline constexpr uint16_t kYieldCooldownTicks = 12;
 inline constexpr int kYieldDirections = 16;
 inline constexpr int kYieldRings = 6;
-inline constexpr Coord kYieldMarginMeters = 0.75f;
+inline constexpr Fixed kYieldMarginMeters = fixed_ratio(3, 4);
 // A unit that stepped aside drives back to where it stood once that spot is
 // clear, and gives up waiting after this many ticks (10 s).
 inline constexpr uint16_t kYieldReturnWaitTicks = 200;
-inline constexpr Coord kYieldHomeArrivalMeters = 1.0f;
+inline constexpr Fixed kYieldHomeArrivalMeters = Fixed::from_int(1);
 // A unit standing within this of the spot it was last sent to counts that spot
 // as its home when it steps aside.
-inline constexpr Coord kYieldGoalSnapMeters = 3.0f;
-inline constexpr Coord kYieldTurnPenaltyMeters = 6.0f; // for a half turn
-inline constexpr Coord kYieldReversePenaltyMeters = 12.0f;
+inline constexpr Fixed kYieldGoalSnapMeters = Fixed::from_int(3);
+inline constexpr Fixed kYieldTurnPenaltyMeters = Fixed::from_int(6); // for a half turn
+inline constexpr Fixed kYieldReversePenaltyMeters = Fixed::from_int(12);
 // Ground formation slots are at least this many hull lengths apart.
-inline constexpr Coord kFormationHullSpacing = 1.25f;
+inline constexpr Fixed kFormationHullSpacing = fixed_ratio(5, 4);
 
 } // namespace rts::movement

@@ -86,11 +86,11 @@ TEST(terrain_ground_units_follow_heightfield) {
         UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(entity > 0, "ground unit created for heightfield collision test");
     auto* position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(entity));
-    verify(position && std::abs(position->z - 12.0f) < 0.001f, "ground unit spawns at terrain height");
+    verify(position && std::abs(fl(position->z) - 12.0f) < 0.001f, "ground unit spawns at terrain height");
     simulation.move_unit(static_cast<EntityId>(entity), fx(-90.0f), fx(-90.0f));
     simulation.step();
     position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(entity));
-    verify(position && std::abs(position->z - 12.0f) < 0.001f, "ground unit retains terrain height after movement");
+    verify(position && std::abs(fl(position->z) - 12.0f) < 0.001f, "ground unit retains terrain height after movement");
 }
 
 TEST(terrain_flatten_rect_levels_touching_points_only) {
@@ -246,7 +246,7 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     const auto ground = simulation.create_unit_with_type(fx(0.0f), fx(20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(ground > 0, "unit fixture is created on the pad");
     const auto* position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(ground));
-    verify(position && std::abs(position->z - level) < 0.01f, "units stand on the flattened ground");
+    verify(position && std::abs(fl(position->z) - level) < 0.01f, "units stand on the flattened ground");
     simulation.stop();
 }
 

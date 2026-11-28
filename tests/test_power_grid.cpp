@@ -340,7 +340,7 @@ TEST(power_line_repairs_finish_on_the_old_ticks) {
         verify(grid.add_node({2, PowerNodeKind::JUNCTION, at(xs[3]), at(ys[3]), -1, mw(0), mw(0)}), "other end");
         verify(grid.add_line(9, 1, 2, kind, -1, {{at(xs[1]), at(ys[1])}, {at(xs[2]), at(ys[2])}}), "line");
         float length = 0.0f;
-        for (int i = 1; i < 4; ++i) length += motion::distance_between(xs[i - 1], ys[i - 1], xs[i], ys[i]);
+        for (int i = 1; i < 4; ++i) length += distance_between(xs[i - 1], ys[i - 1], xs[i], ys[i]);
         const float base = kind == PowerLineKind::STEEL ? 15.0f : 8.0f;
         const float per_metre = kind == PowerLineKind::STEEL ? 1.0f / 300.0f : 1.0f / 500.0f;
         const uint32_t expected = ticks_covering((base + per_metre * length) * 1000.0f);

@@ -97,8 +97,8 @@ struct Yard {
         logistics.set_component_manager(&components);
         if (with_base) add_base(logistics, kBase, 0.0f, 0.0f);
         Aircraft aircraft{};
-        aircraft.x = x;
-        aircraft.y = y;
+        aircraft.x = fx(x);
+        aircraft.y = fx(y);
         set_cruise(aircraft, cruise);
         aircraft.status = Aircraft::Status::AIRBORNE;
         aircraft.type = Aircraft::Type::CONVENTIONAL;
@@ -175,9 +175,9 @@ TEST(the_saved_caches_keep_an_answer_that_is_missing) {
         verify(estimate.distance.has_value() == with_base && estimate.flight_time_ms.has_value() == with_base &&
                estimate.safe == with_base, "and is as it was");
         // A lookup with one candidate, or none, holds however far the next question is asked from.
-        read.logistics.find_nearest_recovery_facility(1.0f, 1.0f, RecoveryFacility::Type::AIRBASE);
+        read.logistics.find_nearest_recovery_facility(fx(1.0f), fx(1.0f), RecoveryFacility::Type::AIRBASE);
         const std::size_t hits = read.logistics.facility_lookup_cache_hits();
-        read.logistics.find_nearest_recovery_facility(120.0f, 100.0f, RecoveryFacility::Type::AIRBASE);
+        read.logistics.find_nearest_recovery_facility(fx(120.0f), fx(100.0f), RecoveryFacility::Type::AIRBASE);
         verify(read.logistics.facility_lookup_cache_hits() == hits + 1, "anywhere in the same cell");
     }
 }
@@ -431,9 +431,17 @@ TEST(the_saved_return_and_lookup_caches_answer_on_the_same_ticks) {
         Yard yard(40.3f, -11.7f, 140.0f, true);
         add_base(yard.logistics, 4, 301.0f, 77.0f);
         Trail trail;
+        // The steps are added up in floats and each place is then what an aircraft can hold, to
+        // the nearest 1/65536. (Before positions were Fixed the plane kept the float's finer bits
+        // this near the middle, and the first two flights, whose steps come to exactly the 25 m an
+        // estimate is reused over, missed once or twice more. The float build fed these rounded
+        // places gives the figures below.)
+        float px = 40.3f, py = -11.7f;
         for (int tick = 0; tick < 120; ++tick) {
-            yard.plane().x += step[0];
-            yard.plane().y += step[1];
+            px += step[0];
+            py += step[1];
+            yard.plane().x = fx(px);
+            yard.plane().y = fx(py);
             const SafeReturnEstimate estimate = yard.estimate();
             trail.add(estimate.facility_id);
             trail.add(static_cast<std::uint64_t>(estimate.energy_cost.raw()));
@@ -443,7 +451,7 @@ TEST(the_saved_return_and_lookup_caches_answer_on_the_same_ticks) {
         got += std::to_string(yard.logistics.safe_return_cache_hits()) + "/" +
                std::to_string(yard.logistics.facility_lookup_cache_hits()) + "/" + std::to_string(trail.hash) + " ";
     }
-    verify(got == "99/28/10261321875739607016 99/25/15516517227983641839 96/23/7838795512958568373 116/4/10352749997060731243 79/56/10332973557335058726 60/70/5325276202927180595 ", got);
+    verify(got == "100/27/550344863714024159 100/21/8280284841791149335 96/23/7838795512958568373 116/4/10352749997060731243 79/56/10332973557335058726 60/70/5325276202927180595 ", got);
 }
 
 TEST(of_two_facilities_as_near_the_lower_id_is_taken_and_a_base_before_a_deck) {
@@ -452,13 +460,13 @@ TEST(of_two_facilities_as_near_the_lower_id_is_taken_and_a_base_before_a_deck) {
     logistics.set_component_manager(&components);
     add_base(logistics, 12, 100.0f, 0.0f);
     add_base(logistics, 11, -100.0f, 0.0f);
-    verify(logistics.find_nearest_recovery_facility(0.0f, 0.0f, RecoveryFacility::Type::AIRBASE) == 11, "as near: the lower id");
-    verify(logistics.find_nearest_recovery_facility(0.5f, 0.0f, RecoveryFacility::Type::AIRBASE) == 12, "nearer by half a metre");
-    verify(logistics.find_nearest_recovery_facility(-0.5f, 300.0f, RecoveryFacility::Type::AIRBASE) == 11, "and the other way");
+    verify(logistics.find_nearest_recovery_facility(fx(0.0f), fx(0.0f), RecoveryFacility::Type::AIRBASE) == 11, "as near: the lower id");
+    verify(logistics.find_nearest_recovery_facility(fx(0.5f), fx(0.0f), RecoveryFacility::Type::AIRBASE) == 12, "nearer by half a metre");
+    verify(logistics.find_nearest_recovery_facility(fx(-0.5f), fx(300.0f), RecoveryFacility::Type::AIRBASE) == 11, "and the other way");
     add_deck(logistics, 2, 0.0f, 100.0f);
-    verify(logistics.find_nearest_aircraft_recovery_facility(0.0f, 0.0f) == 11, "a base before a deck as near");
-    verify(logistics.find_nearest_aircraft_recovery_facility(0.0f, 1.0f) == 2, "but not before a nearer deck");
-    verify(logistics.find_nearest_recovery_facility(0.0f, 0.0f, RecoveryFacility::Type::NAVAL_BASE) == INVALID_ENTITY, "no harbour");
+    verify(logistics.find_nearest_aircraft_recovery_facility(fx(0.0f), fx(0.0f)) == 11, "a base before a deck as near");
+    verify(logistics.find_nearest_aircraft_recovery_facility(fx(0.0f), fx(1.0f)) == 2, "but not before a nearer deck");
+    verify(logistics.find_nearest_recovery_facility(fx(0.0f), fx(0.0f), RecoveryFacility::Type::NAVAL_BASE) == INVALID_ENTITY, "no harbour");
     logistics.add_naval_base(11, Fixed::from_int(-100), Fixed::zero(), Fixed::from_int(80));
-    verify(logistics.find_nearest_recovery_facility(5000.0f, 0.0f, RecoveryFacility::Type::NAVAL_BASE) == 11, "now one");
+    verify(logistics.find_nearest_recovery_facility(fx(5000.0f), fx(0.0f), RecoveryFacility::Type::NAVAL_BASE) == 11, "now one");
 }

@@ -290,8 +290,9 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         prototype.steering_minimum_turn_radius = required_number("minimum_turn_radius");
         prototype.steering_max_reverse_speed = required_number("max_reverse_speed");
         required_number("reverse_preference_threshold");   // checked here; kept in single precision
-        prototype.steering_reverse_preference_threshold =
-            static_cast<Coord>(steering->get("reverse_preference_threshold")->as_number());
+        const auto reverse_threshold = static_cast<Coord>(steering->get("reverse_preference_threshold")->as_number());
+        prototype.steering_reverse_preference_threshold = to_fixed(reverse_threshold);
+        prototype.steering_reverse_preference_angle = to_angle(reverse_threshold);
         prototype.steering_response = required_number("steering_response");
         if (auto maneuver_turn_rate = steering->get("maneuver_turn_rate"); maneuver_turn_rate) {
             if (maneuver_turn_rate->type() != rts::data::JsonValue::Type::Number ||

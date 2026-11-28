@@ -17,6 +17,7 @@
 #include "pathfinding/pathfinding.hpp"
 #include "simulation/coord.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -31,7 +32,7 @@ constexpr int kStepX[] = {0, 0, -1, 1};
 constexpr int kStepY[] = {-1, 1, 0, 0};
 
 // A float place as the grid is asked about it: rounded down, as the grid always rounded it.
-Fixed at(float value) { return grid_query(value); }
+Fixed at(float value) { return fx_floor(value); }
 Pathfinding make_grid(int side, float cell, float origin) {
     return Pathfinding(side, side, to_fixed(cell), to_fixed(origin), to_fixed(origin));
 }

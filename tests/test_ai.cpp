@@ -35,12 +35,12 @@ TEST(ai_visibility_is_faction_scoped_and_sensor_limited) {
     sim.destroy_unit(observer);
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units() == std::vector<EntityId>{boundary}, "Overlapping friendly sensor retains detection");
-    sim.component_manager().get_component<Position>(boundary)->x = 100;
-    sim.spatial_grid().update(boundary, 100, 0);
+    sim.component_manager().get_component<Position>(boundary)->x = fx(100);
+    sim.spatial_grid().update(boundary, fx(100), fx(0));
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Enemy moving out of sensor range is no longer observed");
-    sim.component_manager().get_component<Position>(boundary)->x = 20;
-    sim.spatial_grid().update(boundary, 20, 0);
+    sim.component_manager().get_component<Position>(boundary)->x = fx(20);
+    sim.spatial_grid().update(boundary, fx(20), fx(0));
     sim.component_manager().get_component<UnitData>(sim.ai_manager().get_visible_units()[0])->view_range = Fixed::zero();
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Loss of final sensor removes current enemy visibility");
@@ -97,8 +97,8 @@ TEST(ai_visibility_instances_and_order_are_deterministic) {
     spawn(second, 10, FactionId::ELITE_PRECISION);
     spawn(second, -10, FactionId::ELITE_PRECISION);
     // Reverse spatial insertion order without changing the state.
-    first.spatial_grid().insert(b, -10, 0);
-    first.spatial_grid().insert(a, 10, 0);
+    first.spatial_grid().insert(b, fx(-10), fx(0));
+    first.spatial_grid().insert(a, fx(10), fx(0));
     for_ms(1000, [&] { first.ai_manager().update(); });
     for_ms(1000, [&] { second.ai_manager().update(); });
     require(first.ai_manager().get_enemy_units() == std::vector<EntityId>({a, b}), "Perception must be sorted and deduplicated");
