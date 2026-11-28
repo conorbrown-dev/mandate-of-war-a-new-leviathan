@@ -1,5 +1,9 @@
 # Next tasks
 
+For branch `arch-ecs-restructure` (2026-11-28), what the restructure still lacks
+is listed under "What is left" in `docs/architecture/migration-plan.md`. It is a
+list, not an assigned work package. The notes below predate the restructure.
+
 Issue #10's overlap guard and red ghost/refusal feedback are implemented.
 Hand-check the preview and sound over a queued and completed structure in a
 match. The focused Godot contract passes 34/34 checks.

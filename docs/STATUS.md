@@ -1,5 +1,25 @@
 # Current Status
 
+## Architecture restructure, branch `arch-ecs-restructure` (2026-11-28)
+
+The dated sections below describe earlier work and are kept as written. On this
+branch their source paths under `src/` for rules code now mean
+`sim/src/<module>/`, their CTest counts are old (there are 23), and some of their
+mechanics have changed: orders reach the world as commands on the next tick, the
+simulation builds the starting world (including roads and villages) from
+`data/scenarios/`, balance figures are in `data/balance.json`, rule arithmetic is
+fixed-point and whole ticks, and full-state saves and replays exist for the
+headless runner (the game does not use them yet).
+
+- How the code is built up, and where it falls short of `CLAUDE.md`:
+  `docs/architecture/README.md`. Steps and what is left:
+  `docs/architecture/migration-plan.md`. Words: `docs/glossary.md`.
+- Checked on 2026-11-28 (Windows, MSVC Release, existing up-to-date build): 22 of
+  23 CTests passed. `legacy_golden` fails on purpose until the user decides
+  whether to re-record or retire it. The standalone simulation build passed its 9
+  CTests. Godot scenarios were not run for this check; what was run for each step
+  is in the plan's rows.
+
 ## GitHub issues #11–#13 (2026-11-10)
 
 Esc now opens a themed confirmation with Stay in Match focused by default and

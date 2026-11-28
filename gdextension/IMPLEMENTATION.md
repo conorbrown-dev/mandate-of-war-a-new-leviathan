@@ -1,5 +1,9 @@
 # GDExtension Implementation
 
+> **Obsolete.** This describes an early layout (`librts_simulation.so`, a copy by
+> hand, `move_unit` from GDScript) that no longer exists. It is kept as history.
+> Read `README.md` in this folder and `docs/architecture/README.md` instead.
+
 The C++ simulation library is exposed to Godot via GDExtension.
 
 ## Architecture

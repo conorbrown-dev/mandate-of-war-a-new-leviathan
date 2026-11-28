@@ -1,7 +1,14 @@
 # Scenario set-up as content: a proposal
 
-Status: **proposal for your decision** (written for S12g onward in `migration-plan.md`).
-Nothing here is built yet.
+> **Status, 2026-11-28:** the format was approved and built in steps S12g to S12j.
+> The text below is the proposal as written and is not a description of today's
+> code: "today", "nothing here is built" and the method counts are all out of
+> date. What was built, and where it differs (the layout generator is in the
+> simulation; `terrain.json` and `power_grid.json` stayed under
+> `godot/project/scenarios/`), is in the S12g to S12j rows of `migration-plan.md`
+> and in `README.md`.
+
+Status when written: **proposal for your decision** (for S12g onward in `migration-plan.md`).
 
 ## The problem in one paragraph
 

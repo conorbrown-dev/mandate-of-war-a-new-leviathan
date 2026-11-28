@@ -15,7 +15,7 @@ python3 scripts/dev.py smoke
 python3 scripts/dev.py run
 ```
 
-The build fetches pinned dependencies into `build/_deps`; it does not use an untracked `vendor/` directory. See [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The build fetches pinned dependencies into `build/_deps`; it does not use an untracked `vendor/` directory. For the code's layout see [docs/architecture/README.md](docs/architecture/README.md) and [docs/glossary.md](docs/glossary.md); for build and test commands, "Commands" in [CLAUDE.md](CLAUDE.md). Some documents linked in the historical text below do not exist in this checkout.
 
 # Historical project overview
 

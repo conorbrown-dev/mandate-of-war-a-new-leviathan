@@ -1,5 +1,9 @@
 # Current state
 
+Branch `arch-ecs-restructure` (2026-11-28): see the dated section at the top of
+`docs/STATUS.md` and `docs/architecture/README.md`. The notes below predate the
+restructure.
+
 CI repair (2026-11-16): the Linux `contracts` job had failed on `main` since
 the fog-of-war and power-grid merges. `skirmish_presentation` still expected
 every resource site visible at start, unchanged power stores, and an airfield

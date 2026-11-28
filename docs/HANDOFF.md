@@ -1,5 +1,37 @@
 # Handoff
 
+## Branch `arch-ecs-restructure`: the restructure (2026-11-28)
+
+Everything below this section was written for earlier branches and is kept as
+history. On this branch, where they differ, this section and
+`docs/architecture/` are current.
+
+- **What it is:** the rules moved into a Godot-free simulation under `sim/`
+  (targets `mow_sim` and `mow_sim_legacy`), with fixed-point and whole-number
+  arithmetic, a whole-state hash, saves, replays, a headless runner, a
+  cross-compiler golden and a lockstep library. Steps S0 to S28 are in
+  `docs/architecture/migration-plan.md`. The branch is not merged into `main`.
+- **Not finished:** see "What is left" in that plan, and the gaps list in
+  `docs/architecture/README.md`. In short, commands are not yet the only way to
+  change the world, the rules are not yet ECS-shaped or built with strict flags,
+  one placement rule is still in `main.gd`, and the game does not use `mow_net`.
+- **Awaiting the user:** whether to re-record or retire the old golden. Until
+  then CTest `legacy_golden` fails, on purpose.
+- **Layout:** older mentions of rules code under `src/` mean `sim/src/<module>/`.
+  `src/` now holds the layers around it (`content`, `bridge`, `edge`, `network`,
+  `replay` and others).
+- **Build and test:** see "Commands" in `CLAUDE.md`. There are 23 CTests, not 4.
+  On 2026-11-28, Windows MSVC Release (the existing `build/windows` tree, already
+  up to date): 22 of 23 passed, `legacy_golden` failed. `cmake -S sim -B
+  build-sim` and its 9 CTests passed. The Godot scenarios were not run for that
+  check.
+- **Changed since the notes below:** the bridge's orders are commands that apply
+  on the next tick, including structure and unit orders (the C++
+  `Simulation::queue_faction_unit` still acts at once); the starting world is
+  built by the simulation from `data/scenarios/`; balance figures are in
+  `data/balance.json`; saves and replays are format 29. `tests/economy/` and
+  `tests/faction/` are built by nothing and are stale.
+
 Written 2026-11-08 so a new session, on this or another machine, can carry on
 without the conversation that produced the work. Read this, then
 `docs/STATUS.md` (how each system works and where it falls short). The code is
