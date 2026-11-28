@@ -223,16 +223,16 @@ TEST(unit_capabilities_are_assigned_from_prototypes) {
             fx(10.0f), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING,
             FactionId::INDUSTRIAL_EXPERIMENTAL))};
 
-    if (!simulation.territorial_control().has_capability(combat_unit, SeizureCapability::SEIZURE) ||
-        !simulation.territorial_control().has_capability(combat_unit, SeizureCapability::DEFEND)) {
+    if (!has_capability(simulation.component_manager(), combat_unit.id, SeizureCapability::SEIZURE) ||
+        !has_capability(simulation.component_manager(), combat_unit.id, SeizureCapability::DEFEND)) {
         throw std::runtime_error("combat prototype should receive combat territorial capabilities");
     }
-    if (simulation.territorial_control().has_capability(combat_unit, SeizureCapability::CONSTRUCT_FOB)) {
+    if (has_capability(simulation.component_manager(), combat_unit.id, SeizureCapability::CONSTRUCT_FOB)) {
         throw std::runtime_error("combat prototype should not construct FOBs");
     }
-    if (!simulation.territorial_control().has_capability(engineer, SeizureCapability::CONSTRUCT_FOB) ||
-        !simulation.territorial_control().has_capability(engineer, SeizureCapability::CONSTRUCT_LOGISTICS) ||
-        !simulation.territorial_control().has_capability(engineer, SeizureCapability::HARVEST_SECURED)) {
+    if (!has_capability(simulation.component_manager(), engineer.id, SeizureCapability::CONSTRUCT_FOB) ||
+        !has_capability(simulation.component_manager(), engineer.id, SeizureCapability::CONSTRUCT_LOGISTICS) ||
+        !has_capability(simulation.component_manager(), engineer.id, SeizureCapability::HARVEST_SECURED)) {
         throw std::runtime_error("Industrial engineering prototype should receive construction capabilities");
     }
 }

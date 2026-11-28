@@ -177,7 +177,7 @@ void complete_move(const MovementWorld& w, EntityId entity) {
 void stop_unit(CombatManager& combat, ComponentManager& components, EntityId entity) {
     components.remove_component<PatrolOrder>(entity);
     components.remove_component<MoveQueue>(entity);
-    combat.unregister_entity(entity);
+    combat.unregister_entity(entity, components);
     auto* vel = components.get_component<Velocity>(entity);
     if (vel) {
         *vel = Velocity{};

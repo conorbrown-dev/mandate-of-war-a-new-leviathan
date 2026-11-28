@@ -7,6 +7,7 @@
 #include "simulation/order_state.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "ecs/components/capabilities.hpp"
 #include "fx.hpp"
 
 using namespace rts;
@@ -48,8 +49,10 @@ TEST(ending_a_unit_takes_its_orders_but_leaves_its_flight_plan_and_builds_to_the
     s.destroy_unit(ended);
 
     const ComponentManager& c = s.component_manager();
-    check(c.get_mask(ended) == (component_mask<ReconFlight>() | component_mask<EngineerBuilds>()),
-          "only the flight plan and the builds are left on the ended entity");
+    // (A unit's capability list is never taken off: it lasted the match when it was territory's table.)
+    const ComponentMask kept = component_mask<UnitCapabilities>();
+    check(c.get_mask(ended) == (component_mask<ReconFlight>() | component_mask<EngineerBuilds>() | kept),
+          "of its orders only the flight plan and the builds are left on the ended entity");
     const OrderState held = collect_orders(c, s.placed_builds());
     check(held.recon_flights.contains(ended) && held.pending_builds.contains(ended) && held.move_targets.empty() &&
               held.queued_moves.empty() && held.patrol_orders.empty() && held.ferry_flights.empty() && held.air_orbits.empty(),
@@ -63,7 +66,7 @@ TEST(ending_a_unit_takes_its_orders_but_leaves_its_flight_plan_and_builds_to_the
 
     s.step();
     loaded.step();
-    check(c.get_mask(ended) == 0, "their systems take them off on the next tick");
+    check(c.get_mask(ended) == kept, "their systems take them off on the next tick");
     check(s.full_state_hash() == loaded.full_state_hash(), "and the loaded match does the same");
 }
 

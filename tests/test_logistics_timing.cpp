@@ -164,7 +164,9 @@ TEST(the_saved_caches_keep_an_answer_that_is_missing) {
         written.logistics.write(out);
         Yard read(100.0f, 20.0f, 140.0f, with_base);
         mow::sim::ByteReader in(out.data());
-        verify(read.logistics.read(in) && in.remaining() == 0, "the state reads back");
+        LogisticsTables tables;
+        verify(read.logistics.read(in, tables) && in.remaining() == 0, "the state reads back");
+        read.logistics.place_tables(std::move(tables));
         mow::sim::ByteWriter again;
         read.logistics.write(again);
         verify(again.data() == out.data(), "to the same bytes");

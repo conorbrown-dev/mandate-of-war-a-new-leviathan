@@ -107,12 +107,12 @@ int create_unit_with_type(const SpawnWorld& w, Fixed x, Fixed y, UnitType unit_t
     // optional capabilities array.
     if (!proto.capabilities.empty()) {
         for (const auto capability : proto.capabilities) {
-            w.territory.assign_capability(entity, capability);
+            assign_capability(w.components, entity.id, capability);
         }
     } else {
-        w.territory.assign_capability(entity, SeizureCapability::SEIZURE);
-        w.territory.assign_capability(entity, SeizureCapability::SECURE);
-        w.territory.assign_capability(entity, SeizureCapability::DEFEND);
+        assign_capability(w.components, entity.id, SeizureCapability::SEIZURE);
+        assign_capability(w.components, entity.id, SeizureCapability::SECURE);
+        assign_capability(w.components, entity.id, SeizureCapability::DEFEND);
     }
     if (proto.is_naval) {
         const Amount bunker = proto.operational_energy;

@@ -73,7 +73,7 @@ void Simulation::start() {
     world_.power_work = PowerWorkState{};
     world_.transport = TransportState{};
     world_.production = ProductionState{};
-    world_.combat = CombatState{};
+    world_.damaged_entities.clear();
     world_.projectiles = ProjectileState{};
     world_.ai = AiState{};
     ai_manager_->restore_default_doctrine();

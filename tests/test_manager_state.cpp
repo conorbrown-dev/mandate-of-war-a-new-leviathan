@@ -57,6 +57,13 @@ void grid_setup(PowerGrid& grid) {
     grid.add_node(node(2, PowerNodeKind::LOAD, 500.0f, 0.0f, 0));
     grid.add_line(10, 1, 2, PowerLineKind::WOOD, -1);
 }
+// The territory's section of a save: its own tables, and between them the units' capabilities,
+// which are components.
+struct TerritoryWithUnits {
+    TerritorialControlManager manager;
+    ComponentManager units;
+    void write(mow::sim::ByteWriter& out) const { manager.write(out, collect_capabilities(units)); }
+};
 }  // namespace
 
 TEST(power_grid_state_is_fully_written) {
@@ -122,16 +129,16 @@ TEST(road_terrain_and_territory_state_are_fully_written) {
     const auto none_terrain = [](Ground&) {};
     check(change_is_visible<Ground>(none_terrain, [](Ground& t) { t.set_world_bounds(fx(640.0f), fx(480.0f)); }), "world bounds");
 
-    using Territory = TerritorialControlManager;
+    using Territory = TerritoryWithUnits;
     const auto none_territory = [](Territory&) {};
-    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.assign_zone(fx(0.0f), fx(0.0f), fx(50.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }), "a zone");
-    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.add_installation(fx(5.0f), fx(5.0f), InstallationType::AIRFIELD, FactionId::MASS_WARFARE); }), "an installation");
-    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.assign_capability(Entity{12}, SeizureCapability::SEIZURE); }), "a unit capability");
+    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.manager.assign_zone(fx(0.0f), fx(0.0f), fx(50.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }), "a zone");
+    check(change_is_visible<Territory>(none_territory, [](Territory& t) { t.manager.add_installation(fx(5.0f), fx(5.0f), InstallationType::AIRFIELD, FactionId::MASS_WARFARE); }), "an installation");
+    check(change_is_visible<Territory>(none_territory, [](Territory& t) { assign_capability(t.units, 12, SeizureCapability::SEIZURE); }), "a unit capability");
 
-    // Capability tables are unordered maps; the bytes must not depend on their order.
+    // The bytes must not depend on the order the units were given theirs.
     Territory forward, backward;
-    for (const EntityId id : {3u, 900u, 17u, 4096u}) forward.assign_capability(Entity{id}, SeizureCapability::RECON);
-    for (const EntityId id : {4096u, 17u, 900u, 3u}) backward.assign_capability(Entity{id}, SeizureCapability::RECON);
+    for (const EntityId id : {3u, 900u, 17u, 4096u}) assign_capability(forward.units, id, SeizureCapability::RECON);
+    for (const EntityId id : {4096u, 17u, 900u, 3u}) assign_capability(backward.units, id, SeizureCapability::RECON);
     check(bytes_of(forward) == bytes_of(backward), "capabilities are written in id order, not bucket order");
 }
 

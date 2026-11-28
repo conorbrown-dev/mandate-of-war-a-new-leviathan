@@ -371,21 +371,6 @@ bool ProductionManager::verify_queue_length(EntityId production_line_id, int exp
     return static_cast<int>(it->second.queue.size()) == expected_length;
 }
 
-void ProductionManager::reset() {
-    state_.resource_nodes.clear();
-    state_.extractors.clear();
-    state_.next_extractor_id = 1000000;
-    state_.storages.clear();
-    state_.production_lines.clear();
-    state_.transports.clear();
-    state_.extraction_count = 0;
-    state_.construction_count = 0;
-    state_.transport_count = 0;
-    state_.faction_production_lines.clear();
-    state_.completed_constructions.clear();
-}
-
-
 void ProductionManager::add_faction_production_line(FactionId faction_id, EntityId line_id) {
     state_.faction_production_lines[faction_id] = line_id;
 }

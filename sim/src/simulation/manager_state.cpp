@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "simulation/number_types.hpp"
+#include "ecs/component_manager.hpp"
 #include "ecs/components/territorial_control.hpp"
 #include "logistics/logistics.hpp"
 #include "mow/sim/bytes.hpp"
@@ -179,7 +180,7 @@ void Terrain::write(ByteWriter& out) const {
     for (const Fixed height : heights_) out.i64(height.raw());
 }
 
-void TerritorialControlManager::write(ByteWriter& out) const {
+void TerritorialControlManager::write(ByteWriter& out, const CapabilityTable& unit_capabilities) const {
     out.u32(static_cast<uint32_t>(installations_.size()));
     for (const InstallationData& item : installations_) {
         put_fixed(out, item.x); put_fixed(out, item.y);
@@ -191,8 +192,8 @@ void TerritorialControlManager::write(ByteWriter& out) const {
         put_amount(out, item.construction_cost);
         out.u32(item.construction_started_tick);
     }
-    out.u32(static_cast<uint32_t>(unit_capabilities_.size()));
-    for (const auto& [unit, capabilities] : unit_capabilities_) {   // ascending id
+    out.u32(static_cast<uint32_t>(unit_capabilities.size()));
+    for (const auto& [unit, capabilities] : unit_capabilities) {   // ascending id
         out.u32(unit);
         out.u32(static_cast<uint32_t>(capabilities.size()));
         for (const SeizureCapability capability : capabilities) out.u8(static_cast<uint8_t>(capability));
@@ -218,8 +219,15 @@ void LogisticsManager::write(ByteWriter& out) const {
         out.u32(static_cast<uint32_t>(queue.size()));
         for (const EntityId id : queue) out.u32(id);
     };
-    out.u32(static_cast<uint32_t>(state_.flight_deck_operations.size()));
-    for (const auto& [facility, operations] : state_.flight_deck_operations) {
+    // The entities that have each of the two components, ascending by id.
+    std::vector<EntityId> decks, returns;
+    if (component_manager_) {
+        for (const EntityId id : component_manager_->view<FlightDeckOperations>()) decks.push_back(id);
+        for (const EntityId id : component_manager_->view<SafeReturnCacheEntry>()) returns.push_back(id);
+    }
+    out.u32(static_cast<uint32_t>(decks.size()));
+    for (const EntityId facility : decks) {
+        const FlightDeckOperations& operations = *component_manager_->get_component<FlightDeckOperations>(facility);
         out.u32(facility);
         put_queue(operations.takeoff_queue);
         put_queue(operations.landing_queue);
@@ -264,8 +272,9 @@ void LogisticsManager::write(ByteWriter& out) const {
         put_fixed(out, entry.origin_x); put_fixed(out, entry.origin_y);
         state_io::put_optional_fixed(out, entry.stable_radius);
     }
-    out.u32(static_cast<uint32_t>(state_.safe_return_cache.size()));
-    for (const auto& [id, entry] : state_.safe_return_cache) {
+    out.u32(static_cast<uint32_t>(returns.size()));
+    for (const EntityId id : returns) {
+        const SafeReturnCacheEntry& entry = *component_manager_->get_component<SafeReturnCacheEntry>(id);
         out.u32(id);
         put_fixed(out, entry.x); put_fixed(out, entry.y);
         put_fixed(out, entry.facility_x); put_fixed(out, entry.facility_y);
@@ -521,9 +530,9 @@ bool Terrain::read(ByteReader& in) {
     return in.ok();
 }
 
-bool TerritorialControlManager::read(ByteReader& in) {
+bool TerritorialControlManager::read(ByteReader& in, CapabilityTable& unit_capabilities) {
     installations_.clear();
-    unit_capabilities_.clear();
+    unit_capabilities.clear();
     zones_.clear();
     const uint32_t installations = in.u32();
     if (!plausible(in, installations, 39)) return false;
@@ -542,6 +551,7 @@ bool TerritorialControlManager::read(ByteReader& in) {
     if (!plausible(in, units, 8)) return false;
     for (uint32_t i = 0; i < units; ++i) {
         const EntityId unit = in.u32();
+        if (unit >= kMostEntityIds) return false;   // tables of components are indexed by id
         const uint32_t capability_count = in.u32();
         if (!plausible(in, capability_count, 1)) return false;
         std::vector<SeizureCapability> capabilities;
@@ -550,7 +560,7 @@ bool TerritorialControlManager::read(ByteReader& in) {
             if (!get_enum(in, capability, 8)) return false;   // RECON .. HARVEST_SECURED
             capabilities.push_back(capability);
         }
-        if (!unit_capabilities_.emplace(unit, std::move(capabilities)).second) return false;
+        if (!unit_capabilities.emplace(unit, std::move(capabilities)).second) return false;
     }
     const uint32_t zones = in.u32();
     if (!plausible(in, zones, 55)) return false;
@@ -571,12 +581,22 @@ bool TerritorialControlManager::read(ByteReader& in) {
     return in.ok();
 }
 
-bool LogisticsManager::read(ByteReader& in) {
-    state_.flight_deck_operations.clear();
+void LogisticsManager::place_tables(LogisticsTables&& tables) {
+    if (!component_manager_) return;
+    // What is read replaces what was there.
+    for (const EntityId id : component_manager_->view<FlightDeckOperations>())
+        component_manager_->remove_component<FlightDeckOperations>(id);
+    for (const EntityId id : component_manager_->view<SafeReturnCacheEntry>())
+        component_manager_->remove_component<SafeReturnCacheEntry>(id);
+    for (const auto& [id, operations] : tables.flight_decks) component_manager_->add_component(id, operations);
+    for (const auto& [id, entry] : tables.safe_returns) component_manager_->add_component(id, entry);
+}
+
+bool LogisticsManager::read(ByteReader& in, LogisticsTables& tables) {
+    tables = LogisticsTables{};
     state_.recovery_facilities_by_type.clear();
     state_.intelligence_memory.clear();
     state_.facility_lookup_cache.clear();
-    state_.safe_return_cache.clear();
     state_.safe_return_cache_hits = state_.safe_return_cache_misses = 0;
     state_.facility_lookup_cache_hits = state_.facility_lookup_cache_misses = 0;
     const auto get_queue = [&in](std::deque<EntityId>& queue) {
@@ -590,6 +610,7 @@ bool LogisticsManager::read(ByteReader& in) {
     if (!plausible(in, decks, 24)) return false;
     for (uint32_t i = 0; i < decks; ++i) {
         const EntityId facility = in.u32();
+        if (facility >= kMostEntityIds) return false;
         FlightDeckOperations operations;
         if (!get_queue(operations.takeoff_queue) || !get_queue(operations.landing_queue)) return false;
         const uint32_t active = in.u32();
@@ -602,7 +623,7 @@ bool LogisticsManager::read(ByteReader& in) {
             operations.active.push_back(operation);
         }
         if (!get_ids(in, operations.recovering) || !get_ids(in, operations.stored_aircraft)) return false;
-        if (!state_.flight_deck_operations.emplace(facility, std::move(operations)).second) return false;
+        if (!tables.flight_decks.emplace(facility, std::move(operations)).second) return false;
     }
     const uint32_t types = in.u32();
     if (!plausible(in, types, 8)) return false;
@@ -652,6 +673,7 @@ bool LogisticsManager::read(ByteReader& in) {
     if (!plausible(in, returns, 107)) return false;
     for (uint32_t i = 0; i < returns; ++i) {
         const EntityId id = in.u32();
+        if (id >= kMostEntityIds) return false;
         SafeReturnCacheEntry entry;
         entry.x = get_fixed(in); entry.y = get_fixed(in);
         entry.facility_x = get_fixed(in); entry.facility_y = get_fixed(in);
@@ -664,7 +686,7 @@ bool LogisticsManager::read(ByteReader& in) {
         entry.estimate.material_cost = get_amount(in);
         entry.estimate.flight_time_ms = state_io::get_optional_fixed(in);
         entry.estimate.safe = in.boolean();
-        if (!in.ok() || !state_.safe_return_cache.emplace(id, entry).second) return false;
+        if (!in.ok() || !tables.safe_returns.emplace(id, entry).second) return false;
     }
     return in.ok();
 }

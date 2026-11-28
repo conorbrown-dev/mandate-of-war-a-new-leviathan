@@ -82,14 +82,20 @@ struct SafeReturnCacheEntry {
     SafeReturnEstimate estimate;
 };
 
-// The two caches are saved and hashed: an estimate is reused while its aircraft stays near, so a
+// Two more tables of logistics are components in a match, and a save writes them in logistics'
+// section: a flight deck's queues (FlightDeckOperations, on the facility) and an aircraft's cached
+// way home (SafeReturnCacheEntry, on the aircraft). A load collects them here, ascending by id.
+struct LogisticsTables {
+    std::map<EntityId, FlightDeckOperations> flight_decks;
+    std::map<EntityId, SafeReturnCacheEntry> safe_returns;
+};
+
+// The two caches (the lookups here and the aircraft's) are saved and hashed: an estimate is reused while its aircraft stays near, so a
 // cold cache can answer differently from a warm one. The hit and miss counts are diagnostics: they
 // are not saved.
 struct LogisticsState {
-    std::map<EntityId, FlightDeckOperations> flight_deck_operations;
     std::map<RecoveryFacility::Type, std::vector<EntityId>> recovery_facilities_by_type;
     std::map<FacilityLookupKey, FacilityLookupCacheEntry> facility_lookup_cache;
-    std::map<EntityId, SafeReturnCacheEntry> safe_return_cache;
     std::map<EntityId, Intelligence> intelligence_memory;
     std::uint64_t facility_revision = 0;
     std::size_t safe_return_cache_hits = 0;

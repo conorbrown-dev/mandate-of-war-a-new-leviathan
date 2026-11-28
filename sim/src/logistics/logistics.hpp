@@ -38,7 +38,10 @@ public:
     void write(mow::sim::ByteWriter& out) const;
     // The mirror of write(): replaces this state from bytes. False (state unspecified, the
     // caller discards it) when the buffer is short or names something that cannot exist.
-    bool read(mow::sim::ByteReader& in);
+    // The flight decks and the ways home are components: write() takes them from the ones it is bound
+    // to, and read() hands them back for place_tables() once the components have been read.
+    bool read(mow::sim::ByteReader& in, LogisticsTables& tables);
+    void place_tables(LogisticsTables&& tables);
 
     LogisticsManager() : own_(std::make_unique<LogisticsState>()), state_(*own_) {}
     explicit LogisticsManager(LogisticsState& state) : state_(state) {}
@@ -102,7 +105,6 @@ public:
     // Batch recovery for performance
     void batch_safe_return_check(const std::vector<EntityId>& aircraft_ids, const Pathfinding& pathfinding);
     void update_all();   // one tick
-    void reset();
 
     // Counters for state verification
     size_t crashed_aircraft_count() const { return state_.crashed_aircraft_count; }
@@ -129,6 +131,7 @@ private:
     void update_recovering_aircraft(EntityId facility_id, FlightDeckOperations& operations);
     void update_queue_slots(FlightDeckOperations& operations);
     Airbase* get_flight_deck(EntityId facility_id) const;
+    FlightDeckOperations* deck_of(EntityId facility_id) const;
     bool carrier_has_available_recovery_slot(EntityId carrier_id) const;
     bool carrier_has_recovery_reservation(EntityId carrier_id, EntityId aircraft_id) const;
     EntityId find_aircraft_recovery_facility(EntityId aircraft_id, const Aircraft& aircraft);

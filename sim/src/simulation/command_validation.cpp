@@ -190,7 +190,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     }
     if (type == CommandType::INSTALL) {
         if (cmd.extra != static_cast<uint32_t>(InstallationType::FORWARD_OPERATING_BASE) ||
-            !world_.territory.has_capability(Entity{cmd.entity_id}, SeizureCapability::CONSTRUCT_FOB)) {
+            !has_capability(world_.components, cmd.entity_id, SeizureCapability::CONSTRUCT_FOB)) {
             log_message("VALIDATE_FAIL: INSTALL requires FOB capability (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }

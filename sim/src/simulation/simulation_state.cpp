@@ -172,7 +172,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
 
     // Managers whose state lives in their own resources.
     write_production_state(out, production_manager_.state());
-    write_combat_state(out, combat_manager_.state());
+    write_combat_state(out, collect_combat_state(world_.components, world_.damaged_entities));
     write_projectile_state(out, combat_manager_.projectile_manager().state());
     write_ai_state(out, ai_manager_->state());
     write_orders(out, world_.components, world_.build_log.placed);
@@ -182,7 +182,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     world_.roads.write(out);
     world_.power_grid.write(out);
     world_.ports.write(out);
-    world_.territory.write(out);
+    world_.territory.write(out, collect_capabilities(world_.components));
     world_.control_points.write(out);
     world_.reinforcement_delivery.write(out);
     requisition_manager_.write(out);
@@ -511,9 +511,13 @@ bool Simulation::read_state_fields(ByteReader& in) {
 
     // Managers whose state lives in their own resources.
     stage = "production, combat, ai and orders";
-    OrderState orders;   // given to the components once those are read
+    // The tables that are components in a match are given to them once those are read.
+    OrderState orders;
+    CombatState combat;
+    CapabilityTable capabilities;
+    LogisticsTables logistics;
     if (!read_production_state(in, production_manager_.state()) ||
-        !read_combat_state(in, combat_manager_.state()) ||
+        !read_combat_state(in, combat) ||
         !read_projectile_state(in, combat_manager_.projectile_manager().state()) ||
         !read_ai_state(in, ai_manager_->state()) ||
         !read_order_state(in, orders)) return fail();
@@ -524,11 +528,11 @@ bool Simulation::read_state_fields(ByteReader& in) {
     stage = "roads"; if (!world_.roads.read(in)) return fail();
     stage = "power grid"; if (!world_.power_grid.read(in)) return fail();
     stage = "ports"; if (!world_.ports.read(in)) return fail();
-    stage = "territorial control"; if (!world_.territory.read(in)) return fail();
+    stage = "territorial control"; if (!world_.territory.read(in, capabilities)) return fail();
     stage = "control points"; if (!world_.control_points.read(in)) return fail();
     stage = "reinforcement delivery"; if (!world_.reinforcement_delivery.read(in)) return fail();
     stage = "requisition"; if (!requisition_manager_.read(in)) return fail();
-    stage = "logistics"; if (!logistics_manager_.read(in)) return fail();
+    stage = "logistics"; if (!logistics_manager_.read(in, logistics)) return fail();
 
     // Movement grids and the spatial index.
     stage = "movement grids";
@@ -605,6 +609,9 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // (After the check above: a flight or a list of builds may be kept for an entity that has just
     // ended.)
     place_orders(std::move(orders), world_.components, world_.build_log.placed);
+    place_combat_state(std::move(combat), world_.components, world_.damaged_entities);
+    place_capabilities(std::move(capabilities), world_.components);
+    logistics_manager_.place_tables(std::move(logistics));
 
     // What is not state is put back the way the code that made it would have: the match record,
     // which starts again here.

@@ -528,13 +528,12 @@ TEST(a_save_with_an_unfinished_road_whose_work_is_all_done_is_refused) {
 TEST(a_save_with_an_attack_order_and_no_shot_for_it_loads_and_plays_on) {
     Simulation source;
     busy_match(source, 30);
-    CombatState& combat = source.combat_manager().state();
     int ordered = 0;
     for (const EntityId id : source.get_entity_list()) {
         const auto* weapon = source.component_manager().get_component<Weapon>(id);
         if (!weapon || weapon->damage <= Amount::zero() || source.component_manager().get_component<Aircraft>(id)) continue;
-        combat.pending_fire.erase(id);
-        combat.explicit_attack_targets.insert(id);   // combat looked the shot up, and threw
+        source.component_manager().remove_component<PendingFire>(id);
+        source.component_manager().add_component(id, AttackOrder{});   // combat looked the shot up, and threw
         ++ordered;
     }
     check(ordered > 0, "something in the match has a weapon");

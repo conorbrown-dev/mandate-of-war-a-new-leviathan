@@ -39,6 +39,7 @@ enum class ZoneType : uint8_t {
 } // namespace rts
 
 #include "factions.hpp"
+#include "capabilities.hpp"
 
 namespace rts {
 
@@ -102,10 +103,12 @@ class TerritorialControlManager {
 public:
     // Every field that can change what happens next, in a fixed order, for the
     // full-state hash and save files. See src/simulation/manager_state.cpp.
-    void write(mow::sim::ByteWriter& out) const;
+    // The units' capabilities are components (ecs/components/capabilities.hpp); this section of a save
+    // holds their table between the installations and the zones, where it always was.
+    void write(mow::sim::ByteWriter& out, const CapabilityTable& capabilities) const;
     // The mirror of write(): replaces this state from bytes. False (state unspecified, the
     // caller discards it) when the buffer is short or names something that cannot exist.
-    bool read(mow::sim::ByteReader& in);
+    bool read(mow::sim::ByteReader& in, CapabilityTable& capabilities);
 
     // Zone management
     void assign_zone(Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction);
@@ -138,11 +141,6 @@ public:
     };
     // Every finished installation, in the order they were added.
     std::vector<ActiveInstallation> active_installations() const;
-    
-    // Unit capabilities
-    bool has_capability(Entity entity, SeizureCapability capability) const;
-    void assign_capability(Entity entity, SeizureCapability capability);
-    void remove_capability(Entity entity, SeizureCapability capability);
     
     // Unit-to-zone assignment
     void assign_unit_to_zone(Entity entity, Fixed x, Fixed y);
@@ -180,7 +178,6 @@ private:
     };
     
     std::vector<InstallationData> installations_;
-    std::map<EntityId, std::vector<SeizureCapability>> unit_capabilities_;
     std::vector<ZoneData> zones_;
 };
 

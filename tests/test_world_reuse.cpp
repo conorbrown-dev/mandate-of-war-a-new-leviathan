@@ -68,7 +68,15 @@ std::map<std::string, Spoil> spoils() {
              w.theater.water_rules = false;
          }},
         {"entities", [](MatchWorld& w) { for (int i = 0; i < 5; ++i) w.entities.create_entity(); }},
-        {"components", [](MatchWorld& w) { w.components.add_component(4000, Position{fx(1.0f), fx(2.0f), fx(3.0f)}); }},
+        // The modules' table components stay when their entity ends, so they are the ones to look for.
+        {"components", [](MatchWorld& w) {
+             w.components.add_component(4000, Position{fx(1.0f), fx(2.0f), fx(3.0f)});
+             w.components.add_component(3, PendingFire{});
+             w.components.add_component(3, AttackOrder{});
+             w.components.add_component(5, FlightDeckOperations{});
+             w.components.add_component(5, SafeReturnCacheEntry{});
+             assign_capability(w.components, 900, SeizureCapability::SEIZURE);
+         }},
         {"roster", [](MatchWorld& w) { w.roster.counts = {40, 50, 60}; }},
         {"command_log", [](MatchWorld& w) { w.command_log.push_back(InputCommand{}); }},
         {"commands", [](MatchWorld& w) { w.commands.inject_local_command(InputCommand{}); }},
@@ -127,11 +135,7 @@ std::map<std::string, Spoil> spoils() {
              w.production.unit_slots[FactionId::ELITE_PRECISION] = 3;
              w.production.completed_constructions.push_back({});
          }},
-        {"combat", [](MatchWorld& w) {
-             w.combat.pending_fire[3] = FireSolution{};
-             w.combat.explicit_attack_targets.insert(3);
-             w.combat.damaged_entities.push_back(3);
-         }},
+        {"damaged_entities", [](MatchWorld& w) { w.damaged_entities.push_back(3); }},
         {"projectiles", [](MatchWorld& w) {
              w.projectiles.projectiles.push_back(Projectile{});
              w.projectiles.total_spawned = 8;
@@ -162,7 +166,6 @@ std::map<std::string, Spoil> spoils() {
          }},
         {"territory", [](MatchWorld& w) {
              w.territory.add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-             w.territory.assign_capability(Entity{900}, SeizureCapability::SEIZURE);
              w.territory.assign_zone(fx(0.0f), fx(0.0f), fx(50.0f), ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
          }},
         {"control_points", [east](MatchWorld& w) {
@@ -186,10 +189,8 @@ std::map<std::string, Spoil> spoils() {
              w.logistics.crashed_aircraft_count = 3;
              w.logistics.stranded_naval_count = 2;
              w.logistics.facility_revision = 40;
-             w.logistics.flight_deck_operations[3].takeoff_queue.push_back(5);
              w.logistics.recovery_facilities_by_type[RecoveryFacility::Type::AIRBASE].push_back(3);
              w.logistics.facility_lookup_cache[FacilityLookupKey{}] = {};
-             w.logistics.safe_return_cache[5] = {};
              w.logistics.intelligence_memory[5] = Intelligence{5, fx(1.0f), fx(1.0f), 1, 10, Intelligence::Confidence::LOW, false};
          }},
         {"grids", [](MatchWorld& w) {

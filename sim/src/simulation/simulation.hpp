@@ -669,7 +669,7 @@ private:
     // Systems and managers. None of these holds any of a match's state: each manager is bound to
     // its resource in world_.
     LogisticsManager logistics_manager_{world_.logistics};
-    CombatManager combat_manager_{world_.combat, world_.projectiles};
+    CombatManager combat_manager_{world_.damaged_entities, world_.projectiles};
     ProductionManager production_manager_{world_.production};
     RequisitionManager requisition_manager_{world_.requisitions};
     std::unique_ptr<AiPlayer> ai_player_;

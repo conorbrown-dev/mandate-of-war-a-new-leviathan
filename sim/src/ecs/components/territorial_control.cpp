@@ -237,41 +237,6 @@ bool TerritorialControlManager::get_active_installation_position_near(FactionId 
     return found;
 }
 
-bool TerritorialControlManager::has_capability(Entity entity, SeizureCapability capability) const {
-    auto it = unit_capabilities_.find(entity.id);
-    if (it == unit_capabilities_.end()) {
-        return false;
-    }
-    
-    for (auto cap : it->second) {
-        if (cap == capability) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void TerritorialControlManager::assign_capability(Entity entity, SeizureCapability capability) {
-    unit_capabilities_[entity.id].push_back(capability);
-}
-
-void TerritorialControlManager::remove_capability(Entity entity, SeizureCapability capability) {
-    auto it = unit_capabilities_.find(entity.id);
-    if (it == unit_capabilities_.end()) {
-        return;
-    }
-    
-    auto& caps = it->second;
-    caps.erase(
-        std::remove(caps.begin(), caps.end(), capability),
-        caps.end()
-    );
-    
-    if (caps.empty()) {
-        unit_capabilities_.erase(it);
-    }
-}
-
 void TerritorialControlManager::add_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId /*faction*/) {
     // Zone management already handles this via update_zone_state
     // This method is for explicit combat presence tracking
@@ -478,7 +443,6 @@ uint32_t forward_base_ready_ticks() { return balance_rules().forward_base.build_
 void TerritorialControlManager::reset() {
     zones_.clear();
     installations_.clear();
-    unit_capabilities_.clear();
 }
 
 void TerritorialControlManager::update() {

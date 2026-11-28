@@ -1,6 +1,7 @@
 #include "combat/combat_state.hpp"
 
 #include "combat/projectile_state.hpp"
+#include "ecs/component_manager.hpp"
 
 namespace rts {
 
@@ -20,6 +21,22 @@ bool plausible_count(const ByteReader& in, uint64_t count, size_t min_bytes_each
 }
 
 } // namespace
+
+CombatState collect_combat_state(const ComponentManager& components, const std::vector<EntityId>& damaged_entities) {
+    CombatState state;
+    for (const EntityId id : components.view<PendingFire>())
+        state.pending_fire.emplace_hint(state.pending_fire.end(), id, components.get_component<PendingFire>(id)->shot);
+    for (const EntityId id : components.view<AttackOrder>())
+        state.explicit_attack_targets.insert(state.explicit_attack_targets.end(), id);
+    state.damaged_entities = damaged_entities;
+    return state;
+}
+
+void place_combat_state(CombatState&& state, ComponentManager& components, std::vector<EntityId>& damaged_entities) {
+    for (const auto& [id, shot] : state.pending_fire) components.add_component(id, PendingFire{shot});
+    for (const EntityId id : state.explicit_attack_targets) components.add_component(id, AttackOrder{});
+    damaged_entities = std::move(state.damaged_entities);
+}
 
 void write_combat_state(ByteWriter& out, const CombatState& s) {
     out.u32(static_cast<uint32_t>(s.pending_fire.size()));
@@ -46,6 +63,7 @@ bool read_combat_state(ByteReader& in, CombatState& s) {
     if (!plausible_count(in, shots, 57)) return false;
     for (uint32_t i = 0; i < shots; ++i) {
         const EntityId shooter = in.u32();
+        if (shooter >= kMostEntityIds) return false;   // tables of components are indexed by id
         FireSolution shot{};
         shot.target_id = in.u32();
         shot.aim_x = get_fixed(in);
@@ -59,7 +77,11 @@ bool read_combat_state(ByteReader& in, CombatState& s) {
     }
     const uint32_t targets = in.u32();
     if (!plausible_count(in, targets, 4)) return false;
-    for (uint32_t i = 0; i < targets; ++i) s.explicit_attack_targets.insert(in.u32());
+    for (uint32_t i = 0; i < targets; ++i) {
+        const EntityId shooter = in.u32();
+        if (shooter >= kMostEntityIds) return false;
+        s.explicit_attack_targets.insert(shooter);
+    }
     const uint32_t damaged = in.u32();
     if (!plausible_count(in, damaged, 4)) return false;
     for (uint32_t i = 0; i < damaged; ++i) s.damaged_entities.push_back(in.u32());

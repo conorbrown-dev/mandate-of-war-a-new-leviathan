@@ -1,7 +1,5 @@
 #pragma once
 
-#include <map>
-#include <set>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -46,21 +44,21 @@ public:
 class CombatManager {
 public:
     CombatManager();
-    CombatManager(CombatState& state, ProjectileState& shells) : projectile_manager_(shells), state_(state) {}
+    CombatManager(std::vector<EntityId>& damaged_entities, ProjectileState& shells)
+        : projectile_manager_(shells), damaged_entities_(damaged_entities) {}
 
     // One tick. `pass` is what this pass reads of fog of war and where it reports to.
     void update(SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass = {});
     
     void register_entity(EntityId entity);
-    void unregister_entity(EntityId entity);
+    // Takes away the unit's shot and its order to attack.
+    void unregister_entity(EntityId entity, ComponentManager& component_manager);
     void start_attack(EntityId shooter_id, EntityId target_id, ComponentManager& component_manager);
     
     ProjectileManager& projectile_manager() { return projectile_manager_; }
     const ProjectileManager& projectile_manager() const { return projectile_manager_; }
     
-    std::vector<EntityId> damaged_entities() const { return state_.damaged_entities; }
-    
-    void reset();
+    std::vector<EntityId> damaged_entities() const { return damaged_entities_; }
     
 private:
     // Live targets for one fire pass, laid out by cell so a volley does not pay
@@ -84,19 +82,14 @@ private:
 
     ProjectileManager projectile_manager_;
     InterceptCalculator intercept_calculator_;
-    // The manager keeps no state of its own that decides a match. It is bound to the world's; one
-    // made by itself (as tests do) holds one for itself. (The target index above is rebuilt from
-    // the components for each pass.)
-    std::unique_ptr<CombatState> own_;
-    CombatState& state_;
+    // The manager keeps no state of its own that decides a match: a unit's shot and order are its
+    // components (ecs/components/combat_orders.hpp), and the rest is bound to the world. One made by
+    // itself (as tests do) holds one for itself. (The target index above is rebuilt from the
+    // components for each pass.)
+    std::unique_ptr<std::vector<EntityId>> own_;
+    std::vector<EntityId>& damaged_entities_;
 
 public:
-    const CombatState& state() const { return state_; }
-    CombatState& state() { return state_; }
-    const std::set<EntityId>& explicit_attack_targets() const { return state_.explicit_attack_targets; }
-    std::map<EntityId, FireSolution>& pending_fire() { return state_.pending_fire; }
-    const std::map<EntityId, FireSolution>& pending_fire() const { return state_.pending_fire; }
-    
     FireSolution find_target(
         Fixed shooter_x, Fixed shooter_y, Fixed view_range, FactionId faction,
         ComponentManager& component_manager,

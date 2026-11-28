@@ -68,7 +68,8 @@ enum class ResourceKind : std::uint8_t { Saved, Derived, Presentation, Host, Rec
     R(WorldSummary, summary, Saved, {})                                 \
     R(DeliveryRule, delivery_rule, Saved, {})                           \
     R(ProductionState, production, Saved, {})                           \
-    R(CombatState, combat, Saved, {})                                   \
+    /* Units' shots and orders are components. */                       \
+    R(std::vector<EntityId>, damaged_entities, Saved, {})               \
     R(ProjectileState, projectiles, Saved, {})                          \
     R(AiState, ai, Saved, {})                                           \
     R(BuildLog, build_log, Saved, {})                                   \

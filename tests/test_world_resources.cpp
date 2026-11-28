@@ -65,7 +65,7 @@ std::map<std::string, std::function<void(Match&)>> changes() {
         {"summary", [](Match& m) { m.world().summary.built = !m.world().summary.built; }},
         {"delivery_rule", [](Match& m) { m.world().delivery_rule.radius += Fixed::one(); }},
         {"production", [](Match& m) { ++m.world().production.extraction_count; }},
-        {"combat", [](Match& m) { m.world().combat.explicit_attack_targets.insert(m.unit); }},
+        {"damaged_entities", [](Match& m) { m.world().damaged_entities.push_back(m.unit); }},
         {"projectiles", [](Match& m) { ++m.world().projectiles.total_spawned; }},
         {"ai", [](Match& m) { ++m.world().ai.waves_launched; }},
         {"build_log", [](Match& m) { m.world().build_log.placed.push_back({m.unit, 100, Position{}}); }},

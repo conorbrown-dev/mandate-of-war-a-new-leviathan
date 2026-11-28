@@ -559,7 +559,7 @@ TEST(command_manager_process_attack) {
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
     sim.step();
     
-    auto pending = sim.combat_manager().pending_fire();
+    auto pending = collect_combat_state(sim.component_manager(), {}).pending_fire;
     if (pending.find(shooter.id) == pending.end() || !pending.find(shooter.id)->second.valid) {
         throw std::runtime_error("Attack command should create pending fire solution");
     }
@@ -585,18 +585,18 @@ TEST(command_manager_reject_invalid_attack) {
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, alive_target.id);
     sim.step();
     
-    auto pending = sim.combat_manager().pending_fire();
+    auto pending = collect_combat_state(sim.component_manager(), {}).pending_fire;
     if (pending.find(shooter.id) != pending.end()) {
         throw std::runtime_error("Invalid attack should be rejected (same faction)");
     }
     
-    sim.combat_manager().pending_fire().clear();
+    for (const auto& [id, shot] : pending) sim.component_manager().remove_component<PendingFire>(id);
     
     EntityId nonexistent_target = EntityId{9999};
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, nonexistent_target);
     sim.step();
     
-    auto pending2 = sim.combat_manager().pending_fire();
+    auto pending2 = collect_combat_state(sim.component_manager(), {}).pending_fire;
     if (pending2.find(shooter.id) != pending2.end()) {
         throw std::runtime_error("Invalid attack should be rejected (nonexistent target)");
     }
@@ -619,15 +619,13 @@ TEST(command_manager_unregister_clears_attack_target) {
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
     sim.step();
     
-    auto before = sim.combat_manager().explicit_attack_targets().find(shooter.id);
-    if (before == sim.combat_manager().explicit_attack_targets().end()) {
+    if (!sim.component_manager().get_component<AttackOrder>(shooter.id)) {
         throw std::runtime_error("Attack target should be registered");
     }
     
     sim.destroy_unit(shooter.id);
     
-    auto after = sim.combat_manager().explicit_attack_targets().find(shooter.id);
-    if (after != sim.combat_manager().explicit_attack_targets().end()) {
+    if (sim.component_manager().get_component<AttackOrder>(shooter.id)) {
         throw std::runtime_error("Attack target should be cleared on unit death");
     }
 }

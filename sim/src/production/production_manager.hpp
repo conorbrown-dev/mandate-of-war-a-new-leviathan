@@ -58,7 +58,6 @@ public:
     void update_transports();
     
     void update_all();   // one tick
-    void reset();
 
     std::map<EntityId, ResourceNode>& resource_nodes() { return state_.resource_nodes; }
     const std::map<EntityId, ResourceNode>& resource_nodes() const { return state_.resource_nodes; }

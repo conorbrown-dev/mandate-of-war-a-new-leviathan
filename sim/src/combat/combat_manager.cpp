@@ -68,7 +68,7 @@ InterceptSolution InterceptCalculator::calculate_intercept(
     return solution;
 }
 
-CombatManager::CombatManager() : own_(std::make_unique<CombatState>()), state_(*own_) {}
+CombatManager::CombatManager() : own_(std::make_unique<std::vector<EntityId>>()), damaged_entities_(*own_) {}
 
 void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass) {
     resolve_fire(spatial_grid, component_manager, pass);
@@ -78,9 +78,9 @@ void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& componen
 void CombatManager::register_entity(EntityId /*entity*/) {
 }
 
-void CombatManager::unregister_entity(EntityId entity) {
-    state_.pending_fire.erase(entity);
-    state_.explicit_attack_targets.erase(entity);
+void CombatManager::unregister_entity(EntityId entity, ComponentManager& component_manager) {
+    component_manager.remove_component<PendingFire>(entity);
+    component_manager.remove_component<AttackOrder>(entity);
 }
 
 void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, ComponentManager& component_manager) {
@@ -91,16 +91,13 @@ void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, Compon
         return;
     }
     
-    state_.pending_fire[shooter_id].target_id = target_id;
-    state_.pending_fire[shooter_id].valid = true;
-    state_.explicit_attack_targets.insert(shooter_id);
-}
-
-void CombatManager::reset() {
-    projectile_manager_.clear();
-    state_.damaged_entities.clear();
-    state_.pending_fire.clear();
-    state_.explicit_attack_targets.clear();
+    // A shot already lined up keeps its other figures; only whom it is for changes.
+    PendingFire pending;
+    if (const auto* held = component_manager.get_component<PendingFire>(shooter_id)) pending = *held;
+    pending.shot.target_id = target_id;
+    pending.shot.valid = true;
+    component_manager.add_component(shooter_id, pending);
+    component_manager.add_component(shooter_id, AttackOrder{});
 }
 
 FireSolution CombatManager::find_target(
@@ -330,14 +327,15 @@ void CombatManager::resolve_fire(
             const auto* own_data = component_manager.get_component<UnitData>(entity_id);
             // An order to attack one target is kept with the shot it is for, and a match never has the
             // one without the other. A hand-made save can, so the shot is looked for, not taken as there.
-            const auto ordered = state_.explicit_attack_targets.contains(entity_id) ? state_.pending_fire.find(entity_id)
-                                                                                    : state_.pending_fire.end();
+            const PendingFire* ordered = component_manager.get_component<AttackOrder>(entity_id)
+                                             ? component_manager.get_component<PendingFire>(entity_id)
+                                             : nullptr;
             FireSolution target = find_target(
                 at_x, at_y,
                 own_data ? mow::sim::min(weapon->range, own_data->view_range) : weapon->range,
                 faction->faction_id,
                 component_manager,
-                ordered != state_.pending_fire.end() ? ordered->second.target_id : 0,
+                ordered ? ordered->shot.target_id : 0,
                 weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude,
                 pass.sight
             );

@@ -666,7 +666,7 @@ TEST(commands_hidden_attack_and_visibility_loss) {
     check(s.issue_attack_commands({own}, FactionId::ELITE_PRECISION, enemy) == 1, "visible attack accepted");
     s.component_manager().get_component<UnitData>(own)->view_range = Fixed::from_int(10);
     s.step();
-    check(s.combat_manager().explicit_attack_targets().empty(), "sensor loss invalidates pending attack");
+    check(s.component_manager().entities_with<AttackOrder>().empty(), "sensor loss invalidates pending attack");
     check(s.combat_manager().projectile_manager().projectiles().empty(), "automatic fire must not reveal hidden targets");
 }
 TEST(commands_explicit_attack_prefers_ordered_enemy) {

@@ -340,10 +340,10 @@ bool read_components(ByteReader& in, ComponentManager& components) {
 }
 
 ComponentMask unserialized_component_mask(const ComponentManager& components) {
-    // This section, and the order section (order_state.cpp).
-    static_assert(SavedComponents::size + OrderComponents::size == GameComponents::size,
-                  "every component is written by one of the two sections");
-    const ComponentMask known = known_mask(Components{}) | known_mask(OrderComponents{});
+    // This section, the order section (order_state.cpp) and the modules' tables (TableComponents).
+    static_assert(SavedComponents::size + OrderComponents::size + TableComponents::size == GameComponents::size,
+                  "every component is written by one of the sections");
+    const ComponentMask known = known_mask(Components{}) | known_mask(OrderComponents{}) | known_mask(TableComponents{});
     ComponentMask unknown = 0;
     for (const EntityId id : components.all_entities()) unknown |= components.get_mask(id) & ~known;
     return unknown;

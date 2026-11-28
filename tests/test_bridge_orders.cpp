@@ -58,7 +58,7 @@ TEST(an_order_to_a_place_that_is_no_number_queues_nothing) {
         simulation.create_unit_with_type(Fixed::zero(), Fixed::zero(), UnitType::INDUSTRIAL_MBT, kBuilder));
     check(post != INVALID_ENTITY && engineer != INVALID_ENTITY && tank != INVALID_ENTITY, "a post and two units");
     simulation.set_reinforcement_resources(kBuilder, Amount::from_int(100000), Amount::from_int(100000));
-    simulation.territorial_control().assign_capability(Entity{tank}, SeizureCapability::CONSTRUCT_FOB);
+    assign_capability(simulation.component_manager(), tank, SeizureCapability::CONSTRUCT_FOB);
     simulation.production_manager().add_resource_node(
         900, ResourceNode{Fixed::zero(), Fixed::zero(), Amount::from_int(10), Amount::from_int(10), ResourceNode::Type::METAL, false});
     const std::vector<EntityId> units{tank};
