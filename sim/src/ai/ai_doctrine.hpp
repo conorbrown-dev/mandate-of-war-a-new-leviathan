@@ -8,7 +8,7 @@
 
 namespace rts {
 
-// What the AI wants to do. Loaded from data/ai_doctrines.json.
+// What the AI wants to do. The game reads these from data/ai_doctrines.json (content/ai_doctrine_data.cpp).
 struct AIDoctrine {
     enum class UnitPreference { CHEAPEST, STRONGEST, MIXED };
 
@@ -61,7 +61,6 @@ struct AIDoctrineCatalog {
     std::vector<AIDifficulty> difficulties;
 };
 
-AIDoctrineCatalog parse_ai_doctrines(const std::string& json);
 const AIDoctrineCatalog& get_ai_doctrines();
 const AIDoctrine* find_ai_doctrine(const std::string& key);
 const AIDifficulty* find_ai_difficulty(const std::string& key);

@@ -3,56 +3,34 @@
 #include <algorithm>
 
 #include <stdexcept>
-#include <utility>
 
-#include "data/parsed_numbers.hpp"
-#include "simulation/heightfield_text.hpp"
-#include "util/host_io.hpp"
+#include "data/definition_source.hpp"
 
 namespace rts {
-HeightfieldText read_heightfield_text(const std::string& path) {
-    const auto contents = host_io().read_text(path);
-    if (!contents) throw std::runtime_error("Heightfield file unavailable: " + path);
-    const auto root = data::JsonParser::parse(*contents);
-    if (!root) throw std::runtime_error("Heightfield is not valid JSON: " + path);
-    const auto format = root->get("format");
-    const auto width = root->get("width");
-    const auto height = root->get("height");
-    auto heights = root->get("heights");
-    if (!format || format->as_string() != "heightfield" || !width || !height || !heights ||
-        heights->type() != data::JsonValue::Type::Array) {
-        throw std::runtime_error("Malformed heightfield: " + path);
-    }
-    HeightfieldText field;
-    field.width = static_cast<int>(width->as_number());
-    field.height = static_cast<int>(height->as_number());
-    if (field.width <= 0 || field.height <= 0 ||
-        heights->as_array().size() != static_cast<size_t>(field.width) * static_cast<size_t>(field.height)) {
-        throw std::runtime_error("Heightfield size mismatch: " + path);
-    }
-    field.heights = std::move(*heights);
-    return field;
-}
-
 namespace {
-// A sample as the ground has always stored it: through the parser's number and single precision to
-// the nearest 1/65536. Any other route differs in the last places of some heights. (It goes with the
-// floating-point parser.)
-Fixed stored_height(const data::JsonValue& sample) { return data::fixed_through_single(sample.as_number()); }
+void require_a_scale(Fixed height_scale, const std::string& name) {
+    if (height_scale <= Fixed::zero()) {
+        throw std::runtime_error("Terrain height scale must be positive: " + name);
+    }
+}
 }  // namespace
 
-void Terrain::load_from_file(const std::string& path, Fixed height_scale) {
-    if (height_scale <= Fixed::zero()) {
-        throw std::runtime_error("Terrain height scale must be positive: " + path);
-    }
-    const HeightfieldText field = read_heightfield_text(path);
+void Terrain::load(const HeightfieldDefinition& field, Fixed height_scale, const std::string& name) {
+    require_a_scale(height_scale, name);
     if (field.width != GRID_SIZE || field.height != GRID_SIZE) {
-        throw std::runtime_error("Terrain must be a " + std::to_string(GRID_SIZE) + " square grid: " + path);
+        throw std::runtime_error("Terrain must be a " + std::to_string(GRID_SIZE) + " square grid: " + name);
     }
-    const auto& samples = field.heights.as_array();
+    if (field.heights.size() != static_cast<size_t>(GRID_SIZE) * GRID_SIZE) {
+        throw std::runtime_error("Heightfield size mismatch: " + name);
+    }
     heights_.clear();
-    heights_.reserve(samples.size());
-    for (const auto& sample : samples) heights_.push_back(stored_height(sample) * height_scale);
+    heights_.reserve(field.heights.size());
+    for (const Fixed sample : field.heights) heights_.push_back(sample * height_scale);
+}
+
+void Terrain::load_from_file(const std::string& path, Fixed height_scale) {
+    require_a_scale(height_scale, path);   // before anything is asked for
+    load(definition_source().heightfield(path), height_scale, path);
 }
 
 void Terrain::set_world_bounds(Fixed width, Fixed height) {

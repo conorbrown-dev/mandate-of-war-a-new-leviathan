@@ -1,7 +1,7 @@
 #include <unordered_map>
 #include <bit>
 #include "mod_manifest.hpp"
-#include "data/json_parser.hpp"
+#include "content/json/json_parser.hpp"
 #include "edge/numbers.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
@@ -449,8 +449,8 @@ std::optional<GeneratedUnitDefinition> ModManager::load_generated_unit(
     }
 
     const auto finite_positive = [](double value) { return std::isfinite(value) && value > 0.0; };
-    if (!finite_positive(health->as_number()) || !finite_positive(speed->as_number()) || !finite_positive(view_range->as_number()) ||
-        !finite_positive(attack_range->as_number()) || !finite_positive(attack_damage->as_number()) || !finite_positive(attack_cooldown->as_number())) {
+    if (!finite_positive(health->as_number().to_double()) || !finite_positive(speed->as_number().to_double()) || !finite_positive(view_range->as_number().to_double()) ||
+        !finite_positive(attack_range->as_number().to_double()) || !finite_positive(attack_damage->as_number().to_double()) || !finite_positive(attack_cooldown->as_number().to_double())) {
         load_errors_.push_back("Generated unit numeric values must be finite and positive: " + source_path.string());
         return std::nullopt;
     }
@@ -469,12 +469,12 @@ std::optional<GeneratedUnitDefinition> ModManager::load_generated_unit(
     definition.name = id->as_string();
     definition.source_path = source_path;
     definition.placeholder_mesh_path = mesh_path;
-    definition.health = static_cast<float>(health->as_number());
-    definition.speed = static_cast<float>(speed->as_number());
-    definition.view_range = static_cast<float>(view_range->as_number());
-    definition.attack_range = static_cast<float>(attack_range->as_number());
-    definition.attack_damage = static_cast<float>(attack_damage->as_number());
-    definition.attack_cooldown = static_cast<float>(attack_cooldown->as_number());
+    definition.health = static_cast<float>(health->as_number().to_double());
+    definition.speed = static_cast<float>(speed->as_number().to_double());
+    definition.view_range = static_cast<float>(view_range->as_number().to_double());
+    definition.attack_range = static_cast<float>(attack_range->as_number().to_double());
+    definition.attack_damage = static_cast<float>(attack_damage->as_number().to_double());
+    definition.attack_cooldown = static_cast<float>(attack_cooldown->as_number().to_double());
     definition.movement_type = movement_type->as_string();
     return definition;
 }

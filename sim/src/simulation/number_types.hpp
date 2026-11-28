@@ -5,8 +5,8 @@
 // Positions, speeds, distances and angles are Fixed (Angle for a heading); materials, fuel,
 // supplies, costs, use rates, health and damage are Amount, in whole millionths; timers and
 // progress are whole ticks. The rules take and give no floating point: a host converts at its own
-// edge (src/edge/numbers.hpp), and figures read from data files are converted in
-// data/parsed_numbers.hpp until step S25.
+// edge (src/edge/numbers.hpp), and the content layer turns the decimal text of the data files into
+// these types in whole numbers (src/content/json/decimal.hpp).
 
 #include "mow/sim/amount.hpp"
 #include "mow/sim/fixed.hpp"

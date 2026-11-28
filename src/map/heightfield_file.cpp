@@ -3,7 +3,7 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "simulation/heightfield_text.hpp"
+#include "content/heightfield_text.hpp"
 #include "util/host_io.hpp"
 
 namespace rts {
@@ -15,7 +15,7 @@ Heightfield read_heightfield(const std::string& path) {
     field.height = text.height;
     const auto& samples = text.heights.as_array();
     field.heights.reserve(samples.size());
-    for (const auto& sample : samples) field.heights.push_back(static_cast<float>(sample.as_number()));
+    for (const auto& sample : samples) field.heights.push_back(static_cast<float>(sample.as_number().to_double()));
     return field;
 }
 

@@ -8,7 +8,8 @@
 #include <string>
 
 #include "edge/numbers.hpp"
-#include "data/json_parser.hpp"
+#include "content/definitions.hpp"
+#include "content/json/json_parser.hpp"
 #include "ecs/components/factions.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/transport_timing.hpp"
@@ -52,7 +53,7 @@ struct Entry {
     // The data file's figure, or `missing` when the unit does not give one.
     auto number(const char* field, decltype(1.0e6) missing = 0) const {
         const auto value = object.get(field);
-        return value ? value->as_number() : missing;
+        return value ? value->as_number().to_double() : missing;
     }
     // The figure as whole millionths, worked out here so that it does not lean on the loader's own
     // conversion.
@@ -77,7 +78,7 @@ void for_each_unit(Each each) {
     const auto units = root->get("unit_types");
     verify(units.has_value() && units->array_size() > 30, "the unit data lists the roster");
     for (const auto& object : units->as_array()) {
-        const auto type = static_cast<UnitType>(static_cast<int>(object.get("id")->as_number()));
+        const auto type = static_cast<UnitType>(static_cast<int>(object.get("id")->as_number().toward_zero()));
         const auto& prototype = get_unit_prototypes().at(type);
         each(Entry{object, prototype.key}, type, prototype);
     }

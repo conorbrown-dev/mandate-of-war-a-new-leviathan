@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <functional>
 
-#include "data/json_parser.hpp"
+#include "content/json/json_parser.hpp"
 #include "edge/numbers.hpp"
 #include "util/host_io.hpp"
 
@@ -57,7 +57,7 @@ struct Reader {
         const auto value = object.get(key);
         if (!value) return fallback;
         if (value->type() != JsonValue::Type::Number) { fail(std::string("'") + key + "' must be a number"); return fallback; }
-        return value->as_number();
+        return value->as_number().to_double();
     }
     int integer(const JsonValue& object, const char* key, int fallback) {
         const double value = number(object, key, fallback);
@@ -88,8 +88,8 @@ struct Reader {
             fail(std::string("'") + key + "' must hold numbers");
             return false;
         }
-        x = both[0].as_number();
-        y = both[1].as_number();
+        x = both[0].as_number().to_double();
+        y = both[1].as_number().to_double();
         return true;
     }
     // [x, y] in metres, scaled.
@@ -177,10 +177,10 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
                     r.fail("'search_area' must hold four numbers");
                 } else {
                     const auto& box = area->as_array();
-                    side.assault.min_x = r.metres(box[0].as_number() * scale, "search_area");
-                    side.assault.min_y = r.metres(box[1].as_number() * scale, "search_area");
-                    side.assault.max_x = r.metres(box[2].as_number() * scale, "search_area");
-                    side.assault.max_y = r.metres(box[3].as_number() * scale, "search_area");
+                    side.assault.min_x = r.metres(box[0].as_number().to_double() * scale, "search_area");
+                    side.assault.min_y = r.metres(box[1].as_number().to_double() * scale, "search_area");
+                    side.assault.max_x = r.metres(box[2].as_number().to_double() * scale, "search_area");
+                    side.assault.max_y = r.metres(box[3].as_number().to_double() * scale, "search_area");
                 }
                 side.assault.first_wave = r.integer(*assault, "first_wave", 6);
                 side.assault.wave_growth = r.integer(*assault, "wave_growth", 4);
@@ -224,7 +224,7 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
 
     if (const auto victory = root.get("victory")) {
         out.victory.type = r.text(*victory, "type");
-        for (const JsonValue& id : r.list(*victory, "key_sites")) out.victory.key_sites.push_back(static_cast<uint32_t>(id.as_number()));
+        for (const JsonValue& id : r.list(*victory, "key_sites")) out.victory.key_sites.push_back(static_cast<uint32_t>(id.as_number().to_double()));
         out.victory.required = r.integer(*victory, "required", 0);
         out.victory.hold_seconds = r.integer(*victory, "hold_seconds", 0);
     }
@@ -274,8 +274,8 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             line.owner = r.integer(entry, "owner", -1);
             for (const JsonValue& bend : r.list(entry, "via")) {
                 if (bend.type() != JsonValue::Type::Array || bend.array_size() != 2) { r.fail("a 'via' bend must be a pair"); continue; }
-                line.via.push_back(r.metres(bend.as_array()[0].as_number() * scale, "via"));
-                line.via.push_back(r.metres(bend.as_array()[1].as_number() * scale, "via"));
+                line.via.push_back(r.metres(bend.as_array()[0].as_number().to_double() * scale, "via"));
+                line.via.push_back(r.metres(bend.as_array()[1].as_number().to_double() * scale, "via"));
             }
             out.power_lines.push_back(line);
         }
@@ -353,9 +353,9 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
                     r.fail("a building size must be [x, y, z]");
                     continue;
                 }
-                type.size_x = r.metres(size->as_array()[0].as_number(), "size");
-                type.size_y = r.metres(size->as_array()[1].as_number(), "size");
-                type.size_z = r.metres(size->as_array()[2].as_number(), "size");
+                type.size_x = r.metres(size->as_array()[0].as_number().to_double(), "size");
+                type.size_y = r.metres(size->as_array()[1].as_number().to_double(), "size");
+                type.size_z = r.metres(size->as_array()[2].as_number().to_double(), "size");
                 type.weight = r.integer(entry, "weight", 1);
                 layout.building_types.push_back(type);
             }

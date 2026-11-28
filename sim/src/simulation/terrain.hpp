@@ -12,8 +12,16 @@ namespace rts {
 
 using Fixed = mow::sim::Fixed;
 
-// The ground's heights on a 320 square grid, loaded from a heightfield file
-// (simulation/heightfield_text.hpp).
+// A heightfield as the content layer hands it over: width x height samples in row order, heights in
+// metres. A source need not give the samples of a grid the terrain cannot take, which it refuses by
+// its size.
+struct HeightfieldDefinition {
+    int width = 0;
+    int height = 0;
+    std::vector<Fixed> heights;
+};
+
+// The ground's heights on a 320 square grid.
 class Terrain {
 public:
     // Every field that can change what happens next, in a fixed order, for the
@@ -25,7 +33,11 @@ public:
 
     static constexpr int GRID_SIZE = 320;
     // height_scale multiplies every sample, so a theater drawn at another size
-    // keeps the slopes of the authored one.
+    // keeps the slopes of the authored one. Throws std::runtime_error, naming `name`, for a scale
+    // that is not above zero or a grid that is not GRID_SIZE square.
+    void load(const HeightfieldDefinition& field, Fixed height_scale, const std::string& name);
+    // The same for the heightfield the definition source calls `path`, which also throws for what
+    // the source refuses (data/definition_source.hpp).
     void load_from_file(const std::string& path, Fixed height_scale = Fixed::one());
     // Both more than zero, or nothing changes.
     void set_world_bounds(Fixed width, Fixed height);

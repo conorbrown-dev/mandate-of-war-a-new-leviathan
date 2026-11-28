@@ -196,12 +196,11 @@ using FactionStartCatalog = std::map<FactionId, FactionStartData>;
 
 // Faction data keyed by FactionId
 const FactionStartCatalog& get_faction_start_data();
-// Reads a file from the game data folder (data/, or RTS_DATA_ROOT). Throws when missing.
-std::string read_game_data(const char* filename);
-
-// Parses the contents of a unit data file. Throws on invalid content.
-UnitCatalog parse_unit_catalog(const std::string& json);
 std::optional<UnitType> unit_type_from_key(const std::string& key);
+
+// A time the data gives in seconds, as the whole ticks the old countdown of its milliseconds took
+// (combat/legacy_timing.hpp).
+std::uint32_t countdown_ticks_of_data_seconds(Amount seconds);
 
 // Research project structure
 struct ResearchProject {

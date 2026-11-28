@@ -111,10 +111,11 @@ endif()
 
 # === Content library ===
 
-# Everything that touches the file system or the environment: the HostIo
-# implementation the simulation calls through, the match/scenario loader
-# (Skirmish), maps, mods, content ids and match history. It depends on the
-# simulation, never the reverse. Migration step S7.
+# Everything that touches the file system or the environment, and everything that
+# reads data: the HostIo implementation the simulation calls through, the JSON
+# reader and the definitions made from the data files (data/definition_source.hpp),
+# the match/scenario loader (Skirmish), maps, mods, content ids and match history.
+# It depends on the simulation, never the reverse. Migration steps S7 and S25a.
 add_library(rts_content STATIC
     src/content/file_host_io.cpp
     src/content/environment.cpp
@@ -123,6 +124,13 @@ add_library(rts_content STATIC
     src/content/save_file.cpp
     src/content/match_replay.cpp
     src/content/json/decimal.cpp
+    src/content/json/json_parser.cpp
+    src/content/definitions.cpp
+    src/content/unit_data.cpp
+    src/content/ai_doctrine_data.cpp
+    src/content/ground_data.cpp
+    src/content/heightfield_text.cpp
+    src/content/match_record_reader.cpp
     src/content_id/content_id.cpp
     src/mod/mod_manifest.cpp
     src/map/heightfield_file.cpp

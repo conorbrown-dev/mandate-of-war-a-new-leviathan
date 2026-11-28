@@ -5,6 +5,7 @@
 #include <iostream>
 #include <sstream>
 
+#include "content/definitions.hpp"
 #include "content/environment.hpp"
 #include "util/host_io.hpp"
 
@@ -44,6 +45,7 @@ public:
 void install_file_host_io() {
     static FileHostIo host;
     set_host_io(&host);
+    install_content_definitions();
 }
 
 }  // namespace rts::content

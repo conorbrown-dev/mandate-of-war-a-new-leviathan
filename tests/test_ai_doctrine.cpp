@@ -1,6 +1,8 @@
 #include "test_framework.hpp"
 #include "ai/ai_doctrine.hpp"
-#include "data/json_parser.hpp"
+#include "content/definitions.hpp"
+#include "content/json/json_parser.hpp"
+#include "content/match_record_reader.hpp"
 #include "edge/numbers.hpp"
 #include "ecs/components/faction.hpp"
 #include "simulation/simulation.hpp"
@@ -497,11 +499,11 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
     const std::string json = record.to_json();
     verify(data::JsonParser::parse(json).has_value(), "the record is valid JSON");
     std::vector<InputCommand> read;
-    verify(MatchRecord::commands_from_json(json, read) && read.size() == record.commands().size(), "the orders read back from the file");
+    verify(content::commands_from_match_record(json, read) && read.size() == record.commands().size(), "the orders read back from the file");
     // A number that no command can hold is refused, not squeezed in.
     const auto one_order = [](const std::string& fields) {
         std::vector<InputCommand> none;
-        return MatchRecord::commands_from_json("{\"format_version\": 1, \"commands\": [[" + fields + "]]}", none);
+        return content::commands_from_match_record("{\"format_version\": 1, \"commands\": [[" + fields + "]]}", none);
     };
     verify(one_order("5, 1, 2, 7, -32768, 32767, 4294967295"), "the widest numbers a command holds");
     for (const char* fields : {"-0.5, 1, 2, 7, 0, 0, 0", "4294967296, 1, 2, 7, 0, 0, 0", "5, 256, 2, 7, 0, 0, 0",
@@ -526,7 +528,7 @@ TEST(a_match_record_writes_the_sides_figures_and_the_hosts_actions) {
     const auto record = data::JsonParser::parse(battle.simulation.match_record().to_json());
     verify(record.has_value(), "the record is valid JSON");
     const auto near_to = [](const data::JsonValue& value, decltype(1.0e6) wanted, decltype(1.0e6) slack) {
-        return value.type() == data::JsonValue::Type::Number && std::abs(value.as_number() - wanted) <= slack;
+        return value.type() == data::JsonValue::Type::Number && std::abs(value.as_number().to_double() - wanted) <= slack;
     };
     verify(near_to(*record->get("match_seconds"), 20.0, 0.00001), "a match of 400 ticks lasted 20 seconds");
     verify(near_to(*record->get("command_position_scale"), 1.0, 0.0), "orders on a 40 km map are in whole metres");
@@ -567,7 +569,7 @@ TEST(a_recorded_match_plays_back_exactly_with_the_ai_switched_off) {
     RecordedBattle original(true);
     original.play(20 * 180, true);
     std::vector<InputCommand> orders;
-    verify(MatchRecord::commands_from_json(original.simulation.match_record().to_json(), orders), "the record reads back");
+    verify(content::commands_from_match_record(original.simulation.match_record().to_json(), orders), "the record reads back");
     RecordedBattle replay(false);
     replay.simulation.play_back_commands(orders);
     replay.play(20 * 180, false);
@@ -601,7 +603,7 @@ TEST(an_ai_built_airfield_plays_back_from_the_record) {
                command.cmd_type == static_cast<uint8_t>(CommandType::BUILD) && (command.extra & Simulation::STRUCTURE_ORDER_FLAG) != 0;
     }), "the airfield order is in the record like any other order");
     std::vector<InputCommand> orders;
-    verify(MatchRecord::commands_from_json(original.simulation.match_record().to_json(), orders), "the record reads back");
+    verify(content::commands_from_match_record(original.simulation.match_record().to_json(), orders), "the record reads back");
     RecordedBattle replay(false, true);
     replay.simulation.play_back_commands(orders);
     replay.play(20 * 180, false);

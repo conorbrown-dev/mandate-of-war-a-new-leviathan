@@ -71,10 +71,8 @@ public:
     uint32_t start_tick() const { return start_tick_; }
     uint32_t end_tick() const { return end_tick_; }
 
+    // The saved form. The content layer reads the orders back (content/match_record_reader.hpp).
     std::string to_json() const;
-    // Reads the orders back out of a saved record, ready for playback.
-    // Returns false and leaves the output empty when the record is unreadable.
-    static bool commands_from_json(const std::string& json, std::vector<InputCommand>& commands);
 
 private:
     bool started_ = false;

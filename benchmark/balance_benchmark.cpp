@@ -6,7 +6,7 @@
 // process fails if any pairing, averaged across sides of the field, leaves one
 // faction further ahead than the tolerance in the data file.
 #include "content/file_host_io.hpp"
-#include "data/json_parser.hpp"
+#include "content/json/json_parser.hpp"
 
 
 #include "ecs/components/weapon.hpp"
@@ -177,18 +177,18 @@ int main(int argc, char** argv) {
     rts::content::install_file_host_io();
     try {
         const auto root = load_matchups(argc > 1 ? argv[1] : "data/balance_matchups.json");
-        const auto budget = static_cast<float>(root.get("budget")->as_number());
+        const auto budget = static_cast<float>(root.get("budget")->as_number().to_double());
         // One fight per pairing at one distance is close to winner-take-all at
         // realistic speeds: a 1% stat change can flip it. Each pairing is fought
         // at every listed starting distance and the scores are averaged.
         std::vector<float> separations;
         if (const auto listed = root.get("separations")) {
-            for (const auto& value : listed->as_array()) separations.push_back(static_cast<float>(value.as_number()));
+            for (const auto& value : listed->as_array()) separations.push_back(static_cast<float>(value.as_number().to_double()));
         } else {
-            separations.push_back(static_cast<float>(root.get("separation")->as_number()));
+            separations.push_back(static_cast<float>(root.get("separation")->as_number().to_double()));
         }
-        const auto maximum_ticks = static_cast<int>(root.get("maximum_ticks")->as_number());
-        const auto tolerance = root.get("tolerance")->as_number();
+        const auto maximum_ticks = static_cast<int>(root.get("maximum_ticks")->as_number().to_double());
+        const auto tolerance = root.get("tolerance")->as_number().to_double();
         const auto armies_value = *root.get("armies");
         std::vector<Army> armies;
         for (const auto& entry : armies_value.as_array()) {
@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
             for (const auto& [key, weight] : units.as_object()) {
                 const auto type = unit_type_from_key(key);
                 if (!type) throw std::runtime_error("Unknown unit in balance data: " + key);
-                army.mix.push_back({*type, static_cast<int>(weight.as_number())});
+                army.mix.push_back({*type, static_cast<int>(weight.as_number().to_double())});
             }
             std::sort(army.mix.begin(), army.mix.end(), [](const Weighted& a, const Weighted& b) {
                 return static_cast<int>(a.type) < static_cast<int>(b.type);

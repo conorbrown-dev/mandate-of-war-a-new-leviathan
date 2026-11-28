@@ -1,6 +1,6 @@
 #include "map/map_loader.hpp"
 #include "map/heightfield_file.hpp"
-#include "data/json_parser.hpp"
+#include "content/json/json_parser.hpp"
 #include <sstream>
 #include <fstream>
 #include <iostream>
@@ -610,7 +610,7 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
         add_error("Missing or invalid 'version' in JSON scenario: " + json_path.string());
         return false;
     }
-    int version = static_cast<int>(version_opt->second.as_number());
+    int version = static_cast<int>(version_opt->second.as_number().to_double());
     
     auto id_opt = root_obj.find("id");
     if (id_opt != root_obj.end() && id_opt->second.type() == rts::data::JsonValue::Type::String) {
@@ -643,8 +643,8 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
         return false;
     }
     
-    map_data.width = static_cast<uint32_t>(width_opt->second.as_number());
-    map_data.height = static_cast<uint32_t>(height_opt->second.as_number());
+    map_data.width = static_cast<uint32_t>(width_opt->second.as_number().to_double());
+    map_data.height = static_cast<uint32_t>(height_opt->second.as_number().to_double());
     
     map_data.tile_size = 16.0f;
     map_data.max_elevation = 512;
@@ -673,8 +673,8 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
                     const auto& center_arr = center_opt->second.as_array();
                     if (center_arr.size() >= 2) {
                         map_data.landmass_centers.push_back(std::make_pair(
-                            static_cast<float>(center_arr[0].as_number()),
-                            static_cast<float>(center_arr[1].as_number())
+                            static_cast<float>(center_arr[0].as_number().to_double()),
+                            static_cast<float>(center_arr[1].as_number().to_double())
                         ));
                     }
                 }
@@ -682,8 +682,8 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
                     const auto& size_arr = size_opt->second.as_array();
                     if (size_arr.size() >= 2) {
                         map_data.landmass_sizes.push_back(std::make_pair(
-                            static_cast<float>(size_arr[0].as_number()),
-                            static_cast<float>(size_arr[1].as_number())
+                            static_cast<float>(size_arr[0].as_number().to_double()),
+                            static_cast<float>(size_arr[1].as_number().to_double())
                         ));
                     }
                 }
@@ -702,12 +702,12 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
                 SpawnPoint spawn;
                 spawn.id = "player_spawn";
                 if (faction_id_opt != player.end() && faction_id_opt->second.type() == rts::data::JsonValue::Type::Number) {
-                    spawn.faction = "faction_" + std::to_string(static_cast<int>(faction_id_opt->second.as_number()));
+                    spawn.faction = "faction_" + std::to_string(static_cast<int>(faction_id_opt->second.as_number().to_double()));
                 } else {
                     spawn.faction = "faction_0";
                 }
-                spawn.x = static_cast<float>(spawn_arr[0].as_number());
-                spawn.y = static_cast<float>(spawn_arr[1].as_number());
+                spawn.x = static_cast<float>(spawn_arr[0].as_number().to_double());
+                spawn.y = static_cast<float>(spawn_arr[1].as_number().to_double());
                 spawn.heading = 0.0f;
                 spawn.type = "land";
                 map_data.spawn_points.push_back(spawn);
@@ -725,8 +725,8 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
                       if (unit_type_opt != unit_obj.end() && count_opt != unit_obj.end() &&
                           unit_type_opt->second.type() == rts::data::JsonValue::Type::Number &&
                           count_opt->second.type() == rts::data::JsonValue::Type::Number) {
-                          int unit_type = static_cast<int>(unit_type_opt->second.as_number());
-                          int count = static_cast<int>(count_opt->second.as_number());
+                          int unit_type = static_cast<int>(unit_type_opt->second.as_number().to_double());
+                          int count = static_cast<int>(count_opt->second.as_number().to_double());
                           for (int j = 0; j < count; ++j) {
                               MapEntity entity;
                               entity.id = "player_unit_" + std::to_string(map_data.initial_entities.size());
@@ -752,12 +752,12 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
                 SpawnPoint spawn;
                 spawn.id = "ai_spawn";
                 if (faction_id_opt != ai.end() && faction_id_opt->second.type() == rts::data::JsonValue::Type::Number) {
-                    spawn.faction = "faction_" + std::to_string(static_cast<int>(faction_id_opt->second.as_number()));
+                    spawn.faction = "faction_" + std::to_string(static_cast<int>(faction_id_opt->second.as_number().to_double()));
                 } else {
                     spawn.faction = "faction_1";
                 }
-                spawn.x = static_cast<float>(spawn_arr[0].as_number());
-                spawn.y = static_cast<float>(spawn_arr[1].as_number());
+                spawn.x = static_cast<float>(spawn_arr[0].as_number().to_double());
+                spawn.y = static_cast<float>(spawn_arr[1].as_number().to_double());
                 spawn.heading = 0.0f;
                 spawn.type = "land";
                 map_data.spawn_points.push_back(spawn);
@@ -775,8 +775,8 @@ bool MapLoader::load_json_scenario(const fs::path& json_path, MapData& map_data)
                      if (unit_type_opt != unit_obj.end() && count_opt != unit_obj.end() &&
                          unit_type_opt->second.type() == rts::data::JsonValue::Type::Number &&
                          count_opt->second.type() == rts::data::JsonValue::Type::Number) {
-                         int unit_type = static_cast<int>(unit_type_opt->second.as_number());
-                         int count = static_cast<int>(count_opt->second.as_number());
+                         int unit_type = static_cast<int>(unit_type_opt->second.as_number().to_double());
+                         int count = static_cast<int>(count_opt->second.as_number().to_double());
                           for (int j = 0; j < count; ++j) {
                               MapEntity entity;
                               entity.id = "ai_unit_" + std::to_string(map_data.initial_entities.size());

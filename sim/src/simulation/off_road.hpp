@@ -19,6 +19,8 @@ struct OffRoadSettings {
     std::map<UnitType, Fixed> unit_factors;
 };
 
+// The figures built into the simulation, which a data file may change one by one.
+OffRoadSettings default_off_road_settings();
 const OffRoadSettings& get_off_road_settings();
 // A unit type's wear factor (1 when it has none).
 Fixed off_road_unit_factor(UnitType unit_type);

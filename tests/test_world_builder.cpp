@@ -6,7 +6,7 @@
 
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
-#include "data/json_parser.hpp"
+#include "content/json/json_parser.hpp"
 #include "util/host_io.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
@@ -28,7 +28,7 @@ data::JsonValue read(const std::string& path) {
     if (!parsed) throw std::runtime_error("cannot read " + path);
     return *parsed;
 }
-float f(const data::JsonValue& v) { return static_cast<float>(v.as_number()); }
+float f(const data::JsonValue& v) { return static_cast<float>(v.as_number().to_double()); }
 float pt(const data::JsonValue& pair, size_t i) { return f(pair.as_array()[i]); }
 // A copy of a list inside a value: iterating get(...)->as_array() directly would loop over a temporary.
 std::vector<data::JsonValue> arr(const data::JsonValue& v, const char* key) { return v.get(key)->as_array(); }
@@ -60,7 +60,7 @@ void the_old_way(Simulation& s) {
     const char* sides[2] = {"player", "ai"};
     for (int index = 0; index < 2; ++index) {
         const auto side = *src.get(sides[index]);
-        const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number()));
+        const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number().to_double()));
         const auto spawn = *side.get("spawn");
         const float sx = pt(spawn, 0), sy = pt(spawn, 1);
         bases[index] = s.create_faction_base(faction, fx(sx), fx(sy));
@@ -78,7 +78,7 @@ void the_old_way(Simulation& s) {
         }
     }
     for (const char* name : {"player", "ai"}) {
-        const auto faction = static_cast<FactionId>(static_cast<int>(src.get(name)->get("faction_id")->as_number()));
+        const auto faction = static_cast<FactionId>(static_cast<int>(src.get(name)->get("faction_id")->as_number().to_double()));
         s.set_reinforcement_resources(faction, fx_amount(5000.0f), fx_amount(5000.0f));
     }
     // _spawn_material_sites
@@ -92,20 +92,20 @@ void the_old_way(Simulation& s) {
     for (const auto& d : arr(read(kGodotScenarios + "fuel_depots.json"), "depots")) {
         const auto position = *d.get("position");
         const float stock = f(*d.get("stock"));
-        const auto id = static_cast<uint32_t>(d.get("id")->as_number());
+        const auto id = static_cast<uint32_t>(d.get("id")->as_number().to_double());
         s.production_manager().add_resource_node(id, ResourceNode{fx(pt(position, 0)), fx(pt(position, 1)), fx_amount(stock), fx_amount(stock), ResourceNode::Type::ENERGY, false});
-        const int owner = d.get("owner") ? static_cast<int>(d.get("owner")->as_number()) : -1;
+        const int owner = d.get("owner") ? static_cast<int>(d.get("owner")->as_number().to_double()) : -1;
         if (owner >= 0) s.assign_fuel_depot(id, static_cast<FactionId>(owner));
     }
     // _spawn_power_grid
     const auto grid = read(kGodotScenarios + "power_grid.json");
     for (const auto& n : arr(grid, "nodes")) {
         PowerNode node;
-        node.id = static_cast<uint32_t>(n.get("id")->as_number());
+        node.id = static_cast<uint32_t>(n.get("id")->as_number().to_double());
         const std::string kind = n.get("kind")->as_string();
         node.kind = kind == "station" ? PowerNodeKind::STATION : kind == "load" ? PowerNodeKind::LOAD : PowerNodeKind::JUNCTION;
         node.x = fx(pt(*n.get("position"), 0)); node.y = fx(pt(*n.get("position"), 1));
-        node.owner = n.get("owner") ? static_cast<int>(n.get("owner")->as_number()) : -1;
+        node.owner = n.get("owner") ? static_cast<int>(n.get("owner")->as_number().to_double()) : -1;
         node.output_mw = fx_amount(n.get("output_mw") ? f(*n.get("output_mw")) : 0.0f);
         node.demand_mw = fx_amount(n.get("demand_mw") ? f(*n.get("demand_mw")) : 0.0f);
         s.power_grid().add_node(node);
@@ -113,17 +113,17 @@ void the_old_way(Simulation& s) {
     for (const auto& l : arr(grid, "lines")) {
         std::vector<std::array<Fixed, 2>> via;
         if (l.get("via")) for (const auto& b : arr(l, "via")) via.push_back({fx(pt(b, 0)), fx(pt(b, 1))});
-        const int owner = l.get("owner") ? static_cast<int>(l.get("owner")->as_number()) : -1;
-        s.power_grid().add_line(static_cast<uint32_t>(l.get("id")->as_number()), static_cast<uint32_t>(l.get("from")->as_number()),
-                                static_cast<uint32_t>(l.get("to")->as_number()),
+        const int owner = l.get("owner") ? static_cast<int>(l.get("owner")->as_number().to_double()) : -1;
+        s.power_grid().add_line(static_cast<uint32_t>(l.get("id")->as_number().to_double()), static_cast<uint32_t>(l.get("from")->as_number().to_double()),
+                                static_cast<uint32_t>(l.get("to")->as_number().to_double()),
                                 l.get("kind")->as_string() == "steel" ? PowerLineKind::STEEL : PowerLineKind::WOOD, owner, via);
     }
     // _spawn_ports
     for (const auto& p : arr(src, "ports")) {
         const auto place = [&](const char* name, int axis) { return fx(pt(*p.get(name), axis)); };
-        s.add_port(static_cast<uint32_t>(p.get("id")->as_number()), place("quay", 0), place("quay", 1),
+        s.add_port(static_cast<uint32_t>(p.get("id")->as_number().to_double()), place("quay", 0), place("quay", 1),
                    place("berth", 0), place("berth", 1), place("entry", 0), place("entry", 1),
-                   static_cast<int>(p.get("owner")->as_number()));
+                   static_cast<int>(p.get("owner")->as_number().to_double()));
     }
     summary.built = true;
     s.record_world_summary(summary);
@@ -134,13 +134,13 @@ void the_old_way(Simulation& s) {
     s.begin_match(bases[0], bases[1]);
     const auto victory = *src.get("victory");
     std::vector<EntityId> key_sites;
-    for (const auto& id : arr(victory, "key_sites")) key_sites.push_back(static_cast<EntityId>(id.as_number()));
-    s.configure_key_site_victory(key_sites, static_cast<int>(victory.get("required")->as_number()),
-                                 static_cast<uint32_t>(victory.get("hold_seconds")->as_number()) * 20u);
+    for (const auto& id : arr(victory, "key_sites")) key_sites.push_back(static_cast<EntityId>(id.as_number().to_double()));
+    s.configure_key_site_victory(key_sites, static_cast<int>(victory.get("required")->as_number().to_double()),
+                                 static_cast<uint32_t>(victory.get("hold_seconds")->as_number().to_double()) * 20u);
     s.set_ground_fuel_burn(true);
     s.set_forces_by_transport(true);
     for (const auto& side : arr(src, "transport_routes")) {
-        const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number()));
+        const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number().to_double()));
         for (const char* mode : {"road", "rail"}) {
             const auto route = *side.get(mode);
             s.configure_transport_route(faction, std::string(mode) == "road" ? Simulation::GroundTransport::ROAD : Simulation::GroundTransport::RAIL,

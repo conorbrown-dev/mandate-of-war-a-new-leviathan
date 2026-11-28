@@ -69,6 +69,10 @@ RATCHETED_INCLUDES = {
     "data/parsed_numbers.hpp": "floating-point conversions for the data parser only; nothing new may use them",
 }
 GODOT_INCLUDE = re.compile(r"godot", re.IGNORECASE)
+# Headers of the layers around the simulation (the folders of the repository's src/). Dependencies
+# point inwards: the content layer hands the simulation its definitions, and the simulation never
+# reaches out for them.
+OUTER_LAYER_INCLUDE = re.compile(r"(?:^|/)(?:bridge|content|content_id|edge|map|mod|replay|stats)/")
 
 # A floating-point literal: with a point, with a decimal exponent, or hexadecimal with a binary
 # exponent. Not a part of a longer word or number (v1.x, 0x1E5, 1'2E5) and not an integer.
@@ -177,6 +181,10 @@ def scan_text(text):
                 found.append((number, f"include:<{header}>", BANNED_INCLUDES[header], raw_lines[number - 1]))
             elif header in RATCHETED_INCLUDES:
                 found.append((number, f"include:{header}", RATCHETED_INCLUDES[header], raw_lines[number - 1]))
+            elif OUTER_LAYER_INCLUDE.search(header):
+                found.append((number, "include:outer-layer",
+                              "the simulation depends on no layer around it; definitions come through data/definition_source.hpp",
+                              raw_lines[number - 1]))
     for number, line in enumerate(code, start=1):
         if INCLUDE.match(line):
             continue
@@ -341,6 +349,11 @@ def self_test():
         ('part.single("x"); p->single(1); int single = 0; bool singleton(); fixed_through_single(v);', []),
         # The parser's conversions are for data only: a new includer is a new use.
         ('#include "data/parsed_numbers.hpp"', ["include:data/parsed_numbers.hpp"]),
+        # No header of a layer around the simulation, by whatever path.
+        ('#include "content/definitions.hpp"', ["include:outer-layer"]),
+        ('#include "content/json/json_parser.hpp"', ["include:outer-layer"]),
+        ('#include "../../src/edge/numbers.hpp"', ["include:outer-layer"]),
+        ('#include "data/definition_source.hpp"\n#include <map>\n#include "simulation/match_record.hpp"', []),
         # No other name for a floating type or for the old one: every use must stay in sight.
         ("using Scalar = float;", ["float", "number-alias"]),
         ("using Wide = long double;", ["double", "number-alias"]),

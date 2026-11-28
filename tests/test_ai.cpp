@@ -1,5 +1,6 @@
 #include "ticks.hpp"
 #include "test_framework.hpp"
+#include "content/definitions.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
 #include <chrono>

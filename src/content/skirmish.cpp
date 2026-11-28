@@ -1,5 +1,5 @@
 #include "content/skirmish.hpp"
-#include "data/json_parser.hpp"
+#include "content/json/json_parser.hpp"
 #include "simulation/terrain.hpp"
 #include <fstream>
 #include <sstream>
@@ -28,8 +28,8 @@ std::string file_bytes(const std::string& path) {
 }
 const JsonValue& field(const JsonValue& value, const char* key) { return value.as_object().at(key); }
 float number(const JsonValue& value) {
-    if (value.type() != JsonValue::Type::Number || !std::isfinite(value.as_number())) throw std::runtime_error("Expected finite number");
-    return static_cast<float>(value.as_number());
+    if (value.type() != JsonValue::Type::Number || !std::isfinite(value.as_number().to_double())) throw std::runtime_error("Expected finite number");
+    return static_cast<float>(value.as_number().to_double());
 }
 }
 bool Skirmish::load(const std::string& path) {

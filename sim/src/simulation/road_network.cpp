@@ -1,39 +1,15 @@
 #include "simulation/road_network.hpp"
-#include "util/host_io.hpp"
 
 #include <algorithm>
 
-#include "data/json_parser.hpp"
-#include "data/parsed_numbers.hpp"
+#include "data/definition_source.hpp"
 #include "mow/sim/ticks.hpp"
 #include "simulation/legacy_single.hpp"
 
 namespace rts {
 
 const RoadSettings& get_road_settings() {
-    static const RoadSettings settings = [] {
-        RoadSettings result;
-        const auto contents = host_io().read_text(host_io().data_path("road_network.json"));
-        if (!contents) return result;
-        const auto parsed = data::JsonParser::parse(*contents);
-        if (!parsed || parsed->type() != data::JsonValue::Type::Object) return result;
-        // The data file is read once, as numbers, and held as Fixed from here on.
-        const auto number = [&parsed](const char* key, Fixed fallback) {
-            const auto value = parsed->get(key);
-            return value && value->type() == data::JsonValue::Type::Number && data::finite_as_single(value->as_number())
-                ? data::fixed_through_single(value->as_number()) : fallback;
-        };
-        result.width = mow::sim::max(Fixed::one(), number("width", result.width));
-        // The price goes from the parsed number straight to Amount.
-        if (const auto cost = parsed->get("material_cost"); cost && cost->type() == data::JsonValue::Type::Number &&
-            data::finite_as_single(cost->as_number())) {
-            result.material_cost = mow::sim::max(Amount::zero(), data::amount_from_data(cost->as_number()));
-        }
-        result.construction_time_base_seconds = mow::sim::max(Fixed::from_ratio(1, 10), number("construction_time_base_seconds", result.construction_time_base_seconds));
-        result.construction_time_per_meter = mow::sim::max(Fixed::zero(), number("construction_time_per_meter", result.construction_time_per_meter));
-        result.traversal_cost = mow::sim::clamp(number("traversal_cost", result.traversal_cost), Fixed::from_ratio(1, 4), Fixed::from_int(4));
-        return result;
-    }();
+    static const RoadSettings settings = definition_source().road_settings();
     return settings;
 }
 

@@ -42,10 +42,11 @@ set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # --- Legacy simulation (shrinking) ---------------------------------------------
 # The rules code that moved here in S11. Stage D converted its rules to Fixed,
-# Amount and whole ticks. What floating point and unordered containers are left
-# (the data parser, the old network snapshot) and the single precision kept on
-# purpose are listed in purity_allowlist.txt with a count, a reason and what
-# removes each; tools/check_sim_purity.py scans it, and the list may only shrink.
+# Amount and whole ticks, and S25a moved the reading of data files to the content
+# layer. What floating point is left (the old network snapshot) and the single
+# precision kept on purpose are listed in purity_allowlist.txt with a count, a
+# reason and what removes each; tools/check_sim_purity.py scans it, and the list
+# may only shrink.
 # It is part of this project, so the standalone configure builds it with no
 # Godot, godot-cpp, glm or network in reach. It does not yet get the strict flags
 # above, apart from -Wfloat-equal: it builds with the defaults it always had.
@@ -85,7 +86,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/network/portable_snapshot.cpp
     src/ecs/components/factions.cpp
     src/ecs/components/territorial_control.cpp
-    src/data/json_parser.cpp
+    src/data/definition_source.cpp
     src/ai/ai_manager.cpp
     src/ai/ai_state.cpp
     src/ai/ai_doctrine.cpp

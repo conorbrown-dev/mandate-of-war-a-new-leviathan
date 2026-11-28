@@ -2,11 +2,12 @@
 // floating point freely; the simulation does not.
 
 #include <cmath>
+#include <cstdio>
 #include <numbers>
 #include <stdexcept>
 #include <string>
 
-#include "data/parsed_numbers.hpp"
+#include "content/json/decimal.hpp"
 #include "edge/numbers.hpp"
 #include "mow/sim/rng.hpp"
 #include "simulation/motion_math.hpp"
@@ -123,13 +124,17 @@ TEST(movement_angles_agree_with_the_c_library) {
 }
 
 TEST(a_float_heading_survives_the_trip_through_the_binary_angle) {
-    // The data's angles become binary angles (data/parsed_numbers.hpp) and views are shown them in
+    // The data's angles become binary angles (content/json/decimal.hpp) and views are shown them in
     // radians (edge::radians): going there and back must not make a heading creep.
     mow::sim::Pcg32 rng(17, 3);
     for (int i = 0; i < 5000; ++i) {
         float heading = (static_cast<float>(rng.bounded(6283185)) - 3141592.0f) / 1000000.0f;
         const float start = heading;
-        for (int tick = 0; tick < 200; ++tick) heading = fl(rts::data::angle_through_single(heading));
+        for (int tick = 0; tick < 200; ++tick) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.9g", static_cast<decltype(1.0)>(heading));   // every bit of a single
+            heading = fl(rts::data::Number::parse(text).value().angle_through_single());
+        }
         check(std::abs(heading - start) < 1e-6f, "200 round trips move a heading by less than a microradian");
     }
 }

@@ -13,6 +13,8 @@
 #include <string>
 
 #include "content/json/decimal.hpp"
+#include "fx.hpp"
+#include "simulation/number_types.hpp"
 #include "test_framework.hpp"
 
 using rts::data::Number;
@@ -161,6 +163,36 @@ TEST(data_numbers_compare_and_cut_as_numbers) {
                !read("3.4028236e38").finite_as_single(),
            "a figure single precision cannot hold");
     verify(Number::whole(-7) == read("-7") && Number::whole(9007199254740993) == read("9007199254740992"), "from whole");
+}
+
+TEST(data_numbers_keep_lengths_amounts_and_angles_apart) {
+    using rts::Fixed;
+    verify(read("0.0").fixed_through_single().raw() == 0 && read("1.0").fixed_through_single().raw() == 65536 &&
+               read("-1.0").fixed_through_single().raw() == -65536, "whole numbers");
+    verify(read("0.5").fixed_through_single().raw() == 32768 && read("-0.25").fixed_through_single().raw() == -16384,
+           "binary fractions are exact");
+    // 1/131072 is exactly half a raw step: halves round away from zero, both ways.
+    verify(read("0.00000762939453125").fixed_through_single().raw() == 1 &&
+               read("-0.00000762939453125").fixed_through_single().raw() == -1, "halves round away from zero");
+    verify(read("0.000003814697265625").fixed_through_single().raw() == 0, "a quarter step rounds to nothing");
+    // Through single precision first: 1000.1 is 1000.09997558... there, 1 raw step under the decimal.
+    const auto direct = 1000.1 * 65536.0 + 0.5;
+    verify(read("1000.1").fixed_through_single().raw() == 65542552 && static_cast<std::int64_t>(direct) == 65542554,
+           "single precision decides the last place");
+    verify(read("1e30").fixed_through_single() == Fixed::max() && read("-1e30").fixed_through_single() == Fixed::min(),
+           "huge values saturate");
+    for (const char* text : {"0", "1", "-3.5", "12345", "0.015625", "-20000"}) {
+        verify(fl(read(text).fixed_through_single()) == std::strtof(text, nullptr), "values on the 1/65536 grid survive");
+    }
+    verify(read("77.6").amount().raw() == 77600000, "an amount never passes through single precision");
+    verify(read("0.0000005").amount().raw() == 1 && read("-0.0000005").amount().raw() == -1, "halves go away from zero");
+    verify(read("1.0e300").amount() == rts::Amount::max() && read("-1.0e300").amount() == rts::Amount::min(),
+           "the ends stop");
+    // A test's own radians are single precision already, so the two must agree to the bit.
+    for (const char* text : {"0", "2.2", "-2.2", "0.5", "3.14159265", "-9", "100"}) {
+        verify(read(text).angle_through_single() == fx_angle(std::strtof(text, nullptr)), "a heading");
+    }
+    verify(read("2.2000000001").angle_through_single() == fx_angle(2.2f), "through single precision");
 }
 
 // The same roundings made by the compiler's own floating point, for many figures a data file might hold.

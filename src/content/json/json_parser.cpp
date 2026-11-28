@@ -1,18 +1,16 @@
-#include <unordered_map>
-#include "json_parser.hpp"
-#include <cctype>
+#include "content/json/json_parser.hpp"
+
 #include <stdexcept>
 
 namespace rts::data {
 
 JsonValue::JsonValue() : type_(Type::Null), value_(std::monostate{}) {}
 JsonValue::JsonValue(bool b) : type_(Type::Bool), value_(b) {}
-JsonValue::JsonValue(double n) : type_(Type::Number), value_(n) {}
+JsonValue::JsonValue(data::Number n) : type_(Type::Number), value_(n) {}
 JsonValue::JsonValue(const std::string& s) : type_(Type::String), value_(s) {}
 JsonValue::JsonValue(const char* s) : type_(Type::String), value_(std::string(s)) {}
 JsonValue::JsonValue(std::vector<JsonValue> arr) : type_(Type::Array), value_(std::move(arr)) {}
-JsonValue::JsonValue(std::unordered_map<std::string, JsonValue> obj) 
-    : type_(Type::Object), value_(std::move(obj)) {}
+JsonValue::JsonValue(Object obj) : type_(Type::Object), value_(std::move(obj)) {}
 
 JsonValue::Type JsonValue::type() const { return type_; }
 
@@ -21,9 +19,9 @@ bool JsonValue::as_bool() const {
     return std::get<bool>(value_);
 }
 
-double JsonValue::as_number() const {
+data::Number JsonValue::as_number() const {
     if (type_ != Type::Number) throw std::runtime_error("Not a number");
-    return std::get<double>(value_);
+    return std::get<data::Number>(value_);
 }
 
 std::string JsonValue::as_string() const {
@@ -36,15 +34,16 @@ const std::vector<JsonValue>& JsonValue::as_array() const {
     return std::get<std::vector<JsonValue>>(value_);
 }
 
-const std::unordered_map<std::string, JsonValue>& JsonValue::as_object() const {
+const JsonValue::Object& JsonValue::as_object() const {
     if (type_ != Type::Object) throw std::runtime_error("Not an object");
-    return std::get<std::unordered_map<std::string, JsonValue>>(value_);
+    return std::get<Object>(value_);
 }
 
 std::optional<JsonValue> JsonValue::get(const std::string& key) const {
     if (type_ != Type::Object) return std::nullopt;
-    auto it = std::get<std::unordered_map<std::string, JsonValue>>(value_).find(key);
-    if (it == std::get<std::unordered_map<std::string, JsonValue>>(value_).end()) return std::nullopt;
+    const auto& members = std::get<Object>(value_);
+    const auto it = members.find(key);
+    if (it == members.end()) return std::nullopt;
     return it->second;
 }
 
@@ -53,15 +52,12 @@ size_t JsonValue::array_size() const {
     return std::get<std::vector<JsonValue>>(value_).size();
 }
 
-static std::string trim(const std::string& s) {
-    size_t start = 0, end = s.size();
-    while (start < end && std::isspace(s[start])) start++;
-    while (end > start && std::isspace(s[end-1])) end--;
-    return s.substr(start, end - start);
-}
+// The "C" locale's spaces and digits, whatever the host's locale is.
+static bool is_space(char c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
+static bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
 static bool skip_whitespace(const std::string& json, size_t& pos) {
-    while (pos < json.size() && std::isspace(json[pos])) pos++;
+    while (pos < json.size() && is_space(json[pos])) pos++;
     return pos < json.size();
 }
 
@@ -106,31 +102,27 @@ static std::optional<std::string> parse_string(const std::string& json, size_t& 
     return std::nullopt;
 }
 
-static std::optional<double> parse_number(const std::string& json, size_t& pos) {
+static std::optional<data::Number> parse_number(const std::string& json, size_t& pos) {
     size_t start = pos;
     if (pos < json.size() && json[pos] == '-') pos++;
-    while (pos < json.size() && std::isdigit(json[pos])) pos++;
+    while (pos < json.size() && is_digit(json[pos])) pos++;
     if (pos < json.size() && json[pos] == '.') {
         pos++;
-        while (pos < json.size() && std::isdigit(json[pos])) pos++;
+        while (pos < json.size() && is_digit(json[pos])) pos++;
     }
     if (pos < json.size() && (json[pos] == 'e' || json[pos] == 'E')) {
         pos++;
         if (pos < json.size() && (json[pos] == '+' || json[pos] == '-')) pos++;
-        while (pos < json.size() && std::isdigit(json[pos])) pos++;
+        while (pos < json.size() && is_digit(json[pos])) pos++;
     }
-    try {
-        return std::stod(json.substr(start, pos - start));
-    } catch (...) {
-        return std::nullopt;
-    }
+    return data::Number::parse(std::string_view(json).substr(start, pos - start));
 }
 
 static std::optional<JsonValue> parse_value(const std::string& json, size_t& pos);
 
 static std::optional<JsonValue> parse_object(const std::string& json, size_t& pos) {
     if (!match(json, pos, '{')) return std::nullopt;
-    std::unordered_map<std::string, JsonValue> obj;
+    JsonValue::Object obj;
     
     skip_whitespace(json, pos);
     if (pos < json.size() && json[pos] == '}') {
@@ -201,7 +193,7 @@ static std::optional<JsonValue> parse_value(const std::string& json, size_t& pos
         if (json.substr(pos, 4) == "null") { pos += 4; return JsonValue(); }
         return std::nullopt;
     }
-    if (std::isdigit(c) || c == '-') {
+    if (is_digit(c) || c == '-') {
         auto num = parse_number(json, pos);
         if (!num) return std::nullopt;
         return JsonValue(num.value());

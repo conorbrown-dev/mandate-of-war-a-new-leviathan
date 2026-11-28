@@ -15,31 +15,6 @@
 # legacy::Single, unordered_, include:<cmath>.
 # Lines starting with # and blank lines are ignored.
 
-# The data file parser, which reads numbers as floating point and objects into
-# unordered maps. S25 replaces it with a whole-number parser in mow_content.
-src/data/json_parser.hpp | double | 3 | the parser's number type | S25
-src/data/json_parser.cpp | double | 4 | the parser's number type and the reading of it | S25
-src/data/json_parser.hpp | include:<unordered_map> | 1 | a parsed object's members | S25
-src/data/json_parser.hpp | unordered_ | 3 | a parsed object's members; a loop over them must not depend on their order | S25
-src/data/json_parser.cpp | include:<unordered_map> | 1 | a parsed object's members | S25
-src/data/json_parser.cpp | unordered_ | 6 | a parsed object's members while they are read | S25
-src/data/parsed_numbers.hpp | float | 3 | the single-precision step that decides the last place of the data's lengths, speeds and angles | S25
-src/data/parsed_numbers.hpp | double | 7 | the parser's number on its way to a whole count | S25
-src/data/parsed_numbers.hpp | float-literal | 10 | the scales, limits and halves of the conversions from the parser's number | S25
-
-# Who may use those conversions: the readers of data files and of match records.
-# A new includer is a new use of floating point.
-src/ai/ai_doctrine.cpp | include:data/parsed_numbers.hpp | 1 | reads ai_doctrines.json | S25
-src/ecs/components/factions.cpp | include:data/parsed_numbers.hpp | 1 | reads the unit, research and faction data | S25
-src/simulation/match_record.cpp | include:data/parsed_numbers.hpp | 1 | reads a match record's whole numbers, which the parser hands over as floating point | S25
-src/simulation/off_road.cpp | include:data/parsed_numbers.hpp | 1 | reads off_road.json | S25
-src/simulation/road_network.cpp | include:data/parsed_numbers.hpp | 1 | reads road_network.json | S25
-src/simulation/terrain.cpp | include:data/parsed_numbers.hpp | 1 | reads heightfield samples | S25
-
-# The unit and faction catalogs, still built from the data inside the simulation.
-src/ecs/components/factions.cpp | float-literal | 15 | range checks on the parser's numbers as the unit data is read | S25
-src/ecs/components/factions.cpp | include:<cmath> | 1 | std::isfinite and std::floor in those checks only | S25
-
 # The old network snapshot and command layout, in floating point on the wire. The
 # simulation's state is not held in these types. They go when the bridge drives
 # mow_net, which already carries no floating point.
@@ -90,9 +65,9 @@ src/ai/ai_manager.cpp | legacy::Single | 2 | the distance the AI closes to befor
 src/ai/ai_manager.cpp | single-helper | 4 | drop and rally places, rounded as the command that orders them rounds | kept until the user decides
 src/ai/ai_doctrine.cpp | legacy::Single | 1 | the AI's decision, reaction and flight times as whole ticks, rounded as the old sum did | kept until the user decides
 src/ai/ai_doctrine.cpp | single-helper | 1 | the data's seconds as that sum takes them | kept until the user decides
-src/ecs/components/factions.hpp | legacy::Single | 3 | reload and build times kept as the single their tick counts are worked from; S25 may write tick counts into the data instead | kept until the user decides
+src/ecs/components/factions.hpp | legacy::Single | 3 | reload and build times kept as the single their tick counts are worked from; writing tick counts into the data instead would remove them | kept until the user decides
 src/ecs/components/factions.cpp | legacy::Single | 1 | a data time in seconds as the ticks the old countdown took | kept until the user decides
-src/ecs/components/factions.cpp | single-helper | 3 | the data's seconds for reload, build and countdown times | kept until the user decides
+src/ecs/components/factions.cpp | single-helper | 1 | the data's seconds as the countdown sum takes them | kept until the user decides
 src/simulation/layout_definition.hpp | legacy::Single | 2 | the scenario's map-size option, which the layout sums take | kept until the user decides
 src/simulation/world_layout.cpp | legacy::Single | 35 | generated village and building places and what a random stream draws next: changing it moves the generated world | kept until the user decides
 src/simulation/world_layout.cpp | single-helper | 32 | the layout sums' figures as single precision holds them | kept until the user decides

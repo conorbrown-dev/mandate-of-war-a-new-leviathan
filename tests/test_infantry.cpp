@@ -1,5 +1,6 @@
 #include <cmath>
 #include "test_framework.hpp"
+#include "content/definitions.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/faction.hpp"
