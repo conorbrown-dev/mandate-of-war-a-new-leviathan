@@ -1,5 +1,5 @@
 #include <map>
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ai/ai_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/legacy_single.hpp"

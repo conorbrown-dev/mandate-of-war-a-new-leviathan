@@ -1,4 +1,4 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "production/requisition_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "production/production_manager.hpp"

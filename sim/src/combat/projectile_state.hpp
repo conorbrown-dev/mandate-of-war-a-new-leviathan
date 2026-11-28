@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"

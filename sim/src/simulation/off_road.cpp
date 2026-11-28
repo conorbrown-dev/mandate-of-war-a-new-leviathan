@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "data/json_parser.hpp"
+#include "data/parsed_numbers.hpp"
 
 namespace rts {
 
@@ -28,8 +29,8 @@ const OffRoadSettings& get_off_road_settings() {
         // The data file is read once, as numbers, and held as Fixed from here on.
         const auto number = [&parsed](const char* key, Fixed fallback) {
             const auto value = parsed->get(key);
-            return value && value->type() == data::JsonValue::Type::Number && is_finite(static_cast<Coord>(value->as_number()))
-                ? to_fixed(static_cast<Coord>(value->as_number())) : fallback;
+            return value && value->type() == data::JsonValue::Type::Number && data::finite_as_single(value->as_number())
+                ? data::fixed_through_single(value->as_number()) : fallback;
         };
         const Fixed zero = Fixed::zero();
         result.wear_per_meter = mow::sim::max(zero, number("wear_per_meter", result.wear_per_meter));
@@ -41,8 +42,8 @@ const OffRoadSettings& get_off_road_settings() {
         if (const auto factors = parsed->get("unit_factors"); factors && factors->type() == data::JsonValue::Type::Object) {
             for (const auto& [name, value] : factors->as_object()) {
                 const auto type = unit_type_from_key(name);
-                if (type && value.type() == data::JsonValue::Type::Number && is_finite(static_cast<Coord>(value.as_number()))) {
-                    result.unit_factors[*type] = mow::sim::clamp(to_fixed(static_cast<Coord>(value.as_number())),
+                if (type && value.type() == data::JsonValue::Type::Number && data::finite_as_single(value.as_number())) {
+                    result.unit_factors[*type] = mow::sim::clamp(data::fixed_through_single(value.as_number()),
                                                                  Fixed::from_ratio(1, 10), Fixed::from_int(4));
                 }
             }

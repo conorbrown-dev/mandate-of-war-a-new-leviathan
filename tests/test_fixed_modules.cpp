@@ -38,7 +38,7 @@ TEST(a_road_takes_exactly_the_ticks_its_build_time_says) {
 TEST(roads_whose_ends_meet_are_connected_and_others_are_not) {
     RoadNetwork roads;
     const Fixed reach = get_road_settings().width * Fixed::from_ratio(3, 2);   // 1.5 widths
-    const Coord near_gap = fl(reach) - 0.5f, far_gap = fl(reach) + 0.5f;
+    const float near_gap = fl(reach) - 0.5f, far_gap = fl(reach) + 0.5f;
     check(queue_road(roads, 1, FactionId::ELITE_PRECISION, 0, 0, 1000, 0, 5.0f), "first road");
     check(queue_road(roads, 1, FactionId::ELITE_PRECISION, 1000 + near_gap, 0, 2000, 0, 5.0f), "second starts just inside the reach");
     check(queue_road(roads, 1, FactionId::ELITE_PRECISION, 3000 + far_gap, 500, 4000, 500, 5.0f), "third is far from both");
@@ -157,7 +157,7 @@ TEST(the_spatial_grid_state_does_not_depend_on_the_order_things_arrived_in) {
         SpatialGrid grid(fx(100.0f));
         for (int n = 0; n < 40; ++n) {
             const int id = backwards ? 40 - n : n + 1;
-            grid.insert(static_cast<EntityId>(id), fx(static_cast<Coord>((id * 37) % 400 - 200)), fx(static_cast<Coord>((id * 91) % 300 - 150)));
+            grid.insert(static_cast<EntityId>(id), fx(static_cast<float>((id * 37) % 400 - 200)), fx(static_cast<float>((id * 91) % 300 - 150)));
         }
         mow::sim::ByteWriter out;
         grid.write(out);

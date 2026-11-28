@@ -5,7 +5,7 @@
 #include <set>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 #include "mow/sim/bytes.hpp"
 

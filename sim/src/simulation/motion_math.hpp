@@ -8,7 +8,7 @@
 #include "mow/sim/fixed.hpp"
 #include "mow/sim/ticks.hpp"
 #include "mow/sim/trig.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 namespace rts::motion {
 

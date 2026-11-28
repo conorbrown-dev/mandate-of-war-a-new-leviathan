@@ -1,4 +1,4 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/power_grid.hpp"
 #include "simulation/motion_math.hpp"
 

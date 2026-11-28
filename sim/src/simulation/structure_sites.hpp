@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/legacy_single.hpp"
 
 namespace rts {

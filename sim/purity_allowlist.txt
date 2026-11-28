@@ -23,7 +23,6 @@ src/data/json_parser.hpp | double | 3 | legacy, not yet converted (game rules us
 src/data/json_parser.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/data/json_parser.hpp | unordered_ | 3 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
 src/ecs/component_manager.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
-src/ecs/components/factions.cpp | float | 2 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
 src/ecs/components/factions.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S25
 src/ecs/components/factions.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.cpp | include:<unordered_set> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
@@ -35,14 +34,11 @@ src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game
 src/network/types.hpp | float | 9 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/types.hpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S24
 src/util/host_io.cpp | include:<cstdio> | 1 | legacy, not yet converted (no file or console I/O in the simulation) | S25
-src/ai/ai_doctrine.cpp | float | 1 | Coord, the one step from the data's number to the defence radius | S24b
 src/simulation/simulation.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
 src/simulation/simulation.cpp | std::sort | 7 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S17
 src/simulation/simulation.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S17
-src/simulation/terrain.cpp | float | 1 | heights keep the single-precision rounding of the parser's number, bit for bit; goes with the floating-point parser | S25
-src/simulation/coord.hpp | float | 17 | the one alias for the legacy scalar in the S12 order API; new code writes Coord, never float | S24
 
-# Files whose floating point was already written as rts::Coord, which the check did not count
-# until S24b-2. They are edges of converted modules.
-src/simulation/off_road.cpp | float | 4 | Coord, the float edge of a converted module | S24b
-src/simulation/road_network.cpp | float | 3 | Coord, the float edge of a converted module | S24b
+# The parser's numbers as the simulation's types: moved here from the rules' own files and the old
+# rts::Coord header in S24b-5.
+src/data/parsed_numbers.hpp | float | 3 | the single-precision step that decides the last place of the data's lengths, speeds and angles | S25
+src/data/parsed_numbers.hpp | double | 7 | the floating-point parser's number on its way to a whole count | S25

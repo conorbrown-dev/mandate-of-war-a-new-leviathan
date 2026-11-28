@@ -2,7 +2,7 @@
 #include <array>
 
 #include "territorial_control.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/motion_math.hpp"
 
 namespace rts {

@@ -2,7 +2,7 @@
 
 #include <vector>
 #include <cstdint>
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "combat/presentation_event.hpp"
 
 #include "combat/projectile_state.hpp"

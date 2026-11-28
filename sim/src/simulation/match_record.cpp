@@ -1,10 +1,11 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/match_record.hpp"
 
 #include <limits>
 #include <sstream>
 
 #include "data/json_parser.hpp"
+#include "data/parsed_numbers.hpp"
 #include "mow/sim/ticks.hpp"
 
 namespace rts {
@@ -170,7 +171,7 @@ bool MatchRecord::commands_from_json(const std::string& json, std::vector<InputC
     if (!parsed || parsed->type() != data::JsonValue::Type::Object) return false;
     const auto version = parsed->get("format_version");
     const auto list = parsed->get("commands");
-    if (!version || version->type() != data::JsonValue::Type::Number || amount_from_data(version->as_number()) != Amount::from_int(kFormatVersion) ||
+    if (!version || version->type() != data::JsonValue::Type::Number || data::amount_from_data(version->as_number()) != Amount::from_int(kFormatVersion) ||
         !list || list->type() != data::JsonValue::Type::Array) return false;
     std::vector<InputCommand> read;
     for (const auto& entry : list->as_array()) {
@@ -185,7 +186,7 @@ bool MatchRecord::commands_from_json(const std::string& json, std::vector<InputC
             if (value.type() != data::JsonValue::Type::Number) return false;
             const auto written = value.as_number();
             if (!(written - written == 0)) return false;   // not a finite number
-            const Amount number = amount_from_data(written);
+            const Amount number = data::amount_from_data(written);
             if (number < Amount::from_int(kLeast[field]) || number > Amount::from_int(kMost[field])) return false;
             fields[field] = number.raw() / Amount::kOneRaw;   // toward zero
         }

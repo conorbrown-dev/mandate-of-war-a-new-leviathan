@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "mow/sim/rng.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/vision_map.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"

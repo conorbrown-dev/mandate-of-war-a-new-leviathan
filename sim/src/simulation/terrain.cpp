@@ -1,10 +1,11 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/terrain.hpp"
 #include <algorithm>
 
 #include <stdexcept>
 #include <utility>
 
+#include "data/parsed_numbers.hpp"
 #include "simulation/heightfield_text.hpp"
 #include "util/host_io.hpp"
 
@@ -37,7 +38,7 @@ namespace {
 // A sample as the ground has always stored it: through the parser's number and single precision to
 // the nearest 1/65536. Any other route differs in the last places of some heights. (It goes with the
 // floating-point parser.)
-Fixed stored_height(const data::JsonValue& sample) { return to_fixed(static_cast<Coord>(sample.as_number())); }
+Fixed stored_height(const data::JsonValue& sample) { return data::fixed_through_single(sample.as_number()); }
 }  // namespace
 
 void Terrain::load_from_file(const std::string& path, Fixed height_scale) {

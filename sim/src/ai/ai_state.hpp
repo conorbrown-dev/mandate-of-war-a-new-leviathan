@@ -6,7 +6,7 @@
 #include <set>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ai/ai_doctrine.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/entity.hpp"

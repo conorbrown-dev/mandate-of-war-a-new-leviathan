@@ -1,7 +1,7 @@
 #include "test_framework.hpp"
 
 #include "pathfinding/pathfinding.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 #include <cmath>
 #include <limits>

@@ -11,7 +11,7 @@
 #include "ecs/component_manager.hpp"
 #include "ecs/components/faction.hpp"
 #include "logistics/logistics.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/simulation.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"

@@ -1,5 +1,5 @@
 #include <cmath>
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/components/factions.hpp"
 #include "combat/legacy_timing.hpp"
 #include <stdexcept>
@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include "data/json_parser.hpp"
+#include "data/parsed_numbers.hpp"
 #include "util/host_io.hpp"
 
 namespace rts {
@@ -47,9 +48,9 @@ static std::unordered_map<std::string, ResearchProject> load_research_projects_f
 namespace {
 
 // A length, speed or angle: the data's figure as single precision holds it, then to 1/65536.
-Fixed geometry(const rts::data::JsonValue& value) { return to_fixed(static_cast<Coord>(value.as_number())); }
+Fixed geometry(const rts::data::JsonValue& value) { return rts::data::fixed_through_single(value.as_number()); }
 // Money, health, stores and rates: the data's decimal figure, straight to whole millionths.
-Amount amount(const rts::data::JsonValue& value) { return amount_from_data(value.as_number()); }
+Amount amount(const rts::data::JsonValue& value) { return rts::data::amount_from_data(value.as_number()); }
 // A time the data gives in seconds, as the whole ticks the old countdown of its milliseconds took.
 std::uint32_t ticks_of_seconds(const rts::data::JsonValue& value) {
     return (combat::data_seconds(amount(value)) * legacy::Single::from_int(1000)).ticks_covering_ms();
@@ -289,10 +290,10 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         prototype.steering_turn_rate_at_speed = required_number("turn_rate_at_speed");
         prototype.steering_minimum_turn_radius = required_number("minimum_turn_radius");
         prototype.steering_max_reverse_speed = required_number("max_reverse_speed");
-        required_number("reverse_preference_threshold");   // checked here; kept in single precision
-        const auto reverse_threshold = static_cast<Coord>(steering->get("reverse_preference_threshold")->as_number());
-        prototype.steering_reverse_preference_threshold = to_fixed(reverse_threshold);
-        prototype.steering_reverse_preference_angle = to_angle(reverse_threshold);
+        // Kept twice, as a number of radians and as a binary angle, each from the data's figure.
+        prototype.steering_reverse_preference_threshold = required_number("reverse_preference_threshold");
+        prototype.steering_reverse_preference_angle =
+            rts::data::angle_through_single(steering->get("reverse_preference_threshold")->as_number());
         prototype.steering_response = required_number("steering_response");
         if (auto maneuver_turn_rate = steering->get("maneuver_turn_rate"); maneuver_turn_rate) {
             if (maneuver_turn_rate->type() != rts::data::JsonValue::Type::Number ||
@@ -436,17 +437,17 @@ static std::unordered_map<FactionId, FactionStartData> load_faction_start_data()
         start.faction_id = *id;
         start.name = require("name").as_string();
         // Stocks and rates go from the parsed number straight to Amount.
-        start.start_material = amount_from_data(require("start_material").as_number());
-        start.start_energy = amount_from_data(require("start_energy").as_number());
+        start.start_material = rts::data::amount_from_data(require("start_material").as_number());
+        start.start_energy = rts::data::amount_from_data(require("start_energy").as_number());
         const auto start_units = require("start_units");
         for (const auto& unit : start_units.as_array()) {
             const auto type = unit_type_from_key(unit.as_string());
             if (!type) throw std::runtime_error("Unknown start unit: " + unit.as_string());
             start.start_units.push_back(*type);
         }
-        start.production_bonus_metal = amount_from_data(require("production_bonus_metal").as_number());
-        start.production_bonus_energy = amount_from_data(require("production_bonus_energy").as_number());
-        start.unit_cost_discount = amount_from_data(require("unit_cost_discount").as_number());
+        start.production_bonus_metal = rts::data::amount_from_data(require("production_bonus_metal").as_number());
+        start.production_bonus_energy = rts::data::amount_from_data(require("production_bonus_energy").as_number());
+        start.unit_cost_discount = rts::data::amount_from_data(require("unit_cost_discount").as_number());
         result[*id] = start;
     }
     return result;

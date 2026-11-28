@@ -6,7 +6,7 @@
 #include <map>
 #include <optional>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/airfield_approach.hpp"

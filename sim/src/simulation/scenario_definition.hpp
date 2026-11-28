@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/layout_definition.hpp"
 
 namespace rts {

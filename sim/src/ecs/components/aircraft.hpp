@@ -3,7 +3,7 @@
 #include <optional>
 
 #include "ecs/entity.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 namespace rts {
 

@@ -15,7 +15,7 @@
 #include "mow/sim/bytes.hpp"
 #include "mow/sim/rng.hpp"
 #include "pathfinding/pathfinding.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
 

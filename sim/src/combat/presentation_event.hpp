@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <array>
 #include <functional>
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 
 namespace rts {

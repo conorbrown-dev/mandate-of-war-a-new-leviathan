@@ -11,7 +11,7 @@
 #include "combat/projectile_manager.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 namespace rts {
 

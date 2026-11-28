@@ -19,7 +19,7 @@
 #include "combat/combat_manager.hpp"
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/legacy_float.hpp"
 #include "simulation/scenario_definition.hpp"
 #include "simulation/order_state.hpp"

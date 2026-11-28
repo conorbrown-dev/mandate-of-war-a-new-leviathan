@@ -1,4 +1,4 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ai/ai_doctrine.hpp"
 
 #include <set>
@@ -6,6 +6,7 @@
 
 #include "combat/legacy_timing.hpp"
 #include "data/json_parser.hpp"
+#include "data/parsed_numbers.hpp"
 #include "ecs/components/factions.hpp"
 
 namespace rts {
@@ -24,7 +25,7 @@ JsonValue require(const JsonValue& object, const char* field, JsonValue::Type ty
 
 // The field as whole millionths, refused outside its range (which also refuses NaN).
 Amount number(const JsonValue& object, const char* field, const std::string& where, Amount min, Amount max) {
-    const Amount value = amount_from_data(require(object, field, JsonValue::Type::Number, where).as_number());
+    const Amount value = data::amount_from_data(require(object, field, JsonValue::Type::Number, where).as_number());
     const auto written = require(object, field, JsonValue::Type::Number, where).as_number();
     if (!(written - written == 0) || value < min || value > max) {
         throw std::runtime_error("ai_doctrines.json: " + where + "." + field + " is out of range");
@@ -44,7 +45,7 @@ int whole(const JsonValue& object, const char* field, const std::string& where, 
 // A length: the data's figure as single precision holds it, then to 1/65536.
 Fixed length(const JsonValue& object, const char* field, const std::string& where, int min, int max) {
     number(object, field, where, min, max);
-    return to_fixed(static_cast<Coord>(require(object, field, JsonValue::Type::Number, where).as_number()));
+    return data::fixed_through_single(require(object, field, JsonValue::Type::Number, where).as_number());
 }
 
 bool flag(const JsonValue& object, const char* field, const std::string& where) {

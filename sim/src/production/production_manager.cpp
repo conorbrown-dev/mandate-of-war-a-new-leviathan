@@ -1,4 +1,4 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "production/production_manager.hpp"
 #include "util/host_io.hpp"
 #include <algorithm>

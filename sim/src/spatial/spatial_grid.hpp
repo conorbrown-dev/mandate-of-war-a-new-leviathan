@@ -8,7 +8,7 @@
 
 #include "mow/sim/trig.hpp"
 #include "ecs/entity.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/motion_math.hpp"
 #include "ecs/components/weapon.hpp"
 

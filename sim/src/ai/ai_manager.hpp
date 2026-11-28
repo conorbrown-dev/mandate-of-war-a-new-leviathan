@@ -1,6 +1,6 @@
 #pragma once
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include <map>
 #include <set>
 #include <vector>

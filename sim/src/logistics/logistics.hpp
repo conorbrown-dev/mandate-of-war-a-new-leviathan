@@ -5,7 +5,7 @@
 #include <optional>
 #include <tuple>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/legacy_single.hpp"
 #include "mow/sim/ticks.hpp"
 #include "ecs/entity.hpp"

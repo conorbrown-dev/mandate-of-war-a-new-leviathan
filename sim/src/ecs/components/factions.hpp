@@ -1,6 +1,6 @@
 #pragma once
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/components/weapon.hpp"
 #include "simulation/legacy_single.hpp"
 #include <cstdint>

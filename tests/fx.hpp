@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "edge/numbers.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/motion_math.hpp"
 
 // A number past the end of Fixed stops there and NaN is zero (rts::edge::clamped_fixed).

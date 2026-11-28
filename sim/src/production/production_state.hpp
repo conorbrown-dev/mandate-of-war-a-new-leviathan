@@ -4,7 +4,7 @@
 #include <map>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/production.hpp"
 #include "ecs/entity.hpp"

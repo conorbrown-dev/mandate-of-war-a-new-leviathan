@@ -7,7 +7,7 @@
 #include <string>
 
 #include "edge/numbers.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/legacy_single.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"

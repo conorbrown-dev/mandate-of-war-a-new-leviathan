@@ -17,7 +17,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/components/territorial_control.hpp"
 #include "logistics/logistics.hpp"
 #include "mow/sim/bytes.hpp"

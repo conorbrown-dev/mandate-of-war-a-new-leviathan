@@ -1,6 +1,6 @@
 #pragma once
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include <cstdint>
 #include <string>
 

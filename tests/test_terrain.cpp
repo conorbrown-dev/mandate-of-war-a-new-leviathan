@@ -1,6 +1,7 @@
 #include "test_framework.hpp"
 #include "map/heightfield_file.hpp"
 #include "simulation/terrain.hpp"
+#include "data/parsed_numbers.hpp"
 #include "simulation/simulation.hpp"
 #include <fstream>
 #include <limits>
@@ -276,21 +277,46 @@ TEST(terrain_height_scale_keeps_slopes_at_every_map_size) {
     verify(rejected, "a zero height scale is refused");
 }
 
-TEST(coord_converts_to_fixed_the_same_way_on_every_machine) {
-    verify(fx(0.0f).raw() == 0 && fx(1.0f).raw() == 65536 && fx(-1.0f).raw() == -65536, "whole numbers");
-    verify(fx(0.5f).raw() == 32768 && fx(-0.25f).raw() == -16384, "binary fractions are exact");
+TEST(a_data_figure_converts_to_fixed_the_same_way_on_every_machine) {
+    using data::fixed_through_single;
+    verify(fixed_through_single(0.0).raw() == 0 && fixed_through_single(1.0).raw() == 65536 &&
+               fixed_through_single(-1.0).raw() == -65536, "whole numbers");
+    verify(fixed_through_single(0.5).raw() == 32768 && fixed_through_single(-0.25).raw() == -16384,
+           "binary fractions are exact");
     // 1/131072 is exactly half a raw step: halves round away from zero, both ways.
-    verify(fx(1.0f / 131072.0f).raw() == 1 && fx(-1.0f / 131072.0f).raw() == -1, "halves round away from zero");
-    verify(fx(1.0f / 262144.0f).raw() == 0, "a quarter step rounds to nothing");
-    verify(fx(std::numeric_limits<float>::quiet_NaN()).raw() == 0, "NaN is zero");
-    verify(fx(std::numeric_limits<float>::infinity()) == Fixed::max(), "infinity saturates");
-    verify(fx(-std::numeric_limits<float>::infinity()) == Fixed::min(), "negative infinity saturates");
-    verify(fx(1.0e30f) == Fixed::max() && fx(-1.0e30f) == Fixed::min(), "huge values saturate");
+    verify(fixed_through_single(1.0 / 131072.0).raw() == 1 && fixed_through_single(-1.0 / 131072.0).raw() == -1,
+           "halves round away from zero");
+    verify(fixed_through_single(1.0 / 262144.0).raw() == 0, "a quarter step rounds to nothing");
+    // Through single precision first: 1000.1 is 1000.09997558... there, 1 raw step under the decimal.
+    verify(fixed_through_single(1000.1).raw() == 65542552 && static_cast<std::int64_t>(1000.1 * 65536.0 + 0.5) == 65542554,
+           "single precision decides the last place");
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+    verify(fixed_through_single(nan).raw() == 0, "NaN is zero");
+    verify(fixed_through_single(infinity) == Fixed::max(), "infinity saturates");
+    verify(fixed_through_single(-infinity) == Fixed::min(), "negative infinity saturates");
+    verify(fixed_through_single(1.0e30) == Fixed::max() && fixed_through_single(-1.0e30) == Fixed::min(),
+           "huge values saturate");
     for (const float value : {0.0f, 1.0f, -3.5f, 12345.0f, 0.015625f, -20000.0f}) {
-        verify(fl(fx(value)) == value, "values on the 1/65536 grid survive a round trip");
+        verify(fl(fixed_through_single(value)) == value, "values on the 1/65536 grid survive a round trip");
     }
-    verify(is_finite(1.0f) && !is_finite(std::numeric_limits<float>::infinity()) &&
-               !is_finite(std::numeric_limits<float>::quiet_NaN()), "is_finite");
+    verify(data::finite_as_single(1.0) && !data::finite_as_single(infinity) && !data::finite_as_single(nan) &&
+               !data::finite_as_single(1.0e300), "a figure single precision cannot hold is not a number there");
+}
+
+TEST(a_data_figure_converts_to_an_amount_and_an_angle_without_losing_its_place) {
+    verify(data::amount_from_data(77.6).raw() == 77600000, "an amount never passes through single precision");
+    verify(data::amount_from_data(0.0000005).raw() == 1 && data::amount_from_data(-0.0000005).raw() == -1,
+           "halves go away from zero");
+    verify(data::amount_from_data(std::numeric_limits<double>::quiet_NaN()) == Amount::zero() &&
+               data::amount_from_data(1.0e300) == Amount::max() && data::amount_from_data(-1.0e300) == Amount::min(),
+           "NaN is zero and the ends stop");
+    // A test's own radians are single precision already, so the two must agree to the bit.
+    for (const float radians : {0.0f, 2.2f, -2.2f, 0.5f, 3.14159265f, -9.0f, 100.0f}) {
+        verify(data::angle_through_single(radians) == fx_angle(radians), "a heading");
+    }
+    verify(data::angle_through_single(2.2000000001) == fx_angle(2.2f), "through single precision");
+    verify(data::angle_through_single(std::numeric_limits<double>::quiet_NaN()) == mow::sim::Angle::zero(), "NaN");
 }
 
 TEST(terrain_interpolates_steep_ground_to_five_millimetres_at_forty_kilometres) {

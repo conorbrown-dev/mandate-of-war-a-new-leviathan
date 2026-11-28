@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "network/types.hpp"
 
 namespace rts {

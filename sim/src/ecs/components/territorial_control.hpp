@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 
 namespace mow::sim { class ByteWriter; }

@@ -1,4 +1,4 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "combat/air_domain.hpp"
 #include "combat/projectile_manager.hpp"
 #include <algorithm>

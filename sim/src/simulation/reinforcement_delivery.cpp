@@ -1,5 +1,5 @@
 #include "simulation/reinforcement_delivery.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 
 namespace rts {

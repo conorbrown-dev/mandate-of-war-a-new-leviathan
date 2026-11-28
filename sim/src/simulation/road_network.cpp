@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "data/json_parser.hpp"
+#include "data/parsed_numbers.hpp"
 #include "mow/sim/ticks.hpp"
 #include "simulation/legacy_single.hpp"
 
@@ -19,14 +20,14 @@ const RoadSettings& get_road_settings() {
         // The data file is read once, as numbers, and held as Fixed from here on.
         const auto number = [&parsed](const char* key, Fixed fallback) {
             const auto value = parsed->get(key);
-            return value && value->type() == data::JsonValue::Type::Number && is_finite(static_cast<Coord>(value->as_number()))
-                ? to_fixed(static_cast<Coord>(value->as_number())) : fallback;
+            return value && value->type() == data::JsonValue::Type::Number && data::finite_as_single(value->as_number())
+                ? data::fixed_through_single(value->as_number()) : fallback;
         };
         result.width = mow::sim::max(Fixed::one(), number("width", result.width));
         // The price goes from the parsed number straight to Amount.
         if (const auto cost = parsed->get("material_cost"); cost && cost->type() == data::JsonValue::Type::Number &&
-            is_finite(static_cast<Coord>(cost->as_number()))) {
-            result.material_cost = mow::sim::max(Amount::zero(), amount_from_data(cost->as_number()));
+            data::finite_as_single(cost->as_number())) {
+            result.material_cost = mow::sim::max(Amount::zero(), data::amount_from_data(cost->as_number()));
         }
         result.construction_time_base_seconds = mow::sim::max(Fixed::from_ratio(1, 10), number("construction_time_base_seconds", result.construction_time_base_seconds));
         result.construction_time_per_meter = mow::sim::max(Fixed::zero(), number("construction_time_per_meter", result.construction_time_per_meter));

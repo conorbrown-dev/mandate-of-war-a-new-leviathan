@@ -5,7 +5,7 @@
 
 #include "ecs/entity.hpp"
 #include "ecs/components/factions.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 namespace mow::sim { class ByteWriter; }
 namespace mow::sim { class ByteReader; }

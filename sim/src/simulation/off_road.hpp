@@ -3,7 +3,7 @@
 #include <map>
 
 #include "ecs/components/factions.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 namespace rts {
 

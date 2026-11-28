@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 
 namespace rts {
 

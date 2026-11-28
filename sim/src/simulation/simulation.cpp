@@ -1,5 +1,5 @@
 #include <unordered_map>
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/legacy_float.hpp"
 #include "mow/sim/hash.hpp"
 #include <set>

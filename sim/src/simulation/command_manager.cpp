@@ -1,4 +1,4 @@
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/command_manager.hpp"
 #include "simulation/network_port.hpp"
 #include "network/types.hpp"

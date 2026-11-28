@@ -5,7 +5,7 @@
 #include <queue>
 #include <string>
 
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
 #include "factions.hpp"
 #include "resources.hpp"

@@ -8,7 +8,7 @@
 #include "ecs/components/production.hpp"
 #include "ecs/components/factions.hpp"
 #include "production/production_state.hpp"
-#include "simulation/coord.hpp"
+#include "simulation/number_types.hpp"
 #include "simulation/legacy_single.hpp"
 
 namespace rts {

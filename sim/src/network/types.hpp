@@ -194,13 +194,13 @@ static_assert(sizeof(SnapshotChecksum) == 24, "SnapshotChecksum should be 24 byt
 
 // Health as the snapshot has always carried it, apart from the simulation's own type.
 struct SnapshotHealth {
-    Coord current, max;
+    float current, max;
     bool is_dead;
 };
 
 // A place or a velocity as the snapshot has always carried it, likewise.
 struct SnapshotVector {
-    Coord x, y, z;
+    float x, y, z;
 };
 
 struct EntitySnapshot {
