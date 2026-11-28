@@ -429,7 +429,7 @@ struct RecordedBattle {
     explicit RecordedBattle(bool ai_on, bool forces_by_transport = false) {
         simulation.configure_world_size(40000.0f, 40000.0f);
         simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
-        simulation.terrain().set_world_bounds(40000.0f, 40000.0f);
+        simulation.terrain().set_world_bounds(rts::to_fixed(40000.0f), rts::to_fixed(40000.0f));
         simulation.start();
         simulation.enable_ai(ai_on);
         simulation.ai_manager().set_doctrine(doctrine("swarm"));

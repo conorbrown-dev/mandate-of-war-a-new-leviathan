@@ -7,11 +7,14 @@
 #include <stdexcept>
 #include <string>
 
+#include "edge/numbers.hpp"
 #include "data/json_parser.hpp"
 #include "ecs/components/factions.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/transport_timing.hpp"
 #include "test_framework.hpp"
+
+using rts::edge::ticks_covering;
 
 using namespace rts;
 

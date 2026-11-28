@@ -16,12 +16,15 @@
 #include <utility>
 #include <vector>
 
+#include "edge/numbers.hpp"
 #include "ecs/component_manager.hpp"
 #include "logistics/logistics.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+
+using rts::edge::ms_of_ticks;
 
 using namespace rts;
 

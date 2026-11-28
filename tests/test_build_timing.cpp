@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "map/heightfield_file.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/road_network.hpp"
 #include "simulation/simulation.hpp"
@@ -50,8 +51,8 @@ float old_earthworks_seconds(const Terrain& terrain, float x, float y, float foo
     float total_height = 0.0f;
     for (int row = 0; row < 5; ++row) {
         for (int column = 0; column < 5; ++column) {
-            heights[row][column] = terrain.height_at(x - half_x + sample_x * static_cast<float>(column),
-                                                     y - half_y + sample_y * static_cast<float>(row));
+            heights[row][column] = to_coord(terrain.height_at(to_fixed(x - half_x + sample_x * static_cast<float>(column)),
+                                                            to_fixed(y - half_y + sample_y * static_cast<float>(row))));
             total_height += heights[row][column];
         }
     }

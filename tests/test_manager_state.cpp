@@ -119,7 +119,7 @@ TEST(road_terrain_and_territory_state_are_fully_written) {
 
     using Ground = Terrain;
     const auto none_terrain = [](Ground&) {};
-    check(change_is_visible<Ground>(none_terrain, [](Ground& t) { t.set_world_bounds(640.0f, 480.0f); }), "world bounds");
+    check(change_is_visible<Ground>(none_terrain, [](Ground& t) { t.set_world_bounds(to_fixed(640.0f), to_fixed(480.0f)); }), "world bounds");
 
     using Territory = TerritorialControlManager;
     const auto none_territory = [](Territory&) {};
@@ -160,20 +160,20 @@ TEST(logistics_pathfinding_spatial_and_vision_state_are_fully_written) {
     check(bytes_of(base) == bytes_of(warmed), "the flow-field cache is a pure memo and is not state");
     check(warmed.cached_flow_field_count() == 1, "(and the field really was cached)");
 
-    SpatialGrid cells_a(100.0f), cells_b(100.0f);
+    SpatialGrid cells_a(to_fixed(100.0f)), cells_b(to_fixed(100.0f));
     for (const EntityId id : {1u, 2u, 3u}) cells_a.insert(id, static_cast<float>(id) * 250.0f, 0.0f);
     for (const EntityId id : {3u, 1u, 2u}) cells_b.insert(id, static_cast<float>(id) * 250.0f, 0.0f);
     check(bytes_of(cells_a) == bytes_of(cells_b), "cells are written in key order, whatever order they were created in");
-    SpatialGrid moved(100.0f);
+    SpatialGrid moved(to_fixed(100.0f));
     for (const EntityId id : {1u, 2u, 3u}) moved.insert(id, static_cast<float>(id) * 250.0f, 0.0f);
     moved.update(2, 10.0f, 10.0f);
     check(bytes_of(cells_a) != bytes_of(moved), "a unit moving changes the index");
 
     VisionMap clear_map, seen_map;
-    clear_map.configure(1000.0f, 1000.0f);
-    seen_map.configure(1000.0f, 1000.0f);
+    clear_map.configure(Fixed::from_int(1000), Fixed::from_int(1000));
+    seen_map.configure(Fixed::from_int(1000), Fixed::from_int(1000));
     check(bytes_of(clear_map) == bytes_of(seen_map), "two blank maps match");
-    seen_map.reveal(FactionId::ELITE_PRECISION, 0.0f, 0.0f, 300.0f, 2.0f);
+    seen_map.reveal(FactionId::ELITE_PRECISION, Fixed::zero(), Fixed::zero(), Fixed::from_int(300), Fixed::from_int(2));
     check(bytes_of(clear_map) != bytes_of(seen_map), "what a side can see");
     seen_map.clear();
     check(bytes_of(clear_map) == bytes_of(seen_map), "and clearing it returns to blank");
@@ -220,7 +220,7 @@ TEST(spatial_queries_return_ascending_ids_whatever_the_arrival_order) {
     // Several entities in one cell and several cells, arriving in different orders.
     const std::vector<EntityId> ids{40, 7, 300, 12, 99, 5, 61, 1000, 2};
     const auto build = [&ids](bool reverse, bool move_some) {
-        SpatialGrid grid(100.0f);
+        SpatialGrid grid(to_fixed(100.0f));
         std::vector<EntityId> order = ids;
         if (reverse) std::reverse(order.begin(), order.end());
         for (const EntityId id : order) grid.insert(id, static_cast<float>(id % 3) * 150.0f + 10.0f, static_cast<float>(id % 2) * 150.0f);
@@ -237,8 +237,8 @@ TEST(spatial_queries_return_ascending_ids_whatever_the_arrival_order) {
     check(all == b.query_all() && all == c.query_all(), "query_all does not depend on arrival history");
     check(std::is_sorted(all.begin(), all.end()), "query_all is ascending");
     check(all.size() == ids.size(), "and holds everything once");
-    const auto ra = a.query_in_region(150.0f, 75.0f, 400.0f);
-    check(ra == b.query_in_region(150.0f, 75.0f, 400.0f) && ra == c.query_in_region(150.0f, 75.0f, 400.0f),
+    const auto ra = a.query_in_region(to_fixed(150.0f), to_fixed(75.0f), to_fixed(400.0f));
+    check(ra == b.query_in_region(to_fixed(150.0f), to_fixed(75.0f), to_fixed(400.0f)) && ra == c.query_in_region(to_fixed(150.0f), to_fixed(75.0f), to_fixed(400.0f)),
           "query_in_region does not depend on arrival history");
     check(std::is_sorted(ra.begin(), ra.end()) && !ra.empty(), "query_in_region is ascending");
     check(bytes_of(a) == bytes_of(b) && bytes_of(a) == bytes_of(c), "so the index's saved bytes do not either");

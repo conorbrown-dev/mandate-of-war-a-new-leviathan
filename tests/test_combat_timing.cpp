@@ -77,7 +77,7 @@ Weapon shipped_weapon(const char* key) {
 
 struct Range {
     ComponentManager components;
-    SpatialGrid grid{100.0f};
+    SpatialGrid grid{Fixed::from_int(100)};
     CombatManager combat;
 
     void unit(EntityId id, float x, float y, FactionId side) {

@@ -34,7 +34,9 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
                                  east.center_x, east.center_y, east.width, east.height);
     if (!scenario.terrain_path.empty()) {
         try {
-            terrain_.load_from_file(scenario.terrain_path, scenario.terrain_scale);
+            // (The scenario's scale is still Coord. One that is not a number is no scale.)
+            terrain_.load_from_file(scenario.terrain_path,
+                                    is_finite(scenario.terrain_scale) ? to_fixed(scenario.terrain_scale) : Fixed::zero());
         } catch (const std::exception& problem) {
             return std::string("terrain could not be loaded: ") + problem.what();
         }

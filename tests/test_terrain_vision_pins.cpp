@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "map/heightfield_file.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "map/map_loader.hpp"

@@ -30,7 +30,7 @@ TEST(projectile_manager_updates_trajectory) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(100.0f);
+    SpatialGrid grid(to_fixed(100.0f));
     ComponentManager cm;
     
     fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.5f, FactionId::ELITE_PRECISION);
@@ -46,7 +46,7 @@ TEST(projectile_manager_apply_damage) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(100.0f);
+    SpatialGrid grid(to_fixed(100.0f));
     ComponentManager cm;
     
     auto entity = EntityManager().create_entity();
@@ -54,14 +54,14 @@ TEST(projectile_manager_apply_damage) {
     cm.add_component<Health>(entity.id, Health{100.0f, 100.0f, false});
     grid.insert(entity.id, 100.0f, 100.0f);
     
-    auto entities_before = grid.query_in_region(100.0f, 100.0f, 15.0f);
+    auto entities_before = grid.query_in_region(to_fixed(100.0f), to_fixed(100.0f), to_fixed(15.0f));
     (void)entities_before;
     
     fire_shell(pm, 100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
-    auto entities_after = grid.query_in_region(100.0f, 100.0f, 15.0f);
+    auto entities_after = grid.query_in_region(to_fixed(100.0f), to_fixed(100.0f), to_fixed(15.0f));
     size_t projectile_count = pm.active_count();
     
     auto* health = cm.get_component<Health>(entity.id);
@@ -81,7 +81,7 @@ TEST(projectile_manager_aoe_damage) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(100.0f);
+    SpatialGrid grid(to_fixed(100.0f));
     ComponentManager cm;
     EntityManager em;
     
@@ -140,7 +140,7 @@ TEST(projectile_manager_expires_lifetime) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(100.0f);
+    SpatialGrid grid(to_fixed(100.0f));
     ComponentManager cm;
     
     fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.1f, FactionId::ELITE_PRECISION);
@@ -268,7 +268,7 @@ TEST(projectile_manager_health_death) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(100.0f);
+    SpatialGrid grid(to_fixed(100.0f));
     ComponentManager cm;
     
     auto entity = EntityManager().create_entity();
@@ -319,7 +319,7 @@ TEST(projectile_manager_source_filtering) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(200.0f);
+    SpatialGrid grid(to_fixed(200.0f));
     ComponentManager cm;
     
     fprintf(stderr, "=== BEGIN TEST: projectile_manager_source_filtering ===\n");
@@ -372,7 +372,7 @@ TEST(projectile_manager_faction_filtering) {
     fprintf(stderr, "=== BEGIN TEST: projectile_manager_faction_filtering ===\n");
     
     ProjectileManager pm(100);
-    SpatialGrid grid(200.0f);
+    SpatialGrid grid(to_fixed(200.0f));
     ComponentManager cm;
     
     EntityManager em;
@@ -493,7 +493,7 @@ TEST(projectile_manager_friendly_fire_disabled) {
     using namespace rts;
     
     ProjectileManager pm(100);
-    SpatialGrid grid(200.0f);
+    SpatialGrid grid(to_fixed(200.0f));
     ComponentManager cm;
     
     EntityManager em;

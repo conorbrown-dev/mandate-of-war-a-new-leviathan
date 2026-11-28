@@ -284,7 +284,7 @@ protected:
         }
         return rts::runtime_simulation()->begin_control_point_battle(
             points, static_cast<rts::FactionId>(player_faction),
-            static_cast<rts::FactionId>(enemy_faction), rts::ticks_covering(hold_ms));
+            static_cast<rts::FactionId>(enemy_faction), rts::edge::ticks_covering(hold_ms));
     }
 
     Dictionary control_point_battle_state() const {

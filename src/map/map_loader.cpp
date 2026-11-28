@@ -1,5 +1,5 @@
 #include "map/map_loader.hpp"
-#include "simulation/terrain.hpp"
+#include "map/heightfield_file.hpp"
 #include "data/json_parser.hpp"
 #include <sstream>
 #include <fstream>

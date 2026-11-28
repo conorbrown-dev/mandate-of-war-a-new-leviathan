@@ -220,8 +220,8 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.u32(static_cast<uint32_t>(vision_sources_.size()));
     for (const VisionSource& source : vision_sources_) {
         out.u8(static_cast<uint8_t>(source.faction));
-        put_f32(out, source.x); put_f32(out, source.y);
-        put_f32(out, source.radius); put_f32(out, source.eye_height);
+        put_fixed(out, source.x); put_fixed(out, source.y);
+        put_fixed(out, source.radius); put_fixed(out, source.eye_height);
     }
     for (const uint8_t cell : contact_grid_) out.u8(cell);
     for (const auto& contacts : radar_contacts_) {
@@ -533,8 +533,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     vision_map_ = VisionMap{};   // a simulation that has played before may have these configured
     intel_map_ = VisionMap{};
     if (vision_active_) {
-        vision_map_.configure(world_width_ > 0.0f ? world_width_ : 40000.0f, world_height_ > 0.0f ? world_height_ : 40000.0f);
-        intel_map_.configure(world_width_ > 0.0f ? world_width_ : 40000.0f, world_height_ > 0.0f ? world_height_ : 40000.0f);
+        configure_sight_grids();
     }
     if (!vision_map_.read(in) || !intel_map_.read(in)) return fail();
     for (SightingLog& log : sightings_) {
@@ -554,12 +553,12 @@ bool Simulation::read_state_fields(ByteReader& in) {
     }
     vision_sources_.clear();
     const uint32_t sources = in.u32();
-    if (!plausible(in, sources, 17)) return fail();
+    if (!plausible(in, sources, 33)) return fail();
     for (uint32_t i = 0; i < sources; ++i) {
         VisionSource source{};
         if (!get_faction(in, source.faction)) return fail();
-        source.x = get_f32(in); source.y = get_f32(in);
-        source.radius = get_f32(in); source.eye_height = get_f32(in);
+        source.x = get_fixed(in); source.y = get_fixed(in);
+        source.radius = get_fixed(in); source.eye_height = get_fixed(in);
         vision_sources_.push_back(source);
     }
     for (uint8_t& cell : contact_grid_) cell = in.u8();
@@ -579,8 +578,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         if (!vision_active_ || !vision_map_.read_heights(in) || !intel_map_.read_heights(in)) return fail();
     } else if (vision_active_) {
         // Sampled from the terrain just read, which is the terrain they were sampled from.
-        vision_map_.sample_terrain([this](Coord x, Coord y) { return terrain_.height_at(x, y); });
-        intel_map_.sample_terrain([this](Coord x, Coord y) { return terrain_.height_at(x, y); });
+        sample_sight_terrain();   // (these heights are current: the revision is already the terrain's)
     }
 
     // What every entity is made of; each must be an entity the allocator says is alive.

@@ -142,7 +142,7 @@ public:
     friend std::strong_ordering operator<=>(Single a, Single b) noexcept { return (a - b).mantissa_ <=> 0; }
 
     // How many ticks of 50 ms the old countdown of this many milliseconds took: the fewest whole
-    // ticks that last at least as long (rts::ticks_covering, in whole numbers). None for zero or
+    // ticks that last at least as long (edge::ticks_covering, in whole numbers). None for zero or
     // less; spans from 50,000,000,000 ms (as a single, 49,999,998,976) stop at 1,000,000,000 ticks.
     std::uint32_t ticks_covering_ms() const noexcept {
         constexpr std::uint64_t kTickMs = 50, kMostMs = 49999998976u;

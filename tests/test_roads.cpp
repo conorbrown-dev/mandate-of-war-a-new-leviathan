@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "map/heightfield_file.hpp"
 #include "ecs/components/off_road.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/off_road.hpp"

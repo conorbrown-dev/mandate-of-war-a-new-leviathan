@@ -124,6 +124,7 @@ add_library(rts_content STATIC
     src/content/match_replay.cpp
     src/content_id/content_id.cpp
     src/mod/mod_manifest.cpp
+    src/map/heightfield_file.cpp
     src/map/map_loader.cpp
     src/stats/stats_manager.cpp
 )

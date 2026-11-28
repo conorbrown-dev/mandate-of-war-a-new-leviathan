@@ -582,8 +582,10 @@ public:
         return index < radar_contacts_.size() ? radar_contacts_[index] : empty;
     }
     uint32_t vision_revision() const { return vision_revision_; }
-    bool can_see(FactionId faction, Coord x, Coord y) const { return vision_map_.visible(faction, x, y); }
-    bool can_see_sky(FactionId faction, Coord x, Coord y) const { return vision_map_.visible_in_sky(faction, x, y); }
+    bool can_see(FactionId faction, Coord x, Coord y) const { return vision_map_.visible(faction, grid_query(x), grid_query(y)); }
+    bool can_see_sky(FactionId faction, Coord x, Coord y) const {
+        return vision_map_.visible_in_sky(faction, grid_query(x), grid_query(y));
+    }
     bool vision_active() const { return vision_active_; }
     const SightingLog& last_known(FactionId faction) const { return sightings_[static_cast<size_t>(faction)]; }
     int recon_flights_in_air(FactionId faction) const;
@@ -664,7 +666,7 @@ private:
 
     EntityManager entity_manager_{false}; // Match references never alias a later spawn.
     ComponentManager component_manager_;
-    SpatialGrid spatial_grid_{100.0f};
+    SpatialGrid spatial_grid_{Fixed::from_int(100)};
     Pathfinding pathfinding_{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
     Pathfinding naval_pathfinding_{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
     Pathfinding air_pathfinding_{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
@@ -696,7 +698,10 @@ private:
     void update_sightings(FactionId faction);
     bool is_airborne(EntityId entity) const;
     bool is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const;
-    bool has_unit_near(FactionId faction, Coord x, Coord y, Coord radius) const;
+    bool has_unit_near(FactionId faction, Coord x, Coord y, Fixed radius) const;
+    // Sizes both sight grids to the world, and takes their ground heights from the terrain.
+    void configure_sight_grids();
+    void sample_sight_terrain();
     void update_recon_flights();
     // A player order takes a recon plane off its flight plan and under normal
     // aircraft rules (endurance, return to an airfield, orbiting when idle).
@@ -706,7 +711,7 @@ private:
     bool orbit_eligible(EntityId entity) const;
     bool nearest_friendly_airfield(FactionId faction, Fixed x, Fixed y, Fixed& ax, Fixed& ay) const;
     bool begin_airfield_return(EntityId entity);
-    struct VisionSource { FactionId faction; Coord x, y, radius, eye_height; };
+    struct VisionSource { FactionId faction; Fixed x, y, radius, eye_height; };
     // A plain move re-plots a recon flight; any other order ends it (release_recon_flight).
     bool retasks_recon_flight(const InputCommand& cmd) const;
     bool retask_recon_flight(const InputCommand& cmd);

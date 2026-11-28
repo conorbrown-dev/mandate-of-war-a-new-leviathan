@@ -229,7 +229,7 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
                 const Coord along = std::min(1.0f, static_cast<Coord>(step) / static_cast<Coord>(steps));
                 const Coord px = joined[join].at.x + (at.x - joined[join].at.x) * along;
                 const Coord py = joined[join].at.y + (at.y - joined[join].at.y) * along;
-                steel = terrain_.height_at(px, py) < 0.0f;
+                steel = terrain_.height_at(to_fixed(px), to_fixed(py)) < Fixed::zero();
             }
             if (!power_grid_.add_line(next_id, joined[join].id, next_id, steel ? PowerLineKind::STEEL : PowerLineKind::WOOD, -1, {})) break;
             ++layout_.feeders_built;
@@ -256,10 +256,11 @@ void Simulation::generate_layout(const ScenarioDefinition& scenario) {
             const uint8_t type = cycle[(static_cast<size_t>(placed) + village.seed) % cycle.size()];
             const LayoutBuildingType& kind = layout.building_types[type];
             // Scenery still needs ground under its whole footprint.
-            Coord low = terrain_.height_at(candidate.x, candidate.y), high = low;
+            Coord low = to_coord(terrain_.height_at(to_fixed(candidate.x), to_fixed(candidate.y))), high = low;
             const std::array<Point, 4> sides{{{-kind.size_x * 0.5f, 0.0f}, {kind.size_x * 0.5f, 0.0f}, {0.0f, -kind.size_z * 0.5f}, {0.0f, kind.size_z * 0.5f}}};
             for (const Point& offset : sides) {
-                const Coord height = terrain_.height_at(candidate.x + offset.x, candidate.y + offset.y);
+                const Coord height = to_coord(terrain_.height_at(to_fixed(candidate.x + offset.x),
+                                                                 to_fixed(candidate.y + offset.y)));
                 low = std::min(low, height);
                 high = std::max(high, height);
             }

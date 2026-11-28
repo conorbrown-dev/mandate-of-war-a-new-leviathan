@@ -1,3 +1,4 @@
+#include "map/heightfield_file.hpp"
 #include "test_framework.hpp"
 #include "map/map_loader.hpp"
 #include "simulation/terrain.hpp"

@@ -138,7 +138,7 @@ TEST(the_shot_that_should_destroy_a_target_does) {
     // A brigade's 8,100 hit points are exactly 750 shots of 10.8. Floating point left it 0.059
     // alive after the 750th.
     ComponentManager components;
-    SpatialGrid grid(10);
+    SpatialGrid grid(Fixed::from_int(10));
     components.add_component(EntityId{1}, Position{5, 0, 0});
     components.add_component(EntityId{1}, Health{8100, 8100});
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});

@@ -1,16 +1,15 @@
 #include "simulation/coord.hpp"
 #include "simulation/terrain.hpp"
 #include <algorithm>
-#include <sstream>
 
 #include <stdexcept>
 #include <utility>
 
-#include "data/json_parser.hpp"
+#include "simulation/heightfield_text.hpp"
 #include "util/host_io.hpp"
 
 namespace rts {
-Heightfield read_heightfield(const std::string& path) {
+HeightfieldText read_heightfield_text(const std::string& path) {
     const auto contents = host_io().read_text(path);
     if (!contents) throw std::runtime_error("Heightfield file unavailable: " + path);
     const auto root = data::JsonParser::parse(*contents);
@@ -18,58 +17,47 @@ Heightfield read_heightfield(const std::string& path) {
     const auto format = root->get("format");
     const auto width = root->get("width");
     const auto height = root->get("height");
-    const auto heights = root->get("heights");
+    auto heights = root->get("heights");
     if (!format || format->as_string() != "heightfield" || !width || !height || !heights ||
         heights->type() != data::JsonValue::Type::Array) {
         throw std::runtime_error("Malformed heightfield: " + path);
     }
-    Heightfield field;
+    HeightfieldText field;
     field.width = static_cast<int>(width->as_number());
     field.height = static_cast<int>(height->as_number());
-    const auto& samples = heights->as_array();
     if (field.width <= 0 || field.height <= 0 ||
-        samples.size() != static_cast<size_t>(field.width) * static_cast<size_t>(field.height)) {
+        heights->as_array().size() != static_cast<size_t>(field.width) * static_cast<size_t>(field.height)) {
         throw std::runtime_error("Heightfield size mismatch: " + path);
     }
-    field.heights.reserve(samples.size());
-    for (const auto& sample : samples) field.heights.push_back(static_cast<Coord>(sample.as_number()));
+    field.heights = std::move(*heights);
     return field;
 }
 
-void write_heightfield(const std::string& path, int width, int height, const std::vector<Coord>& heights) {
-    std::ostringstream output;
-    output << "{\"format\":\"heightfield\",\"version\":1,\"width\":" << width
-           << ",\"height\":" << height << ",\"heights\":[";
-    output.precision(9);
-    for (size_t index = 0; index < heights.size(); ++index) {
-        if (index > 0) output << ',';
-        output << heights[index];
-    }
-    output << "]}\n";
-    if (!host_io().write_text(path, output.str())) throw std::runtime_error("Heightfield write failed: " + path);
-}
+namespace {
+// A sample as the ground has always stored it: through the parser's number and single precision to
+// the nearest 1/65536. Any other route differs in the last places of some heights. (It goes with the
+// floating-point parser.)
+Fixed stored_height(const data::JsonValue& sample) { return to_fixed(static_cast<Coord>(sample.as_number())); }
+}  // namespace
 
-void Terrain::load_from_file(const std::string& path, Coord height_scale) {
-    if (!is_finite(height_scale) || height_scale <= 0) {
+void Terrain::load_from_file(const std::string& path, Fixed height_scale) {
+    if (height_scale <= Fixed::zero()) {
         throw std::runtime_error("Terrain height scale must be positive: " + path);
     }
-    auto field = read_heightfield(path);
+    const HeightfieldText field = read_heightfield_text(path);
     if (field.width != GRID_SIZE || field.height != GRID_SIZE) {
         throw std::runtime_error("Terrain must be a " + std::to_string(GRID_SIZE) + " square grid: " + path);
     }
-    const Fixed scale = to_fixed(height_scale);
+    const auto& samples = field.heights.as_array();
     heights_.clear();
-    heights_.reserve(field.heights.size());
-    for (const auto sample : field.heights) {
-        const Fixed height = to_fixed(sample);
-        heights_.push_back(height_scale == 1 ? height : height * scale);
-    }
+    heights_.reserve(samples.size());
+    for (const auto& sample : samples) heights_.push_back(stored_height(sample) * height_scale);
 }
 
-void Terrain::set_world_bounds(Coord width, Coord height) {
-    if (width > 0 && height > 0 && is_finite(width) && is_finite(height)) {
-        world_width_ = to_fixed(width);
-        world_height_ = to_fixed(height);
+void Terrain::set_world_bounds(Fixed width, Fixed height) {
+    if (width > Fixed::zero() && height > Fixed::zero()) {
+        world_width_ = width;
+        world_height_ = height;
     }
 }
 

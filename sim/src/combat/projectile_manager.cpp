@@ -77,9 +77,11 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
         const Fixed dx = p.vel_x * tick_ms / thousand, dy = p.vel_y * tick_ms / thousand;
         const Fixed length_sq = dx * dx + dy * dy;
         const Fixed radius = mow::sim::max(smallest_radius, p.aoe_radius);
-        // The spatial grid is still asked in single precision.
-        const auto candidates = spatial_grid.query_in_region(
-            to_coord(old_x + dx / two), to_coord(old_y + dy / two), to_coord(motion::length(dx, dy) / two + radius));
+        // The circle round this step is taken at single precision, as it always was: a hull just on
+        // its edge is in or out by the last millimetre.
+        const auto candidates = spatial_grid.query_in_region(combat::held_single(old_x + dx / two),
+                                                             combat::held_single(old_y + dy / two),
+                                                             combat::held_single(motion::length(dx, dy) / two + radius));
         const Fixed never = two;
         Fixed impact = never;   // how far along this step the first hull is met, 0 to 1
         for (auto id : candidates) {
@@ -111,7 +113,7 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
 
 void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager) {
     const Fixed radius = mow::sim::max(Fixed::from_ratio(1, 2), p.aoe_radius) + Fixed::from_ratio(1, 1000);
-    auto entities = spatial_grid.query_in_region(to_coord(p.x), to_coord(p.y), to_coord(radius));
+    auto entities = spatial_grid.query_in_region(p.x, p.y, combat::held_single(radius));
 
     bool hit_enemy = false;
     for (auto entity_id : entities) {

@@ -42,7 +42,7 @@ void the_old_way(Simulation& s) {
     const auto cx = [&](size_t i, const char* k, size_t j) { return pt(*lands[i].get(k), j); };
     s.configure_theater_landmasses(cx(0, "center", 0), cx(0, "center", 1), cx(0, "size", 0), cx(0, "size", 1),
                                    cx(1, "center", 0), cx(1, "center", 1), cx(1, "size", 0), cx(1, "size", 1));
-    s.terrain().load_from_file(kGodotScenarios + "terrain.json", 1.0f);
+    s.terrain().load_from_file(kGodotScenarios + "terrain.json", rts::Fixed::one());
     s.start();
     // _setup_economy_for_player_1: overwritten again when the first base takes entity id 1.
     Storage early{};

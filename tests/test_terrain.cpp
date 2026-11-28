@@ -1,4 +1,5 @@
 #include "test_framework.hpp"
+#include "map/heightfield_file.hpp"
 #include "simulation/terrain.hpp"
 #include "simulation/simulation.hpp"
 #include <fstream>
@@ -9,6 +10,8 @@ using namespace rts;
 namespace {
 int checks=0;
 void verify(bool condition,const char* reason) { ++checks; if(!condition) throw std::runtime_error(reason); }
+// The height at a place given in metres, as a number the checks can compare.
+float height_of(const Terrain& terrain, float x, float y) { return to_coord(terrain.height_at(to_fixed(x), to_fixed(y))); }
 }
 
 TEST(terrain_load_heightfield_file) {
@@ -48,9 +51,9 @@ TEST(terrain_height_at_coordinates) {
     terrain.load_from_file(path);
     
     // The 320 samples include both world edges, matching Godot's terrain mesh.
-    verify(std::abs(terrain.height_at(-160.0f, -160.0f) - 0.0f) < 0.001f, "height at corner (-160,-160)");
-    verify(std::abs(terrain.height_at(0.0f, 0.0f) - 51199.5f) < 0.001f, "height at center interpolates the rendered triangle");
-    verify(std::abs(terrain.height_at(160.0f, 160.0f) - 102399.0f) < 0.001f, "height at corner (160,160)");
+    verify(std::abs(height_of(terrain, -160.0f, -160.0f) - 0.0f) < 0.001f, "height at corner (-160,-160)");
+    verify(std::abs(height_of(terrain, 0.0f, 0.0f) - 51199.5f) < 0.001f, "height at center interpolates the rendered triangle");
+    verify(std::abs(height_of(terrain, 160.0f, 160.0f) - 102399.0f) < 0.001f, "height at corner (160,160)");
     std::cout << "terrain_height_at_coordinates checks=" << checks << '\n';
 }
 
@@ -62,10 +65,10 @@ TEST(terrain_out_of_bounds_returns_zero) {
     Terrain terrain;
     terrain.load_from_file(path);
     
-    verify(std::abs(terrain.height_at(-200.0f, 0.0f)) < 0.001f, "out-of-bounds west");
-    verify(std::abs(terrain.height_at(200.0f, 0.0f)) < 0.001f, "out-of-bounds east");
-    verify(std::abs(terrain.height_at(0.0f, -200.0f)) < 0.001f, "out-of-bounds north");
-    verify(std::abs(terrain.height_at(0.0f, 200.0f)) < 0.001f, "out-of-bounds south");
+    verify(std::abs(height_of(terrain, -200.0f, 0.0f)) < 0.001f, "out-of-bounds west");
+    verify(std::abs(height_of(terrain, 200.0f, 0.0f)) < 0.001f, "out-of-bounds east");
+    verify(std::abs(height_of(terrain, 0.0f, -200.0f)) < 0.001f, "out-of-bounds north");
+    verify(std::abs(height_of(terrain, 0.0f, 200.0f)) < 0.001f, "out-of-bounds south");
     std::cout << "terrain_out_of_bounds_returns_zero checks=" << checks << '\n';
 }
 
@@ -77,7 +80,7 @@ TEST(terrain_ground_units_follow_heightfield) {
     Simulation simulation;
     simulation.start();
     simulation.terrain().load_from_file(path);
-    simulation.terrain().set_world_bounds(320.0f, 320.0f);
+    simulation.terrain().set_world_bounds(to_fixed(320.0f), to_fixed(320.0f));
     const auto entity = simulation.create_unit_with_type(-100.0f, -100.0f,
         UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(entity > 0, "ground unit created for heightfield collision test");
@@ -99,7 +102,7 @@ TEST(terrain_flatten_rect_levels_touching_points_only) {
     }
     write_heightfield(path, 320, 320, data);
     Terrain terrain;
-    terrain.set_world_bounds(40000.0f, 40000.0f);
+    terrain.set_world_bounds(to_fixed(40000.0f), to_fixed(40000.0f));
     terrain.load_from_file(path);
 
     const uint32_t before = terrain.revision();
@@ -107,10 +110,10 @@ TEST(terrain_flatten_rect_levels_touching_points_only) {
     verify(terrain.revision() == before + 1, "levelling advances the terrain revision");
     for (float x : {-30.0f, 0.0f, 30.0f}) {
         for (float y : {-30.0f, 0.0f, 30.0f}) {
-            verify(std::abs(terrain.height_at(x, y) - 500.0f) < 0.01f, "levelled footprint is flat");
+            verify(std::abs(height_of(terrain, x, y) - 500.0f) < 0.01f, "levelled footprint is flat");
         }
     }
-    verify(terrain.height_at(4000.0f, 0.0f) > 1900.0f, "ground away from the site keeps its height");
+    verify(height_of(terrain, 4000.0f, 0.0f) > 1900.0f, "ground away from the site keeps its height");
 }
 
 namespace {
@@ -208,8 +211,8 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
 
     const auto site = simulation.assess_structure_site(0, rts::to_fixed(0.0f), rts::to_fixed(0.0f));
     verify(site.earthworks, "fixture site needs earthworks");
-    const float low_edge = simulation.terrain().height_at(-30.0f, 0.0f);
-    const float high_edge = simulation.terrain().height_at(30.0f, 0.0f);
+    const float low_edge = height_of(simulation.terrain(), -30.0f, 0.0f);
+    const float high_edge = height_of(simulation.terrain(), 30.0f, 0.0f);
     verify(high_edge - low_edge > 10.0f, "fixture site starts sloped");
 
     funds->fuel.current = site.fuel - Amount::one();
@@ -229,8 +232,8 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     for (int tick = 0; tick < ticks; ++tick) simulation.step();
     funds = simulation.production_manager().tactical_resources(line);
     verify(simulation.terrain().revision() == revision + 1, "earthworks change the terrain once");
-    const float level = simulation.terrain().height_at(-30.0f, 0.0f);
-    verify(std::abs(level - simulation.terrain().height_at(30.0f, 0.0f)) < 0.01f, "the site is level");
+    const float level = height_of(simulation.terrain(), -30.0f, 0.0f);
+    verify(std::abs(level - height_of(simulation.terrain(), 30.0f, 0.0f)) < 0.01f, "the site is level");
     verify(level > low_edge && level < high_edge, "the level sits between the old edges");
     verify(funds->fuel.current == Amount::from_int(5000) - site.fuel, "earthworks spend their fuel");
     // All of the earthworks' price, plus the few ticks of the structure that started after them.
@@ -251,24 +254,24 @@ TEST(terrain_height_scale_keeps_slopes_at_every_map_size) {
     // scaled by the same factor, must keep every slope and the same shape.
     const float reference = 40000.0f;
     Terrain authored;
-    authored.set_world_bounds(reference, reference);
+    authored.set_world_bounds(to_fixed(reference), to_fixed(reference));
     authored.load_from_file("godot/project/scenarios/terrain.json");
     for (const float size : {5000.0f, 10000.0f, 20000.0f, 40000.0f, 80000.0f}) {
         const float scale = size / reference;
         Terrain scaled;
-        scaled.set_world_bounds(size, size);
-        scaled.load_from_file("godot/project/scenarios/terrain.json", scale);
+        scaled.set_world_bounds(to_fixed(size), to_fixed(size));
+        scaled.load_from_file("godot/project/scenarios/terrain.json", to_fixed(scale));
         verify(scaled.data().size() == authored.data().size(), "scaled terrain keeps its grid");
         for (const float fx : {-0.4f, -0.1f, 0.0f, 0.23f, 0.45f}) {
             for (const float fy : {-0.45f, -0.2f, 0.0f, 0.3f, 0.41f}) {
-                const float expected = authored.height_at(fx * reference, fy * reference) * scale;
-                verify(std::abs(scaled.height_at(fx * size, fy * size) - expected) < 0.01f + std::abs(expected) * 1e-4f,
+                const float expected = height_of(authored, fx * reference, fy * reference) * scale;
+                verify(std::abs(height_of(scaled, fx * size, fy * size) - expected) < 0.01f + std::abs(expected) * 1e-4f,
                        "the same relative point has a proportionally scaled height");
             }
         }
     }
     bool rejected = false;
-    try { Terrain bad; bad.load_from_file("godot/project/scenarios/terrain.json", 0.0f); } catch (const std::exception&) { rejected = true; }
+    try { Terrain bad; bad.load_from_file("godot/project/scenarios/terrain.json", Fixed::zero()); } catch (const std::exception&) { rejected = true; }
     verify(rejected, "a zero height scale is refused");
 }
 
@@ -299,7 +302,7 @@ TEST(terrain_interpolates_steep_ground_to_five_millimetres_at_forty_kilometres) 
         for (int column = 0; column < 320; ++column) data[row * 320 + column] = static_cast<float>(column) * 250.0f;
     write_heightfield(path, 320, 320, data);
     Terrain terrain;
-    terrain.set_world_bounds(40000.0f, 40000.0f);
+    terrain.set_world_bounds(to_fixed(40000.0f), to_fixed(40000.0f));
     terrain.load_from_file(path);
     const double cell = 40000.0 / 319.0;
     for (const double world : {-19999.0, -12345.678, -1.0, 0.0, 777.7, 15000.123, 19999.0}) {
@@ -315,8 +318,8 @@ TEST(terrain_state_round_trips_as_integers) {
     for (size_t i = 0; i < data.size(); ++i) data[i] = static_cast<float>(i % 977) * 0.37f;
     write_heightfield(path, 320, 320, data);
     Terrain a;
-    a.set_world_bounds(40000.0f, 30000.0f);
-    a.load_from_file(path, 1.5f);
+    a.set_world_bounds(to_fixed(40000.0f), to_fixed(30000.0f));
+    a.load_from_file(path, to_fixed(1.5f));
     a.flatten_rect(rts::to_fixed(100.0f), rts::to_fixed(200.0f), rts::to_fixed(300.0f), rts::to_fixed(300.0f), rts::to_fixed(42.0f));
     mow::sim::ByteWriter out;
     a.write(out);

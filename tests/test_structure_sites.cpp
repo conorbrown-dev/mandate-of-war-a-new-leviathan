@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "map/heightfield_file.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 

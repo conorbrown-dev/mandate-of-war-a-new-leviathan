@@ -830,7 +830,7 @@ TEST(commands_aircraft_returns_to_airfield_before_fuel_runs_out) {
     check(state && state->fuel > mow::sim::times(state->max_fuel, Fixed::from_ratio(9, 10)), "airfield refuels the returned aircraft");
 }
 TEST(combat_projectile_pool_recycles_and_hits_between_ticks) {
-    SpatialGrid grid(10); ComponentManager components;
+    SpatialGrid grid(Fixed::from_int(10)); ComponentManager components;
     components.add_component(EntityId{1}, Position{5,0,0});
     components.add_component(EntityId{1}, Health{100,100});
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});

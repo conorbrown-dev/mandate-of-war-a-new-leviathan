@@ -44,15 +44,14 @@ constexpr StructureSiteRules structure_site_rules(uint8_t structure_type) {
     }
 }
 
-// Sight from a finished structure, in metres. The Radar Mast is the long watch. (View ranges and eye
-// heights stay Coord until the vision interface changes.)
-constexpr Coord structure_view_range(uint8_t structure_type) {
+// Sight from a finished structure, in metres. The Radar Mast is the long watch.
+constexpr Fixed structure_view_range(uint8_t structure_type) {
     switch (structure_type) {
-        case 0: return 400.0f;  // outpost
-        case 1: return 3000.0f; // radar
-        case 2: return 500.0f;  // airfield
-        case 3: return 300.0f;  // floodlight
-        default: return 0.0f;
+        case 0: return Fixed::from_int(400);   // outpost
+        case 1: return Fixed::from_int(3000);  // radar
+        case 2: return Fixed::from_int(500);   // airfield
+        case 3: return Fixed::from_int(300);   // floodlight
+        default: return Fixed::zero();
     }
 }
 
@@ -67,20 +66,20 @@ constexpr Amount structure_power_demand(uint8_t structure_type) {
     }
 }
 
-inline constexpr Coord kCommandPostViewRange = 400.0f;
+inline constexpr Fixed kCommandPostViewRange = Fixed::from_int(400);
 
 // How far above the ground each kind of observer looks from, so a tall mast sees
 // over rises that hide a tank. Aircraft see over nearly everything.
-inline constexpr Coord kGroundEyeHeight = 4.0f;
-inline constexpr Coord kAircraftEyeHeight = 1500.0f;
-inline constexpr Coord kCommandPostEyeHeight = 15.0f;
+inline constexpr Fixed kGroundEyeHeight = Fixed::from_int(4);
+inline constexpr Fixed kAircraftEyeHeight = Fixed::from_int(1500);
+inline constexpr Fixed kCommandPostEyeHeight = Fixed::from_int(15);
 
-inline constexpr Coord structure_eye_height(uint8_t structure_type) {
+inline constexpr Fixed structure_eye_height(uint8_t structure_type) {
     switch (structure_type) {
-        case 1: return 40.0f; // radar mast
-        case 2: return 15.0f; // airfield tower
-        case 3: return 15.0f; // floodlight
-        default: return 20.0f; // forward outpost
+        case 1: return Fixed::from_int(40); // radar mast
+        case 2: return Fixed::from_int(15); // airfield tower
+        case 3: return Fixed::from_int(15); // floodlight
+        default: return Fixed::from_int(20); // forward outpost
     }
 }
 

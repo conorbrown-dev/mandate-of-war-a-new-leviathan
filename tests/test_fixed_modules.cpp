@@ -105,42 +105,55 @@ TEST(off_road_settings_are_fixed_and_unit_factors_come_out_in_a_fixed_order) {
 #include "spatial/spatial_grid.hpp"
 
 TEST(the_spatial_grid_answers_who_is_near_in_ascending_ids_with_exact_edges) {
-    SpatialGrid grid(100.0f);
+    SpatialGrid grid(to_fixed(100.0f));
     grid.insert(9, 0, 0);
     grid.insert(3, 60, 80);          // exactly 100 from the origin: on the edge, inside
     grid.insert(5, 60.01f, 80.0f);   // a hair beyond
     grid.insert(7, -99.5f, 0);
     grid.insert(1, 250, 250);
     check(grid.position_count() == 5, "five units");
-    check(grid.query_in_region(0, 0, 100.0f) == std::vector<EntityId>({3, 7, 9}), "inside, ascending, edge included");
-    check(grid.query_in_region(0, 0, 99.5f) == std::vector<EntityId>({7, 9}) && grid.query_in_region(0, 0, 99.0f) == std::vector<EntityId>({9}), "a smaller circle, edge still included");
-    check(grid.query_in_region(0, 0, 0.0f) == std::vector<EntityId>({9}), "a point");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(100.0f)) == std::vector<EntityId>({3, 7, 9}), "inside, ascending, edge included");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(99.5f)) == std::vector<EntityId>({7, 9}) && grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(99.0f)) == std::vector<EntityId>({9}), "a smaller circle, edge still included");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(0.0f)) == std::vector<EntityId>({9}), "a point");
     check(grid.query_all() == std::vector<EntityId>({1, 3, 5, 7, 9}), "everyone, ascending");
 
     // Cells are found by exact floor division, also below zero: -100 is the first point of cell -1.
     grid.insert(11, -100.0f, -100.0f);
-    check(grid.query_in_region(-100.0f, -100.0f, 0.0f) == std::vector<EntityId>({11}), "on a negative cell edge");
+    check(grid.query_in_region(to_fixed(-100.0f), to_fixed(-100.0f), to_fixed(0.0f)) == std::vector<EntityId>({11}), "on a negative cell edge");
     grid.insert(12, -0.0001f, 0.0f);
-    check(grid.query_in_region(0, 0, 1.0f) == std::vector<EntityId>({9, 12}), "just across zero is still near zero");
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(1.0f)) == std::vector<EntityId>({9, 12}), "just across zero is still near zero");
 
     grid.update(3, 1000, 1000);
-    check(grid.query_in_region(0, 0, 100.0f) == std::vector<EntityId>({7, 9, 12}) && grid.query_in_region(1000, 1000, 5.0f) == std::vector<EntityId>({3}),
+    check(grid.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(100.0f)) == std::vector<EntityId>({7, 9, 12}) && grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), to_fixed(5.0f)) == std::vector<EntityId>({3}),
           "a unit that moved to another cell is only there");
     grid.update(3, 1001, 1000);
-    check(grid.query_in_region(1000, 1000, 5.0f) == std::vector<EntityId>({3}), "and moving inside its cell keeps it");
+    check(grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), to_fixed(5.0f)) == std::vector<EntityId>({3}), "and moving inside its cell keeps it");
     grid.remove(3);
     grid.remove(3);
     grid.remove(424242);
-    check(grid.position_count() == 6 && grid.query_in_region(1000, 1000, 50.0f).empty(), "removing twice, or something never there, is harmless");
+    check(grid.position_count() == 6 && grid.query_in_region(Fixed::from_int(1000), Fixed::from_int(1000), to_fixed(50.0f)).empty(), "removing twice, or something never there, is harmless");
     grid.insert(7, 5000, 5000);
-    check(grid.position_count() == 6 && grid.query_in_region(5000, 5000, 1.0f) == std::vector<EntityId>({7}), "inserting again moves it");
+    check(grid.position_count() == 6 && grid.query_in_region(Fixed::from_int(5000), Fixed::from_int(5000), to_fixed(1.0f)) == std::vector<EntityId>({7}), "inserting again moves it");
     grid.clear();
     check(grid.position_count() == 0 && grid.query_all().empty(), "cleared");
 }
 
+// Distances are compared exactly. Compared as rounded squares, everything within 3.9 mm of a point
+// came out at no distance from it, so a search of no radius found units millimetres away.
+TEST(a_spatial_query_does_not_round_a_few_millimetres_to_nothing) {
+    SpatialGrid grid(Fixed::from_int(100));
+    grid.insert(1, 0, 0);
+    grid.insert(2, 0.001f, 0.0f);   // 66 raw units east
+    const Fixed zero = Fixed::zero();
+    check(grid.query_in_region(zero, zero, zero) == std::vector<EntityId>({1}), "only the one at the point");
+    check(grid.query_in_region(zero, zero, Fixed::from_raw(65)) == std::vector<EntityId>({1}), "one raw unit short");
+    check(grid.query_in_region(zero, zero, Fixed::from_raw(66)) == std::vector<EntityId>({1, 2}), "and exactly there");
+    check(grid.query_in_region(zero, zero, -Fixed::one()).empty(), "a negative radius reaches nothing");
+}
+
 TEST(the_spatial_grid_state_does_not_depend_on_the_order_things_arrived_in) {
     const auto build = [](bool backwards) {
-        SpatialGrid grid(100.0f);
+        SpatialGrid grid(to_fixed(100.0f));
         for (int n = 0; n < 40; ++n) {
             const int id = backwards ? 40 - n : n + 1;
             grid.insert(static_cast<EntityId>(id), static_cast<Coord>((id * 37) % 400 - 200), static_cast<Coord>((id * 91) % 300 - 150));
@@ -153,7 +166,7 @@ TEST(the_spatial_grid_state_does_not_depend_on_the_order_things_arrived_in) {
 }
 
 TEST(the_spatial_grid_round_trips_and_refuses_a_state_that_cannot_exist) {
-    SpatialGrid a(100.0f);
+    SpatialGrid a(to_fixed(100.0f));
     for (EntityId id = 1; id <= 25; ++id) a.insert(id, static_cast<Coord>(id) * 53.7f - 600.0f, static_cast<Coord>(id) * -29.3f + 200.0f);
     a.remove(4);
     mow::sim::ByteWriter out;
@@ -164,9 +177,9 @@ TEST(the_spatial_grid_round_trips_and_refuses_a_state_that_cannot_exist) {
     mow::sim::ByteWriter again;
     b.write(again);
     check(again.data() == out.data(), "and it writes back byte for byte");
-    check(b.query_in_region(0, 0, 500.0f) == a.query_in_region(0, 0, 500.0f), "same answers");
+    check(b.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(500.0f)) == a.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(500.0f)), "same answers");
     b.update(25, 0, 0);
-    check(b.query_in_region(0, 0, 1.0f).back() == 25, "and it keeps working after a load");
+    check(b.query_in_region(Fixed::from_int(0), Fixed::from_int(0), to_fixed(1.0f)).back() == 25, "and it keeps working after a load");
 
     // A different cell size makes every saved cell wrong for the positions it holds: refused, not guessed at.
     auto resized = out.data();

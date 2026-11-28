@@ -8,6 +8,7 @@
 
 #include "ecs/entity.hpp"
 #include "simulation/coord.hpp"
+#include "simulation/motion_math.hpp"
 #include "ecs/components/weapon.hpp"
 
 namespace mow::sim { class ByteWriter; }
@@ -90,8 +91,9 @@ struct GroundSteering {
 };
 
 // Where every unit is, bucketed in square cells so "who is near here" never compares every unit with
-// every other. Since S15 a position is Fixed and a cell is found by exact integer floor division, so
-// the cell a unit is in never depends on a rounding; the callers still speak Coord at the edge.
+// every other. A position is held as Fixed and a cell is found by exact integer floor division, so
+// the cell a unit is in never depends on a rounding. (Units are still placed in Coord, as their
+// positions are.)
 // Cells are an ordered map and units are looked up by id in a vector: nothing here iterates in an
 // order the standard library chooses. Every query returns ascending ids.
 class SpatialGrid {
@@ -103,8 +105,8 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in);
 
-    SpatialGrid(Coord cell_size = 100)
-        : cell_size_(to_fixed(cell_size)) {}
+    SpatialGrid(Fixed cell_size = Fixed::from_int(100))
+        : cell_size_(cell_size) {}
 
     void clear() {
         grid_.clear();
@@ -137,11 +139,9 @@ public:
         place(entity, fx, fy);
     }
 
-    // Everyone within `radius` of (x, y), ascending by id. Distances are compared squared, in Fixed.
-    std::vector<EntityId> query_in_region(Coord x, Coord y, Coord radius) const {
+    // Everyone within `reach` of (cx, cy), edge included, ascending by id. Compared exactly.
+    std::vector<EntityId> query_in_region(Fixed cx, Fixed cy, Fixed reach) const {
         std::vector<EntityId> result;
-        const Fixed cx = to_fixed(x), cy = to_fixed(y), reach = to_fixed(radius);
-        const Fixed r2 = reach * reach;
         const CellKey low = cell_key(cx - reach, cy - reach);
         const CellKey high = cell_key(cx + reach, cy + reach);
         for (int64_t column = low.first; column <= high.first; ++column) {
@@ -150,7 +150,7 @@ public:
                 if (cell == grid_.end()) continue;
                 for (const EntityId entity : cell->second) {
                     const Slot& slot = slots_[entity];
-                    if (mow::sim::length_squared(slot.x - cx, slot.y - cy) <= r2) result.push_back(entity);
+                    if (motion::within(slot.x - cx, slot.y - cy, reach)) result.push_back(entity);
                 }
             }
         }

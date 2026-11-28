@@ -7,7 +7,6 @@
 
 #include "ecs/components/factions.hpp"
 #include "mow/sim/trig.hpp"
-#include "simulation/coord.hpp"
 #include "simulation/motion_math.hpp"
 
 namespace mow::sim { class ByteWriter; }
@@ -25,7 +24,8 @@ namespace rts {
 // Since S19 the heights are Fixed and all the geometry is Fixed or whole numbers: the sight rays'
 // directions come from the trig tables (not from turning one ray into the next, which let error
 // build up), and "is this ground above the crest in front of it" compares two slopes by
-// cross-multiplying, with no division at all. Callers speak Coord at the edge.
+// cross-multiplying, with no division at all. A caller whose position is finer than Fixed rounds it
+// down to ask what is seen there (grid_query in simulation/coord.hpp).
 class VisionMap {
 public:
     // Every field that can change what happens next, in a fixed order, for the
@@ -39,13 +39,11 @@ public:
     bool read_heights(mow::sim::ByteReader& in);
 
     static constexpr int kCellSize = 100;   // metres
-    static constexpr Coord kCellMeters = kCellSize;
     static constexpr size_t kFactions = 3;
     // A ground target shows if this much of it clears the crest in front of it.
-    static constexpr Coord kTargetHeightMeters = 4;
+    static constexpr Fixed kTargetHeight = Fixed::from_int(4);
 
-    void configure(Coord world_width, Coord world_height) {
-        const Fixed width = to_fixed(world_width), height = to_fixed(world_height);
+    void configure(Fixed width, Fixed height) {
         half_width_ = width / Fixed::from_int(2);
         half_height_ = height / Fixed::from_int(2);
         width_ = std::max(1, cells_to_cover(width));
@@ -58,13 +56,13 @@ public:
 
     // Terrain is sampled once and again only when earthworks change it, because
     // sight lines read it far more often than the terrain changes.
+    // height_at(x, y) is the ground's height at a cell's centre, as a Fixed.
     template <typename HeightAt>
     void sample_terrain(HeightAt height_at) {
         for (int cell_y = 0; cell_y < height_; ++cell_y) {
-            const Coord y = to_coord(cell_centre(cell_y, half_height_));
+            const Fixed y = cell_centre(cell_y, half_height_);
             for (int cell_x = 0; cell_x < width_; ++cell_x) {
-                const Coord x = to_coord(cell_centre(cell_x, half_width_));
-                heights_[static_cast<size_t>(cell_y) * width_ + cell_x] = to_fixed(height_at(x, y));
+                heights_[static_cast<size_t>(cell_y) * width_ + cell_x] = height_at(cell_centre(cell_x, half_width_), y);
             }
         }
     }
@@ -74,15 +72,19 @@ public:
         for (auto& cells : sky_) std::fill(cells.begin(), cells.end(), uint8_t{0});
     }
 
-    void reveal(FactionId faction, Coord at_x, Coord at_y, Coord range, Coord eye_height) {
-        if (cells_[index(faction)].empty() || !(range > 0) || !is_finite(range) || !is_finite(at_x) || !is_finite(at_y)) return;
+    // Marks what a sensor at (x, y), looking from eye_height above the ground, sees within range.
+    // Nothing for a range of zero or less, or from a place absurdly far off the map.
+    void reveal(FactionId faction, Fixed x, Fixed y, Fixed range, Fixed eye_height) {
+        constexpr Fixed kFarthestPlace = Fixed::from_int(1000000000);
+        if (cells_[index(faction)].empty() || range <= Fixed::zero() || mow::sim::abs(x) > kFarthestPlace ||
+            mow::sim::abs(y) > kFarthestPlace) return;
         // No sensor sees farther than the largest map is wide, and the squares below rely on that.
-        const Fixed x = to_fixed(at_x), y = to_fixed(at_y), radius = mow::sim::min(to_fixed(range), Fixed::from_int(40000));
+        const Fixed radius = mow::sim::min(range, Fixed::from_int(40000));
         reveal_sky(faction, x, y, radius);
         auto& cells = cells_[index(faction)];
         mark(cells, x, y);
-        const Fixed eye = terrain_height(x, y) + to_fixed(eye_height);
-        const Fixed clearance = to_fixed(kTargetHeightMeters);
+        const Fixed eye = terrain_height(x, y) + eye_height;
+        const Fixed clearance = kTargetHeight;
         // Rays close enough together to touch every cell at the rim of the disc:
         // ceil(radius / cell * 9.5), in whole numbers.
         const int64_t per_ray = int64_t{2} * kCellSize * Fixed::kOneRaw;
@@ -136,8 +138,8 @@ public:
         }
     }
 
-    bool visible(FactionId faction, Coord x, Coord y) const { return read(cells_[index(faction)], x, y); }
-    bool visible_in_sky(FactionId faction, Coord x, Coord y) const { return read(sky_[index(faction)], x, y); }
+    bool visible(FactionId faction, Fixed x, Fixed y) const { return read(cells_[index(faction)], x, y); }
+    bool visible_in_sky(FactionId faction, Fixed x, Fixed y) const { return read(sky_[index(faction)], x, y); }
 
     const std::vector<uint8_t>& cells(FactionId faction) const { return cells_[index(faction)]; }
     int width() const { return width_; }
@@ -168,18 +170,17 @@ private:
 
     int column(Fixed x) const { return static_cast<int>(floor_cells(x + half_width_)); }
     int row(Fixed y) const { return static_cast<int>(floor_cells(y + half_height_)); }
+    // The cell numbers are compared before they are narrowed: narrowed first, a place absurdly far
+    // off could come back round onto the map.
     bool inside(Fixed x, Fixed y) const {
-        const int cell_x = column(x);
-        const int cell_y = row(y);
+        const int64_t cell_x = floor_cells(x + half_width_);
+        const int64_t cell_y = floor_cells(y + half_height_);
         return cell_x >= 0 && cell_y >= 0 && cell_x < width_ && cell_y < height_;
     }
 
-    bool read(const std::vector<uint8_t>& cells, Coord x, Coord y) const {
-        if (cells.empty() || !is_finite(x) || !is_finite(y)) return false;
-        // Rounded down, so a point is never carried across a cell edge by the conversion.
-        const Fixed fx = to_fixed_floor(x), fy = to_fixed_floor(y);
-        if (!inside(fx, fy)) return false;
-        return cells[static_cast<size_t>(row(fy)) * width_ + column(fx)] != 0;
+    bool read(const std::vector<uint8_t>& cells, Fixed x, Fixed y) const {
+        if (cells.empty() || !inside(x, y)) return false;
+        return cells[static_cast<size_t>(row(y)) * width_ + column(x)] != 0;
     }
 
     void mark(std::vector<uint8_t>& cells, Fixed x, Fixed y) const {

@@ -94,9 +94,9 @@ inline Angle golden_spiral(std::uint32_t number) {
 }
 
 // Which cell of a grid with cells `cell_metres` wide a coordinate is in: floor(value / cell),
-// exact (the conversion rounds down, so a point never crosses a cell edge).
-inline std::int64_t grid_cell(Coord value, int cell_metres) {
-    const std::int64_t at = to_fixed_floor(value).raw();
+// exact. (A caller with a finer coordinate rounds it down, so a point never crosses a cell edge.)
+inline std::int64_t grid_cell(Fixed value, int cell_metres) {
+    const std::int64_t at = value.raw();
     const std::int64_t cell = std::int64_t{cell_metres} * Fixed::kOneRaw;
     std::int64_t index = at / cell;
     if (at % cell != 0 && at < 0) --index;
@@ -111,10 +111,6 @@ inline Coord distance_between(Coord ax, Coord ay, Coord bx, Coord by) {
 inline bool in_reach(Coord ax, Coord ay, Coord bx, Coord by, Coord reach) {
     return within(to_fixed(bx) - to_fixed(ax), to_fixed(by) - to_fixed(ay), to_fixed(reach));
 }
-
-// The point a `fraction` (0 to 1) of the way from `a` to `b`, on one axis. Plain arithmetic, which
-// every machine rounds alike; std::lerp's formula is the library's own and may not be.
-inline Coord along(Coord a, Coord b, Coord fraction) { return a + (b - a) * fraction; }
 
 // The point `step` of `count` equal steps from `a` to `b`, on one axis: a + (b - a) * step / count,
 // multiplied before it is divided and rounded once, to 1/65536 with halves away from zero. (A 16-bit
@@ -179,8 +175,5 @@ inline PlanarPoint nearest_on_segment(Fixed px, Fixed py, Fixed ax, Fixed ay, Fi
     };
     return {ax + offset(dx), ay + offset(dy)};
 }
-
-// The smallest whole number not below `value`: how many steps cover a length.
-inline std::int64_t ceil_to_int(Coord value) { return -(-to_fixed_ceil(value)).floor_int(); }
 
 } // namespace rts::motion

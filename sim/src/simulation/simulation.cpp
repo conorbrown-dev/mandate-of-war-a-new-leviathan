@@ -1053,7 +1053,8 @@ void Simulation::sync_port_facilities() {
         if (port->entity == INVALID_ENTITY) {
             const Entity facility = entity_manager_.create_entity();
             const Coord quay_x = to_coord(port->x), quay_y = to_coord(port->y);
-            component_manager_.add_component(facility.id, Position{quay_x, quay_y, terrain_.height_at(quay_x, quay_y)});
+            component_manager_.add_component(facility.id, Position{quay_x, quay_y,
+                                                                    to_coord(terrain_.height_at(to_fixed(quay_x), to_fixed(quay_y)))});
             component_manager_.add_component(facility.id, Health{port->hp, kPortMaxHealth});
             component_manager_.add_component(facility.id, Faction{static_cast<FactionId>(port->owner)});
             component_manager_.add_component(facility.id, PortFacility{id});
@@ -1546,7 +1547,7 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x,
     Fixed best_x = mow::sim::min(mow::sim::max(max_range, Fixed::zero()), Fixed::from_int(40000));
     Fixed best_y;
     
-    for (auto enemy : spatial_grid().query_in_region(to_coord(from_x), to_coord(from_y), to_coord(max_range))) {
+    for (auto enemy : spatial_grid().query_in_region(from_x, from_y, max_range)) {
         const auto* enemy_faction = component_manager_.get_component<Faction>(enemy);
         const auto* health = component_manager_.get_component<Health>(enemy);
         if (!enemy_faction || !health || health->is_dead || health->current <= Amount::zero()) continue;
@@ -1568,10 +1569,10 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x,
 
 bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) const {
     if (!is_finite(x) || !is_finite(y)) return false;
-    if (vision_active_) return vision_map_.visible(faction, x, y);
+    if (vision_active_) return can_see(faction, x, y);
     // Whether (x, y) lies within `reach` of a point.
-    const auto reaches = [at_x = to_fixed(x), at_y = to_fixed(y)](Coord from_x, Coord from_y, Coord reach) {
-        return motion::within(to_fixed(from_x) - at_x, to_fixed(from_y) - at_y, to_fixed(reach));
+    const auto reaches = [at_x = to_fixed(x), at_y = to_fixed(y)](Fixed from_x, Fixed from_y, Fixed reach) {
+        return motion::within(from_x - at_x, from_y - at_y, reach);
     };
     for (const auto& source : vision_sources_) {
         if (source.faction == faction && reaches(source.x, source.y, source.radius)) return true;
@@ -1584,8 +1585,8 @@ bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) con
         const auto* weapon = component_manager_.get_component<Weapon>(observer);
         const auto* origin = component_manager_.get_component<Position>(observer);
         if (!health || health->is_dead || health->current <= Amount::zero() || !origin) return false;
-        const auto range = to_coord(sensor ? sensor->view_range : (weapon ? weapon->range : Fixed::zero()));
-        return is_finite(range) && range > 0 && reaches(origin->x, origin->y, range);
+        const Fixed range = sensor ? sensor->view_range : (weapon ? weapon->range : Fixed::zero());
+        return range > Fixed::zero() && reaches(to_fixed(origin->x), to_fixed(origin->y), range);
     };
     if (combat_observers_active_) {
         const size_t index = static_cast<size_t>(faction);
@@ -2179,16 +2180,18 @@ void Simulation::refresh_contact_grid() {
         const auto* health = component_manager_.get_component<Health>(entity);
         if (health && health->is_dead) continue;
         constexpr int cell_metres = static_cast<int>(movement::kContactCellMeters);
-        const int cell_x = static_cast<int>(motion::grid_cell(position->x, cell_metres) & (movement::kContactGridCells - 1));
-        const int cell_y = static_cast<int>(motion::grid_cell(position->y, cell_metres) & (movement::kContactGridCells - 1));
+        const int cell_x = static_cast<int>(motion::grid_cell(to_fixed_floor(position->x), cell_metres) &
+                                            (movement::kContactGridCells - 1));
+        const int cell_y = static_cast<int>(motion::grid_cell(to_fixed_floor(position->y), cell_metres) &
+                                            (movement::kContactGridCells - 1));
         contact_grid_[cell_y * movement::kContactGridCells + cell_x] |= static_cast<uint8_t>(1u << static_cast<int>(faction->faction_id));
     }
 }
 
 bool Simulation::near_enemy(Coord x, Coord y, FactionId faction) const {
     constexpr int cell_metres = static_cast<int>(movement::kContactCellMeters);
-    const int cell_x = static_cast<int>(motion::grid_cell(x, cell_metres));
-    const int cell_y = static_cast<int>(motion::grid_cell(y, cell_metres));
+    const int cell_x = static_cast<int>(motion::grid_cell(to_fixed_floor(x), cell_metres));
+    const int cell_y = static_cast<int>(motion::grid_cell(to_fixed_floor(y), cell_metres));
     const uint8_t own = static_cast<uint8_t>(1u << static_cast<int>(faction));
     for (int row = cell_y - 2; row <= cell_y + 2; ++row) {
         for (int column = cell_x - 2; column <= cell_x + 2; ++column) {
@@ -2460,7 +2463,7 @@ void Simulation::prediction_phase() {
         // Ground units follow the authoritative heightfield; aircraft and
         // vessels retain their own altitude/draft semantics.
         if (!aircraft && !vessel) {
-            pos->z = terrain_.height_at(pos->x, pos->y);
+            pos->z = to_coord(terrain_.height_at(to_fixed(pos->x), to_fixed(pos->y)));
         }
         if (auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id)) {
             const Fixed driven = motion::length(to_fixed(pos->x) - to_fixed(previous_x), to_fixed(pos->y) - to_fixed(previous_y));
@@ -2922,7 +2925,7 @@ void Simulation::separate_ground_units() {
         }
         body.pos->x = nx;
         body.pos->y = ny;
-        body.pos->z = terrain_.height_at(nx, ny);
+        body.pos->z = to_coord(terrain_.height_at(to_fixed(nx), to_fixed(ny)));
         spatial_grid_.update(body.id, nx, ny);
     }
 }
@@ -3007,7 +3010,7 @@ void Simulation::update_air_threat_reports() {
         const auto owner = component_manager_.get_component<Faction>(entity)->faction_id;
         for (size_t side = 0; side < FACTION_COUNT; ++side) {
             const auto viewer = static_cast<FactionId>(side);
-            if (viewer == owner || !vision_map_.visible_in_sky(viewer, position->x, position->y)) continue;
+            if (viewer == owner || !can_see_sky(viewer, position->x, position->y)) continue;
             ++counts[side];
             sum_x[side] += position->x;
             sum_y[side] += position->y;
@@ -3127,7 +3130,8 @@ void Simulation::economy_phase() {
 			const Fixed half_height = rules.footprint_y > Fixed::zero() ? rules.footprint_y / Fixed::from_int(2) : kUnknownHalf;
 			pathfinding_.block_world_rectangle(comp.x, comp.y, half_width, half_height);
 			evict_ground_units(comp.x, comp.y, half_width, half_height);
-			vision_sources_.push_back({comp.faction_id, to_coord(comp.x), to_coord(comp.y),
+			// (The site is rounded through Coord, as sight sources have always held it.)
+			vision_sources_.push_back({comp.faction_id, to_fixed(to_coord(comp.x)), to_fixed(to_coord(comp.y)),
 			                           structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
 			if (power_grid_.active())
 				power_grid_.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
@@ -3298,13 +3302,11 @@ void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     for (const EntityId post : {player_post, enemy_post}) {
         const auto* position = component_manager_.get_component<Position>(post);
         const auto* faction = component_manager_.get_component<Faction>(post);
-        if (position && faction) vision_sources_.push_back({faction->faction_id, position->x, position->y, kCommandPostViewRange, kCommandPostEyeHeight});
+        if (position && faction) vision_sources_.push_back({faction->faction_id, to_fixed(position->x), to_fixed(position->y),
+                                                            kCommandPostViewRange, kCommandPostEyeHeight});
     }
-    vision_map_.configure(world_width_ > 0.0f ? world_width_ : 40000.0f, world_height_ > 0.0f ? world_height_ : 40000.0f);
-    vision_map_.sample_terrain([this](Coord x, Coord y) { return terrain_.height_at(x, y); });
-    intel_map_.configure(world_width_ > 0.0f ? world_width_ : 40000.0f, world_height_ > 0.0f ? world_height_ : 40000.0f);
-    intel_map_.sample_terrain([this](Coord x, Coord y) { return terrain_.height_at(x, y); });
-    vision_terrain_revision_ = terrain_.revision();
+    configure_sight_grids();
+    sample_sight_terrain();
     vision_active_ = true;
     combat_manager_.set_sight_check([this](FactionId faction, EntityId target) { return is_visible_to(faction, target); });
     refresh_vision();
@@ -3330,21 +3332,39 @@ bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, 
     return true;
 }
 
+void Simulation::configure_sight_grids() {
+    // (The world's sizes are still Coord. A theatre that was never sized is sight-mapped at 40 km.)
+    const Fixed width = world_width_ > 0 ? to_fixed(world_width_) : Fixed::from_int(40000);
+    const Fixed height = world_height_ > 0 ? to_fixed(world_height_) : Fixed::from_int(40000);
+    vision_map_.configure(width, height);
+    intel_map_.configure(width, height);
+}
+
+void Simulation::sample_sight_terrain() {
+    // The sight grids have always held each height at single precision, which rounds the last places
+    // of ground above 256 m: sight over a crest can turn on that, so they still do.
+    const auto at = [this](Fixed x, Fixed y) { return transport::single_rounded(terrain_.height_at(x, y)); };
+    vision_map_.sample_terrain(at);
+    intel_map_.sample_terrain(at);
+    vision_terrain_revision_ = terrain_.revision();
+}
+
 bool Simulation::is_airborne(EntityId entity) const {
     const auto* aircraft = component_manager_.get_component<Aircraft>(entity);
     return aircraft && aircraft->status != Aircraft::Status::ON_GROUND && aircraft->status != Aircraft::Status::CRASHED;
 }
 
 bool Simulation::is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const {
-    return is_airborne(entity) ? vision_map_.visible_in_sky(faction, x, y) : vision_map_.visible(faction, x, y);
+    return is_airborne(entity) ? can_see_sky(faction, x, y) : can_see(faction, x, y);
 }
 
-bool Simulation::has_unit_near(FactionId faction, Coord x, Coord y, Coord radius) const {
-    for (const auto entity : spatial_grid().query_in_region(x, y, radius)) {
+bool Simulation::has_unit_near(FactionId faction, Coord x, Coord y, Fixed radius) const {
+    // (The spot is a sighting's, still Coord.)
+    for (const auto entity : spatial_grid().query_in_region(to_fixed(x), to_fixed(y), radius)) {
         const auto* owner = component_manager_.get_component<Faction>(entity);
         const auto* position = component_manager_.get_component<Position>(entity);
         if (!owner || owner->faction_id != faction || !position || is_airborne(entity)) continue;
-        if (motion::within(to_fixed(position->x) - to_fixed(x), to_fixed(position->y) - to_fixed(y), to_fixed(radius))) return true;
+        if (motion::within(to_fixed(position->x) - to_fixed(x), to_fixed(position->y) - to_fixed(y), radius)) return true;
     }
     return false;
 }
@@ -3516,7 +3536,7 @@ void Simulation::update_ferry_flights() {
                 }
                 flight.approach->pose.heading = to_radians(mow::sim::atan2(to_fixed(dx), to_fixed(dy)));
             }
-            position->z = terrain_.height_at(position->x, position->y);
+            position->z = to_coord(terrain_.height_at(to_fixed(position->x), to_fixed(position->y)));
             aircraft->x = position->x;
             aircraft->y = position->y;
             flight.approach->pose.x = position->x;
@@ -3577,7 +3597,7 @@ void Simulation::update_ferry_flights() {
         const auto& pose = flight.approach->pose;
         position->x = pose.x;
         position->y = pose.y;
-        position->z = terrain_.height_at(pose.x, pose.y) + pose.altitude;
+        position->z = to_coord(terrain_.height_at(to_fixed(pose.x), to_fixed(pose.y))) + pose.altitude;
         aircraft->x = pose.x;
         aircraft->y = pose.y;
         if (auto* velocity = component_manager_.get_component<Velocity>(plane)) {
@@ -3627,8 +3647,8 @@ void Simulation::update_sightings(FactionId faction) {
     }
     for (auto it = log.begin(); it != log.end();) {
         const auto& sighting = it->second;
-        const bool seen_gone = !sighting.in_view && get_unit_is_dead(it->first) && vision_map_.visible(faction, sighting.x, sighting.y);
-        const bool checked = !sighting.in_view && vision_map_.visible(faction, sighting.x, sighting.y) &&
+        const bool seen_gone = !sighting.in_view && get_unit_is_dead(it->first) && can_see(faction, sighting.x, sighting.y);
+        const bool checked = !sighting.in_view && can_see(faction, sighting.x, sighting.y) &&
                              has_unit_near(faction, sighting.x, sighting.y, kSightingCheckedMeters);
         const bool stale = !sighting.in_view && sighting.mobile && tick_ - sighting.tick > kSightingMemoryTicks;
         it = seen_gone || checked || stale ? log.erase(it) : std::next(it);
@@ -3636,24 +3656,22 @@ void Simulation::update_sightings(FactionId faction) {
 }
 
 void Simulation::refresh_vision() {
-    if (vision_terrain_revision_ != terrain_.revision()) {
-        vision_map_.sample_terrain([this](Coord x, Coord y) { return terrain_.height_at(x, y); });
-        intel_map_.sample_terrain([this](Coord x, Coord y) { return terrain_.height_at(x, y); });
-        vision_terrain_revision_ = terrain_.revision();
-    }
+    if (vision_terrain_revision_ != terrain_.revision()) sample_sight_terrain();
     vision_map_.clear();
     intel_map_.clear();
     for (const auto& source : vision_sources_) vision_map_.reveal(source.faction, source.x, source.y, source.radius, source.eye_height);
+    // (Positions are still Coord.)
     for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
         const auto* sensor = component_manager_.get_component<UnitData>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
         if (!sensor || (sensor->view_range <= Fixed::zero() && sensor->intel_range <= Fixed::zero()) ||
             (health && (health->is_dead || health->current <= Amount::zero()))) continue;
         const auto* position = component_manager_.get_component<Position>(entity);
+        const Fixed at_x = to_fixed(position->x), at_y = to_fixed(position->y);
         intel_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id,
-                          position->x, position->y, to_coord(sensor->intel_range),
+                          at_x, at_y, sensor->intel_range,
                           is_airborne(entity) ? kAircraftEyeHeight : kGroundEyeHeight);
-        vision_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id, position->x, position->y, to_coord(sensor->view_range),
+        vision_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id, at_x, at_y, sensor->view_range,
                            is_airborne(entity) ? kAircraftEyeHeight : kGroundEyeHeight);
     }
     for (const EntityId post : {match_player_post_, match_enemy_post_}) {
@@ -3671,10 +3689,11 @@ void Simulation::refresh_vision() {
             const auto* position = component_manager_.get_component<Position>(entity);
             if (!owner || !position || owner->faction_id == faction || get_unit_is_dead(entity) ||
                 is_watched(faction, entity, position->x, position->y)) continue;
-            const bool detected = is_airborne(entity) ? intel_map_.visible_in_sky(faction, position->x, position->y)
-                                                      : intel_map_.visible(faction, position->x, position->y);
-            if (detected) cells.emplace(static_cast<int>(motion::grid_cell(position->x, VisionMap::kCellSize)),
-                                        static_cast<int>(motion::grid_cell(position->y, VisionMap::kCellSize)));
+            const Fixed at_x = grid_query(position->x), at_y = grid_query(position->y);
+            const bool detected = is_airborne(entity) ? intel_map_.visible_in_sky(faction, at_x, at_y)
+                                                      : intel_map_.visible(faction, at_x, at_y);
+            if (detected) cells.emplace(static_cast<int>(motion::grid_cell(to_fixed_floor(position->x), VisionMap::kCellSize)),
+                                        static_cast<int>(motion::grid_cell(to_fixed_floor(position->y), VisionMap::kCellSize)));
         }
         for (const auto& [x,y] : cells) contacts.push_back({static_cast<Coord>(x * 100 + 50), static_cast<Coord>(y * 100 + 50)});
     }
@@ -4519,7 +4538,7 @@ void Simulation::configure_world_size(Coord width, Coord height) {
 
     command_position_scale_ = std::max(width, height) > 327.0f ? 1.0f : INPUT_COMMAND_POSITION_SCALE;
 
-    terrain_.set_world_bounds(width, height);
+    terrain_.set_world_bounds(to_fixed(width), to_fixed(height));
     // Navigation stays at the 320 cell strategic resolution of the authored heightmap. The sizes
     // are still Coord here; rounded up, so that no fraction of a metre is lost off a side.
     const Pathfinding grid = Pathfinding::over_theater(to_fixed_ceil(width), to_fixed_ceil(height));
@@ -4914,7 +4933,7 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
     Entity entity = entity_manager_.create_entity();
     if (static_cast<size_t>(faction_id) < FACTION_COUNT) ++unit_counts_[static_cast<size_t>(faction_id)];
     
-    Coord terrain_height = terrain_.height_at(x, y);
+    Coord terrain_height = to_coord(terrain_.height_at(to_fixed(x), to_fixed(y)));
     Position pos = {x, y, terrain_height};
     // Newly spawned units must remain at their authored spawn point until an
     // authoritative command or autonomous system assigns a destination.

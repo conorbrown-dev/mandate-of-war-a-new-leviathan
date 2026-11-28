@@ -6,9 +6,12 @@
 #include <stdexcept>
 #include <string>
 
+#include "edge/numbers.hpp"
 #include "mow/sim/rng.hpp"
 #include "simulation/motion_math.hpp"
 #include "test_framework.hpp"
+
+using rts::edge::ticks_covering;
 
 using namespace rts;
 
@@ -178,27 +181,6 @@ TEST(points_spaced_round_a_circle_agree_with_the_c_library) {
     check(motion::turn_fraction(2, 8) == motion::Angle::from_raw(0x40000000u) &&
               motion::turn_fraction(4, 8) == motion::Angle::half(),
           "quarter and half turns are exact");
-}
-
-TEST(counting_the_steps_that_cover_a_length_matches_the_c_library) {
-    for (const float exact : {0.0f, 1.0f, 5.0f, 600.0f}) check(motion::ceil_to_int(exact) == static_cast<std::int64_t>(exact), "whole numbers stay");
-    mow::sim::Pcg32 rng(22, 1);
-    for (int i = 0; i < 20000; ++i) {
-        const float value = static_cast<float>(rng.bounded(4000000)) / 1024.0f;
-        check(motion::ceil_to_int(value) == static_cast<std::int64_t>(std::ceil(value)), "the same count");
-    }
-}
-
-TEST(a_point_part_of_the_way_along_a_line_matches_the_c_library) {
-    // Road samples use this in place of std::lerp, whose formula differs between libraries.
-    mow::sim::Pcg32 rng(21, 1);
-    for (int i = 0; i < 20000; ++i) {
-        const auto place = [&rng] { return static_cast<float>(static_cast<int>(rng.bounded(160001)) - 80000) * 0.25f; };
-        const float a = place(), b = place();
-        const float fraction = static_cast<float>(rng.bounded(1001)) / 1000.0f;
-        check(std::abs(motion::along(a, b, fraction) - std::lerp(a, b, fraction)) < 0.005f, "within 5 mm anywhere on the largest map");
-        check(motion::along(a, b, 0.0f) == a && std::abs(motion::along(a, b, 1.0f) - b) < 0.005f, "it starts and ends at the ends");
-    }
 }
 
 TEST(along_gives_a_step_of_a_line_exactly) {

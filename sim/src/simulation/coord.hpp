@@ -28,19 +28,6 @@ using Amount = mow::sim::Amount;
 inline constexpr Coord kTickMs = static_cast<Coord>(mow::sim::kTickMilliseconds);
 inline constexpr Coord kTickSeconds = kTickMs / 1000;   // the whole number becomes the same Coord
 
-// How long a count of ticks lasts, in milliseconds.
-inline Coord ms_of_ticks(std::uint32_t ticks) { return static_cast<Coord>(ticks) * kTickMs; }
-
-// The fewest whole ticks that last at least `ms`: the tick a countdown of `ms`, 50 at a time, ends
-// on. Nothing for zero, a negative or NaN; very long spans stop at about 1.6 years of ticks.
-inline std::uint32_t ticks_covering(Coord ms) {
-    if (!(ms > 0)) return 0;
-    if (ms >= static_cast<Coord>(5.0e10)) return 1000000000u;
-    auto ticks = static_cast<std::uint32_t>(ms / kTickMs);
-    if (ms_of_ticks(ticks) < ms) ++ticks;
-    return ticks;
-}
-
 // True for a number that is neither infinite nor NaN (inf - inf and NaN - NaN are not zero).
 inline bool is_finite(Coord value) { return value - value == 0; }
 

@@ -37,7 +37,7 @@ uint32_t old_countdown(float left) {
 
 struct Field {
     ComponentManager components;
-    SpatialGrid grid{100.0f};
+    SpatialGrid grid{Fixed::from_int(100)};
     CombatManager combat;
 
     void unit(EntityId id, float x, float y, FactionId side, float hp = 100.0f) {
@@ -103,7 +103,7 @@ TEST(a_weapon_fires_on_the_same_ticks_it_always_did) {
 
 TEST(a_shell_flies_sixty_ticks_of_ten_metres_and_expires_on_the_next) {
     ComponentManager components;
-    SpatialGrid grid{100.0f};
+    SpatialGrid grid{Fixed::from_int(100)};
     ProjectileManager shells;
     fire_shell(shells, 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
     for (int tick = 1; tick <= 60; ++tick) {

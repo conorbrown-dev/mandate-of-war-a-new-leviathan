@@ -365,7 +365,7 @@ struct RidgeField {
     RidgeField() {
         simulation.configure_world_size(40000.0f, 40000.0f);
         simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
-        simulation.terrain().set_world_bounds(40000.0f, 40000.0f);
+        simulation.terrain().set_world_bounds(rts::to_fixed(40000.0f), rts::to_fixed(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
         simulation.terrain().flatten_rect(rts::to_fixed(kRidgeX), rts::to_fixed(kRidgeY), rts::to_fixed(3000.0f), rts::to_fixed(3000.0f), rts::to_fixed(kFieldHeight));

@@ -10,9 +10,12 @@
 #include <string>
 #include <vector>
 
+#include "edge/numbers.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+
+using rts::edge::ticks_covering;
 
 using namespace rts;
 

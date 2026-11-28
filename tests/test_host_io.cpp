@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "map/heightfield_file.hpp"
 #include "content/file_host_io.hpp"
 #include "mow/sim/amount.hpp"
 #include "mow/sim/trig.hpp"

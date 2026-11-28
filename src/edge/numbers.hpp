@@ -9,6 +9,7 @@
 
 #include "mow/sim/amount.hpp"
 #include "mow/sim/fixed.hpp"
+#include "mow/sim/ticks.hpp"
 #include "mow/sim/trig.hpp"
 
 namespace rts::edge {
@@ -25,6 +26,21 @@ inline float to_float(mow::sim::Amount value) {
 inline float radians(mow::sim::Angle angle) {
     if (angle.turn32 == 0x80000000u) return static_cast<float>(3.14159265358979323846);
     return static_cast<float>(static_cast<std::int32_t>(angle.turn32)) * static_cast<float>(6.283185307179586 / 4294967296.0);
+}
+
+// How long a count of ticks lasts, in milliseconds.
+inline float ms_of_ticks(std::uint32_t ticks) {
+    return static_cast<float>(ticks) * static_cast<float>(mow::sim::kTickMilliseconds);
+}
+
+// The fewest whole ticks that last at least `ms`: the tick a countdown of `ms`, 50 at a time, ends
+// on. Nothing for zero, a negative or NaN; very long spans stop at about 1.6 years of ticks.
+inline std::uint32_t ticks_covering(float ms) {
+    if (!(ms > 0)) return 0;
+    if (ms >= static_cast<float>(5.0e10)) return 1000000000u;
+    auto ticks = static_cast<std::uint32_t>(ms / static_cast<float>(mow::sim::kTickMilliseconds));
+    if (ms_of_ticks(ticks) < ms) ++ticks;
+    return ticks;
 }
 
 namespace detail {

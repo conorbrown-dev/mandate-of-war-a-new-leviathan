@@ -1,7 +1,10 @@
 #include <cmath>
+#include "edge/numbers.hpp"
 #include "test_framework.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
+
+using rts::edge::ticks_covering;
 
 using namespace rts;
 

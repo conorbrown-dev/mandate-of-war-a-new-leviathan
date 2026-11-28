@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "edge/numbers.hpp"
 #include "simulation/coord.hpp"
 #include "simulation/legacy_single.hpp"
 #include "test_framework.hpp"
@@ -139,7 +140,7 @@ TEST(legacy_single_rounds_up_to_a_whole_number_as_ceil_does) {
 TEST(legacy_single_counts_a_countdown_in_ticks_as_the_old_code_did) {
     Draws draws;
     const auto check = [](float ms, int round) {
-        const uint32_t got = from_float(ms).ticks_covering_ms(), expected = rts::ticks_covering(ms);
+        const uint32_t got = from_float(ms).ticks_covering_ms(), expected = rts::edge::ticks_covering(ms);
         if (got != expected) {
             throw std::runtime_error("round " + std::to_string(round) + ", " + std::to_string(ms) + " ms: " +
                                      std::to_string(got) + " ticks for " + std::to_string(expected));

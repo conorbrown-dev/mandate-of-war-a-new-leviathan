@@ -203,8 +203,8 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
 
     const auto* owner = component_manager_->get_component<Faction>(observer);
     const FacilityLookupKey key{
-        static_cast<int>(motion::grid_cell(x, FACILITY_LOOKUP_CELL_METRES)),
-        static_cast<int>(motion::grid_cell(y, FACILITY_LOOKUP_CELL_METRES)),
+        static_cast<int>(motion::grid_cell(to_fixed_floor(x), FACILITY_LOOKUP_CELL_METRES)),
+        static_cast<int>(motion::grid_cell(to_fixed_floor(y), FACILITY_LOOKUP_CELL_METRES)),
         type,
         owner ? static_cast<int>(owner->faction_id) : -1
     };
