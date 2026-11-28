@@ -9,8 +9,8 @@ against the source on 2026-11-28. The rules the code is meant to meet are in
 tests with no Godot, and a match can be hashed, saved, replayed and compared
 across compilers. The restructure is not complete as `CLAUDE.md` describes the
 target: almost all of the rules are not yet ECS-shaped and are built without the
-strict compiler flags, the game still has ways to change the world that are not
-commands, and the lockstep library is not used by the game.
+strict compiler flags, C++ does not stop a host writing to a running match, and
+the lockstep library is not used by the game.
 
 Related: `audit.md` (what was wrong at the start, with each finding's status),
 `migration-plan.md` (each step and what is left), `../glossary.md` (words),
@@ -102,52 +102,73 @@ changes nothing. The AI orders
 units through the same `issue_*` functions. The AI is not recorded in replays,
 because it runs again identically from the same start.
 
-### Ways a host still changes the world other than by command
+### Ways a host changes the world other than by command
 
-**Commands are not yet the only way to change the simulation.**
+**During a match the game changes the world only by command.** What else a host
+can do:
 
-- **C++ has no barrier.** `Simulation` is one public class (`simulation.hpp`,
-  about 850 lines). It exposes writable references to its managers and stores
-  (`component_manager()`, `production_manager()`, `logistics_manager()`,
-  `pathfinding()`, `terrain()`, `power_grid()`, `port_network()`,
-  `ai_manager()`, `order_state()` and others) and many direct mutators
-  (`create_unit`, `destroy_unit`, `move_unit`, `queue_faction_unit` and others).
-  Only the Godot bridge is checked.
-- **Bridge debug methods.** `gdextension/bridge_methods.txt` classifies all 112
-  bound methods; 15 are `DEBUG`: they change the world directly, are not in a
-  replay as commands, and are bound in every build.
-  `tools/check_bridge_methods.py` limits which GDScript files may call them and
-  stops their number rising. `BYPASS` is 0. `godot/project/main.gd` itself calls
-  some in non-default modes: the scale profile (`create_unit`,
-  `move_units_formation`), the control-point start mode
-  (`control_point_battle_begin`, `create_unit_with_type`) and the
-  reinforcement-delivery smoke mode (`reinforcement_delivery_set_resources`).
-  `_spawn_faction_units` there also calls `create_unit_with_type`; its only
-  caller, `_spawn_skirmish_units`, is not called.
-- **The older "native skirmish" match.** `godot/project/native_skirmish.gd`, a
-  button on the main menu, calls `skirmish_load`. `rts::Skirmish`
-  (`src/content/skirmish.cpp`) then builds the world with direct calls (navigation
-  cells, resource nodes, bases, units, airbase) and **writes a component
-  directly** (`aircraft->fuel`). It also has its own float frame accumulator
-  (`Skirmish::update(float)`), its own match end rule (command post lost, or
-  20,000 ticks), its own checksum and its own replay format (`G08R2`). This is a
-  game rule and a tick driver outside the simulation.
-- **World set-up** goes through `Simulation::build_world`
-  (`sim/src/simulation/world_builder.cpp`), reached by the bridge's
-  `scenario_start` and by `content::start_world`. That is a legitimate start
-  input, but `scenario_start` builds it with its own code instead of calling
-  `start_world`.
-- **Host settings that are part of the state:** `start`, `stop`, `reset` and
-  `skirmish_set_ai_enabled` (`enable_ai`).
-- **Mods:** `ModManager::spawn_generated_unit` (`src/mod/mod_manifest.cpp`) creates
-  a unit and writes its components directly. No game path calls it; tests do.
+- **World set-up, before the first tick.** `WorldSetup`
+  (`sim/src/simulation/world_setup.hpp`) is the path: `build` (which is
+  `Simulation::build_world`), `new_world`, and for a world put together by hand
+  navigation cells, water rules, intelligence tracking, resource nodes, bases,
+  units, airfield and naval base, an aircraft's tank, the AI's side and
+  objective, switching the AI off and feeding a recording. `content::start_world`,
+  replay playback, `Skirmish` and `ModManager::spawn_generated_unit` use it. Once
+  a tick has run every change on it is refused; `build_world` and `new_world`
+  also refuse to replace a match that is under way (running, with a tick run).
+- **Session control:** `start`, `stop`, `reset`, `step` (the frame clock and
+  `Skirmish::update`) and `read_full_state` (loading a save). The bridge's
+  `scenario_start` and `skirmish_load` end a match under way and start the next;
+  they replace a match, they cannot edit one.
+- **Recorded commands:** replay playback (`play_back_commands`, and in
+  `Skirmish::replay` `command_manager().inject_local_command`).
+- **Debug bridge methods.** 14 of the 113 bound methods are `DEBUG`: they change
+  the world directly and a replay does not contain them. They do nothing unless
+  the run asked for them when the extension started (default: no; see
+  `src/bridge/debug_mode.hpp`): `MANDATE_DEBUG_BRIDGE=1`, the user argument
+  `--mandate-debug-bridge`, a developer script run with `--script` (`test.gd`,
+  `test_*`, `capture_*`, `demo_*`, `profile_*`, `validation/`), a gameplay
+  validation run (`MANDATE_VALIDATION_SCENARIO`), or `main.gd`'s developer start
+  modes (`RTS_CONTROL_POINT_SKIRMISH=1`, `RTS_REINFORCEMENT_DELIVERY_SMOKE=1`,
+  `RTS_PROFILE_FRAMES`). `tools/check_bridge_methods.py` requires the guard as
+  each one's first line, limits which GDScript files may call them and stops
+  their number rising. `BYPASS` is 0.
 - **Not rules state:** `note_fuel_supply_reason` (HUD text),
   `record_external_action` and `match_record().set_info` (the match record).
+- **Host wiring:** `set_network_port`. The bridge's `set_expected_visual_pack`
+  creates the older `NetworkManager` and attaches it, and the tick then calls it.
 
-**One rule is still decided in GDScript:** `_resolve_build_target` and
-`_build_site_occupied` in `godot/project/main.gd` move a structure order to a
-nearby valid spot within the click tolerance and refuse a spot that overlaps the
-engineer's waiting builds. The simulation then validates what it is sent.
+**C++ has no barrier for the rest.** `Simulation` is one public class. Its
+managers and stores are still exposed writable (`component_manager()`,
+`production_manager()`, `logistics_manager()`, `combat_manager()`,
+`pathfinding()`, `naval_pathfinding()`, `terrain()`, `power_grid()`,
+`port_network()`, `ai_manager()`, `order_state()`, `command_manager()` and
+others), as are direct mutators (`create_unit`, `destroy_unit`, `move_unit`,
+`queue_faction_unit`, `configure_world_size`, `enable_ai` and others): the C++
+tests stage worlds with them. The bridge calls some of those accessors to read.
+That no host writes through them rests on review; only the GDScript side is
+checked.
+
+**The older "native skirmish" match** is still there.
+`godot/project/native_skirmish.gd`, a button on the main menu, calls
+`skirmish_load`. `rts::Skirmish` (`src/content/skirmish.cpp`) sets its world up
+through `WorldSetup` and takes orders as commands, but duplicates the main path:
+its own scenario format and reader (not `scenario_loader` and `build_world`), its
+own float frame accumulator (`Skirmish::update(float)`, not `FrameClock`), its
+own match end rule (command post lost, or 20,000 ticks, not `begin_match`), its
+own checksum (not `full_state_hash`), content digest (not `content_hash`), replay
+format `G08R2` (not `MOWR`), match history (`StatsManager`, not `MatchRecord`),
+its own bridge methods (`skirmish_*`) and state dictionary, and a second 2D view.
+Its end rule is a game rule outside the simulation. Whether it stays is the
+user's decision. The bridge's `scenario_start` builds a scenario with
+`load_scenario` and `WorldSetup::build`, not through `content::start_world`.
+
+**Structure sites** are decided in the simulation.
+`Simulation::resolve_structure_site` answers where an order for a click goes
+(refused, as clicked, or moved within the click's tolerance), the same
+waiting-build rule is part of `engineer_build_refusal`, and it is applied again
+when the `ENGINEER_BUILD` command runs. `main.gd` only says how inexact a click
+is at its zoom.
 
 ## The ECS and where state lives
 
@@ -319,12 +340,12 @@ handshake with build, setting, content hash and starting state).
 
 Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
 
-1. **Commands are not the only way to change the simulation:** the public
-   mutators, 15 debug bridge methods and `Skirmish`'s direct component write
-   ([above](#ways-a-host-still-changes-the-world-other-than-by-command)).
-2. **Rules outside the simulation:** `Skirmish`'s end rule and set-up in
-   `src/content/skirmish.cpp`; structure-site snapping in
-   `godot/project/main.gd`.
+1. **Nothing in C++ stops a host writing to a running match.** The managers and
+   mutators of `Simulation` are public for the tests
+   ([above](#ways-a-host-changes-the-world-other-than-by-command)). The bridge's
+   debug methods can, in a run that asked for them.
+2. **Rules outside the simulation:** `Skirmish`'s end rule in
+   `src/content/skirmish.cpp`.
 3. **Not ECS-shaped.** Managers and `Simulation` hold state and behaviour;
    `sim/src/simulation/simulation.cpp` is about 5,200 lines; systems are member
    functions, some with per-unit methods. The world and `view<>` design in
@@ -353,8 +374,6 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
 12. **View boundary:** older per-unit bridge queries remain beside the batched
     snapshot calls.
 
-Other debts: DDD module names were not applied; `godot/project/rts.gdextension`
-still lists `librts_simulation` as a Linux and macOS dependency although no such
-library is built now; mod units get attack damage and range the wrong way round
+Other debts: DDD module names were not applied; mod units get attack damage and range the wrong way round
 (`src/mod/mod_manifest.cpp`, kept on purpose here); `update_harvesters` passes a
 node id where `extract_resource` expects an extractor id.

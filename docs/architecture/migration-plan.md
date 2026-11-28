@@ -16,7 +16,7 @@ The infantry work (#34) was committed on `main` as `2a20c20` and merged into thi
 | S9a to S9g | done | state is hashable but still held by managers and `Simulation` |
 | S10 | done, with gaps | Prediction, Combat, Logistics and Economy were not split; `Simulation` is not a thin facade; systems are not in `*_system.cpp` files |
 | S11 | done, with gaps | DDD folder names not applied; `mow_sim_legacy` has no warnings-as-errors or strict floating-point flags and was not merged into `mow_sim`; sim-only tests stayed in `tests/` |
-| S12a to S12j | done, with gaps | the "proposed" row for S12g to S12i is superseded by the rows after it; `DEBUG` bridge methods and `Skirmish` still change the world directly; structure-site snapping is still in `main.gd`; commands did not move to raw `Fixed` positions |
+| S12a to S12j | done, with gaps | the "proposed" row for S12g to S12i is superseded by the rows after it; commands did not move to raw `Fixed` positions (row R1 closed the rest: debug methods are off by default, `Skirmish` uses the set-up path, structure sites are decided in the simulation) |
 | S13a to S13e | done | the game itself does not save, load or play `MOWR` replays |
 | S14a to S14d | done, with gaps | older per-unit bridge methods remain beside the snapshot calls |
 | S15 to S23b, S24a, S24b-1 to S24b-3, S24b-5 | done, with gaps | single-precision outcomes are kept, in whole numbers, by the user's decision; floating point remains in the old snapshot and command codec; item 5's "retire the per-platform legacy goldens" is not done; `-Wdouble-promotion` was not added. There is no S24b-4 row: the two late progress bars of item 4 kept their old timing (rows S24b-3 1A and 1D) |
@@ -29,14 +29,14 @@ Section 1's layout (top-level `content/` and `bridge/`, DDD subfolders, `mow_rep
 
 ## What is left
 
-1. Make commands the only way to change the world: limit or remove the direct mutators, the 15 `DEBUG` bridge methods and `Skirmish`'s direct set-up and component write; decide the fate of the native-skirmish scene, which also has its own tick driver, end rule and replay format.
-2. Move structure-site snapping out of `godot/project/main.gd`.
+1. Commands are the only way the game changes a running match (R1). Left: `Simulation`'s writable managers and mutators are still public for the C++ tests, so no compiler check stops a host using them; decide the fate of the native-skirmish scene, which has its own scenario format, tick driver, end rule and replay format.
+2. Done in R1: structure-site snapping and the waiting-build rule are in the simulation.
 3. Wire `mow_net` into the bridge: remove `NetworkManager`, `NetworkPort`, the portable snapshot and the float command codec; let a view build a command without issuing it; give each human player intelligence tracking; compare the content hash from the game.
 4. ECS shape: break up `Simulation` and the large phases, move manager state into components or declared world resources, fix component type numbering, and apply the module names.
 5. Give `mow_sim_legacy` the strict flags (or merge it into `mow_sim`).
 6. The user's decisions: re-record or retire `legacy_golden` (until then the full CTest run is not green); keep or change the single-precision outcomes; whether saves and replays record the content hash.
 7. Move the remaining balance figures to data.
-8. Cleanup: `tests/economy/` and `tests/faction/` (stale, unbuilt); the `librts_simulation` dependency lines in `godot/project/rts.gdextension`; older per-unit bridge methods.
+8. Cleanup: `tests/economy/` and `tests/faction/` (stale, unbuilt); older per-unit bridge methods.
 9. Checks not set up or not recorded as run: a CI gate; Clang, macOS and ARM; the Godot scenarios for most Stage D and E2 rows.
 10. Known faults kept or noticed: mod units' damage and range are swapped; `update_harvesters` passes a node id as an extractor id; and, as their rows report (not re-checked in S28), a VTOL return order that does nothing (S21 row), an orbit snap and the taxi side test (S24b-3 5E row).
 

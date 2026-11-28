@@ -40,6 +40,9 @@ code.
 | Lockstep | Peers run the same simulation and exchange only commands and hashes. Not yet used by the game | `mow::net::LockstepSession` |
 | Frame clock | Turns real time into whole ticks, outside the simulation | `bridge::FrameClock` |
 | Snapshot | A copy of what the view draws, taken once a tick and blended between the last two | `bridge::SnapshotHistory` (`src/bridge/snapshot.hpp`). The older `SimulationState` and `PortableSnapshot` are different things, used by the older network and replay code |
+| Set-up path | How a host puts a world together before its first tick; refused after it | `WorldSetup` (`sim/src/simulation/world_setup.hpp`). |
+| Debug bridge | The bridge methods that change a world directly, off unless a run asks at start-up | `src/bridge/debug_mode.hpp`; the `DEBUG` class in `gdextension/bridge_methods.txt`. |
+| Waiting build | A build in an engineer's list, or ordered and not yet run; a new structure may not overlap one | `Simulation::resolve_structure_site`, `OrderState::pending_builds`. |
 | Definitions | The data files as plain structs | `DefinitionSource` (`data/definition_source.hpp`), `src/content/` |
 | Balance figures | Numbers that tune the rules, in `data/balance.json` | `BalanceRules`, `balance_rules()` |
 | Content hash | One hash of the loaded definitions, for peers to compare | `content::match_content_hash` |
