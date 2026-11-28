@@ -39,11 +39,6 @@ src/simulation/terrain.cpp | include:data/parsed_numbers.hpp | 1 | reads heightf
 # The unit and faction catalogs, still built from the data inside the simulation.
 src/ecs/components/factions.cpp | float-literal | 15 | range checks on the parser's numbers as the unit data is read | S25
 src/ecs/components/factions.cpp | include:<cmath> | 1 | std::isfinite and std::floor in those checks only | S25
-src/ecs/components/factions.hpp | include:<unordered_map> | 1 | the unit, faction and research catalogs | S25
-src/ecs/components/factions.hpp | unordered_ | 4 | the catalogs; rules loop over the unit catalog, whose order differs between standard libraries, so no loop may depend on it | S25
-src/ecs/components/factions.cpp | include:<unordered_map> | 1 | building the catalogs | S25
-src/ecs/components/factions.cpp | include:<unordered_set> | 1 | finding a unit key listed twice | S25
-src/ecs/components/factions.cpp | unordered_ | 15 | building and handing out the catalogs | S25
 
 # The old network snapshot and command layout, in floating point on the wire. The
 # simulation's state is not held in these types. They go when the bridge drives

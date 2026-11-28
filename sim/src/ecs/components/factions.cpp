@@ -2,11 +2,10 @@
 #include "simulation/number_types.hpp"
 #include "ecs/components/factions.hpp"
 #include "combat/legacy_timing.hpp"
+#include <set>
 #include <stdexcept>
 #include <string>
-#include <unordered_set>
 #include <optional>
-#include <unordered_map>
 
 #include "data/json_parser.hpp"
 #include "data/parsed_numbers.hpp"
@@ -43,7 +42,7 @@ static std::optional<SeizureCapability> parse_seizure_capability(const std::stri
     return std::nullopt;
 }
 
-static std::unordered_map<std::string, ResearchProject> load_research_projects_from_json();
+static ResearchCatalog load_research_projects_from_json();
 
 namespace {
 
@@ -311,14 +310,13 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
     return prototype;
 }
 
-static std::unordered_map<std::string, ResearchProject> load_research_projects_from_json() {
+static ResearchCatalog load_research_projects_from_json() {
     const std::string data_path = host_io().data_path("research_projects.json");
 
     const auto contents = host_io().read_text(data_path);
     if (!contents) {
         log_message("Warning: %s not found, using empty research data\n", data_path.c_str());
-        static std::unordered_map<std::string, ResearchProject> empty_projects;
-        return empty_projects;
+        return {};
     }
     const std::string& json_str = *contents;
 
@@ -332,7 +330,7 @@ static std::unordered_map<std::string, ResearchProject> load_research_projects_f
         throw std::runtime_error("research_projects.json: 'projects' field must be an array");
     }
     
-    std::unordered_map<std::string, ResearchProject> projects;
+    ResearchCatalog projects;
     auto& projects_array = projects_opt.value().as_array();
     
     for (const auto& project_obj : projects_array) {
@@ -390,7 +388,7 @@ static std::string read_required_content(const char* filename) {
     return *contents;
 }
 
-std::unordered_map<UnitType, UnitPrototype> parse_unit_catalog(const std::string& json) {
+UnitCatalog parse_unit_catalog(const std::string& json) {
     auto parsed = rts::data::JsonParser::parse(json);
     if (!parsed) {
         throw std::runtime_error("Unit data is not valid JSON");
@@ -401,8 +399,8 @@ std::unordered_map<UnitType, UnitPrototype> parse_unit_catalog(const std::string
         throw std::runtime_error("Missing or invalid unit_types array");
     }
 
-    std::unordered_map<UnitType, UnitPrototype> prototypes;
-    std::unordered_set<std::string> keys;
+    UnitCatalog prototypes;
+    std::set<std::string> keys;
     for (size_t i = 0; i < unit_types.value().array_size(); i++) {
         const auto& proto_obj = unit_types.value().as_array()[i];
         if (proto_obj.type() != rts::data::JsonValue::Type::Object) {
@@ -418,13 +416,13 @@ std::unordered_map<UnitType, UnitPrototype> parse_unit_catalog(const std::string
     return prototypes;
 }
 
-static std::unordered_map<FactionId, FactionStartData> load_faction_start_data() {
+static FactionStartCatalog load_faction_start_data() {
     const auto parsed = rts::data::JsonParser::parse(read_required_content("unit_faction_stats.json"));
     const auto factions = parsed ? parsed->get("faction_start_data") : std::nullopt;
     if (!factions || factions->type() != rts::data::JsonValue::Type::Array) {
         throw std::runtime_error("Missing or invalid faction_start_data array");
     }
-    std::unordered_map<FactionId, FactionStartData> result;
+    FactionStartCatalog result;
     for (const auto& entry : factions->as_array()) {
         const auto require = [&](const char* field) {
             const auto value = entry.get(field);
@@ -453,8 +451,8 @@ static std::unordered_map<FactionId, FactionStartData> load_faction_start_data()
     return result;
 }
 
-const std::unordered_map<UnitType, UnitPrototype>& get_unit_prototypes() {
-    static std::unordered_map<UnitType, UnitPrototype> prototypes =
+const UnitCatalog& get_unit_prototypes() {
+    static const UnitCatalog prototypes =
         parse_unit_catalog(read_required_content("unit_faction_stats.json"));
     return prototypes;
 }
@@ -466,15 +464,15 @@ std::optional<UnitType> unit_type_from_key(const std::string& key) {
     return std::nullopt;
 }
 
-const std::unordered_map<std::string, ResearchProject>& get_research_projects() {
-    static std::unordered_map<std::string, ResearchProject> projects = load_research_projects_from_json();
+const ResearchCatalog& get_research_projects() {
+    static const ResearchCatalog projects = load_research_projects_from_json();
     return projects;
 }
 
 std::string read_game_data(const char* filename) { return read_required_content(filename); }
 
-const std::unordered_map<FactionId, FactionStartData>& get_faction_start_data() {
-    static const std::unordered_map<FactionId, FactionStartData> faction_data = load_faction_start_data();
+const FactionStartCatalog& get_faction_start_data() {
+    static const FactionStartCatalog faction_data = load_faction_start_data();
     return faction_data;
 }
 

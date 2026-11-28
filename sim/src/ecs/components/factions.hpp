@@ -4,9 +4,9 @@
 #include "ecs/components/weapon.hpp"
 #include "simulation/legacy_single.hpp"
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace rts {
@@ -172,8 +172,13 @@ inline Amount formation_strength_fraction(int soldiers, Amount hp, Amount max_hp
     return mow::sim::clamp(Amount::from_ratio(hp.raw(), max_hp.raw()), Amount::zero(), Amount::one());
 }
 
+// The catalogs are ordered by their keys, so that a loop over one visits it in the same order on
+// every machine. A rule that picks one entry out of several still says which (the cheapest, the
+// lowest id), rather than leaning on that order.
+using UnitCatalog = std::map<UnitType, UnitPrototype>;
+
 // Unit production data keyed by UnitType
-const std::unordered_map<UnitType, UnitPrototype>& get_unit_prototypes();
+const UnitCatalog& get_unit_prototypes();
 
 // Faction starting conditions
 struct FactionStartData {
@@ -187,13 +192,15 @@ struct FactionStartData {
     Amount unit_cost_discount;      // % discount on unit production
 };
 
+using FactionStartCatalog = std::map<FactionId, FactionStartData>;
+
 // Faction data keyed by FactionId
-const std::unordered_map<FactionId, FactionStartData>& get_faction_start_data();
+const FactionStartCatalog& get_faction_start_data();
 // Reads a file from the game data folder (data/, or RTS_DATA_ROOT). Throws when missing.
 std::string read_game_data(const char* filename);
 
 // Parses the contents of a unit data file. Throws on invalid content.
-std::unordered_map<UnitType, UnitPrototype> parse_unit_catalog(const std::string& json);
+UnitCatalog parse_unit_catalog(const std::string& json);
 std::optional<UnitType> unit_type_from_key(const std::string& key);
 
 // Research project structure
@@ -208,8 +215,10 @@ struct ResearchProject {
     std::vector<UnitType> unlocks;
 };
 
+using ResearchCatalog = std::map<std::string, ResearchProject>;
+
 // Research projects keyed by project ID
-const std::unordered_map<std::string, ResearchProject>& get_research_projects();
+const ResearchCatalog& get_research_projects();
 
 
 } // namespace rts
