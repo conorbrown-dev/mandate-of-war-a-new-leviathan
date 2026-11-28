@@ -283,9 +283,8 @@ SimulationState Simulation::get_state() const {
     return state;
 }
 
-Entity Simulation::create_unit(Fixed at_x, Fixed at_y) {
-    if (theater_water_rules_enabled_ && !is_land_position(at_x, at_y)) return Entity{};
-    const Fixed x = legacy::held(at_x), y = legacy::held(at_y);
+Entity Simulation::create_unit(Fixed x, Fixed y) {
+    if (theater_water_rules_enabled_ && !is_land_position(x, y)) return Entity{};
 
     Entity entity = entity_manager_.create_entity();
     logistics_manager_.clear_intelligence_memory(entity.id);
@@ -322,19 +321,16 @@ Pathfinding& Simulation::navigation_for(EntityId entity) {
     return const_cast<Pathfinding&>(std::as_const(*this).navigation_for(entity));
 }
 
-// An order's places are taken as single precision holds them (legacy::held).
 void Simulation::move_unit(EntityId entity, Fixed x, Fixed y) {
     move_unit_with_route(entity, x, y, x, y);
 }
 
 void Simulation::move_unit_with_route(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y) {
     orders_.queued_moves.erase(entity);
-    assign_move_target(entity, legacy::held(x), legacy::held(y), legacy::held(route_x), legacy::held(route_y));
+    assign_move_target(entity, x, y, route_x, route_y);
 }
 
-bool Simulation::queue_unit_move_with_route(EntityId entity, Fixed at_x, Fixed at_y, Fixed via_x, Fixed via_y) {
-    const Fixed x = legacy::held(at_x), y = legacy::held(at_y);
-    const Fixed route_x = legacy::held(via_x), route_y = legacy::held(via_y);
+bool Simulation::queue_unit_move_with_route(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y) {
     if (orders_.move_targets.find(entity) == orders_.move_targets.end()) {
         orders_.queued_moves.erase(entity);
         return assign_move_target(entity, x, y, route_x, route_y);
@@ -468,8 +464,7 @@ void Simulation::attack_unit(EntityId entity, EntityId target_id) {
     combat_manager_.start_attack(entity, target_id, component_manager_);
 }
 
-void Simulation::patrol_unit(EntityId entity, Fixed at_x, Fixed at_y) {
-    const Fixed x = legacy::held(at_x), y = legacy::held(at_y);
+void Simulation::patrol_unit(EntityId entity, Fixed x, Fixed y) {
     auto* position = component_manager_.get_component<Position>(entity);
     if (!position) return;
     stop_unit(entity);
@@ -943,8 +938,8 @@ bool Simulation::unload_at_port(const InboundForce& force, const Port& port) {
     for (int attempt = 0; attempt < 24; ++attempt) {
         const motion::Angle bearing = motion::golden_spiral(force.order_id + static_cast<uint32_t>(attempt) * 5u);
         const Fixed reach = Fixed::from_int(25 + 8 * attempt);
-        const Fixed x = legacy::held(port.x + mow::sim::cos(bearing) * reach);
-        const Fixed y = legacy::held(port.y + mow::sim::sin(bearing) * reach);
+        const Fixed x = port.x + mow::sim::cos(bearing) * reach;
+        const Fixed y = port.y + mow::sim::sin(bearing) * reach;
         if (!is_land_position(x, y)) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
@@ -1042,7 +1037,7 @@ void Simulation::sync_port_facilities() {
         }
         if (port->entity == INVALID_ENTITY) {
             const Entity facility = entity_manager_.create_entity();
-            const Fixed quay_x = legacy::held(port->x), quay_y = legacy::held(port->y);
+            const Fixed quay_x = port->x, quay_y = port->y;
             component_manager_.add_component(facility.id, Position{quay_x, quay_y,
                                                                     legacy::held(terrain_.height_at(quay_x, quay_y))});
             component_manager_.add_component(facility.id, Health{port->hp, kPortMaxHealth});
@@ -1112,7 +1107,7 @@ std::optional<UnitType> Simulation::cargo_aircraft_type(FactionId faction) const
 EntityId Simulation::launch_cargo_aircraft(FactionId faction, Fixed x, Fixed y) {
     const auto cargo = cargo_aircraft_type(faction);
     if (!cargo) return INVALID_ENTITY;
-    const int spawned = create_unit_with_type(transport_entry_x().to_fixed(), y, *cargo, faction);
+    const int spawned = create_unit_with_type(pathfinding_.west_centre() - pathfinding_.cell_extent(), y, *cargo, faction);
     if (spawned < 0) return INVALID_ENTITY;
     const auto transport = static_cast<EntityId>(spawned);
     if (auto* aircraft = component_manager_.get_component<Aircraft>(transport)) {
@@ -1167,7 +1162,7 @@ void Simulation::deliver_inbound_forces() {
             if (flight.transport == INVALID_ENTITY) {
                 // Ready: the aircraft takes off from beyond the west map edge.
                 if (tick_ >= flight.launch_tick)
-                    flight.transport = launch_cargo_aircraft(flight.faction, legacy::held(flight.drop_x), legacy::held(flight.drop_y));
+                    flight.transport = launch_cargo_aircraft(flight.faction, flight.drop_x, flight.drop_y);
                 ++index;
                 continue;
             }
@@ -1366,8 +1361,8 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         const std::int64_t spread = 350000 + 650 * std::int64_t{(hash >> 8) % 1000u};
         const std::int64_t tenths = std::min(10, 4 + attempt);
         const Fixed reach = mow::sim::mul_div(kParadropScatterMeters, spread * tenths, 10000000);
-        const Fixed x = legacy::held(force.drop_x + mow::sim::cos(bearing) * reach);
-        const Fixed y = legacy::held(force.drop_y + mow::sim::sin(bearing) * reach);
+        const Fixed x = force.drop_x + mow::sim::cos(bearing) * reach;
+        const Fixed y = force.drop_y + mow::sim::sin(bearing) * reach;
         if (!is_land_position(x, y) ||
             !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
@@ -1401,8 +1396,7 @@ void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType un
     production_manager_.queue_requisition(line_id, faction->faction_id, unit_type, x, y);
 }
 
-void Simulation::harvest_resource(EntityId entity, Fixed x, Fixed y) {
-    const Fixed at_x = legacy::held(x), at_y = legacy::held(y);
+void Simulation::harvest_resource(EntityId entity, Fixed at_x, Fixed at_y) {
     if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         // A depot changes hands when a unit reaches it, not when one is ordered to.
         std::erase_if(fuel_captures_, [entity](const FuelCapture& capture) { return capture.unit == entity; });
@@ -1489,9 +1483,8 @@ bool Simulation::destroy_resource_site(EntityId entity, Fixed at_x, Fixed at_y) 
     return production_manager_.destroy_resource_site(at_x, at_y);
 }
 
-void Simulation::defend_area(EntityId entity, Fixed x, Fixed y) {
+void Simulation::defend_area(EntityId entity, Fixed spot_x, Fixed spot_y) {
     stop_unit(entity);
-    const Fixed spot_x = legacy::held(x), spot_y = legacy::held(y);
     FactionId faction = FactionId::ELITE_PRECISION;
     auto* faction_comp = component_manager_.get_component<Faction>(entity);
     if (faction_comp) faction = faction_comp->faction_id;
@@ -2040,8 +2033,8 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
         }
     }
     // `standoff` back from the site along that direction, multiplied before it is divided.
-    build.approach = Position{legacy::held(target_x - mow::sim::mul_div(toward_x, standoff.raw(), length.raw())),
-                              legacy::held(target_y - mow::sim::mul_div(toward_y, standoff.raw(), length.raw())), Fixed::zero()};
+    build.approach = Position{target_x - mow::sim::mul_div(toward_x, standoff.raw(), length.raw()),
+                              target_y - mow::sim::mul_div(toward_y, standoff.raw(), length.raw()), Fixed::zero()};
     move_unit_with_route(engineer, build.approach.x, build.approach.y,
                          build.approach.x + movement::kMinimumFormationSpacingMeters, build.approach.y + movement::kMinimumFormationSpacingMeters);
     build.started = true;
@@ -3116,29 +3109,28 @@ void Simulation::economy_phase() {
         const auto proto = get_unit_prototypes().find(comp.unit_type);
         const bool arriving_aircraft = proto != get_unit_prototypes().end() && proto->second.is_aircraft && proto->second.requires_runway;
         const bool naval_unit = proto != get_unit_prototypes().end() && proto->second.is_naval;
-        Fixed spawn_x = legacy::held(comp.x);
-        Fixed spawn_y = legacy::held(comp.y);
+        Fixed spawn_x = comp.x;
+        Fixed spawn_y = comp.y;
         if (theater_water_rules_enabled_ && !arriving_aircraft && !naval_unit && !is_land_position(spawn_x, spawn_y)) {
             const auto line_id = production_manager_.faction_line(comp.faction_id);
             const auto line_it = production_manager_.production_lines().find(line_id);
             if (line_it != production_manager_.production_lines().end()) {
                 const auto storage_it = production_manager_.storages().find(line_it->second.storage_id);
                 if (storage_it != production_manager_.storages().end()) {
-                    spawn_x = legacy::held(storage_it->second.x);
-                    spawn_y = legacy::held(storage_it->second.y);
+                    spawn_x = storage_it->second.x;
+                    spawn_y = storage_it->second.y;
                 }
             }
         }
-        const Fixed rally_x = arriving_aircraft ? transport_entry_x().to_fixed() : naval_unit ? spawn_x
-            : legacy::held(legacy::held(spawn_x + Fixed::from_int(5)) + Fixed::from_int(static_cast<std::int64_t>(index) * 3));
+        const Fixed rally_x = arriving_aircraft ? pathfinding_.west_centre() - pathfinding_.cell_extent()
+            : naval_unit ? spawn_x : spawn_x + Fixed::from_int(5 + static_cast<std::int64_t>(index) * 3);
         // Arriving winged aircraft enter well north/south of their runway,
         // already flying east. Recon flights retain their existing ingress.
         const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_ticks == 0;
         if (runway_ferry) {
             Fixed field_x, field_y;
             if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
-                const Fixed ay = legacy::held(field_y);
-                spawn_y = legacy::held(ay + Fixed::from_int(ay >= Fixed::zero() ? 4500 : -4500));
+                spawn_y = field_y + Fixed::from_int(field_y >= Fixed::zero() ? 4500 : -4500);
             }
         }
         const auto spawned_id = create_unit_with_type(rally_x, spawn_y, comp.unit_type, comp.faction_id);
@@ -3160,11 +3152,10 @@ void Simulation::economy_phase() {
                 }
             }
             const bool flight_plan = proto->second.recon_loiter_ticks > 0;
-            const Fixed ordered_x = legacy::held(comp.x), ordered_y = legacy::held(comp.y);
-            Fixed destination_x = flight_plan ? mow::sim::clamp(ordered_x, legacy::held(pathfinding_.west_centre()),
-                                                                legacy::held(pathfinding_.east_centre())) : ordered_x;
-            Fixed destination_y = flight_plan ? mow::sim::clamp(ordered_y, legacy::held(pathfinding_.north_centre()),
-                                                                legacy::held(pathfinding_.south_centre())) : ordered_y;
+            Fixed destination_x = flight_plan
+                ? mow::sim::clamp(comp.x, pathfinding_.west_centre(), pathfinding_.east_centre()) : comp.x;
+            Fixed destination_y = flight_plan
+                ? mow::sim::clamp(comp.y, pathfinding_.north_centre(), pathfinding_.south_centre()) : comp.y;
             if (!flight_plan) {
                 // A ferried aircraft flies to its own airfield and lands there. update_ferry_flights
                 // compares FerryFlight's airfield for equality, so both take the territory's
@@ -3242,11 +3233,11 @@ void Simulation::update_reinforcements() {
         // Aircraft land at the selected airfield. Ground cargo deploys at a
         // deterministic egress point just beyond its runway footprint.
         constexpr Fixed kEgress = Fixed::from_int(1000);
-        const Fixed deploy_x = legacy::held(reinforcement_delivery_.selected_x());
-        Fixed deploy_y = legacy::held(reinforcement_delivery_.selected_y() + kEgress);
+        const Fixed deploy_x = reinforcement_delivery_.selected_x();
+        Fixed deploy_y = reinforcement_delivery_.selected_y() + kEgress;
         if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(deploy_x),
                                       pathfinding_.to_grid_y(deploy_y))) {
-            deploy_y = legacy::held(reinforcement_delivery_.selected_y() - kEgress);
+            deploy_y = reinforcement_delivery_.selected_y() - kEgress;
         }
         create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
     }
@@ -3352,7 +3343,7 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
 void Simulation::update_recon_flights() {
     constexpr Fixed kStationRadius = Fixed::from_int(500);
     constexpr uint32_t kLegTicks = 20 * 8;
-    const Fixed map_edge = legacy::held(pathfinding_.west_centre());
+    const Fixed map_edge = pathfinding_.west_centre();
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.recon_flights) {
         const auto* position = component_manager_.get_component<Position>(plane);
@@ -3361,7 +3352,7 @@ void Simulation::update_recon_flights() {
             continue;
         }
         if (flight.leaving) {
-            if (position->x <= legacy::held(map_edge + legacy::held(pathfinding_.cell_extent()))) {
+            if (position->x <= map_edge + pathfinding_.cell_extent()) {
                 destroy_unit(plane);
                 finished.push_back(plane);
             }
@@ -3971,7 +3962,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     }
     // The cargo aircraft enters at the west map edge level with its airfield and
     // flies straight there, so anything under its path can shoot at it.
-    const EntityId transport = launch_cargo_aircraft(player, legacy::held(field_x), legacy::held(field_y));
+    const EntityId transport = launch_cargo_aircraft(player, field_x, field_y);
     if (transport == INVALID_ENTITY) {
         production_manager_.update_storage(production_manager_.faction_storage(player), kFuelShipmentMaterialCost, Amount::zero());
         reason = "UNIT CAP REACHED";
@@ -4059,9 +4050,8 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
     if (!position) return false;
     const auto& navigation = navigation_for(unit);
     const auto reachable = [&](Fixed fx, Fixed fy) {
-        const Fixed px = legacy::held(fx), py = legacy::held(fy);
-        return navigation.is_walkable(navigation.to_grid_x(px), navigation.to_grid_y(py)) &&
-            (!theater_water_rules_enabled_ || is_land_position(px, py));
+        return navigation.is_walkable(navigation.to_grid_x(fx), navigation.to_grid_y(fy)) &&
+            (!theater_water_rules_enabled_ || is_land_position(fx, fy));
     };
     if (order == PowerOrder::CAPTURE_STATION) {
         const PowerNode* node = power_grid_.node(target);
@@ -4873,9 +4863,7 @@ void Simulation::initialize_faction(FactionId faction_id, Fixed x, Fixed y) {
     }
 }
 
-int rts::Simulation::create_unit_with_type(Fixed at_x, Fixed at_y, rts::UnitType unit_type, rts::FactionId faction_id) {
-    // A new unit stands at its place as single precision holds it.
-    const Fixed x = legacy::held(at_x), y = legacy::held(at_y);
+int rts::Simulation::create_unit_with_type(Fixed x, Fixed y, rts::UnitType unit_type, rts::FactionId faction_id) {
     if (at_unit_cap(faction_id)) {
         return -1;
     }
@@ -4893,13 +4881,10 @@ int rts::Simulation::create_unit_with_type(Fixed at_x, Fixed at_y, rts::UnitType
         return -1;
     }
     const auto& navigation = proto.is_naval ? naval_pathfinding_ : pathfinding_;
-    // The edges of the theatre, a cell beyond the outermost cell centres, summed in single precision.
-    const Fixed cell = legacy::held(navigation.cell_extent());
-    const auto beyond = [cell](Fixed centre, int side) {
-        return legacy::held(legacy::held(centre) + (side > 0 ? cell : -cell));
-    };
-    const bool inside_theater = x >= beyond(navigation.west_centre(), -1) && x <= beyond(navigation.east_centre(), 1) &&
-        y >= beyond(navigation.north_centre(), -1) && y <= beyond(navigation.south_centre(), 1);
+    // The edges of the theatre, a cell beyond the outermost cell centres.
+    const Fixed cell = navigation.cell_extent();
+    const bool inside_theater = x >= navigation.west_centre() - cell && x <= navigation.east_centre() + cell &&
+        y >= navigation.north_centre() - cell && y <= navigation.south_centre() + cell;
     // Runway aircraft are ferried into the theater from an external airfield;
     // their initial off-map position is intentionally outside the land/naval
     // spawn masks and must not be treated as a water spawn.
@@ -5073,10 +5058,8 @@ bool rts::Simulation::retask_recon_flight(const InputCommand& cmd) {
     if (!retasks_recon_flight(cmd)) return false;
     const auto plane = static_cast<EntityId>(cmd.entity_id);
     const auto flight = orders_.recon_flights.find(plane);
-    const Fixed x = mow::sim::clamp(command_metres(cmd.target_x), legacy::held(pathfinding_.west_centre()),
-                                    legacy::held(pathfinding_.east_centre()));
-    const Fixed y = mow::sim::clamp(command_metres(cmd.target_y), legacy::held(pathfinding_.north_centre()),
-                                    legacy::held(pathfinding_.south_centre()));
+    const Fixed x = mow::sim::clamp(command_metres(cmd.target_x), pathfinding_.west_centre(), pathfinding_.east_centre());
+    const Fixed y = mow::sim::clamp(command_metres(cmd.target_y), pathfinding_.north_centre(), pathfinding_.south_centre());
     flight->second.x = x;
     flight->second.y = y;
     flight->second.on_station = false;
