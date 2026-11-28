@@ -8,6 +8,10 @@
 //              [--save-at 300 --save-to match.mows] [--record match.mowr]
 //   mow_runner --load match.mows --ticks 900 [--hash-every 100]
 //   mow_runner --replay match.mowr
+//   mow_runner --scenario broken_strait --content-hash [--map-km 40] [--seed N]
+//
+// --content-hash prints the hash of the content that match would be played from, which peers must
+// agree on (content/content_hash.hpp), and runs nothing.
 //
 // --ticks is the tick to run up to (not how many more). Exit status: 0 done (or a replay that
 // matched), 1 bad arguments or a file problem, 2 a replay that desynced.
@@ -28,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "content/content_hash.hpp"
 #include "content/file_host_io.hpp"
 #include "content/match_replay.hpp"
 #include "content/save_file.hpp"
@@ -60,6 +65,7 @@ struct Options {
     bool has_save_at = false;
     uint32_t save_at = 0;
     std::string save_to, record_to, load_from, replay_from;
+    bool content_hash = false;
 };
 
 [[noreturn]] void usage(const char* problem) {
@@ -68,7 +74,8 @@ struct Options {
                  "usage: mow_runner --scenario ID --ticks N [--map-km N] [--seed N] [--ai-style S] [--ai-difficulty D]\n"
                  "                  [--no-assault] [--commands FILE] [--hash-every N] [--save-at T --save-to FILE] [--record FILE]\n"
                  "       mow_runner --load FILE --ticks N [--commands FILE] [--hash-every N]\n"
-                 "       mow_runner --replay FILE\n");
+                 "       mow_runner --replay FILE\n"
+                 "       mow_runner --scenario ID --content-hash [--map-km N] [--seed N] [--ai-style S] [--ai-difficulty D]\n");
     std::exit(1);
 }
 
@@ -107,6 +114,7 @@ Options parse(int argc, char** argv) {
         else if (flag == "--record") o.record_to = value();
         else if (flag == "--load") o.load_from = value();
         else if (flag == "--replay") o.replay_from = value();
+        else if (flag == "--content-hash") o.content_hash = true;
         else usage(("unknown option " + flag).c_str());
     }
     return o;
@@ -206,6 +214,34 @@ void print_hash(const char* label, const Simulation& simulation) {
                 static_cast<unsigned long long>(simulation.full_state_hash()));
 }
 
+rts::ReplaySetup setup_of(const Options& options) {
+    rts::ReplaySetup setup;
+    setup.scenario_id = options.scenario;
+    setup.map_size_km = options.map_km;
+    setup.has_seed = options.has_seed;
+    setup.seed = options.seed;
+    setup.ai_assault = options.assault;
+    setup.ai_doctrine = options.ai_style;
+    setup.ai_difficulty = options.ai_difficulty;
+    return setup;
+}
+
+int content_hash_mode(const Options& options) {
+    if (options.scenario.empty()) usage("--content-hash needs --scenario");
+    try {
+        rts::ScenarioDefinition scenario;
+        if (const std::string problem = rts::content::load_match_scenario(setup_of(options), scenario); !problem.empty()) {
+            std::fprintf(stderr, "mow_runner: %s\n", problem.c_str());
+            return 1;
+        }
+        std::printf("content-hash %s\n", rts::content::to_hex(rts::content::match_content_hash(scenario)).c_str());
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "mow_runner: %s\n", error.what());
+        return 1;
+    }
+    return 0;
+}
+
 int replay_mode(const Options& options) {
     rts::Replay replay;
     std::string problem = rts::content::read_replay_file(options.replay_from, replay);
@@ -226,6 +262,7 @@ int main(int argc, char** argv) {
     const Options options = parse(argc, argv);
     rts::content::install_file_host_io();
     if (!options.replay_from.empty()) return replay_mode(options);
+    if (options.content_hash) return content_hash_mode(options);
 
     if (options.load_from.empty() == options.scenario.empty()) usage("give either --scenario or --load (or --replay)");
     if (!options.has_ticks) usage("--ticks is needed");
@@ -241,13 +278,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     } else {
-        setup.scenario_id = options.scenario;
-        setup.map_size_km = options.map_km;
-        setup.has_seed = options.has_seed;
-        setup.seed = options.seed;
-        setup.ai_assault = options.assault;
-        setup.ai_doctrine = options.ai_style;
-        setup.ai_difficulty = options.ai_difficulty;
+        setup = setup_of(options);
         const std::string problem = rts::content::start_world(simulation, setup);
         if (!problem.empty()) {
             std::fprintf(stderr, "mow_runner: %s\n", problem.c_str());

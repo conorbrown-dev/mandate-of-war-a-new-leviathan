@@ -48,8 +48,8 @@ struct Hello {
     // Build, map and content versions, and the visual pack, in the record the old
     // handshake already used. build.protocol_version is the command format's version.
     rts::ConnectionHandshake build{};
-    // Where the content hash goes. mow_content computes it from step S25 on; until then
-    // it is all zero. Peers must agree on it either way.
+    // The content hash (src/content/content_hash.hpp), which also covers the map. Peers
+    // must agree on it.
     std::array<std::uint8_t, kContentHashBytes> content_hash{};
     std::uint8_t player = 0;
     std::uint8_t player_mask = 0;  // bit n set: player n is in the match

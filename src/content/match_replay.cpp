@@ -12,15 +12,20 @@
 
 namespace rts::content {
 
-std::string start_world(Simulation& simulation, const ReplaySetup& setup) {
+std::string load_match_scenario(const ReplaySetup& setup, ScenarioDefinition& definition) {
     if (setup.scenario_id.empty() || setup.map_size_km == 0) return "a replay setup needs a scenario and a map size";
-    ScenarioDefinition definition;
     const std::string path = host_io().data_path("scenarios/" + setup.scenario_id + "/scenario.json");
     std::string problem = load_scenario(path, definition, static_cast<double>(setup.map_size_km) / 40.0);
     if (!problem.empty()) return problem;
     if (setup.has_seed) definition.layout.seed = setup.seed;
     if (!setup.ai_doctrine.empty()) definition.sides[1].ai_doctrine = setup.ai_doctrine;
     if (!setup.ai_difficulty.empty()) definition.sides[1].ai_difficulty = setup.ai_difficulty;
+    return {};
+}
+
+std::string start_world(Simulation& simulation, const ReplaySetup& setup) {
+    ScenarioDefinition definition;
+    if (std::string problem = load_match_scenario(setup, definition); !problem.empty()) return problem;
     WorldBuildOptions options;
     options.ai_assault = setup.ai_assault;
     return simulation.build_world(definition, options);

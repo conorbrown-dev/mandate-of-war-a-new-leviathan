@@ -74,7 +74,9 @@ struct MatchIdentity {
     // old handshake. The session sets protocol_version and zeroes the padding. A visual
     // pack is checked only if either peer declares one.
     rts::ConnectionHandshake build{};
-    // The seam for the S25 content hash: put it here. All zero until then.
+    // The hash of the content the match is played from: rts::content::match_content_hash
+    // (src/content/content_hash.hpp). mow_net only compares it. It covers the map, so a host
+    // that sets it may leave build.map_hash zero. All zero only in a host with no content.
     std::array<std::uint8_t, kContentHashBytes> content_hash{};
 };
 

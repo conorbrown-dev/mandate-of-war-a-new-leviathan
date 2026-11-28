@@ -6,12 +6,18 @@
 #include <string>
 
 #include "simulation/replay_file.hpp"
+#include "simulation/scenario_definition.hpp"
 
 namespace rts {
 class Simulation;
 }
 
 namespace rts::content {
+
+// The scenario a setup describes, from the data directory, with the map size and the setup's
+// overrides applied: what start_world builds, and what content_hash.hpp hashes for the match.
+// Empty on success, otherwise why not.
+std::string load_match_scenario(const ReplaySetup& setup, ScenarioDefinition& out);
 
 // Builds the world a setup describes into `simulation` (loading its scenario from the data
 // directory). This is the one way a match is started from data: the game, the headless runner and

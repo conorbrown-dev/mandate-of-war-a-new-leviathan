@@ -128,6 +128,7 @@ add_library(rts_content STATIC
     src/content/definitions.cpp
     src/content/unit_data.cpp
     src/content/balance_data.cpp
+    src/content/content_hash.cpp
     src/content/ai_doctrine_data.cpp
     src/content/ground_data.cpp
     src/content/heightfield_text.cpp
@@ -294,6 +295,7 @@ add_executable(rts_integration_tests
     tests/test_legacy_single.cpp
     tests/test_data_numbers.cpp
     tests/test_balance_data.cpp
+    tests/test_content_hash.cpp
     tests/test_motion_math.cpp
     tests/test_combat_fixed.cpp
     tests/test_combat_timing.cpp
