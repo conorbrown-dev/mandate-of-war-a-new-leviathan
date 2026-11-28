@@ -63,7 +63,8 @@ inline std::uint32_t first_shot_ticks(legacy::Single reload_seconds, std::uint32
 // A place as single precision holds it: 2 mm steps at 28 km, 4 mm at 40 km. The floating-point
 // combat kept aim points and shells at this resolution, and which tick a shell strikes on can turn
 // on the last millimetre (two of the pinned led shots at 28 km struck a tick early without it).
-// Remove it together with the single-precision positions it matches, as a rule change.
+// Positions are Fixed now, but each movement step still ends on that same grid (see
+// Simulation::prediction_phase); remove the two together, as a rule change.
 inline mow::sim::Fixed held_single(mow::sim::Fixed value) { return legacy::Single::from_fixed(value).to_fixed(); }
 
 }  // namespace rts::combat

@@ -373,7 +373,6 @@ bool AIManager::sweep_target(EntityId unit, Fixed& x, Fixed& y) const {
 
 bool AIManager::nearest_contact(Fixed x, Fixed y, Fixed& contact_x, Fixed& contact_y) const {
     Nearest best;
-    // Sightings and radar contacts are still single precision.
     const auto offer = [&](Fixed at_x, Fixed at_y) {
         if (!best.closer(at_x - x, at_y - y)) return;
         best.take(at_x - x, at_y - y);

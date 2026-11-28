@@ -122,8 +122,8 @@ TEST(movement_angles_agree_with_the_c_library) {
 }
 
 TEST(a_float_heading_survives_the_trip_through_the_binary_angle) {
-    // Headings are still stored as float radians (until S24), so every tick converts them in
-    // and out; that must not make them creep.
+    // For coord.hpp's two conversions, which tests and map data still use: turning a float heading
+    // into a binary angle and back must not make it creep.
     mow::sim::Pcg32 rng(17, 3);
     for (int i = 0; i < 5000; ++i) {
         float heading = (static_cast<float>(rng.bounded(6283185)) - 3141592.0f) / 1000000.0f;
