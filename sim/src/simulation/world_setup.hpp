@@ -43,14 +43,14 @@ public:
     // One navigation cell: ground for vehicles, or else water for ships.
     bool set_ground(int grid_x, int grid_y, bool ground) {
         if (!open()) return false;
-        simulation_.pathfinding_.set_cell(grid_x, grid_y, ground);
-        simulation_.naval_pathfinding_.set_cell(grid_x, grid_y, !ground);
+        simulation_.grids_.ground.set_cell(grid_x, grid_y, ground);
+        simulation_.grids_.naval.set_cell(grid_x, grid_y, !ground);
         return true;
     }
     // Only ground set as land counts as land.
     bool enable_theater_water_rules() {
         if (!open()) return false;
-        simulation_.theater_water_rules_enabled_ = true;
+        simulation_.theater_.water_rules = true;
         return true;
     }
     // The side whose last-known record of the enemy the tick keeps.

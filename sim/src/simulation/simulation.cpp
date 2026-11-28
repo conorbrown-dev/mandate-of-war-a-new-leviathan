@@ -49,14 +49,14 @@ Simulation::~Simulation() {
 void Simulation::start() {
     // Reset simulation state for fresh world
     clear_entities();
-    combat_events_.clear();
-    for (auto& events : radio_events_) events.clear();
-    air_threats_ = {};
+    events_.combat.clear();
+    for (auto& events : events_.radio) events.clear();
+    events_.air_threats = {};
     running_ = true;
     tick_ = 0;
 
     // Reset subsystems
-    pathfinding_.clear_cache();
+    grids_.ground.clear_cache();
     logistics_manager_.reset();
     combat_manager_.reset();
     production_manager_.reset();
@@ -68,47 +68,47 @@ void Simulation::start() {
     intelligence_tracking_ = false;
     ai_manager_->restore_default_doctrine();
     match_record_.clear();
-    playback_.clear();
-    playback_cursor_ = 0;
+    playback_.orders.clear();
+    playback_.cursor = 0;
     territorial_control_.reset();
     control_point_battle_.reset();
     reinforcement_delivery_.reset();
-    forces_by_transport_ = false;
-    ground_fuel_burn_ = false;
-    fuel_starved_.fill(0);
-    has_landing_zone_.fill(false);
-    inbound_forces_.clear();
-    transport_routes_ = {};
-    next_transport_order_id_ = 1;
-    paradrop_sequence_ = 0;
-    paradrops_lost_.fill(0);
-    ships_lost_.fill(0);
+    transport_.by_transport = false;
+    fuel_.ground_burn = false;
+    fuel_.starved.fill(0);
+    transport_.has_landing_zone.fill(false);
+    transport_.inbound.clear();
+    transport_.routes = {};
+    transport_.next_order_id = 1;
+    transport_.paradrop_sequence = 0;
+    transport_.paradrops_lost.fill(0);
+    transport_.ships_lost.fill(0);
     port_network_.reset();
     road_network_.reset();
     power_grid_.reset();
-    power_tasks_.clear();
-    power_notices_.fill({});
-    site_claims_.clear();
-    fuel_captures_.clear();
-    site_captures_.clear();
-    fuel_shipments_.clear();
-    fuel_supply_reasons_.fill({});
-    match_player_post_ = match_enemy_post_ = INVALID_ENTITY;
-    match_result_ = -1;
-    match_victory_reason_ = 0;
-    key_site_victory_sites_.clear();
-    key_sites_required_ = 0;
-    key_site_hold_ticks_required_ = 0;
-    key_sites_held_.fill(0);
-    key_site_hold_ticks_.fill(0);
-    vision_sources_.clear();
-    vision_active_ = false;
-    intel_map_.clear();
-    for (auto& contacts : radar_contacts_) contacts.clear();
+    power_work_.tasks.clear();
+    power_work_.notices.fill({});
+    sites_.claims.clear();
+    fuel_.captures.clear();
+    sites_.captures.clear();
+    fuel_.shipments.clear();
+    fuel_.reasons.fill({});
+    match_.player_post = match_.enemy_post = INVALID_ENTITY;
+    match_.result = -1;
+    match_.victory_reason = 0;
+    match_.key_sites.clear();
+    match_.key_sites_required = 0;
+    match_.key_site_hold_ticks_required = 0;
+    match_.key_sites_held.fill(0);
+    match_.key_site_hold_ticks.fill(0);
+    sight_.sources.clear();
+    sight_.active = false;
+    sight_.intel.clear();
+    for (auto& contacts : sight_.radar_contacts) contacts.clear();
     orders_.recon_flights.clear();
-    for (auto& log : sightings_) log.clear();
-    pathfinding_.clear_traversal_costs();
-    naval_pathfinding_.clear_traversal_costs();
+    for (auto& log : sight_.sightings) log.clear();
+    grids_.ground.clear_traversal_costs();
+    grids_.naval.clear_traversal_costs();
 }
 
 void Simulation::stop() {
@@ -137,21 +137,21 @@ void Simulation::clear_entities() {
     component_manager_.cleanup_all();
     spatial_grid_.clear();
     entity_manager_.clear();
-    unit_counts_.fill(0);
+    roster_.counts.fill(0);
 }
 
 void Simulation::refresh_unit_counts() {
-    unit_counts_.fill(0);
+    roster_.counts.fill(0);
     for (const auto entity : component_manager_.entities_with<Faction, UnitData>(entity_manager_.get_entities())) {
         const auto index = static_cast<size_t>(component_manager_.get_component<Faction>(entity)->faction_id);
         const auto* health = component_manager_.get_component<Health>(entity);
-        if (index < FACTION_COUNT && (!health || !health->is_dead)) ++unit_counts_[index];
+        if (index < FACTION_COUNT && (!health || !health->is_dead)) ++roster_.counts[index];
     }
 }
 
 int Simulation::unit_count(FactionId faction_id) const {
     const auto index = static_cast<size_t>(faction_id);
-    return index < FACTION_COUNT ? unit_counts_[index] : 0;
+    return index < FACTION_COUNT ? roster_.counts[index] : 0;
 }
 
 // Exactly one 50 ms simulation tick. This is the tick entry point: the order of
@@ -284,7 +284,7 @@ SimulationState Simulation::get_state() const {
 }
 
 Entity Simulation::create_unit(Fixed x, Fixed y) {
-    if (theater_water_rules_enabled_ && !is_land_position(x, y)) return Entity{};
+    if (theater_.water_rules && !is_land_position(x, y)) return Entity{};
 
     Entity entity = entity_manager_.create_entity();
     logistics_manager_.clear_intelligence_memory(entity.id);
@@ -313,9 +313,9 @@ Entity Simulation::create_unit(Fixed x, Fixed y) {
 }
 
 const Pathfinding& Simulation::navigation_for(EntityId entity) const {
-    if (component_manager_.get_component<Aircraft>(entity)) return air_pathfinding_;
-    if (component_manager_.get_component<NavalVessel>(entity)) return naval_pathfinding_;
-    return pathfinding_;
+    if (component_manager_.get_component<Aircraft>(entity)) return grids_.air;
+    if (component_manager_.get_component<NavalVessel>(entity)) return grids_.naval;
+    return grids_.ground;
 }
 Pathfinding& Simulation::navigation_for(EntityId entity) {
     return const_cast<Pathfinding&>(std::as_const(*this).navigation_for(entity));
@@ -429,8 +429,8 @@ void Simulation::move_units_formation(
             }
         }
     }
-    const Fixed min_x = pathfinding_.west_centre(), max_x = pathfinding_.east_centre();
-    const Fixed min_y = pathfinding_.north_centre(), max_y = pathfinding_.south_centre();
+    const Fixed min_x = grids_.ground.west_centre(), max_x = grids_.ground.east_centre();
+    const Fixed min_y = grids_.ground.north_centre(), max_y = grids_.ground.south_centre();
     if (columns > 1) effective_spacing = mow::sim::min(effective_spacing, (max_x - min_x) / Fixed::from_int(columns - 1));
     if (rows > 1) effective_spacing = mow::sim::min(effective_spacing, (max_y - min_y) / Fixed::from_int(rows - 1));
 
@@ -507,7 +507,7 @@ void Simulation::return_unit(EntityId entity) {
     }
 
     if (component_manager_.get_component<Aircraft>(entity)) {
-        auto estimate = logistics_manager_.estimate_safe_return(entity, pathfinding_);
+        auto estimate = logistics_manager_.estimate_safe_return(entity, grids_.ground);
         if (estimate.facility_id != INVALID_ENTITY) {
             stop_unit(entity);
             logistics_manager_.order_aircraft_return(entity, estimate.facility_id);
@@ -538,31 +538,31 @@ bool Simulation::order_unit(FactionId faction, UnitType type, Fixed x, Fixed y) 
 }
 
 bool Simulation::needs_delivery(UnitType type) const {
-    if (!forces_by_transport_) return false;
+    if (!transport_.by_transport) return false;
     const auto proto = get_unit_prototypes().find(type);
     return proto != get_unit_prototypes().end() && !proto->second.is_aircraft && !proto->second.is_naval;
 }
 
 int Simulation::inbound_count(FactionId faction) const {
     int count = 0;
-    for (const auto& force : inbound_forces_) count += force.faction == faction ? 1 : 0;
+    for (const auto& force : transport_.inbound) count += force.faction == faction ? 1 : 0;
     return count;
 }
 
 int Simulation::inbound_unit_count(FactionId faction) const {
     int count = 0;
-    for (const auto& force : inbound_forces_) count += force.faction == faction ? force.count : 0;
+    for (const auto& force : transport_.inbound) count += force.faction == faction ? force.count : 0;
     return count;
 }
 
 bool Simulation::set_landing_zone(FactionId faction, Fixed x, Fixed y) {
     const auto index = static_cast<size_t>(faction);
     if (index >= FACTION_COUNT ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) || !is_land_position(x, y)) {
+        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y)) || !is_land_position(x, y)) {
         return false;
     }
-    has_landing_zone_[index] = true;
-    landing_zones_[index] = {x, y};
+    transport_.has_landing_zone[index] = true;
+    transport_.landing_zones[index] = {x, y};
     return true;
 }
 
@@ -575,7 +575,7 @@ bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
         for (const int distance : {460, 520, 600, 700, 850, 1000}) {
             for (const int direction : {1, -1}) {
                 const Fixed site_y = airfield_y + Fixed::from_int(direction * distance);
-                if (pathfinding_.is_walkable(pathfinding_.to_grid_x(airfield_x), pathfinding_.to_grid_y(site_y)) &&
+                if (grids_.ground.is_walkable(grids_.ground.to_grid_x(airfield_x), grids_.ground.to_grid_y(site_y)) &&
                     is_land_position(airfield_x, site_y)) {
                     x = airfield_x;
                     y = site_y;
@@ -586,7 +586,7 @@ bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
         for (const int distance : {210, 300, 420}) {
             for (const int direction : {1, -1}) {
                 const Fixed site_x = airfield_x + Fixed::from_int(direction * distance);
-                if (pathfinding_.is_walkable(pathfinding_.to_grid_x(site_x), pathfinding_.to_grid_y(airfield_y)) &&
+                if (grids_.ground.is_walkable(grids_.ground.to_grid_x(site_x), grids_.ground.to_grid_y(airfield_y)) &&
                     is_land_position(site_x, airfield_y)) {
                     x = site_x;
                     y = airfield_y;
@@ -598,9 +598,9 @@ bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
         return false;
     }
     const auto index = static_cast<size_t>(faction);
-    if (index < FACTION_COUNT && has_landing_zone_[index]) {
-        x = landing_zones_[index][0];
-        y = landing_zones_[index][1];
+    if (index < FACTION_COUNT && transport_.has_landing_zone[index]) {
+        x = transport_.landing_zones[index][0];
+        y = transport_.landing_zones[index][1];
         return true;
     }
     return false;
@@ -629,7 +629,7 @@ bool Simulation::order_delivery(FactionId faction, UnitType type) {
     const auto& proto = get_unit_prototypes().at(type);
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    inbound_forces_.push_back({faction, type, tick_ + transport::airlift_ticks(proto.build_time_seconds)});
+    transport_.inbound.push_back({faction, type, tick_ + transport::airlift_ticks(proto.build_time_seconds)});
     return true;
 }
 
@@ -647,7 +647,7 @@ bool Simulation::configure_transport_route(FactionId faction, GroundTransport mo
         if (!is_land_position(entry_x + mow::sim::mul_div(run_x, sample, count),
                               entry_y + mow::sim::mul_div(run_y, sample, count))) return false;
     }
-    transport_routes_[side][static_cast<size_t>(route)] = {true, entry_x, entry_y, terminal_x, terminal_y};
+    transport_.routes[side][static_cast<size_t>(route)] = {true, entry_x, entry_y, terminal_x, terminal_y};
     if (mode == GroundTransport::ROAD) {
         RoadSegment paved;
         paved.owner = faction;
@@ -666,14 +666,14 @@ Simulation::TransportRoute Simulation::transport_route(FactionId faction, Ground
     const size_t side = static_cast<size_t>(faction);
     const int route = static_cast<int>(mode) - 1;
     if (side >= FACTION_COUNT || route < 0 || route >= 2) return {};
-    return transport_routes_[side][static_cast<size_t>(route)];
+    return transport_.routes[side][static_cast<size_t>(route)];
 }
 
 std::string Simulation::delivery_refusal_via(FactionId faction, UnitType type, GroundTransport mode) const {
     if (mode == GroundTransport::AIR) return delivery_refusal(faction, type);
     if (mode == GroundTransport::SEA) return sea_delivery_refusal(faction, type, 0);
     const auto proto = get_unit_prototypes().find(type);
-    if (!forces_by_transport_ || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
+    if (!transport_.by_transport || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
         !needs_delivery(type)) return "UNKNOWN GROUND FORCE";
     if (!transport_route(faction, mode).enabled) return mode == GroundTransport::RAIL ? "RAIL ROUTE UNAVAILABLE" : "ROAD ROUTE UNAVAILABLE";
     if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
@@ -699,15 +699,15 @@ bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTran
     const TransportRules& rules = balance_rules().transport;
     const std::int64_t speed = mode == GroundTransport::RAIL ? rules.rail_speed : rules.road_speed;   // metres a second
     int queued_on_route = 0;
-    for (const auto& inbound : inbound_forces_)
+    for (const auto& inbound : transport_.inbound)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(mode)) ++queued_on_route;
     const transport::Schedule schedule = transport::overland(
         get_unit_prototypes().at(type).build_time_seconds, queued_on_route, length, speed);
     InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(mode);
-    force.order_id = next_transport_order_id_++;
+    force.order_id = transport_.next_order_id++;
     force.launch_tick = tick_ + schedule.launch;
-    inbound_forces_.push_back(force);
+    transport_.inbound.push_back(force);
     return true;
 }
 
@@ -813,7 +813,7 @@ uint32_t Simulation::choose_port(FactionId faction) const {
 
 std::string Simulation::sea_delivery_refusal(FactionId faction, UnitType type, uint32_t port_id) const {
     const auto proto = get_unit_prototypes().find(type);
-    if (!forces_by_transport_ || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
+    if (!transport_.by_transport || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
         !needs_delivery(type)) return "UNKNOWN GROUND FORCE";
     if (!cargo_ship_type(faction)) return "NO CARGO SHIP";
     if (port_network_.owned_by(static_cast<int>(faction)).empty()) return "NO PORT HELD";
@@ -854,7 +854,7 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
         transport::single_rounded(port->berth_x) - transport::single_rounded(port->entry_x),
         transport::single_rounded(port->berth_y) - transport::single_rounded(port->entry_y));
     int queued_by_sea = 0;
-    for (const auto& inbound : inbound_forces_)
+    for (const auto& inbound : transport_.inbound)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
     // Orders fill a ship at a time; each further ship leaves a little later.
     const transport::Schedule schedule = transport::by_sea(
@@ -862,9 +862,9 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
-    force.order_id = next_transport_order_id_++;
+    force.order_id = transport_.next_order_id++;
     force.launch_tick = tick_ + schedule.launch;
-    inbound_forces_.push_back(force);
+    transport_.inbound.push_back(force);
     return true;
 }
 
@@ -875,7 +875,7 @@ bool Simulation::is_warship(UnitType type) const {
 
 std::string Simulation::naval_order_refusal(FactionId faction, UnitType type) const {
     const auto proto = get_unit_prototypes().find(type);
-    if (!forces_by_transport_ || proto == get_unit_prototypes().end() || proto->second.faction != faction || !is_warship(type))
+    if (!transport_.by_transport || proto == get_unit_prototypes().end() || proto->second.faction != faction || !is_warship(type))
         return "UNKNOWN WARSHIP";
     if (port_network_.owned_by(static_cast<int>(faction)).empty()) return "NO PORT HELD";
     if (port_network_.usable_by(static_cast<int>(faction)).empty()) return "PORT DESTROYED";
@@ -903,9 +903,9 @@ bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
     force.naval_build = true;
-    force.order_id = next_transport_order_id_++;
+    force.order_id = transport_.next_order_id++;
     force.launch_tick = force.arrive_tick;
-    inbound_forces_.push_back(force);
+    transport_.inbound.push_back(force);
     return true;
 }
 
@@ -1059,11 +1059,11 @@ void Simulation::sync_port_facilities() {
 std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed x, Fixed y, int count) const {
     const auto proto = get_unit_prototypes().find(type);
     if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
-    if (!forces_by_transport_ || !needs_delivery(type) || !proto->second.airdrop) return "CANNOT BE AIRDROPPED";
+    if (!transport_.by_transport || !needs_delivery(type) || !proto->second.airdrop) return "CANNOT BE AIRDROPPED";
     if (count < 1 || count > balance_rules().transport.max_paradrop_stick) return "BAD STICK SIZE";
     if (!cargo_aircraft_type(faction)) return "NO CARGO AIRCRAFT";
     if (!is_land_position(x, y) ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return "NO DROP ZONE THERE";
+        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y))) return "NO DROP ZONE THERE";
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
     if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
     if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
@@ -1080,7 +1080,7 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed
 }
 
 legacy::Single Simulation::transport_entry_x() const {
-    return legacy::Single::from_fixed(pathfinding_.west_centre()) - legacy::Single::from_fixed(pathfinding_.cell_extent());
+    return legacy::Single::from_fixed(grids_.ground.west_centre()) - legacy::Single::from_fixed(grids_.ground.cell_extent());
 }
 
 transport::Schedule Simulation::paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const {
@@ -1108,7 +1108,7 @@ std::optional<UnitType> Simulation::cargo_aircraft_type(FactionId faction) const
 EntityId Simulation::launch_cargo_aircraft(FactionId faction, Fixed x, Fixed y) {
     const auto cargo = cargo_aircraft_type(faction);
     if (!cargo) return INVALID_ENTITY;
-    const int spawned = create_unit_with_type(pathfinding_.west_centre() - pathfinding_.cell_extent(), y, *cargo, faction);
+    const int spawned = create_unit_with_type(grids_.ground.west_centre() - grids_.ground.cell_extent(), y, *cargo, faction);
     if (spawned < 0) return INVALID_ENTITY;
     const auto transport = static_cast<EntityId>(spawned);
     if (auto* aircraft = component_manager_.get_component<Aircraft>(transport)) {
@@ -1133,8 +1133,8 @@ bool Simulation::order_paradrop(FactionId faction, UnitType type, Fixed drop_x, 
     force.launch_tick = tick_ + schedule.launch;
     force.drop_x = drop_x;
     force.drop_y = drop_y;
-    force.drop_sequence = paradrop_sequence_++;
-    inbound_forces_.push_back(force);
+    force.drop_sequence = transport_.paradrop_sequence++;
+    transport_.inbound.push_back(force);
     return true;
 }
 
@@ -1153,13 +1153,13 @@ size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Fixe
 }
 
 void Simulation::deliver_inbound_forces() {
-    if (inbound_forces_.empty()) return;
+    if (transport_.inbound.empty()) return;
     std::array<int, FACTION_COUNT> landed{};
-    for (size_t index = 0; index < inbound_forces_.size();) {
-        const auto force = inbound_forces_[index];
+    for (size_t index = 0; index < transport_.inbound.size();) {
+        const auto force = transport_.inbound[index];
         Fixed site_x, site_y;
         if (force.airdrop && !force.released) {
-            auto& flight = inbound_forces_[index];
+            auto& flight = transport_.inbound[index];
             if (flight.transport == INVALID_ENTITY) {
                 // Ready: the aircraft takes off from beyond the west map edge.
                 if (tick_ >= flight.launch_tick)
@@ -1169,8 +1169,8 @@ void Simulation::deliver_inbound_forces() {
             }
             const auto* position = component_manager_.get_component<Position>(flight.transport);
             if (!position || get_unit_is_dead(flight.transport)) {
-                ++paradrops_lost_[static_cast<size_t>(flight.faction)];
-                inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
+                ++transport_.paradrops_lost[static_cast<size_t>(flight.faction)];
+                transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
                 continue;
             }
             const auto distance = legacy::Single::from_fixed(motion::length(
@@ -1198,13 +1198,13 @@ void Simulation::deliver_inbound_forces() {
             }
             // The stick jumps together. A unit the cap or the ground refuses
             // stays in the air with the rest until there is room.
-            auto& drop = inbound_forces_[index];
+            auto& drop = transport_.inbound[index];
             while (drop.count > 0 && unit_count(drop.faction) < unit_cap_per_player() && land_paradrop(drop)) {
                 ++drop.dropped;
                 --drop.count;
             }
             if (drop.count <= 0) {
-                inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
+                transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
             } else {
                 ++index;
             }
@@ -1226,12 +1226,12 @@ void Simulation::deliver_inbound_forces() {
                 launched = create_unit_with_type(port->berth_x + mow::sim::cos(bearing) * reach,
                     port->berth_y + mow::sim::sin(bearing) * reach, force.type, force.faction) >= 0;
             }
-            if (launched) inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
+            if (launched) transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
             else ++index;
             continue;
         }
         if (force.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) {
-            auto& voyage = inbound_forces_[index];
+            auto& voyage = transport_.inbound[index];
             const Port* port = port_network_.port(voyage.port_id);
             const auto same_voyage = [&](const InboundForce& other) {
                 return other.route_mode == static_cast<uint8_t>(GroundTransport::SEA) && !other.naval_build &&
@@ -1246,8 +1246,8 @@ void Simulation::deliver_inbound_forces() {
                         voyage.transport = ship;
                         int carried = 1;
                         const uint32_t window = tick_ + balance_rules().transport.convoy_window_ticks;
-                        for (size_t other = 0; other < inbound_forces_.size() && carried < balance_rules().transport.ship_capacity; ++other) {
-                            auto& candidate = inbound_forces_[other];
+                        for (size_t other = 0; other < transport_.inbound.size() && carried < balance_rules().transport.ship_capacity; ++other) {
+                            auto& candidate = transport_.inbound[other];
                             if (other == index || !same_voyage(candidate) || candidate.transport != INVALID_ENTITY ||
                                 candidate.launch_tick > window) continue;
                             candidate.transport = ship;
@@ -1262,8 +1262,8 @@ void Simulation::deliver_inbound_forces() {
             const auto* position = component_manager_.get_component<Position>(ship);
             if (!position || get_unit_is_dead(ship)) {
                 // The ship is lost with everything aboard; it counts as one loss.
-                ++ships_lost_[static_cast<size_t>(voyage.faction)];
-                std::erase_if(inbound_forces_, [ship](const InboundForce& other) { return other.transport == ship; });
+                ++transport_.ships_lost[static_cast<size_t>(voyage.faction)];
+                std::erase_if(transport_.inbound, [ship](const InboundForce& other) { return other.transport == ship; });
                 index = 0;
                 continue;
             }
@@ -1282,15 +1282,15 @@ void Simulation::deliver_inbound_forces() {
             // A ship waits at the berth until its side holds the port and there is room.
             if (distance <= berth_reach && port->owner == static_cast<int>(voyage.faction) && !port->destroyed) {
                 bool all_ashore = true;
-                const size_t aboard_before = inbound_forces_.size();
-                for (size_t aboard = 0; aboard < inbound_forces_.size();) {
-                    if (inbound_forces_[aboard].transport != ship) {
+                const size_t aboard_before = transport_.inbound.size();
+                for (size_t aboard = 0; aboard < transport_.inbound.size();) {
+                    if (transport_.inbound[aboard].transport != ship) {
                         ++aboard;
                         continue;
                     }
-                    const InboundForce cargo = inbound_forces_[aboard];
+                    const InboundForce cargo = transport_.inbound[aboard];
                     if (unit_count(cargo.faction) < unit_cap_per_player() && unload_at_port(cargo, *port)) {
-                        inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(aboard));
+                        transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(aboard));
                     } else {
                         all_ashore = false;
                         ++aboard;
@@ -1299,7 +1299,7 @@ void Simulation::deliver_inbound_forces() {
                 if (all_ashore) destroy_unit(ship);
                 // The list changed if anything came ashore: start the pass again.
                 // Otherwise the ship is waiting for room, and the pass moves on.
-                if (inbound_forces_.size() != aboard_before) index = 0;
+                if (transport_.inbound.size() != aboard_before) index = 0;
                 else ++index;
                 continue;
             }
@@ -1337,7 +1337,7 @@ void Simulation::deliver_inbound_forces() {
             }
         }
         if (landed_ok) {
-            inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
+            transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
         } else {
             --landed[static_cast<size_t>(force.faction)];
             ++index;
@@ -1365,7 +1365,7 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         const Fixed x = force.drop_x + mow::sim::cos(bearing) * reach;
         const Fixed y = force.drop_y + mow::sim::sin(bearing) * reach;
         if (!is_land_position(x, y) ||
-            !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) continue;
+            !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y))) continue;
         if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
     }
     return create_unit_with_type(force.drop_x, force.drop_y, force.type, force.faction) >= 0;
@@ -1399,11 +1399,11 @@ void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType un
 void Simulation::harvest_resource(EntityId entity, Fixed at_x, Fixed at_y) {
     if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         // A depot changes hands when a unit reaches it, not when one is ordered to.
-        std::erase_if(fuel_captures_, [entity](const FuelCapture& capture) { return capture.unit == entity; });
-        std::erase_if(site_captures_, [entity](const SiteCapture& capture) { return capture.unit == entity; });
+        std::erase_if(fuel_.captures, [entity](const FuelCapture& capture) { return capture.unit == entity; });
+        std::erase_if(sites_.captures, [entity](const SiteCapture& capture) { return capture.unit == entity; });
         if (component_manager_.get_component<Faction>(entity)) {
             const auto& node = production_manager_.resource_nodes().at(depot);
-            fuel_captures_.push_back({entity, depot});
+            fuel_.captures.push_back({entity, depot});
             move_unit(entity, node.x, node.y);
         }
         return;
@@ -1417,16 +1417,16 @@ void Simulation::harvest_resource(EntityId entity, Fixed at_x, Fixed at_y) {
     if (production_manager_.extractors().find(extractor_id) == production_manager_.extractors().end()) return;
     // A field facility is a territorial objective. It changes hands when the
     // unit reaches it (update_site_captures), and a redirected unit gives up.
-    std::erase_if(fuel_captures_, [entity](const FuelCapture& capture) { return capture.unit == entity; });
-    std::erase_if(site_captures_, [entity](const SiteCapture& capture) { return capture.unit == entity; });
-    site_captures_.push_back({entity, node_id, extractor_id});
+    std::erase_if(fuel_.captures, [entity](const FuelCapture& capture) { return capture.unit == entity; });
+    std::erase_if(sites_.captures, [entity](const SiteCapture& capture) { return capture.unit == entity; });
+    sites_.captures.push_back({entity, node_id, extractor_id});
     move_unit(entity, at_x, at_y);
 }
 
 // Claiming a site reroutes its single shared Materials output to the
 // claimant's command storage.
 void Simulation::update_site_captures() {
-    std::erase_if(site_captures_, [this](const SiteCapture& capture) {
+    std::erase_if(sites_.captures, [this](const SiteCapture& capture) {
         const auto node = production_manager_.resource_nodes().find(capture.node);
         const auto extractor = production_manager_.extractors().find(capture.extractor);
         const auto* position = component_manager_.get_component<Position>(capture.unit);
@@ -1458,7 +1458,7 @@ std::vector<MaterialSiteStatus> Simulation::material_sites() const {
                 if (production_manager_.faction_line(static_cast<FactionId>(faction)) == extractor.storage_id) status.owner = static_cast<int>(faction);
             }
         }
-        for (const auto& capture : site_captures_) {
+        for (const auto& capture : sites_.captures) {
             const auto* faction = component_manager_.get_component<Faction>(capture.unit);
             if (capture.node != id || !faction) continue;
             status.capturing = true;
@@ -1510,7 +1510,7 @@ bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
     const auto* position = component_manager_.get_component<Position>(target);
     const auto* hp = component_manager_.get_component<Health>(target);
     if (!position || !hp || hp->is_dead || hp->current <= Amount::zero()) return false;
-    if (vision_active_) return is_watched(faction, target, position->x, position->y);
+    if (sight_.active) return is_watched(faction, target, position->x, position->y);
     return is_position_visible_to(faction, position->x, position->y);
 }
 
@@ -1531,7 +1531,7 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x,
         
         const Fixed dx = position->x - from_x, dy = position->y - from_y;
         if (motion::squared_less(dx, dy, best_x, best_y) &&
-            (!vision_active_ || is_watched(faction, enemy, position->x, position->y))) {
+            (!sight_.active || is_watched(faction, enemy, position->x, position->y))) {
             best_x = dx;
             best_y = dy;
             nearest = enemy;
@@ -1541,12 +1541,12 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x,
 }
 
 bool Simulation::is_position_visible_to(FactionId faction, Fixed x, Fixed y) const {
-    if (vision_active_) return can_see(faction, x, y);
+    if (sight_.active) return can_see(faction, x, y);
     // Whether (x, y) lies within `reach` of a point.
     const auto reaches = [at_x = x, at_y = y](Fixed from_x, Fixed from_y, Fixed reach) {
         return motion::within(from_x - at_x, from_y - at_y, reach);
     };
-    for (const auto& source : vision_sources_) {
+    for (const auto& source : sight_.sources) {
         if (source.faction == faction && reaches(source.x, source.y, source.radius)) return true;
     }
     // Whether a unit that is alive looks far enough to see the spot. Legacy untyped benchmark
@@ -1560,10 +1560,10 @@ bool Simulation::is_position_visible_to(FactionId faction, Fixed x, Fixed y) con
         const Fixed range = sensor ? sensor->view_range : (weapon ? weapon->range : Fixed::zero());
         return range > Fixed::zero() && reaches(origin->x, origin->y, range);
     };
-    if (combat_observers_active_) {
+    if (observers_.active) {
         const size_t index = static_cast<size_t>(faction);
-        if (index >= combat_observers_.size()) return false;
-        for (const auto observer : combat_observers_[index]) {
+        if (index >= observers_.by_side.size()) return false;
+        for (const auto observer : observers_.by_side[index]) {
             if (looks_this_far(observer)) return true;
         }
         return false;
@@ -2016,7 +2016,7 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     if (build.build_type >= 100) {
         // Stand just past the structure's clearance, on the side the engineer comes from.
         const StructureSiteRules rules = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
-        const Fixed cell = pathfinding_.cell_extent();
+        const Fixed cell = grids_.ground.cell_extent();
         const Fixed clearance = cell + cell / Fixed::from_int(2);
         const Fixed half_x = rules.footprint_x / Fixed::from_int(2) + clearance;
         const Fixed half_y = rules.footprint_y / Fixed::from_int(2) + clearance;
@@ -2047,7 +2047,7 @@ bool Simulation::overlaps_builds(const std::deque<PendingBuild>& waiting, uint8_
     const Fixed two = Fixed::from_int(2);
     const StructureSiteRules rules = structure_site_rules(structure_type);
     // The same clearance a claimed site keeps (site_claimed).
-    const Fixed margin = pathfinding_.cell_extent() - slack;
+    const Fixed margin = grids_.ground.cell_extent() - slack;
     for (const PendingBuild& build : waiting) {
         if (build.build_type < 100) continue;
         const StructureSiteRules other = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
@@ -2214,7 +2214,7 @@ size_t Simulation::issue_install_commands(const std::vector<EntityId>& ids, Fact
 }
 
 void Simulation::refresh_contact_grid() {
-    contact_grid_.fill(0);
+    contacts_.cells.fill(0);
     for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto* faction = component_manager_.get_component<Faction>(entity);
@@ -2225,7 +2225,7 @@ void Simulation::refresh_contact_grid() {
                                             (movement::kContactGridCells - 1));
         const int cell_y = static_cast<int>(motion::grid_cell(position->y, cell_metres) &
                                             (movement::kContactGridCells - 1));
-        contact_grid_[static_cast<size_t>(cell_y * movement::kContactGridCells + cell_x)] |= static_cast<uint8_t>(1u << static_cast<int>(faction->faction_id));
+        contacts_.cells[static_cast<size_t>(cell_y * movement::kContactGridCells + cell_x)] |= static_cast<uint8_t>(1u << static_cast<int>(faction->faction_id));
     }
 }
 
@@ -2238,7 +2238,7 @@ bool Simulation::near_enemy(Fixed x, Fixed y, FactionId faction) const {
         for (int column = cell_x - 2; column <= cell_x + 2; ++column) {
             const int index = (row & (movement::kContactGridCells - 1)) * movement::kContactGridCells +
                 (column & (movement::kContactGridCells - 1));
-            if (contact_grid_[static_cast<size_t>(index)] & ~own) return true;
+            if (contacts_.cells[static_cast<size_t>(index)] & ~own) return true;
         }
     }
     return false;
@@ -2258,7 +2258,7 @@ void Simulation::update_player_intelligence() {
 }
 
 void Simulation::refresh_vision_when_due() {
-    if (vision_active_ && tick_ % balance_rules().sight.refresh_ticks == 0) refresh_vision();
+    if (sight_.active && tick_ % balance_rules().sight.refresh_ticks == 0) refresh_vision();
 }
 
 void Simulation::prediction_phase() {
@@ -2267,8 +2267,8 @@ void Simulation::prediction_phase() {
     // Each side's fuel store and each ground unit type's burn, looked up once a tick.
     std::array<Storage*, FACTION_COUNT> fuel_stores{};
     std::array<Amount, 256> burn_per_meter{};
-    if (ground_fuel_burn_) {
-        fuel_starved_.fill(0);
+    if (fuel_.ground_burn) {
+        fuel_.starved.fill(0);
         for (size_t index = 0; index < FACTION_COUNT; ++index) {
             const auto store = production_manager_.storages().find(production_manager_.faction_storage(static_cast<FactionId>(index)));
             if (store != production_manager_.storages().end()) fuel_stores[index] = &store->second;
@@ -2484,7 +2484,7 @@ void Simulation::prediction_phase() {
         // rounding sea deliveries and fuel by sea end on other ticks.
         pos->x = legacy::held(pos->x + motion::per_tick(vel->x));
         pos->y = legacy::held(pos->y + motion::per_tick(vel->y));
-        if (ground_fuel_burn_ && !aircraft && !vessel) {
+        if (fuel_.ground_burn && !aircraft && !vessel) {
             const Fixed driven = motion::length(pos->x - previous_x, pos->y - previous_y);
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
             const auto* owner = component_manager_.get_component<Faction>(entity_id);
@@ -2503,7 +2503,7 @@ void Simulation::prediction_phase() {
                     pos->y = previous_y;
                     vel->x = vel->y = Fixed::zero();
                     if (auto* steering = component_manager_.get_component<GroundSteering>(entity_id)) steering->current_speed = Fixed::zero();
-                    ++fuel_starved_[side];
+                    ++fuel_.starved[side];
                 }
             }
         }
@@ -2672,7 +2672,7 @@ void Simulation::separate_ground_units() {
         }
     };
     const auto walkable = [this](Fixed fx, Fixed fy) {
-        return pathfinding_.is_walkable(pathfinding_.to_grid_x(fx), pathfinding_.to_grid_y(fy)) && is_land_position(fx, fy);
+        return grids_.ground.is_walkable(grids_.ground.to_grid_x(fx), grids_.ground.to_grid_y(fy)) && is_land_position(fx, fy);
     };
     // Whether a hull of this radius fits at a point: no other hull, nor spot
     // someone is driving to, within `slack` times contact. Returning home asks
@@ -2956,7 +2956,7 @@ void Simulation::separate_ground_units() {
         // Never push a unit from open ground into a blocked or water cell;
         // slide along the obstacle when one axis is still open.
         const auto open = [this](Fixed x, Fixed y) {
-            return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
+            return grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y));
         };
         const Fixed x = body.pos->x, y = body.pos->y;
         const Fixed pushed_x = x + px, pushed_y = y + py;
@@ -2986,14 +2986,14 @@ void Simulation::record_combat_event(CombatEventKind kind, EntityId entity, Fixe
         // for that side, especially in unconfigured benchmark matches where
         // the fallback sight test scans live sensors.
         if (owner->faction_id == viewer ||
-            (vision_active_ ? is_watched(viewer, entity, position->x, position->y)
+            (sight_.active ? is_watched(viewer, entity, position->x, position->y)
                             : is_position_visible_to(viewer, position->x, position->y))) {
             audience |= uint8_t(1u << index);
-            sequences[index] = ++combat_event_viewer_sequences_[index];
+            sequences[index] = ++events_.combat_viewer_sequences[index];
         }
     }
-    if (combat_events_.size() == MAX_COMBAT_EVENTS) combat_events_.pop_front();
-    combat_events_.push_back({++combat_event_sequence_, tick_, kind, entity,
+    if (events_.combat.size() == MAX_COMBAT_EVENTS) events_.combat.pop_front();
+    events_.combat.push_back({++events_.combat_sequence, tick_, kind, entity,
         data ? data->unit_type : -1, static_cast<int>(owner->faction_id),
         position->x, position->y, vx, vy, is_airborne(entity), audience, sequences});
 }
@@ -3002,7 +3002,7 @@ std::vector<CombatPresentationEvent> Simulation::combat_events_after(uint64_t cu
     std::vector<CombatPresentationEvent> result;
     const auto faction = static_cast<unsigned>(viewer);
     if (faction >= FACTION_COUNT) return result;
-    for (const auto& event : combat_events_) {
+    for (const auto& event : events_.combat) {
         if (event.viewer_sequences[faction] > cursor && (event.audience & (1u << faction))) {
             auto visible = event;
             visible.sequence = event.viewer_sequences[faction];
@@ -3016,8 +3016,8 @@ void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Fix
                                     int count, EntityId subject) {
     const auto index = static_cast<size_t>(listener);
     if (index >= FACTION_COUNT) return;
-    RadioEvent event{++radio_event_sequences_[index], tick_, kind, listener, x, y};
-    for (const EntityId post : {match_player_post_, match_enemy_post_}) {
+    RadioEvent event{++events_.radio_sequences[index], tick_, kind, listener, x, y};
+    for (const EntityId post : {match_.player_post, match_.enemy_post}) {
         const auto* owner = component_manager_.get_component<Faction>(post);
         const auto* position = component_manager_.get_component<Position>(post);
         if (!owner || !position || owner->faction_id != listener) continue;
@@ -3027,7 +3027,7 @@ void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Fix
     }
     event.count = count;
     event.subject = subject;
-    auto& events = radio_events_[index];
+    auto& events = events_.radio[index];
     if (events.size() == MAX_RADIO_EVENTS) events.pop_front();
     events.push_back(event);
 }
@@ -3036,7 +3036,7 @@ std::vector<RadioEvent> Simulation::radio_events_after(uint64_t cursor, FactionI
     std::vector<RadioEvent> result;
     const auto index = static_cast<size_t>(listener);
     if (index >= FACTION_COUNT) return result;
-    for (const auto& event : radio_events_[index]) {
+    for (const auto& event : events_.radio[index]) {
         if (event.sequence > cursor) result.push_back(event);
     }
     return result;
@@ -3060,7 +3060,7 @@ void Simulation::update_air_threat_reports() {
         }
     }
     for (size_t side = 0; side < FACTION_COUNT; ++side) {
-        auto& threat = air_threats_[side];
+        auto& threat = events_.air_threats[side];
         if (counts[side] > 0) {
             if (!threat.active) {
                 record_radio_event(RadioEventKind::AIR_HOSTILE_INBOUND, static_cast<FactionId>(side),
@@ -3076,8 +3076,8 @@ void Simulation::update_air_threat_reports() {
 }
 
 void Simulation::combat_phase() {
-    if (!vision_active_) {
-        for (auto& observers : combat_observers_) observers.clear();
+    if (!sight_.active) {
+        for (auto& observers : observers_.by_side) observers.clear();
         for (const auto id : entity_manager_.get_entities()) {
             const auto* owner = component_manager_.get_component<Faction>(id);
             const auto* health = component_manager_.get_component<Health>(id);
@@ -3087,12 +3087,12 @@ void Simulation::combat_phase() {
             if (!owner || !health || health->is_dead || health->current <= Amount::zero() || !position ||
                 (!sensor && !weapon)) continue;
             const size_t index = static_cast<size_t>(owner->faction_id);
-            if (index < combat_observers_.size()) combat_observers_[index].push_back(id);
+            if (index < observers_.by_side.size()) observers_.by_side[index].push_back(id);
         }
-        combat_observers_active_ = true;
+        observers_.active = true;
     }
     combat_manager_.update(spatial_grid_, component_manager_);
-    combat_observers_active_ = false;
+    observers_.active = false;
     const auto entities = entity_manager_.get_entities();
     for (auto id : entities) {
         const auto* health = component_manager_.get_component<Health>(id);
@@ -3123,7 +3123,7 @@ void Simulation::logistics_phase() {
         logistics_manager_.queue_aircraft_for_landing(id,plane->target_base);
     }
     logistics_manager_.update_all();
-    logistics_manager_.batch_safe_return_check(aircraft, pathfinding_);
+    logistics_manager_.batch_safe_return_check(aircraft, grids_.ground);
     for (auto id : aircraft) {
         auto* plane = component_manager_.get_component<Aircraft>(id);
         auto* position = component_manager_.get_component<Position>(id);
@@ -3152,7 +3152,7 @@ void Simulation::economy_phase() {
          // An inbound delivery was paid for, so production must leave it a slot.
          const int reserved = (reinforcement_delivery_.state() == ReinforcementDeliveryState::INCOMING &&
              reinforcement_delivery_.owner() == faction ? 1 : 0) + inbound_unit_count(faction);
-         production_manager_.set_unit_slots(faction, unit_cap_per_player() - unit_counts_[index] - reserved);
+         production_manager_.set_unit_slots(faction, unit_cap_per_player() - roster_.counts[index] - reserved);
      }
      production_manager_.update_all();
      requisition_manager_.update(production_manager_, *this);
@@ -3163,7 +3163,7 @@ void Simulation::economy_phase() {
     for (size_t index = 0; index < completed.size(); ++index) {
         const auto& comp = completed[index];
         if (comp.is_structure && comp.structure_type == EARTHWORKS_JOB) {
-            for (const auto& claim : site_claims_) {
+            for (const auto& claim : sites_.claims) {
                 if (claim.x == comp.x && claim.y == comp.y) {
                     terrain_.flatten_rect(claim.x, claim.y, claim.half_x, claim.half_y, claim.pad_height);
                     break;
@@ -3178,9 +3178,9 @@ void Simulation::economy_phase() {
 			constexpr Fixed kUnknownHalf = Fixed::from_int(30);
 			const Fixed half_width = rules.footprint_x > Fixed::zero() ? rules.footprint_x / Fixed::from_int(2) : kUnknownHalf;
 			const Fixed half_height = rules.footprint_y > Fixed::zero() ? rules.footprint_y / Fixed::from_int(2) : kUnknownHalf;
-			pathfinding_.block_world_rectangle(comp.x, comp.y, half_width, half_height);
+			grids_.ground.block_world_rectangle(comp.x, comp.y, half_width, half_height);
 			evict_ground_units(comp.x, comp.y, half_width, half_height);
-			vision_sources_.push_back({comp.faction_id, comp.x, comp.y,
+			sight_.sources.push_back({comp.faction_id, comp.x, comp.y,
 			                           structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
 			if (power_grid_.active())
 				power_grid_.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
@@ -3197,7 +3197,7 @@ void Simulation::economy_phase() {
         const bool naval_unit = proto != get_unit_prototypes().end() && proto->second.is_naval;
         Fixed spawn_x = comp.x;
         Fixed spawn_y = comp.y;
-        if (theater_water_rules_enabled_ && !arriving_aircraft && !naval_unit && !is_land_position(spawn_x, spawn_y)) {
+        if (theater_.water_rules && !arriving_aircraft && !naval_unit && !is_land_position(spawn_x, spawn_y)) {
             const auto line_id = production_manager_.faction_line(comp.faction_id);
             const auto line_it = production_manager_.production_lines().find(line_id);
             if (line_it != production_manager_.production_lines().end()) {
@@ -3208,7 +3208,7 @@ void Simulation::economy_phase() {
                 }
             }
         }
-        const Fixed rally_x = arriving_aircraft ? pathfinding_.west_centre() - pathfinding_.cell_extent()
+        const Fixed rally_x = arriving_aircraft ? grids_.ground.west_centre() - grids_.ground.cell_extent()
             : naval_unit ? spawn_x : spawn_x + Fixed::from_int(5 + static_cast<std::int64_t>(index) * 3);
         // Arriving winged aircraft enter well north/south of their runway,
         // already flying east. Recon flights retain their existing ingress.
@@ -3240,9 +3240,9 @@ void Simulation::economy_phase() {
             }
             const bool flight_plan = proto->second.recon_loiter_ticks > 0;
             Fixed destination_x = flight_plan
-                ? mow::sim::clamp(comp.x, pathfinding_.west_centre(), pathfinding_.east_centre()) : comp.x;
+                ? mow::sim::clamp(comp.x, grids_.ground.west_centre(), grids_.ground.east_centre()) : comp.x;
             Fixed destination_y = flight_plan
-                ? mow::sim::clamp(comp.y, pathfinding_.north_centre(), pathfinding_.south_centre()) : comp.y;
+                ? mow::sim::clamp(comp.y, grids_.ground.north_centre(), grids_.ground.south_centre()) : comp.y;
             if (!flight_plan) {
                 // A ferried aircraft flies to its own airfield and lands there. update_ferry_flights
                 // compares FerryFlight's airfield for equality, so both take the territory's
@@ -3322,8 +3322,8 @@ void Simulation::update_reinforcements() {
         const Fixed egress = balance_rules().reinforcement.deploy_egress;
         const Fixed deploy_x = reinforcement_delivery_.selected_x();
         Fixed deploy_y = reinforcement_delivery_.selected_y() + egress;
-        if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(deploy_x),
-                                      pathfinding_.to_grid_y(deploy_y))) {
+        if (!grids_.ground.is_walkable(grids_.ground.to_grid_x(deploy_x),
+                                      grids_.ground.to_grid_y(deploy_y))) {
             deploy_y = reinforcement_delivery_.selected_y() - egress;
         }
         create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
@@ -3331,18 +3331,18 @@ void Simulation::update_reinforcements() {
 }
 
 void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
-    match_player_post_ = player_post;
-    match_enemy_post_ = enemy_post;
-    match_result_ = -1;
-    match_victory_reason_ = 0;
-    key_site_victory_sites_.clear();
-    key_sites_required_ = 0;
-    key_site_hold_ticks_required_ = 0;
-    key_sites_held_.fill(0);
-    key_site_hold_ticks_.fill(0);
-    if (const auto* owner = component_manager_.get_component<Faction>(player_post)) match_player_faction_ = owner->faction_id;
-    if (const auto* owner = component_manager_.get_component<Faction>(enemy_post)) match_enemy_faction_ = owner->faction_id;
-    match_start_tick_ = tick_;
+    match_.player_post = player_post;
+    match_.enemy_post = enemy_post;
+    match_.result = -1;
+    match_.victory_reason = 0;
+    match_.key_sites.clear();
+    match_.key_sites_required = 0;
+    match_.key_site_hold_ticks_required = 0;
+    match_.key_sites_held.fill(0);
+    match_.key_site_hold_ticks.fill(0);
+    if (const auto* owner = component_manager_.get_component<Faction>(player_post)) match_.player_faction = owner->faction_id;
+    if (const auto* owner = component_manager_.get_component<Faction>(enemy_post)) match_.enemy_faction = owner->faction_id;
+    match_.start_tick = tick_;
     match_record_.begin(tick_, Fixed::from_int(command_position_scale_));
     match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
     match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
@@ -3351,31 +3351,31 @@ void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     for (const EntityId post : {player_post, enemy_post}) {
         const auto* position = component_manager_.get_component<Position>(post);
         const auto* faction = component_manager_.get_component<Faction>(post);
-        if (position && faction) vision_sources_.push_back({faction->faction_id, position->x, position->y,
+        if (position && faction) sight_.sources.push_back({faction->faction_id, position->x, position->y,
                                                             balance_rules().structures.observers.command_post_view_range, balance_rules().structures.observers.command_post_eye_height});
     }
     configure_sight_grids();
     sample_sight_terrain();
-    vision_active_ = true;
+    sight_.active = true;
     combat_manager_.set_sight_check([this](FactionId faction, EntityId target) { return is_visible_to(faction, target); });
     refresh_vision();
 }
 
 bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, int required, uint32_t hold_ticks) {
-    if (match_player_post_ == INVALID_ENTITY || match_result_ != -1 || sites.empty() ||
+    if (match_.player_post == INVALID_ENTITY || match_.result != -1 || sites.empty() ||
         required <= 0 || required > static_cast<int>(sites.size()) || hold_ticks == 0 ||
-        match_player_faction_ == match_enemy_faction_) return false;
+        match_.player_faction == match_.enemy_faction) return false;
     std::vector<EntityId> unique = sites;
     std::sort(unique.begin(), unique.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(unique.begin(), unique.end()) != unique.end()) return false;
     for (const auto id : unique) {
         if (!production_manager_.resource_nodes().contains(id)) return false;
     }
-    key_site_victory_sites_ = std::move(unique);
-    key_sites_required_ = required;
-    key_site_hold_ticks_required_ = hold_ticks;
-    key_sites_held_.fill(0);
-    key_site_hold_ticks_.fill(0);
+    match_.key_sites = std::move(unique);
+    match_.key_sites_required = required;
+    match_.key_site_hold_ticks_required = hold_ticks;
+    match_.key_sites_held.fill(0);
+    match_.key_site_hold_ticks.fill(0);
     match_record_.set_info("key_site_victory", std::to_string(required) + "/" +
         std::to_string(sites.size()) + " for " + std::to_string(hold_ticks) + " ticks");
     return true;
@@ -3383,19 +3383,19 @@ bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, 
 
 void Simulation::configure_sight_grids() {
     // (A theatre that was never sized is sight-mapped at 40 km.)
-    const Fixed width = world_width_ > Fixed::zero() ? world_width_ : Fixed::from_int(40000);
-    const Fixed height = world_height_ > Fixed::zero() ? world_height_ : Fixed::from_int(40000);
-    vision_map_.configure(width, height);
-    intel_map_.configure(width, height);
+    const Fixed width = theater_.width > Fixed::zero() ? theater_.width : Fixed::from_int(40000);
+    const Fixed height = theater_.height > Fixed::zero() ? theater_.height : Fixed::from_int(40000);
+    sight_.vision.configure(width, height);
+    sight_.intel.configure(width, height);
 }
 
 void Simulation::sample_sight_terrain() {
     // KEPT AT SINGLE PRECISION: the sight grids hold each height as a float did, which rounds the
     // last places of ground above 256 m. What is lit over real ground is pinned, and turns on it.
     const auto at = [this](Fixed x, Fixed y) { return transport::single_rounded(terrain_.height_at(x, y)); };
-    vision_map_.sample_terrain(at);
-    intel_map_.sample_terrain(at);
-    vision_terrain_revision_ = terrain_.revision();
+    sight_.vision.sample_terrain(at);
+    sight_.intel.sample_terrain(at);
+    sight_.terrain_revision = terrain_.revision();
 }
 
 bool Simulation::is_airborne(EntityId entity) const {
@@ -3429,7 +3429,7 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
 
 void Simulation::update_recon_flights() {
     const AirRules& air = balance_rules().air;
-    const Fixed map_edge = pathfinding_.west_centre();
+    const Fixed map_edge = grids_.ground.west_centre();
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.recon_flights) {
         const auto* position = component_manager_.get_component<Position>(plane);
@@ -3438,7 +3438,7 @@ void Simulation::update_recon_flights() {
             continue;
         }
         if (flight.leaving) {
-            if (position->x <= map_edge + pathfinding_.cell_extent()) {
+            if (position->x <= map_edge + grids_.ground.cell_extent()) {
                 destroy_unit(plane);
                 finished.push_back(plane);
             }
@@ -3546,7 +3546,7 @@ void Simulation::update_air_discipline() {
 
 void Simulation::update_ferry_flights() {
     std::vector<EntityId> departed;
-    const Fixed map_edge = pathfinding_.west_centre();
+    const Fixed map_edge = grids_.ground.west_centre();
     std::vector<EntityId> finished;
     for (auto& [plane, flight] : orders_.ferry_flights) {
         auto* position = component_manager_.get_component<Position>(plane);
@@ -3628,7 +3628,7 @@ void Simulation::update_ferry_flights() {
         if (!have_airfield) {
             // No airfield to land on: keep flying out of the theatre rather than loiter.
             flight.leaving = true;
-            if (position->x <= map_edge + pathfinding_.cell_extent()) {
+            if (position->x <= map_edge + grids_.ground.cell_extent()) {
                 departed.push_back(plane);
                 finished.push_back(plane);
             } else if (orders_.move_targets.find(plane) == orders_.move_targets.end()) {
@@ -3686,7 +3686,7 @@ void Simulation::update_ferry_flights() {
 }
 
 void Simulation::update_sightings(FactionId faction) {
-    auto& log = sightings_[static_cast<size_t>(faction)];
+    auto& log = sight_.sightings[static_cast<size_t>(faction)];
     for (auto& [id, sighting] : log) {
         (void)id;
         sighting.in_view = false;
@@ -3696,7 +3696,7 @@ void Simulation::update_sightings(FactionId faction) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto* data = component_manager_.get_component<UnitData>(entity);
         // Command posts carry generic unit data, but a found one stays found.
-        const bool mobile = data && data->speed > Fixed::zero() && entity != match_player_post_ && entity != match_enemy_post_;
+        const bool mobile = data && data->speed > Fixed::zero() && entity != match_.player_post && entity != match_.enemy_post;
         log[entity] = {position->x, position->y, data ? data->unit_type : -1, tick_, mobile, true};
     }
     for (auto it = log.begin(); it != log.end();) {
@@ -3710,10 +3710,10 @@ void Simulation::update_sightings(FactionId faction) {
 }
 
 void Simulation::refresh_vision() {
-    if (vision_terrain_revision_ != terrain_.revision()) sample_sight_terrain();
-    vision_map_.clear();
-    intel_map_.clear();
-    for (const auto& source : vision_sources_) vision_map_.reveal(source.faction, source.x, source.y, source.radius, source.eye_height);
+    if (sight_.terrain_revision != terrain_.revision()) sample_sight_terrain();
+    sight_.vision.clear();
+    sight_.intel.clear();
+    for (const auto& source : sight_.sources) sight_.vision.reveal(source.faction, source.x, source.y, source.radius, source.eye_height);
     for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
         const auto* sensor = component_manager_.get_component<UnitData>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
@@ -3721,19 +3721,19 @@ void Simulation::refresh_vision() {
             (health && (health->is_dead || health->current <= Amount::zero()))) continue;
         const auto* position = component_manager_.get_component<Position>(entity);
         const Fixed at_x = position->x, at_y = position->y;
-        intel_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id,
+        sight_.intel.reveal(component_manager_.get_component<Faction>(entity)->faction_id,
                           at_x, at_y, sensor->intel_range,
                           is_airborne(entity) ? balance_rules().structures.observers.aircraft_eye_height : balance_rules().structures.observers.ground_eye_height);
-        vision_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id, at_x, at_y, sensor->view_range,
+        sight_.vision.reveal(component_manager_.get_component<Faction>(entity)->faction_id, at_x, at_y, sensor->view_range,
                            is_airborne(entity) ? balance_rules().structures.observers.aircraft_eye_height : balance_rules().structures.observers.ground_eye_height);
     }
-    for (const EntityId post : {match_player_post_, match_enemy_post_}) {
+    for (const EntityId post : {match_.player_post, match_.enemy_post}) {
         const auto* faction = component_manager_.get_component<Faction>(post);
         if (faction) update_sightings(faction->faction_id);
     }
     // Radar grants current anonymous contacts, not identity, sight or a lock.
-    for (size_t side = 0; side < radar_contacts_.size(); ++side) {
-        auto& contacts = radar_contacts_[side];
+    for (size_t side = 0; side < sight_.radar_contacts.size(); ++side) {
+        auto& contacts = sight_.radar_contacts[side];
         contacts.clear();
         std::set<std::pair<int, int>> cells;
         const auto faction = static_cast<FactionId>(side);
@@ -3743,15 +3743,15 @@ void Simulation::refresh_vision() {
             if (!owner || !position || owner->faction_id == faction || get_unit_is_dead(entity) ||
                 is_watched(faction, entity, position->x, position->y)) continue;
             const Fixed at_x = position->x, at_y = position->y;
-            const bool detected = is_airborne(entity) ? intel_map_.visible_in_sky(faction, at_x, at_y)
-                                                      : intel_map_.visible(faction, at_x, at_y);
+            const bool detected = is_airborne(entity) ? sight_.intel.visible_in_sky(faction, at_x, at_y)
+                                                      : sight_.intel.visible(faction, at_x, at_y);
             if (detected) cells.emplace(static_cast<int>(motion::grid_cell(position->x, VisionMap::kCellSize)),
                                         static_cast<int>(motion::grid_cell(position->y, VisionMap::kCellSize)));
         }
         for (const auto& [x,y] : cells) contacts.push_back({Fixed::from_int(x * 100 + 50), Fixed::from_int(y * 100 + 50)});
     }
     update_air_threat_reports();
-    ++vision_revision_;
+    ++sight_.revision;
 }
 
 std::vector<EntityId> Simulation::seen_enemies(FactionId faction) const {
@@ -3773,17 +3773,17 @@ void Simulation::record_external_action(std::string name, std::vector<std::optio
 
 void Simulation::play_back_commands(std::vector<InputCommand> commands) {
     std::stable_sort(commands.begin(), commands.end(), [](const InputCommand& a, const InputCommand& b) { return a.tick_id < b.tick_id; });
-    playback_ = std::move(commands);
-    playback_cursor_ = 0;
+    playback_.orders = std::move(commands);
+    playback_.cursor = 0;
 }
 
 // Orders that ran at this tick go back into the queue in their original order,
 // so formations regroup exactly as they did.
 void Simulation::feed_playback() {
     std::vector<InputCommand> due;
-    while (playback_cursor_ < playback_.size() && playback_[playback_cursor_].tick_id <= tick_) {
-        if (playback_[playback_cursor_].tick_id == tick_) due.push_back(playback_[playback_cursor_]);
-        ++playback_cursor_;
+    while (playback_.cursor < playback_.orders.size() && playback_.orders[playback_.cursor].tick_id <= tick_) {
+        if (playback_.orders[playback_.cursor].tick_id == tick_) due.push_back(playback_.orders[playback_.cursor]);
+        ++playback_.cursor;
     }
     if (!due.empty()) command_manager_.inject_local_commands(due);
 }
@@ -3830,10 +3830,10 @@ uint64_t Simulation::state_hash() const {
         mix(line.intact ? 1 : 0);
         mix(line.repair_ticks_left);
     }
-    mix(match_result_);
-    mix(match_victory_reason_);
-    for (const auto held : key_sites_held_) mix(held);
-    for (const auto ticks : key_site_hold_ticks_) mix(ticks);
+    mix(match_.result);
+    mix(match_.victory_reason);
+    for (const auto held : match_.key_sites_held) mix(held);
+    for (const auto ticks : match_.key_site_hold_ticks) mix(ticks);
     return hash;
 }
 
@@ -3850,7 +3850,7 @@ MatchSample Simulation::sample_factions() const {
         auto& summary = sample.factions[index];
         ++summary.units;
         if (data->speed > Fixed::zero() && component_manager_.get_component<Weapon>(entity) &&
-            entity != match_player_post_ && entity != match_enemy_post_) {
+            entity != match_.player_post && entity != match_.enemy_post) {
             ++summary.fighters;
             summary.army_x += position->x;
             summary.army_y += position->y;
@@ -3871,53 +3871,53 @@ MatchSample Simulation::sample_factions() const {
 
 void Simulation::record_match_tick() {
     if (!match_record_.recording()) return;
-    for (size_t faction = 0; faction < sightings_.size(); ++faction) {
-        if (!sightings_[faction].empty()) match_record_.note_first_contact(faction, tick_);
+    for (size_t faction = 0; faction < sight_.sightings.size(); ++faction) {
+        if (!sight_.sightings[faction].empty()) match_record_.note_first_contact(faction, tick_);
     }
     if (tick_ % MatchRecord::kHashEveryTicks == 0) match_record_.add_hash(tick_, state_hash());
     if (tick_ % MatchRecord::kSampleEveryTicks == 0) match_record_.add_sample(sample_factions());
-    if (match_result_ != -1) {
+    if (match_.result != -1) {
         match_record_.add_hash(tick_, state_hash());
         match_record_.add_sample(sample_factions());
-        match_record_.finish(tick_, match_result_, match_ticks());
+        match_record_.finish(tick_, match_.result, match_ticks());
     }
 }
 
 void Simulation::update_match_result() {
-    if (match_result_ != -1 || match_player_post_ == INVALID_ENTITY) return;
-    const bool player_lost = get_unit_is_dead(match_player_post_);
-    const bool enemy_lost = get_unit_is_dead(match_enemy_post_);
+    if (match_.result != -1 || match_.player_post == INVALID_ENTITY) return;
+    const bool player_lost = get_unit_is_dead(match_.player_post);
+    const bool enemy_lost = get_unit_is_dead(match_.enemy_post);
     if (player_lost || enemy_lost) {
-        match_result_ = player_lost == enemy_lost ? 2 : player_lost ? 1 : 0;
-        match_victory_reason_ = 0;
+        match_.result = player_lost == enemy_lost ? 2 : player_lost ? 1 : 0;
+        match_.victory_reason = 0;
         return;
     }
-    if (key_site_victory_sites_.empty()) return;
-    key_sites_held_.fill(0);
+    if (match_.key_sites.empty()) return;
+    match_.key_sites_held.fill(0);
     const auto count_owned = [this](EntityId id, int owner) {
-        if (owner >= 0 && static_cast<size_t>(owner) < key_sites_held_.size() &&
-            std::binary_search(key_site_victory_sites_.begin(), key_site_victory_sites_.end(), id))
-            ++key_sites_held_[static_cast<size_t>(owner)];
+        if (owner >= 0 && static_cast<size_t>(owner) < match_.key_sites_held.size() &&
+            std::binary_search(match_.key_sites.begin(), match_.key_sites.end(), id))
+            ++match_.key_sites_held[static_cast<size_t>(owner)];
     };
     for (const auto& site : material_sites()) count_owned(site.id, site.owner);
     for (const auto& depot : fuel_depots()) count_owned(depot.id, depot.owner);
-    for (const auto faction : {match_player_faction_, match_enemy_faction_}) {
+    for (const auto faction : {match_.player_faction, match_.enemy_faction}) {
         const size_t index = static_cast<size_t>(faction);
-        if (index >= key_site_hold_ticks_.size()) continue;
-        key_site_hold_ticks_[index] = key_sites_held_[index] >= key_sites_required_
-            ? key_site_hold_ticks_[index] + 1 : 0;
+        if (index >= match_.key_site_hold_ticks.size()) continue;
+        match_.key_site_hold_ticks[index] = match_.key_sites_held[index] >= match_.key_sites_required
+            ? match_.key_site_hold_ticks[index] + 1 : 0;
     }
-    const bool player_held = key_site_hold_ticks_[static_cast<size_t>(match_player_faction_)] >= key_site_hold_ticks_required_;
-    const bool enemy_held = key_site_hold_ticks_[static_cast<size_t>(match_enemy_faction_)] >= key_site_hold_ticks_required_;
+    const bool player_held = match_.key_site_hold_ticks[static_cast<size_t>(match_.player_faction)] >= match_.key_site_hold_ticks_required;
+    const bool enemy_held = match_.key_site_hold_ticks[static_cast<size_t>(match_.enemy_faction)] >= match_.key_site_hold_ticks_required;
     if (player_held || enemy_held) {
-        match_result_ = player_held == enemy_held ? 2 : player_held ? 0 : 1;
-        match_victory_reason_ = 1;
+        match_.result = player_held == enemy_held ? 2 : player_held ? 0 : 1;
+        match_.victory_reason = 1;
     }
 }
 
 void Simulation::update_fuel_supply() {
     update_site_captures();
-    std::erase_if(fuel_captures_, [this](const FuelCapture& capture) {
+    std::erase_if(fuel_.captures, [this](const FuelCapture& capture) {
         const auto depot = production_manager_.resource_nodes().find(capture.depot);
         const auto* position = component_manager_.get_component<Position>(capture.unit);
         const auto* faction = component_manager_.get_component<Faction>(capture.unit);
@@ -3948,12 +3948,12 @@ void Simulation::update_fuel_supply() {
                             balance_rules().fuel.depot_capture_radius);
     });
 
-    std::erase_if(fuel_shipments_, [this](FuelShipment& shipment) {
-        auto& reason = fuel_supply_reasons_[static_cast<size_t>(shipment.faction)];
+    std::erase_if(fuel_.shipments, [this](FuelShipment& shipment) {
+        auto& reason = fuel_.reasons[static_cast<size_t>(shipment.faction)];
         const auto* position = component_manager_.get_component<Position>(shipment.transport);
         if (!position || get_unit_is_dead(shipment.transport)) {
             reason = shipment.port_id != 0 ? "FUEL SHIPMENT SUNK" : "FUEL SHIPMENT SHOT DOWN";
-            if (shipment.port_id != 0) ++ships_lost_[static_cast<size_t>(shipment.faction)];
+            if (shipment.port_id != 0) ++transport_.ships_lost[static_cast<size_t>(shipment.faction)];
             return true;
         }
         if (shipment.port_id != 0) {
@@ -4015,7 +4015,7 @@ std::string Simulation::fuel_shipment_refusal(FactionId player, bool by_sea) con
 }
 
 bool Simulation::request_fuel_shipment(FactionId player) {
-    auto& reason = fuel_supply_reasons_[static_cast<size_t>(player)];
+    auto& reason = fuel_.reasons[static_cast<size_t>(player)];
     if (fuel_shipment(player)) {
         reason = "FUEL SHIPMENT ALREADY INBOUND";
         return false;
@@ -4058,13 +4058,13 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     const uint32_t total = transport::estimate_ticks(
         legacy::Single::from_fixed(field_x) - transport_entry_x() - legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius),
         legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed));
-    fuel_shipments_.push_back({player, bound_x, bound_y, total, transport, total});
+    fuel_.shipments.push_back({player, bound_x, bound_y, total, transport, total});
     reason = "FUEL SHIPMENT INBOUND";
     return true;
 }
 
 bool Simulation::request_sea_fuel_shipment(FactionId player) {
-    auto& reason = fuel_supply_reasons_[static_cast<size_t>(player)];
+    auto& reason = fuel_.reasons[static_cast<size_t>(player)];
     if (fuel_shipment(player)) {
         reason = "FUEL SHIPMENT ALREADY INBOUND";
         return false;
@@ -4117,13 +4117,13 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
     const uint32_t total = transport::estimate_ticks(legacy::Single::from_fixed(lane), speed);
     FuelShipment shipment{player, berth_x, berth_y, total, ship, total};
     shipment.port_id = port_id;
-    fuel_shipments_.push_back(shipment);
+    fuel_.shipments.push_back(shipment);
     reason = "FUEL SHIPMENT INBOUND BY SEA";
     return true;
 }
 
 const FuelShipment* Simulation::fuel_shipment(FactionId faction) const {
-    for (const auto& shipment : fuel_shipments_) {
+    for (const auto& shipment : fuel_.shipments) {
         if (shipment.faction == faction) return &shipment;
     }
     return nullptr;
@@ -4137,7 +4137,7 @@ bool Simulation::power_work_point(EntityId unit, PowerOrder order, uint32_t targ
     const auto& navigation = navigation_for(unit);
     const auto reachable = [&](Fixed fx, Fixed fy) {
         return navigation.is_walkable(navigation.to_grid_x(fx), navigation.to_grid_y(fy)) &&
-            (!theater_water_rules_enabled_ || is_land_position(fx, fy));
+            (!theater_.water_rules || is_land_position(fx, fy));
     };
     if (order == PowerOrder::CAPTURE_STATION) {
         const PowerNode* node = power_grid_.node(target);
@@ -4221,16 +4221,16 @@ void Simulation::order_power_work(EntityId unit, uint32_t extra) {
     Fixed x, y;
     if (!power_order_refusal(unit, order, target).empty() || !power_work_point(unit, order, target, x, y)) return;
     // One errand at a time: a new one replaces any capture the unit was on.
-    std::erase_if(fuel_captures_, [unit](const FuelCapture& capture) { return capture.unit == unit; });
-    std::erase_if(site_captures_, [unit](const SiteCapture& capture) { return capture.unit == unit; });
-    std::erase_if(power_tasks_, [unit](const PowerTask& task) { return task.unit == unit; });
-    power_tasks_.push_back({unit, order, target, x, y});
+    std::erase_if(fuel_.captures, [unit](const FuelCapture& capture) { return capture.unit == unit; });
+    std::erase_if(sites_.captures, [unit](const SiteCapture& capture) { return capture.unit == unit; });
+    std::erase_if(power_work_.tasks, [unit](const PowerTask& task) { return task.unit == unit; });
+    power_work_.tasks.push_back({unit, order, target, x, y});
     move_unit(unit, x, y);
 }
 
 void Simulation::update_power_grid() {
     if (!power_grid_.active()) return;
-    std::erase_if(power_tasks_, [this](const PowerTask& task) {
+    std::erase_if(power_work_.tasks, [this](const PowerTask& task) {
         const auto* position = component_manager_.get_component<Position>(task.unit);
         const auto* faction = component_manager_.get_component<Faction>(task.unit);
         const auto* health = component_manager_.get_component<Health>(task.unit);
@@ -4256,11 +4256,11 @@ void Simulation::update_power_grid() {
                     if (!line || line->intact || line->repair_ticks_left > 0) break;
                     // Paid when the work starts, like any construction.
                     if (!production_manager_.deduct_faction_resources(faction->faction_id, power_grid_.repair_cost(task.target), Amount::zero())) {
-                        power_notices_[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
+                        power_work_.notices[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
                         break;
                     }
                     power_grid_.begin_repair(task.target, side);
-                    power_notices_[static_cast<size_t>(side)].clear();
+                    power_work_.notices[static_cast<size_t>(side)].clear();
                     break;
                 }
             }
@@ -4282,7 +4282,7 @@ void Simulation::update_power_grid() {
 }
 
 const std::string& Simulation::fuel_supply_reason(FactionId faction) const {
-    return fuel_supply_reasons_[static_cast<size_t>(faction)];
+    return fuel_.reasons[static_cast<size_t>(faction)];
 }
 
 bool Simulation::assign_fuel_depot(EntityId depot, FactionId holder) {
@@ -4317,7 +4317,7 @@ std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
                 status.owner = static_cast<int>(faction);
             }
         }
-        for (const auto& capture : fuel_captures_) {
+        for (const auto& capture : fuel_.captures) {
             const auto* faction = component_manager_.get_component<Faction>(capture.unit);
             if (capture.depot != id || !faction) continue;
             status.capturing = true;
@@ -4587,17 +4587,17 @@ void Simulation::destroy_unit(EntityId entity) {
 
 void Simulation::configure_world_size(Fixed width, Fixed height) {
     if (width < Fixed::one() || height < Fixed::one()) return;
-    world_width_ = width;
-    world_height_ = height;
+    theater_.width = width;
+    theater_.height = height;
 
     command_position_scale_ = std::max(width, height) > Fixed::from_int(327) ? 1 : kFineCommandScale;
 
     terrain_.set_world_bounds(width, height);
     // Navigation stays at the 320 cell strategic resolution of the authored heightmap.
     const Pathfinding grid = Pathfinding::over_theater(width, height);
-    pathfinding_ = grid;
-    naval_pathfinding_ = grid;
-    air_pathfinding_ = grid;
+    grids_.ground = grid;
+    grids_.naval = grid;
+    grids_.air = grid;
 }
 
 void Simulation::configure_theater_landmasses(
@@ -4610,32 +4610,32 @@ void Simulation::configure_theater_landmasses(
     };
     for (int y = 0; y < 320; ++y) {
         for (int x = 0; x < 320; ++x) {
-            const Fixed world_x = pathfinding_.to_world_x(x);
-            const Fixed world_y = pathfinding_.to_world_y(y);
+            const Fixed world_x = grids_.ground.to_world_x(x);
+            const Fixed world_y = grids_.ground.to_world_y(y);
             const bool land = inside(world_x, world_y, first_center_x, first_center_y, first_width, first_height) ||
                 inside(world_x, world_y, second_center_x, second_center_y, second_width, second_height);
-            pathfinding_.set_cell(x, y, land);
-            naval_pathfinding_.set_cell(x, y, !land);
+            grids_.ground.set_cell(x, y, land);
+            grids_.naval.set_cell(x, y, !land);
         }
     }
-    theater_water_rules_enabled_ = true;
+    theater_.water_rules = true;
 }
 
 bool Simulation::is_land_position(Fixed x, Fixed y) const {
-    if (!theater_water_rules_enabled_) return true;
-    return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
+    if (!theater_.water_rules) return true;
+    return grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y));
 }
 
 void Simulation::block_civilian_area(Fixed x, Fixed y, Fixed radius) {
     if (!is_land_position(x, y) || radius < Fixed::zero()) return;
-    pathfinding_.block_world_area(x, y, radius);
+    grids_.ground.block_world_area(x, y, radius);
 }
 
 bool Simulation::site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const {
     // Levelling moves whole height cells, so keep one cell of clearance from
     // ground another structure already stands on.
-    const Fixed margin = pathfinding_.cell_extent();
-    for (const auto& claim : site_claims_) {
+    const Fixed margin = grids_.ground.cell_extent();
+    for (const auto& claim : sites_.claims) {
         if (mow::sim::abs(claim.x - x) < claim.half_x + half_x + margin &&
             mow::sim::abs(claim.y - y) < claim.half_y + half_y + margin) {
             return true;
@@ -4668,11 +4668,11 @@ StructureSite Simulation::assess_structure_site(uint8_t structure_type, Fixed x,
         (check_command_post && command_post_site_claimed(x, y, half_x, half_y))) return site;
     const Fixed sample_x = rules.footprint_x / Fixed::from_int(4);
     const Fixed sample_y = rules.footprint_y / Fixed::from_int(4);
-    const Fixed half_cell = pathfinding_.cell_extent() / Fixed::from_int(2);
-    const Fixed west = pathfinding_.west_centre() - half_cell;
-    const Fixed east = pathfinding_.east_centre() + half_cell;
-    const Fixed north = pathfinding_.north_centre() - half_cell;
-    const Fixed south = pathfinding_.south_centre() + half_cell;
+    const Fixed half_cell = grids_.ground.cell_extent() / Fixed::from_int(2);
+    const Fixed west = grids_.ground.west_centre() - half_cell;
+    const Fixed east = grids_.ground.east_centre() + half_cell;
+    const Fixed north = grids_.ground.north_centre() - half_cell;
+    const Fixed south = grids_.ground.south_centre() + half_cell;
     SiteHeights heights{};
     const auto at = [&heights](int row, int column) -> Fixed& { return heights[static_cast<size_t>(row * 5 + column)]; };
     Fixed total_height;
@@ -4751,13 +4751,13 @@ bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t struc
     }
     production_manager_.queue_structure(line, faction, structure_type, x, y);
     const StructureSiteRules rules = structure_site_rules(structure_type);
-    site_claims_.push_back({x, y, rules.footprint_x / Fixed::from_int(2), rules.footprint_y / Fixed::from_int(2), site.pad_height});
+    sites_.claims.push_back({x, y, rules.footprint_x / Fixed::from_int(2), rules.footprint_y / Fixed::from_int(2), site.pad_height});
     return true;
 }
 
 bool Simulation::validate_engineer_placement(Fixed x, Fixed y) const {
     if (!is_land_position(x, y) ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) {
+        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y))) {
         return false;
     }
 
@@ -4777,15 +4777,15 @@ std::int64_t half_cell_steps(Fixed length, Fixed cell) {
 
 bool Simulation::validate_road_placement(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) const {
     const Fixed length = motion::length(end_x - start_x, end_y - start_y);
-    if (length < pathfinding_.cell_extent() || length > balance_rules().orders.maximum_road_length) return false;
+    if (length < grids_.ground.cell_extent() || length > balance_rules().orders.maximum_road_length) return false;
 
-    const std::int64_t samples = std::max<std::int64_t>(2, half_cell_steps(length, pathfinding_.cell_extent()));
+    const std::int64_t samples = std::max<std::int64_t>(2, half_cell_steps(length, grids_.ground.cell_extent()));
     Fixed previous_height = terrain_.height_at(start_x, start_y);
     for (std::int64_t index = 0; index <= samples; ++index) {
         const Fixed x = motion::along(start_x, end_x, index, samples);
         const Fixed y = motion::along(start_y, end_y, index, samples);
         if (!is_land_position(x, y) ||
-            !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return false;
+            !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y))) return false;
         const Fixed height = terrain_.height_at(x, y);
         // No step may rise or fall more than it runs: rise > length / samples, without dividing.
         if (index > 0 && mow::sim::mul_div(mow::sim::abs(height - previous_height), samples, 1) > length) return false;
@@ -4797,7 +4797,7 @@ bool Simulation::validate_road_placement(Fixed start_x, Fixed start_y, Fixed end
 bool Simulation::add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) {
     const Fixed length = motion::length(end_x - start_x, end_y - start_y);
     if (length < Fixed::from_int(50) || length > Fixed::from_int(20000)) return false;
-    const std::int64_t count = std::max<std::int64_t>(1, half_cell_steps(length, pathfinding_.cell_extent()));
+    const std::int64_t count = std::max<std::int64_t>(1, half_cell_steps(length, grids_.ground.cell_extent()));
     for (std::int64_t sample = 0; sample <= count; ++sample) {
         if (!is_land_position(motion::along(start_x, end_x, sample, count), motion::along(start_y, end_y, sample, count))) return false;
     }
@@ -4820,7 +4820,7 @@ bool Simulation::queue_road(EntityId engineer, FactionId owner, Fixed start_x, F
 
 void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
     // block_world_rectangle also takes half a cell beyond the footprint.
-    const Fixed cell = pathfinding_.cell_extent();
+    const Fixed cell = grids_.ground.cell_extent();
     const Fixed reach_x = half_x + cell;
     const Fixed reach_y = half_y + cell;
     const auto entities = component_manager_.entities_with<Position, GroundSteering>(entity_manager_.get_entities());
@@ -4830,8 +4830,8 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
         if (!position) continue;
         const Fixed at_x = position->x, at_y = position->y;
         if (mow::sim::abs(at_x - x) > reach_x || mow::sim::abs(at_y - y) > reach_y) continue;
-        if (pathfinding_.is_walkable(pathfinding_.to_grid_x(position->x),
-                                     pathfinding_.to_grid_y(position->y))) continue;
+        if (grids_.ground.is_walkable(grids_.ground.to_grid_x(position->x),
+                                     grids_.ground.to_grid_y(position->y))) continue;
         // Try the closest side first, then the others, stepping a little further
         // out each ring in case the edge itself is water or another building.
         struct Way { Fixed distance, exit_x, exit_y; int side_x, side_y; };
@@ -4852,8 +4852,8 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
                     : way.side_x > 0 ? way.exit_x + push : way.exit_x - push;
                 const Fixed out_y = way.side_y == 0 ? position->y
                     : way.side_y > 0 ? way.exit_y + push : way.exit_y - push;
-                if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(out_x),
-                                              pathfinding_.to_grid_y(out_y))) continue;
+                if (!grids_.ground.is_walkable(grids_.ground.to_grid_x(out_x),
+                                              grids_.ground.to_grid_y(out_y))) continue;
                 position->x = out_x;
                 position->y = out_y;
                 spatial_grid_.update(entity, out_x, out_y);
@@ -4866,18 +4866,18 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
 }
 
 void Simulation::apply_completed_road(const RoadSegment& segment) {
-    const Fixed cell = pathfinding_.cell_extent();
+    const Fixed cell = grids_.ground.cell_extent();
     const Fixed length = motion::length(segment.end_x - segment.start_x, segment.end_y - segment.start_y);
     const std::int64_t samples = std::max<std::int64_t>(2, half_cell_steps(length, cell));
     // The cells a road's width reaches either side, rounded up.
     const int cell_radius = static_cast<int>(std::max<std::int64_t>(0, (segment.width.raw() + cell.raw() - 1) / cell.raw()));
     for (std::int64_t index = 0; index <= samples; ++index) {
-        const int center_x = pathfinding_.to_grid_x(motion::along(segment.start_x, segment.end_x, index, samples));
-        const int center_y = pathfinding_.to_grid_y(motion::along(segment.start_y, segment.end_y, index, samples));
+        const int center_x = grids_.ground.to_grid_x(motion::along(segment.start_x, segment.end_x, index, samples));
+        const int center_y = grids_.ground.to_grid_y(motion::along(segment.start_y, segment.end_y, index, samples));
         for (int row = center_y - cell_radius; row <= center_y + cell_radius; ++row) {
             for (int column = center_x - cell_radius; column <= center_x + cell_radius; ++column) {
-                if (pathfinding_.is_walkable(column, row)) {
-                    pathfinding_.set_traversal_cost(column, row, get_road_settings().traversal_cost);
+                if (grids_.ground.is_walkable(column, row)) {
+                    grids_.ground.set_traversal_cost(column, row, get_road_settings().traversal_cost);
                 }
             }
         }
@@ -4887,7 +4887,7 @@ void Simulation::apply_completed_road(const RoadSegment& segment) {
 EntityId Simulation::create_faction_base(FactionId faction, Fixed x, Fixed y) {
     const auto data = get_faction_start_data().find(faction);
     if (data == get_faction_start_data().end() ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) ||
+        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y)) ||
         production_manager_.faction_line(faction) != INVALID_ENTITY) return INVALID_ENTITY;
     const auto id = create_unit(x, y).id;
     set_unit_faction(id, faction);
@@ -4967,7 +4967,7 @@ int rts::Simulation::create_unit_with_type(Fixed x, Fixed y, rts::UnitType unit_
     if (proto.construction_unit && !validate_engineer_placement(x, y)) {
         return -1;
     }
-    const auto& navigation = proto.is_naval ? naval_pathfinding_ : pathfinding_;
+    const auto& navigation = proto.is_naval ? grids_.naval : grids_.ground;
     // The edges of the theatre, a cell beyond the outermost cell centres.
     const Fixed cell = navigation.cell_extent();
     const bool inside_theater = x >= navigation.west_centre() - cell && x <= navigation.east_centre() + cell &&
@@ -4975,11 +4975,11 @@ int rts::Simulation::create_unit_with_type(Fixed x, Fixed y, rts::UnitType unit_
     // Runway aircraft are ferried into the theater from an external airfield;
     // their initial off-map position is intentionally outside the land/naval
     // spawn masks and must not be treated as a water spawn.
-    if (theater_water_rules_enabled_ && inside_theater && !proto.is_aircraft &&
+    if (theater_.water_rules && inside_theater && !proto.is_aircraft &&
         !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y))) return -1;
 
     Entity entity = entity_manager_.create_entity();
-    if (static_cast<size_t>(faction_id) < FACTION_COUNT) ++unit_counts_[static_cast<size_t>(faction_id)];
+    if (static_cast<size_t>(faction_id) < FACTION_COUNT) ++roster_.counts[static_cast<size_t>(faction_id)];
     
     Position pos = {x, y, terrain_.height_at(x, y)};
     // Newly spawned units must remain at their authored spawn point until an
@@ -5143,8 +5143,8 @@ bool rts::Simulation::retask_recon_flight(const InputCommand& cmd) {
     if (!retasks_recon_flight(cmd)) return false;
     const auto plane = static_cast<EntityId>(cmd.entity_id);
     const auto flight = orders_.recon_flights.find(plane);
-    const Fixed x = mow::sim::clamp(command_metres(cmd.target_x), pathfinding_.west_centre(), pathfinding_.east_centre());
-    const Fixed y = mow::sim::clamp(command_metres(cmd.target_y), pathfinding_.north_centre(), pathfinding_.south_centre());
+    const Fixed x = mow::sim::clamp(command_metres(cmd.target_x), grids_.ground.west_centre(), grids_.ground.east_centre());
+    const Fixed y = mow::sim::clamp(command_metres(cmd.target_y), grids_.ground.north_centre(), grids_.ground.south_centre());
     flight->second.x = x;
     flight->second.y = y;
     flight->second.on_station = false;

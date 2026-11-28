@@ -47,13 +47,13 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.boolean(intelligence_tracking_);
     out.u8(static_cast<uint8_t>(intelligence_observer_));
     out.i32(command_position_scale_);
-    out.boolean(theater_water_rules_enabled_);
-    put_fixed(out, world_width_);
-    put_fixed(out, world_height_);
+    out.boolean(theater_.water_rules);
+    put_fixed(out, theater_.width);
+    put_fixed(out, theater_.height);
 
     // Who exists and what they are worth.
     entity_manager_.write(out);
-    put_int_array(out, unit_counts_);
+    put_int_array(out, roster_.counts);
     out.i32(unit_cap_per_player());
 
     // Orders in and out.
@@ -61,39 +61,39 @@ void Simulation::write_full_state(ByteWriter& out) const {
     put_commands(out, command_manager_.get_local_commands());
 
     // The match and how it ends.
-    out.u32(match_player_post_);
-    out.u32(match_enemy_post_);
-    out.i32(match_result_);
-    out.i32(match_victory_reason_);
-    out.u8(static_cast<uint8_t>(match_player_faction_));
-    out.u8(static_cast<uint8_t>(match_enemy_faction_));
-    out.u32(match_start_tick_);
-    state_io::put_ids(out, key_site_victory_sites_);
-    out.i32(key_sites_required_);
-    out.u32(key_site_hold_ticks_required_);
-    put_int_array(out, key_sites_held_);
-    for (const uint32_t ticks : key_site_hold_ticks_) out.u32(ticks);
+    out.u32(match_.player_post);
+    out.u32(match_.enemy_post);
+    out.i32(match_.result);
+    out.i32(match_.victory_reason);
+    out.u8(static_cast<uint8_t>(match_.player_faction));
+    out.u8(static_cast<uint8_t>(match_.enemy_faction));
+    out.u32(match_.start_tick);
+    state_io::put_ids(out, match_.key_sites);
+    out.i32(match_.key_sites_required);
+    out.u32(match_.key_site_hold_ticks_required);
+    put_int_array(out, match_.key_sites_held);
+    for (const uint32_t ticks : match_.key_site_hold_ticks) out.u32(ticks);
 
     // Ground sites and supply.
-    out.u32(static_cast<uint32_t>(site_claims_.size()));
-    for (const SiteClaim& claim : site_claims_) {
+    out.u32(static_cast<uint32_t>(sites_.claims.size()));
+    for (const SiteClaim& claim : sites_.claims) {
         put_fixed(out, claim.x); put_fixed(out, claim.y);
         put_fixed(out, claim.half_x); put_fixed(out, claim.half_y);
         put_fixed(out, claim.pad_height);
     }
-    out.u32(static_cast<uint32_t>(fuel_captures_.size()));
-    for (const FuelCapture& capture : fuel_captures_) {
+    out.u32(static_cast<uint32_t>(fuel_.captures.size()));
+    for (const FuelCapture& capture : fuel_.captures) {
         out.u32(capture.unit);
         out.u32(capture.depot);
     }
-    out.u32(static_cast<uint32_t>(site_captures_.size()));
-    for (const SiteCapture& capture : site_captures_) {
+    out.u32(static_cast<uint32_t>(sites_.captures.size()));
+    for (const SiteCapture& capture : sites_.captures) {
         out.u32(capture.unit);
         out.u32(capture.node);
         out.u32(capture.extractor);
     }
-    out.u32(static_cast<uint32_t>(fuel_shipments_.size()));
-    for (const FuelShipment& shipment : fuel_shipments_) {
+    out.u32(static_cast<uint32_t>(fuel_.shipments.size()));
+    for (const FuelShipment& shipment : fuel_.shipments) {
         out.u8(static_cast<uint8_t>(shipment.faction));
         put_fixed(out, shipment.x); put_fixed(out, shipment.y);
         out.u32(shipment.remaining_ticks);
@@ -101,12 +101,12 @@ void Simulation::write_full_state(ByteWriter& out) const {
         out.u32(shipment.total_ticks);
         out.u32(shipment.port_id);
     }
-    out.boolean(ground_fuel_burn_);
-    put_int_array(out, fuel_starved_);
+    out.boolean(fuel_.ground_burn);
+    put_int_array(out, fuel_.starved);
 
     // Power work orders.
-    out.u32(static_cast<uint32_t>(power_tasks_.size()));
-    for (const PowerTask& task : power_tasks_) {
+    out.u32(static_cast<uint32_t>(power_work_.tasks.size()));
+    for (const PowerTask& task : power_work_.tasks) {
         out.u32(task.unit);
         out.u8(static_cast<uint8_t>(task.order));
         out.u32(task.target);
@@ -114,19 +114,19 @@ void Simulation::write_full_state(ByteWriter& out) const {
     }
 
     // Forces arriving by transport.
-    out.boolean(forces_by_transport_);
+    out.boolean(transport_.by_transport);
     for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
-        out.boolean(has_landing_zone_[faction]);
-        put_fixed(out, landing_zones_[faction][0]);
-        put_fixed(out, landing_zones_[faction][1]);
-        for (const TransportRoute& route : transport_routes_[faction]) {
+        out.boolean(transport_.has_landing_zone[faction]);
+        put_fixed(out, transport_.landing_zones[faction][0]);
+        put_fixed(out, transport_.landing_zones[faction][1]);
+        for (const TransportRoute& route : transport_.routes[faction]) {
             out.boolean(route.enabled);
             put_fixed(out, route.entry_x); put_fixed(out, route.entry_y);
             put_fixed(out, route.terminal_x); put_fixed(out, route.terminal_y);
         }
     }
-    out.u32(static_cast<uint32_t>(inbound_forces_.size()));
-    for (const InboundForce& force : inbound_forces_) {
+    out.u32(static_cast<uint32_t>(transport_.inbound.size()));
+    for (const InboundForce& force : transport_.inbound) {
         out.u8(static_cast<uint8_t>(force.faction));
         out.u8(static_cast<uint8_t>(force.type));
         out.u32(force.arrive_tick);
@@ -143,10 +143,10 @@ void Simulation::write_full_state(ByteWriter& out) const {
         out.u32(force.port_id);
         out.boolean(force.naval_build);
     }
-    out.u32(next_transport_order_id_);
-    out.u32(paradrop_sequence_);
-    put_int_array(out, ships_lost_);
-    put_int_array(out, paradrops_lost_);
+    out.u32(transport_.next_order_id);
+    out.u32(transport_.paradrop_sequence);
+    put_int_array(out, transport_.ships_lost);
+    put_int_array(out, transport_.paradrops_lost);
 
     // What the layout generator made.
     out.u32(layout_.villages_generated);
@@ -189,20 +189,20 @@ void Simulation::write_full_state(ByteWriter& out) const {
     logistics_manager_.write(out);
 
     // Movement grids and the spatial index.
-    pathfinding_.write(out);
-    naval_pathfinding_.write(out);
-    air_pathfinding_.write(out);
+    grids_.ground.write(out);
+    grids_.naval.write(out);
+    grids_.air.write(out);
     spatial_grid_.write(out);
 
     // What each side has seen. Sightings are the shared memory the player's map
     // and the AI both read; the vision maps are refreshed every few ticks, so
     // between refreshes they are state, not something to recompute.
-    out.boolean(vision_active_);
-    out.u32(vision_revision_);
-    out.u32(vision_terrain_revision_);
-    vision_map_.write(out);
-    intel_map_.write(out);
-    for (const SightingLog& log : sightings_) {
+    out.boolean(sight_.active);
+    out.u32(sight_.revision);
+    out.u32(sight_.terrain_revision);
+    sight_.vision.write(out);
+    sight_.intel.write(out);
+    for (const SightingLog& log : sight_.sightings) {
         out.u32(static_cast<uint32_t>(log.size()));
         for (const auto& [id, sighting] : log) {
             out.u32(id);
@@ -216,39 +216,39 @@ void Simulation::write_full_state(ByteWriter& out) const {
 
     // Sources of sight that outlast a refresh (command posts and finished structures), and the two
     // grids that are only refreshed every few ticks, so between refreshes they are state.
-    out.u32(static_cast<uint32_t>(vision_sources_.size()));
-    for (const VisionSource& source : vision_sources_) {
+    out.u32(static_cast<uint32_t>(sight_.sources.size()));
+    for (const VisionSource& source : sight_.sources) {
         out.u8(static_cast<uint8_t>(source.faction));
         put_fixed(out, source.x); put_fixed(out, source.y);
         put_fixed(out, source.radius); put_fixed(out, source.eye_height);
     }
-    for (const uint8_t cell : contact_grid_) out.u8(cell);
-    for (const auto& contacts : radar_contacts_) {
+    for (const uint8_t cell : contacts_.cells) out.u8(cell);
+    for (const auto& contacts : sight_.radar_contacts) {
         out.u32(static_cast<uint32_t>(contacts.size()));
         for (const auto& contact : contacts) { put_fixed(out, contact[0]); put_fixed(out, contact[1]); }
     }
     // The vision maps hold terrain heights sampled at some revision. They are a function of the
     // terrain, except in the few ticks after the terrain changed and before the next refresh,
     // when they are older than it. Only then are they written.
-    const bool stale_vision_heights = vision_active_ && vision_terrain_revision_ != terrain_.revision();
+    const bool stale_vision_heights = sight_.active && sight_.terrain_revision != terrain_.revision();
     out.boolean(stale_vision_heights);
     if (stale_vision_heights) {
-        vision_map_.write_heights(out);
-        intel_map_.write_heights(out);
+        sight_.vision.write_heights(out);
+        sight_.intel.write_heights(out);
     }
 
     // What every entity is made of: all component data, in ascending entity id.
     write_components(out, component_manager_);
 
     // Not written, and why:
-    //  - presentation only, never read by a rule: combat_events_, radio_events_
-    //    and their sequence numbers, air_threats_ (it only triggers a radio
-    //    call), fuel_supply_reasons_ and power_notices_ (HUD text).
+    //  - presentation only, never read by a rule: events_.combat, events_.radio
+    //    and their sequence numbers, events_.air_threats (it only triggers a radio
+    //    call), fuel_.reasons and power_work_.notices (HUD text).
     //  - the output record of the match, not an input to it: match_record_.
     //  - the playback script and its cursor (play_back_commands): how orders are being supplied
     //    from outside, like the network port, not the match. A replay run and the match it
     //    replays must hash alike, which they could not if the script were in the hash.
-    //  - rebuilt on every use from the state above: combat_observers_.
+    //  - rebuilt on every use from the state above: observers_.by_side.
     //  - what the sub-managers leave out is listed in manager_state.cpp.
 }
 
@@ -342,21 +342,21 @@ bool Simulation::read_state_fields(ByteReader& in) {
     if (!get_faction(in, intelligence_observer_)) return fail();
     command_position_scale_ = in.i32();
     if (command_position_scale_ != 1 && command_position_scale_ != kFineCommandScale) return fail();
-    theater_water_rules_enabled_ = in.boolean();
-    world_width_ = get_fixed(in);
-    world_height_ = get_fixed(in);
+    theater_.water_rules = in.boolean();
+    theater_.width = get_fixed(in);
+    theater_.height = get_fixed(in);
     // The sight grids are made from these two, further down, so their size is checked before
     // anything is made from it. Zero is a theatre that was never sized.
     const Fixed widest = Fixed::from_int(int64_t{kLargestTheaterKm} * 1000);
-    if (world_width_ < Fixed::zero() || world_width_ > widest || world_height_ < Fixed::zero() || world_height_ > widest) {
+    if (theater_.width < Fixed::zero() || theater_.width > widest || theater_.height < Fixed::zero() || theater_.height > widest) {
         return fail();
     }
 
     // Who exists and what they are worth.
     stage = "entities";
     if (!entity_manager_.read(in)) return fail();
-    if (!get_int_array(in, unit_counts_)) return fail();
-    unit_cap_override_ = in.i32();
+    if (!get_int_array(in, roster_.counts)) return fail();
+    roster_.cap_override = in.i32();
 
     // Orders in and out.
     stage = "commands";
@@ -367,17 +367,17 @@ bool Simulation::read_state_fields(ByteReader& in) {
 
     // The match and how it ends.
     stage = "match";
-    match_player_post_ = in.u32();
-    match_enemy_post_ = in.u32();
-    match_result_ = in.i32();
-    match_victory_reason_ = in.i32();
-    if (!get_faction(in, match_player_faction_) || !get_faction(in, match_enemy_faction_)) return fail();
-    match_start_tick_ = in.u32();
-    if (!get_ids(in, key_site_victory_sites_)) return fail();
-    key_sites_required_ = in.i32();
-    key_site_hold_ticks_required_ = in.u32();
-    if (!get_int_array(in, key_sites_held_)) return fail();
-    for (uint32_t& ticks : key_site_hold_ticks_) ticks = in.u32();
+    match_.player_post = in.u32();
+    match_.enemy_post = in.u32();
+    match_.result = in.i32();
+    match_.victory_reason = in.i32();
+    if (!get_faction(in, match_.player_faction) || !get_faction(in, match_.enemy_faction)) return fail();
+    match_.start_tick = in.u32();
+    if (!get_ids(in, match_.key_sites)) return fail();
+    match_.key_sites_required = in.i32();
+    match_.key_site_hold_ticks_required = in.u32();
+    if (!get_int_array(in, match_.key_sites_held)) return fail();
+    for (uint32_t& ticks : match_.key_site_hold_ticks) ticks = in.u32();
 
     // Ground sites and supply.
     stage = "sites and supply";
@@ -389,7 +389,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         claim.half_x = get_fixed(in); claim.half_y = get_fixed(in);
         claim.pad_height = get_fixed(in);
         if (!VisionMap::is_a_height(claim.pad_height)) return fail();   // earthworks give the ground this height
-        site_claims_.push_back(claim);
+        sites_.claims.push_back(claim);
     }
     const uint32_t fuel_captures = in.u32();
     if (!plausible(in, fuel_captures, 8)) return fail();
@@ -397,7 +397,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         FuelCapture capture;
         capture.unit = in.u32();
         capture.depot = in.u32();
-        fuel_captures_.push_back(capture);
+        fuel_.captures.push_back(capture);
     }
     const uint32_t site_captures = in.u32();
     if (!plausible(in, site_captures, 12)) return fail();
@@ -406,7 +406,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         capture.unit = in.u32();
         capture.node = in.u32();
         capture.extractor = in.u32();
-        site_captures_.push_back(capture);
+        sites_.captures.push_back(capture);
     }
     const uint32_t shipments = in.u32();
     if (!plausible(in, shipments, 33)) return fail();
@@ -418,10 +418,10 @@ bool Simulation::read_state_fields(ByteReader& in) {
         shipment.transport = in.u32();
         shipment.total_ticks = in.u32();
         shipment.port_id = in.u32();
-        fuel_shipments_.push_back(shipment);
+        fuel_.shipments.push_back(shipment);
     }
-    ground_fuel_burn_ = in.boolean();
-    if (!get_int_array(in, fuel_starved_)) return fail();
+    fuel_.ground_burn = in.boolean();
+    if (!get_int_array(in, fuel_.starved)) return fail();
 
     // Power work orders.
     stage = "power tasks";
@@ -435,17 +435,17 @@ bool Simulation::read_state_fields(ByteReader& in) {
         task.order = static_cast<PowerOrder>(order);
         task.target = in.u32();
         task.x = get_fixed(in); task.y = get_fixed(in);
-        power_tasks_.push_back(task);
+        power_work_.tasks.push_back(task);
     }
 
     // Forces arriving by transport.
     stage = "transport";
-    forces_by_transport_ = in.boolean();
+    transport_.by_transport = in.boolean();
     for (size_t faction = 0; faction < FACTION_COUNT; ++faction) {
-        has_landing_zone_[faction] = in.boolean();
-        landing_zones_[faction][0] = get_fixed(in);
-        landing_zones_[faction][1] = get_fixed(in);
-        for (TransportRoute& route : transport_routes_[faction]) {
+        transport_.has_landing_zone[faction] = in.boolean();
+        transport_.landing_zones[faction][0] = get_fixed(in);
+        transport_.landing_zones[faction][1] = get_fixed(in);
+        for (TransportRoute& route : transport_.routes[faction]) {
             route.enabled = in.boolean();
             route.entry_x = get_fixed(in); route.entry_y = get_fixed(in);
             route.terminal_x = get_fixed(in); route.terminal_y = get_fixed(in);
@@ -473,11 +473,11 @@ bool Simulation::read_state_fields(ByteReader& in) {
         // The units still to land are counted and put down one at a time, and counted against the
         // side's cap, so there must be a number of them a side could have.
         if (force.count < 1 || force.count > MAX_UNITS_PER_PLAYER || force.dropped < 0 || force.dropped > force.count) return fail();
-        inbound_forces_.push_back(force);
+        transport_.inbound.push_back(force);
     }
-    next_transport_order_id_ = in.u32();
-    paradrop_sequence_ = in.u32();
-    if (!get_int_array(in, ships_lost_) || !get_int_array(in, paradrops_lost_)) return fail();
+    transport_.next_order_id = in.u32();
+    transport_.paradrop_sequence = in.u32();
+    if (!get_int_array(in, transport_.ships_lost) || !get_int_array(in, transport_.paradrops_lost)) return fail();
 
     // What the layout generator made, who the scenario put on the map, and the delivery rule.
     stage = "layout";
@@ -531,24 +531,24 @@ bool Simulation::read_state_fields(ByteReader& in) {
 
     // Movement grids and the spatial index.
     stage = "movement grids";
-    stage = "ground grid"; if (!pathfinding_.read(in)) return fail();
-    stage = "naval grid"; if (!naval_pathfinding_.read(in)) return fail();
-    stage = "air grid"; if (!air_pathfinding_.read(in)) return fail();
+    stage = "ground grid"; if (!grids_.ground.read(in)) return fail();
+    stage = "naval grid"; if (!grids_.naval.read(in)) return fail();
+    stage = "air grid"; if (!grids_.air.read(in)) return fail();
     stage = "spatial index"; if (!spatial_grid_.read(in)) return fail();
 
     // What each side has seen. The maps are configured for the world's size first, as begin_match does.
     stage = "vision";
-    vision_active_ = in.boolean();
-    vision_revision_ = in.u32();
-    vision_terrain_revision_ = in.u32();
+    sight_.active = in.boolean();
+    sight_.revision = in.u32();
+    sight_.terrain_revision = in.u32();
     if (!in.ok()) return fail();
-    vision_map_ = VisionMap{};   // a simulation that has played before may have these configured
-    intel_map_ = VisionMap{};
-    if (vision_active_) {
+    sight_.vision = VisionMap{};   // a simulation that has played before may have these configured
+    sight_.intel = VisionMap{};
+    if (sight_.active) {
         configure_sight_grids();
     }
-    if (!vision_map_.read(in) || !intel_map_.read(in)) return fail();
-    for (SightingLog& log : sightings_) {
+    if (!sight_.vision.read(in) || !sight_.intel.read(in)) return fail();
+    for (SightingLog& log : sight_.sightings) {
         log.clear();
         const uint32_t count = in.u32();
         if (!plausible(in, count, 30)) return fail();
@@ -563,7 +563,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
             if (!in.ok() || !log.emplace(id, sighting).second) return fail();
         }
     }
-    vision_sources_.clear();
+    sight_.sources.clear();
     const uint32_t sources = in.u32();
     if (!plausible(in, sources, 33)) return fail();
     for (uint32_t i = 0; i < sources; ++i) {
@@ -572,10 +572,10 @@ bool Simulation::read_state_fields(ByteReader& in) {
         source.x = get_fixed(in); source.y = get_fixed(in);
         source.radius = get_fixed(in); source.eye_height = get_fixed(in);
         if (!VisionMap::is_a_height(source.eye_height)) return fail();
-        vision_sources_.push_back(source);
+        sight_.sources.push_back(source);
     }
-    for (uint8_t& cell : contact_grid_) cell = in.u8();
-    for (auto& contacts : radar_contacts_) {
+    for (uint8_t& cell : contacts_.cells) cell = in.u8();
+    for (auto& contacts : sight_.radar_contacts) {
         contacts.clear();
         const uint32_t count = in.u32();
         if (!plausible(in, count, 16)) return fail();
@@ -588,8 +588,8 @@ bool Simulation::read_state_fields(ByteReader& in) {
     const bool stale_heights = in.boolean();
     if (!in.ok()) return fail();
     if (stale_heights) {
-        if (!vision_active_ || !vision_map_.read_heights(in) || !intel_map_.read_heights(in)) return fail();
-    } else if (vision_active_) {
+        if (!sight_.active || !sight_.vision.read_heights(in) || !sight_.intel.read_heights(in)) return fail();
+    } else if (sight_.active) {
         // Sampled from the terrain just read, which is the terrain they were sampled from.
         sample_sight_terrain();   // (these heights are current: the revision is already the terrain's)
     }
@@ -604,15 +604,15 @@ bool Simulation::read_state_fields(ByteReader& in) {
 
     // What is not state is put back the way the code that made it would have: the hooks the
     // simulation installs on its sub-managers, and the match record, which starts again here.
-    if (vision_active_) {
+    if (sight_.active) {
         combat_manager_.set_sight_check([this](FactionId faction, EntityId target) { return is_visible_to(faction, target); });
     }
-    if (match_player_post_ != INVALID_ENTITY || match_enemy_post_ != INVALID_ENTITY) {
+    if (match_.player_post != INVALID_ENTITY || match_.enemy_post != INVALID_ENTITY) {
         match_record_.begin(tick_, Fixed::from_int(command_position_scale_));
         match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
         match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
-        match_record_.set_info("player_post", std::to_string(match_player_post_));
-        match_record_.set_info("enemy_post", std::to_string(match_enemy_post_));
+        match_record_.set_info("player_post", std::to_string(match_.player_post));
+        match_record_.set_info("enemy_post", std::to_string(match_.enemy_post));
     }
     return true;
 }
