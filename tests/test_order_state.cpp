@@ -4,6 +4,7 @@
 #include "simulation/order_state.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -138,11 +139,11 @@ TEST(standing_orders_are_part_of_the_full_simulation_hash) {
         simulation->start();
         simulation->enable_ai(false);
     }
-    const auto unit_a = static_cast<EntityId>(a.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    const auto unit_b = static_cast<EntityId>(b.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const auto unit_a = static_cast<EntityId>(a.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const auto unit_b = static_cast<EntityId>(b.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     check(a.full_state_hash() == b.full_state_hash(), "two identical matches agree");
-    a.issue_commands({unit_a}, FactionId::ELITE_PRECISION, CommandType::MOVE, 120.0f, 80.0f);
-    b.issue_commands({unit_b}, FactionId::ELITE_PRECISION, CommandType::MOVE, 120.0f, 80.0f);
+    a.issue_commands({unit_a}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(120.0f), fx(80.0f));
+    b.issue_commands({unit_b}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(120.0f), fx(80.0f));
     for (int tick = 0; tick < 3; ++tick) { a.step(); b.step(); }
     check(!a.order_state().move_targets.empty(), "the move order is standing state");
     check(a.full_state_hash() == b.full_state_hash(), "the same orders give the same hash");

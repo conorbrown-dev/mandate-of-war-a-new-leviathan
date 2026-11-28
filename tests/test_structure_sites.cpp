@@ -9,6 +9,7 @@
 
 #include "map/heightfield_file.hpp"
 #include "simulation/simulation.hpp"
+#include "bridge/orders.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
 
@@ -43,7 +44,7 @@ struct HalfSlope {
         simulation.start();
         simulation.enable_ai(false);
         simulation.configure_world_size(fx(319.0f), fx(319.0f));
-        post = simulation.create_faction_base(kSide, -120.0f, -120.0f);
+        post = simulation.create_faction_base(kSide, fx(-120.0f), fx(-120.0f));
         simulation.terrain().load_from_file(path);
         fill(simulation, post);
     }
@@ -82,14 +83,14 @@ TEST(a_structure_order_at_no_place_is_refused_not_moved_to_the_middle_of_the_map
     simulation.start();
     simulation.enable_ai(false);
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    const EntityId post = simulation.create_faction_base(kSide, -12000.0f, 0.0f);
+    const EntityId post = simulation.create_faction_base(kSide, fx(-12000.0f), fx(0.0f));
     fill(simulation, post);
     verify(simulation.validate_structure_placement(0, Fixed::zero(), Fixed::zero()), "the middle of the map would take it");
-    const float none = std::numeric_limits<float>::quiet_NaN();
-    const float endless = std::numeric_limits<float>::infinity();
-    for (const float bad : {none, endless, -endless}) {
-        verify(simulation.issue_faction_structure_command(kSide, 0, bad, 0.0f) == 0, "no order for a bad x");
-        verify(simulation.issue_faction_structure_command(kSide, 0, 0.0f, bad) == 0, "no order for a bad y");
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    const double endless = std::numeric_limits<double>::infinity();
+    for (const double bad : {none, endless, -endless}) {
+        verify(!bridge::queue_structure(simulation, kSide, 0, bad, 0.0), "no order for a bad x");
+        verify(!bridge::queue_structure(simulation, kSide, 0, 0.0, bad), "no order for a bad y");
     }
     simulation.step();
     verify(simulation.production_manager().production_lines().at(post).queue.empty(), "nothing is queued");
@@ -100,12 +101,12 @@ TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_fro
     simulation.start();
     simulation.enable_ai(false);
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));   // 125 m navigation cells
-    const EntityId post = simulation.create_faction_base(kSide, -17500.0f, -1500.0f);
+    const EntityId post = simulation.create_faction_base(kSide, fx(-17500.0f), fx(-1500.0f));
     fill(simulation, post);
     const auto engineer = static_cast<EntityId>(
-        simulation.create_unit_with_type(-17000.0f, -3000.0f, UnitType::INDUSTRIAL_ENGINEERING, kSide));
+        simulation.create_unit_with_type(fx(-17000.0f), fx(-3000.0f), UnitType::INDUSTRIAL_ENGINEERING, kSide));
     const auto approach_to = [&](std::uint16_t build, float x, float y) {
-        verify(simulation.issue_engineer_build_command(engineer, kSide, build, x, y) == 1, "the build is ordered");
+        verify(simulation.issue_engineer_build_command(engineer, kSide, build, fx(x), fx(y)) == 1, "the build is ordered");
         simulation.step();
         const auto& builds = simulation.order_state().pending_builds.at(engineer);
         verify(!builds.empty() && builds.front().started, "the engineer sets off");
@@ -129,12 +130,12 @@ TEST(a_unit_caught_inside_a_finished_building_leaves_by_the_nearest_side_the_fir
     simulation.start();
     simulation.enable_ai(false);
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    const EntityId post = simulation.create_faction_base(kSide, -12000.0f, 0.0f);
+    const EntityId post = simulation.create_faction_base(kSide, fx(-12000.0f), fx(0.0f));
     fill(simulation, post);
     verify(simulation.queue_structure(post, kSide, 0, Fixed::from_int(1000), Fixed::zero()), "an outpost is queued");
     // At the centre every side is equally near: the unit goes east, the side listed first, one
     // footprint half (30 m) and two 125 m cells out.
-    const int caught = simulation.create_unit_with_type(1000.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, kSide);
+    const int caught = simulation.create_unit_with_type(fx(1000.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, kSide);
     verify(caught > 0, "a tank stands on the site");
     for (int tick = 0; tick < 400; ++tick) simulation.step();
     verify(simulation.get_unit_x(static_cast<EntityId>(caught)) == 1280.0f &&

@@ -80,10 +80,10 @@ struct Front {
         simulation.start();
         simulation.ai_manager().set_doctrine(doctrine(style));
         simulation.ai_manager().set_difficulty(difficulty(level));
-        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
-        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, 0.0f, kHomeY);
+        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(kHomeY));
         simulation.begin_match(player_post, enemy_post);
-        const EntityId engineer = simulation.create_unit_with_type(40.0f, kHomeY + 60.0f,
+        const EntityId engineer = simulation.create_unit_with_type(fx(40.0f), fx(kHomeY + 60.0f),
             UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
         simulation.stop_unit(engineer);
     }
@@ -92,7 +92,7 @@ struct Front {
     AIManager& ai() { return simulation.ai_manager(); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     EntityId spawn_tank(float offset) {
-        const EntityId id = simulation.create_unit_with_type(offset, kHomeY - 60.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+        const EntityId id = simulation.create_unit_with_type(fx(offset), fx(kHomeY - 60.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         simulation.stop_unit(id);
         return id;
     }
@@ -270,7 +270,7 @@ TEST(a_turtle_keeps_a_home_guard_and_waits_until_it_has_found_the_enemy) {
     for (const EntityId tank : tanks) guards += front.ai().is_home_guard(tank) ? 1 : 0;
     verify(guards == doctrine("turtle").home_guard, "the home guard is filled first");
     // Far from home, one of its tanks glimpses a player tank, which then drives off.
-    const EntityId stray = front.simulation.create_unit_with_type(5000.0f, kHomeY + 100.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+    const EntityId stray = front.simulation.create_unit_with_type(fx(5000.0f), fx(kHomeY + 100.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     front.simulation.stop_unit(stray);
     place_unit(front.simulation, tanks.back(), 5000.0f, kHomeY);
     front.run(10);
@@ -292,7 +292,7 @@ TEST(an_easy_ai_takes_time_to_react_to_a_new_contact) {
         front.spawn_tank(0.0f);
         front.run(20 * 4);
         // In sight of the command post, out of reach of any gun.
-        const EntityId raider = front.simulation.create_unit_with_type(0.0f, kHomeY - 350.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        const EntityId raider = front.simulation.create_unit_with_type(fx(0.0f), fx(kHomeY - 350.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         front.simulation.stop_unit(raider);
         front.run(20 * 4);
         const auto early = front.ai().get_enemy_units();
@@ -337,9 +337,9 @@ TEST(the_ai_orders_a_paid_paradrop_only_onto_ground_it_currently_watches) {
     front.run(20);
     verify(front.ai().paradrops_ordered() == 0, "no blind paradrop before contact");
 
-    const EntityId target = front.simulation.create_unit_with_type(0.0f, 750.0f,
+    const EntityId target = front.simulation.create_unit_with_type(fx(0.0f), fx(750.0f),
         static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
-    const EntityId spotter = front.simulation.create_unit_with_type(0.0f, 1050.0f,
+    const EntityId spotter = front.simulation.create_unit_with_type(fx(0.0f), fx(1050.0f),
         static_cast<UnitType>(15), FactionId::MASS_WARFARE);
     front.simulation.stop_unit(target);
     front.simulation.stop_unit(spotter);
@@ -382,8 +382,8 @@ std::optional<Simulation::InboundForce> first_ai_drop(const char* style, float m
     front.ai().configure_assault(fx(-2000.0f), fx(-1000.0f), fx(2000.0f), fx(4000.0f), 100, 4, 200);
     front.fund(0.0f);
     front.run(20);
-    const EntityId target = front.simulation.create_unit_with_type(0.0f, 750.0f, static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
-    const EntityId spotter = front.simulation.create_unit_with_type(0.0f, 1050.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE);
+    const EntityId target = front.simulation.create_unit_with_type(fx(0.0f), fx(750.0f), static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
+    const EntityId spotter = front.simulation.create_unit_with_type(fx(0.0f), fx(1050.0f), static_cast<UnitType>(15), FactionId::MASS_WARFARE);
     front.simulation.stop_unit(target);
     front.simulation.stop_unit(spotter);
     front.run(20);
@@ -434,18 +434,18 @@ struct RecordedBattle {
         simulation.start();
         simulation.enable_ai(ai_on);
         simulation.ai_manager().set_doctrine(doctrine("swarm"));
-        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
-        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, -15000.0f, -6500.0f);
+        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-12500.0f), fx(0.0f));
+        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(-15000.0f), fx(-6500.0f));
         simulation.begin_match(player_post, enemy_post);
         simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 6, 4, 24);
         for (int unit = 0; unit < 6; ++unit) {
-            player_tanks.push_back(simulation.create_unit_with_type(-12500.0f + unit * 30.0f, -400.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-            simulation.create_unit_with_type(-15000.0f + unit * 30.0f, -6200.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+            player_tanks.push_back(simulation.create_unit_with_type(fx(-12500.0f + unit * 30.0f), fx(-400.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+            simulation.create_unit_with_type(fx(-15000.0f + unit * 30.0f), fx(-6200.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         }
         if (forces_by_transport) {
             simulation.set_forces_by_transport(true);
             simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
-            const EntityId engineer = simulation.create_unit_with_type(-14900.0f, -6300.0f, UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
+            const EntityId engineer = simulation.create_unit_with_type(fx(-14900.0f), fx(-6300.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
             simulation.stop_unit(engineer);
         }
     }
@@ -467,8 +467,8 @@ struct RecordedBattle {
     // The player's orders. Played back from the record, never repeated by hand.
     void play(int ticks, bool give_orders) {
         for (int tick = 0; tick < ticks; ++tick) {
-            if (give_orders && tick == 100) simulation.issue_move_commands(player_tanks, FactionId::ELITE_PRECISION, -14000.0f, -3500.0f, 12.0f);
-            if (give_orders && tick == 2400) simulation.issue_move_commands(player_tanks, FactionId::ELITE_PRECISION, -15000.0f, -6000.0f, 12.0f);
+            if (give_orders && tick == 100) simulation.issue_move_commands(player_tanks, FactionId::ELITE_PRECISION, fx(-14000.0f), fx(-3500.0f), fx(12.0f));
+            if (give_orders && tick == 2400) simulation.issue_move_commands(player_tanks, FactionId::ELITE_PRECISION, fx(-15000.0f), fx(-6000.0f), fx(12.0f));
             simulation.step();
         }
     }
@@ -491,7 +491,7 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
     verify(record.hashes().size() == 60, "a state hash every second");
     verify(record.samples().size() == 6, "a sample every ten seconds");
     verify(record.samples().back().factions[0].fighters == 6, "the samples count the player's army");
-    battle.simulation.apply_damage(battle.enemy_post, 1.0e6f);
+    battle.simulation.apply_damage(battle.enemy_post, to_amount(1.0e6f));
     battle.play(1, false);
     verify(!record.recording() && record.result() == 0, "the record closes with the result");
     const std::string json = record.to_json();
@@ -521,7 +521,7 @@ TEST(a_match_record_writes_the_sides_figures_and_the_hosts_actions) {
     RecordedBattle::record_action(battle.simulation, "landing_zone_set",
                                   {1, -12500.25, 2000.0, 0.1, std::numeric_limits<float>::quiet_NaN()});
     battle.play(399, false);
-    battle.simulation.apply_damage(battle.enemy_post, 1.0e6f);
+    battle.simulation.apply_damage(battle.enemy_post, to_amount(1.0e6f));
     battle.play(1, false);
     const auto record = data::JsonParser::parse(battle.simulation.match_record().to_json());
     verify(record.has_value(), "the record is valid JSON");

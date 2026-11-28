@@ -165,8 +165,8 @@ TEST(combat_manager_integration) {
     Simulation sim;
     sim.start();
     
-    Entity e1 = sim.create_unit(100.0f, 100.0f);
-    Entity e2 = sim.create_unit(200.0f, 200.0f);
+    Entity e1 = sim.create_unit(fx(100.0f), fx(100.0f));
+    Entity e2 = sim.create_unit(fx(200.0f), fx(200.0f));
     
     sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
     
@@ -191,8 +191,8 @@ TEST(combat_manager_opposing_units_fire_automatically) {
     Simulation sim;
     sim.start();
     
-    Entity e1 = sim.create_unit(100.0f, 100.0f);
-    Entity e2 = sim.create_unit(150.0f, 150.0f);
+    Entity e1 = sim.create_unit(fx(100.0f), fx(100.0f));
+    Entity e2 = sim.create_unit(fx(150.0f), fx(150.0f));
     sim.set_unit_faction(e2.id, FactionId::MASS_WARFARE);
     
     ComponentManager& cm = sim.component_manager();
@@ -216,9 +216,9 @@ TEST(airborne_fighter_fires_at_ground_and_air_targets) {
         sim.configure_world_size(fx(40000.0f), fx(40000.0f));
         sim.start();
         sim.enable_ai(false);
-        const auto fighter = sim.create_unit_with_type(0.0f, 0.0f,
+        const auto fighter = sim.create_unit_with_type(fx(0.0f), fx(0.0f),
             UnitType::ELITE_T1_FIGHTER, FactionId::ELITE_PRECISION);
-        const auto target = sim.create_unit_with_type(70.0f, 0.0f,
+        const auto target = sim.create_unit_with_type(fx(70.0f), fx(0.0f),
             airborne_target ? static_cast<UnitType>(18) : UnitType::MASS_SWARM_TANK,
             FactionId::MASS_WARFARE);
         if (fighter == INVALID_ENTITY || target == INVALID_ENTITY)
@@ -254,7 +254,7 @@ TEST(combat_manager_empty_after_update) {
     Simulation sim;
     sim.start();
     
-    Entity e1 = sim.create_unit(100.0f, 100.0f);
+    Entity e1 = sim.create_unit(fx(100.0f), fx(100.0f));
     
     sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
     
@@ -535,12 +535,12 @@ TEST(command_manager_process_attack) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity shooter = sim.create_unit(100.0f, 100.0f);
+    Entity shooter = sim.create_unit(fx(100.0f), fx(100.0f));
     sim.set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
     
-    Entity target = sim.create_unit(150.0f, 100.0f);
+    Entity target = sim.create_unit(fx(150.0f), fx(100.0f));
     sim.set_unit_faction(target.id, FactionId::MASS_WARFARE);
     
     auto* shooter_weap = sim.component_manager().get_component<Weapon>(shooter.id);
@@ -574,12 +574,12 @@ TEST(command_manager_reject_invalid_attack) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity shooter = sim.create_unit(100.0f, 100.0f);
+    Entity shooter = sim.create_unit(fx(100.0f), fx(100.0f));
     sim.set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
     
-    Entity alive_target = sim.create_unit(150.0f, 100.0f);
+    Entity alive_target = sim.create_unit(fx(150.0f), fx(100.0f));
     sim.set_unit_faction(alive_target.id, FactionId::ELITE_PRECISION);
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, alive_target.id);
@@ -608,12 +608,12 @@ TEST(command_manager_unregister_clears_attack_target) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity shooter = sim.create_unit(100.0f, 100.0f);
+    Entity shooter = sim.create_unit(fx(100.0f), fx(100.0f));
     sim.set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
     
-    Entity target = sim.create_unit(150.0f, 100.0f);
+    Entity target = sim.create_unit(fx(150.0f), fx(100.0f));
     sim.set_unit_faction(target.id, FactionId::MASS_WARFARE);
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
@@ -638,9 +638,9 @@ TEST(combatsystem_visibility_faction_id) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity unit1 = sim.create_unit(100.0f, 100.0f);
+    Entity unit1 = sim.create_unit(fx(100.0f), fx(100.0f));
     sim.set_unit_faction(unit1.id, FactionId::ELITE_PRECISION);
     
     FactionId faction_out;
@@ -651,7 +651,7 @@ TEST(combatsystem_visibility_faction_id) {
         throw std::runtime_error(" Faction should be ELITE_PRECISION");
     }
     
-    Entity unit2 = sim.create_unit(200.0f, 200.0f);
+    Entity unit2 = sim.create_unit(fx(200.0f), fx(200.0f));
     sim.set_unit_faction(unit2.id, FactionId::MASS_WARFARE);
     
     if (!sim.get_unit_faction_id(unit2.id, faction_out)) {

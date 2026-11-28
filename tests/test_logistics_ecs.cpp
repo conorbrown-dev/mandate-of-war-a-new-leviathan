@@ -13,6 +13,7 @@
 #include "ecs/components/recovery.hpp"
 #include "logistics/logistics.hpp"
 #include "simulation/simulation.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 using namespace rts::test;
@@ -561,7 +562,7 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     airbase.runway_usable = true;
     simulation.logistics_manager().add_airbase(50, airbase);
 
-    const Entity aircraft_entity = simulation.create_unit(0.0f, 0.0f);
+    const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
     aircraft.x = 0.0f;
     aircraft.y = 0.0f;
@@ -600,7 +601,7 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
     Simulation simulation;
     simulation.start();
 
-    const Entity carrier_entity = simulation.create_unit(0.0f, 0.0f);
+    const Entity carrier_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
     Carrier carrier{};
     carrier.x = to_fixed(0.0f);
     carrier.y = to_fixed(0.0f);
@@ -609,7 +610,7 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
     carrier.deck_capacity = 2;
     simulation.logistics_manager().add_carrier(carrier_entity.id, carrier);
 
-    simulation.move_unit(carrier_entity.id, 100.0f, 0.0f);
+    simulation.move_unit(carrier_entity.id, fx(100.0f), fx(0.0f));
     simulation.step();
 
     const auto* position = simulation.component_manager().get_component<Position>(carrier_entity.id);
@@ -653,7 +654,7 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
     airbase.runway_usable = true;
     simulation.logistics_manager().add_airbase(airbase_id, airbase);
 
-    const Entity aircraft_entity = simulation.create_unit(0.0f, 0.0f);
+    const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
     aircraft.x = 0.0f;
     aircraft.y = 0.0f;
@@ -689,7 +690,7 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
     Simulation simulation;
     simulation.start();
 
-    const Entity aircraft_entity = simulation.create_unit(0.0f, 0.0f);
+    const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
     aircraft.fuel = to_amount(100.0f);
     aircraft.max_fuel = to_amount(100.0f);
@@ -738,14 +739,14 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
     Simulation simulation;
     simulation.start();
     const int fighter_id = simulation.create_unit_with_type(
-        0.0f,
-        0.0f,
+        fx(0.0f),
+        fx(0.0f),
         UnitType::ELITE_T1_FIGHTER,
         FactionId::ELITE_PRECISION
     );
     const int vtol_id = simulation.create_unit_with_type(
-        20.0f,
-        0.0f,
+        fx(20.0f),
+        fx(0.0f),
         UnitType::ELITE_T1_VTOL,
         FactionId::ELITE_PRECISION
     );

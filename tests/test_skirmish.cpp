@@ -2,6 +2,7 @@
 #include "content/skirmish.hpp"
 #include <fstream>
 #include <filesystem>
+#include "fx.hpp"
 using namespace rts;
 namespace {
 int checks=0;
@@ -56,7 +57,7 @@ TEST(skirmish_logistics_orders_recover_and_resupply) {
            !simulation.component_manager().get_component<Aircraft>(id) && !simulation.component_manager().get_component<NavalVessel>(id)) ground=id;
     }
     verify(aircraft!=INVALID_ENTITY && vessel!=INVALID_ENTITY,"scenario contains aircraft and vessel");
-    verify(simulation.issue_commands({aircraft},FactionId::ELITE_PRECISION,CommandType::MOVE,-80,20)==1,"move launches supported aircraft");
+    verify(simulation.issue_commands({aircraft},FactionId::ELITE_PRECISION,CommandType::MOVE,fx(-80),fx(20))==1,"move launches supported aircraft");
     for(int i=0;i<60;++i) match.update(50);
     auto* plane=simulation.component_manager().get_component<Aircraft>(aircraft);
     verify(plane && plane->status==Aircraft::Status::AIRBORNE,"aircraft completes runway takeoff");
@@ -83,7 +84,7 @@ TEST(skirmish_logistics_orders_recover_and_resupply) {
     const auto fuel_before_rejected = boat->fuel;
     verify(simulation.issue_return_commands({vessel},FactionId::ELITE_PRECISION)==0,"resupply rejects insufficient energy");
     verify(boat->fuel == fuel_before_rejected && boat->is_stranded,"rejected resupply leaves vessel and stock unchanged");
-    verify(simulation.issue_commands({vessel},FactionId::ELITE_PRECISION,CommandType::MOVE,-105,0)==0,"naval orders cannot enter land");
+    verify(simulation.issue_commands({vessel},FactionId::ELITE_PRECISION,CommandType::MOVE,fx(-105),fx(0))==0,"naval orders cannot enter land");
     verify(!simulation.pathfinding().is_walkable(simulation.pathfinding().to_grid_x(Fixed::zero()),simulation.pathfinding().to_grid_y(Fixed::from_int(40))),"sea blocks ground routing");
     verify(simulation.pathfinding().is_walkable(simulation.pathfinding().to_grid_x(Fixed::zero()),simulation.pathfinding().to_grid_y(Fixed::zero())),"causeway connects landmasses");
 }

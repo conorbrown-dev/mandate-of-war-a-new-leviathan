@@ -152,10 +152,10 @@ bool Skirmish::load(const std::string& path) {
             }
         }
         for (int f=0;f<2;++f) {
-            bases_[f]=simulation_.create_faction_base(static_cast<FactionId>(f),x[f],y[f]);
+            bases_[f]=simulation_.create_faction_base(static_cast<FactionId>(f),to_fixed(x[f]),to_fixed(y[f]));
             for(size_t i=0;i<roster[f].size();++i) {
-                auto id=simulation_.create_unit_with_type(x[f]+static_cast<int>(i%10)*3-13.5f,
-                    y[f]+static_cast<int>(i/10)*3-13.5f,roster[f][i],static_cast<FactionId>(f));
+                auto id=simulation_.create_unit_with_type(to_fixed(x[f]+static_cast<int>(i%10)*3-13.5f),
+                    to_fixed(y[f]+static_cast<int>(i/10)*3-13.5f),roster[f][i],static_cast<FactionId>(f));
                 simulation_.stop_unit(id);
             }
         }
@@ -165,14 +165,14 @@ bool Skirmish::load(const std::string& path) {
         simulation_.logistics_manager().add_airbase(bases_[0],airbase);
         simulation_.logistics_manager().add_naval_base(bases_[0], to_fixed(x[0]), to_fixed(y[0]), Fixed::from_int(80));
         for(int i=0;i<planes;++i) {
-            auto id=simulation_.create_unit_with_type(x[0],y[0]+2*i,UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
+            auto id=simulation_.create_unit_with_type(to_fixed(x[0]),to_fixed(y[0]+2*i),UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
             auto* aircraft=simulation_.component_manager().get_component<Aircraft>(id);
             aircraft->fuel=aircraft->max_fuel=to_amount(aircraft_fuel);
         }
-        const auto boat=simulation_.create_unit_with_type(naval_x,naval_y,UnitType::ELITE_PATROL_BOAT,FactionId::ELITE_PRECISION);
+        const auto boat=simulation_.create_unit_with_type(to_fixed(naval_x),to_fixed(naval_y),UnitType::ELITE_PATROL_BOAT,FactionId::ELITE_PRECISION);
         simulation_.stop_unit(boat);
         simulation_.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-        simulation_.ai_manager().set_objective(x[0],y[0]);
+        simulation_.ai_manager().set_objective(to_fixed(x[0]),to_fixed(y[0]));
         checksums_.clear(); elapsed_=0; result_=-1; error_.clear();
         return true;
     } catch (const std::exception& error) { error_=error.what(); return false; }

@@ -189,12 +189,14 @@ TEST(grid_questions_about_a_position_round_it_down) {
     check(!bridge::is_land_position(simulation, hair, 0.5f), "a hair west of it is water");
     check(!simulation.is_land_position(to_fixed_floor(hair), fx(0.5f)) && simulation.is_land_position(to_fixed(hair), fx(0.5f)),
           "the simulation is asked about the cell the position was rounded down into");
-    check(simulation.create_faction_base(FactionId::ELITE_PRECISION, hair, 0.5f) == INVALID_ENTITY, "no base on that water");
-    check(simulation.create_unit_with_type(hair, 0.5f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) < 0,
+    // The nearest Fixed west of the line, which is where such a position is when it is rounded down.
+    const Fixed west = to_fixed_floor(hair);
+    check(simulation.create_faction_base(FactionId::ELITE_PRECISION, west, fx(0.5f)) == INVALID_ENTITY, "no base on that water");
+    check(simulation.create_unit_with_type(west, fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) < 0,
           "no tank on that water");
-    const int tank = simulation.create_unit_with_type(5.0f, 0.5f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+    const int tank = simulation.create_unit_with_type(fx(5.0f), fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     check(tank > 0, "a tank on the land");
-    check(!simulation.queue_unit_move_with_route(static_cast<EntityId>(tank), hair, 0.5f, 5.0f, 0.5f), "no move onto the water");
+    check(!simulation.queue_unit_move_with_route(static_cast<EntityId>(tank), west, fx(0.5f), fx(5.0f), fx(0.5f)), "no move onto the water");
     const float no_number = std::numeric_limits<float>::quiet_NaN();
     const float endless = std::numeric_limits<float>::infinity();
     check(!bridge::is_land_position(simulation, no_number, 0.5f) && !bridge::is_land_position(simulation, 5.0f, endless), "not a place");

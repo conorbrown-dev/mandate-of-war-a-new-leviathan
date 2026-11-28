@@ -24,7 +24,7 @@ void require(bool condition, const std::string& message) {
 }
 
 EntityId spawn(Simulation& s, UnitType type, FactionId faction, float x, float y) {
-    const int id = s.create_unit_with_type(x, y, type, faction);
+    const int id = s.create_unit_with_type(fx(x), fx(y), type, faction);
     require(id >= 0, "unit " + std::to_string(static_cast<int>(type)) + " spawns");
     const auto entity = static_cast<EntityId>(id);
     if (auto* aircraft = s.component_manager().get_component<Aircraft>(entity))
@@ -71,7 +71,7 @@ TEST(strategic_recon_unit_data_flies_above_the_default_ceiling) {
 
 TEST(strategic_recon_altitude_applies_only_in_flight) {
     Simulation s; s.start();
-    const int id = s.create_unit_with_type(0.0f, 0.0f, STRATEGIC_RECON, FactionId::ELITE_PRECISION);
+    const int id = s.create_unit_with_type(fx(0.0f), fx(0.0f), STRATEGIC_RECON, FactionId::ELITE_PRECISION);
     require(id >= 0, "strategic recon spawns");
     auto& cm = s.component_manager();
     const auto entity = static_cast<EntityId>(id);
@@ -148,8 +148,8 @@ TEST(recon_plane_move_order_replots_its_flight) {
     Simulation s;
     s.configure_world_size(fx(8000.0f), fx(8000.0f));
     s.start();
-    require(s.create_faction_base(FactionId::ELITE_PRECISION, 3000.0f, 3000.0f) != INVALID_ENTITY, "the command post is placed");
-    require(s.order_unit(FactionId::ELITE_PRECISION, LONGSIGHT_RECON, 1000.0f, 1000.0f), "a recon flight is ordered");
+    require(s.create_faction_base(FactionId::ELITE_PRECISION, fx(3000.0f), fx(3000.0f)) != INVALID_ENTITY, "the command post is placed");
+    require(s.order_unit(FactionId::ELITE_PRECISION, LONGSIGHT_RECON, fx(1000.0f), fx(1000.0f)), "a recon flight is ordered");
     EntityId plane = INVALID_ENTITY;
     for (int tick = 0; tick < 2000 && plane == INVALID_ENTITY; ++tick) {
         s.step();
@@ -157,7 +157,7 @@ TEST(recon_plane_move_order_replots_its_flight) {
             if (s.on_recon_flight(id)) plane = id;
     }
     require(plane != INVALID_ENTITY, "the recon plane arrives on its flight plan");
-    require(s.issue_move_commands({plane}, FactionId::ELITE_PRECISION, -2000.0f, 2500.0f, 3.0f) == 1,
+    require(s.issue_move_commands({plane}, FactionId::ELITE_PRECISION, fx(-2000.0f), fx(2500.0f), fx(3.0f)) == 1,
             "a move order to a recon plane is accepted");
     float closest = 1.0e9f;
     for (int tick = 0; tick < 1200; ++tick) {

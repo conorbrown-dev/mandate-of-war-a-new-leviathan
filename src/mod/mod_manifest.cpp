@@ -2,6 +2,7 @@
 #include <bit>
 #include "mod_manifest.hpp"
 #include "data/json_parser.hpp"
+#include "edge/numbers.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
 #include "combat/legacy_timing.hpp"
@@ -486,7 +487,9 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     if (found == generated_units_.end()) return {};
 
     if (simulation.at_unit_cap(faction_id)) return {};
-    Entity entity = simulation.create_unit(x, y);
+    const auto at_x = edge::fixed_from(x), at_y = edge::fixed_from(y);
+    if (!at_x || !at_y) return {};   // a place that is not a number takes no unit
+    Entity entity = simulation.create_unit(*at_x, *at_y);
     if (entity.id == INVALID_ENTITY) return {};
     auto& components = simulation.component_manager();
     auto* health = components.get_component<Health>(entity.id);

@@ -98,19 +98,21 @@ public:
     std::vector<RadioEvent> radio_events_after(uint64_t cursor, FactionId listener) const;
 
 
-    Entity create_unit(Coord x, Coord y);
-    void move_unit(EntityId entity, Coord x, Coord y);
+    // Orders and spawns take Fixed. A host with floating-point numbers converts them at its edge
+    // (src/edge/numbers.hpp), which refuses one that is no number.
+    Entity create_unit(Fixed x, Fixed y);
+    void move_unit(EntityId entity, Fixed x, Fixed y);
     // Replaces the unit's move order and clears any queued waypoints.
-    void move_unit_with_route(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
+    void move_unit_with_route(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y);
     // Appends a waypoint after the unit's current move order and any waypoints
     // already queued. With no current move order the unit starts on it now.
     // Returns false when the target is not walkable or the queue is full.
-    bool queue_unit_move_with_route(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
+    bool queue_unit_move_with_route(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y);
     void move_units_formation(
         const std::vector<EntityId>& entities,
-        Coord center_x,
-        Coord center_y,
-        Coord spacing,
+        Fixed center_x,
+        Fixed center_y,
+        Fixed spacing,
         bool queued = false
     );
     // Most waypoints one unit may hold, counting its current destination.
@@ -123,22 +125,22 @@ public:
     // one of the faction's construction units, so a structure order is an
     // ordinary recorded command that plays back like any other.
     static constexpr uint32_t STRUCTURE_ORDER_FLAG = 0x40000000u;
-    size_t issue_structure_command(EntityId engineer, FactionId faction, uint8_t structure_type, Coord x, Coord y);
+    size_t issue_structure_command(EntityId engineer, FactionId faction, uint8_t structure_type, Fixed x, Fixed y);
     // Orders that used to reach the simulation as direct calls (S12). Each has a
     // read-only refusal (empty when the order would be accepted now) and an issuer
     // that checks it, then puts a command in the queue for the next tick. When the
     // command runs the same rules are applied again, because the world can change
-    // in between. Positions travel at the command scale (see command_position_scale_).
-    std::string structure_order_refusal(FactionId faction, uint8_t structure_type, Coord x, Coord y) const;
-    size_t issue_faction_structure_command(FactionId faction, uint8_t structure_type, Coord x, Coord y);
+    // in between. Positions travel as whole steps at the command scale (see encode_command_steps).
+    std::string structure_order_refusal(FactionId faction, uint8_t structure_type, Fixed x, Fixed y) const;
+    size_t issue_faction_structure_command(FactionId faction, uint8_t structure_type, Fixed x, Fixed y);
     std::string unit_order_refusal(FactionId faction, UnitType type) const;
-    size_t issue_queue_unit_command(FactionId faction, UnitType type, Coord x, Coord y);
-    std::string road_order_refusal(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y) const;
-    size_t issue_queue_road_command(EntityId engineer, FactionId owner, Coord start_x, Coord start_y, Coord end_x, Coord end_y);
-    std::string destroy_site_refusal(EntityId entity, Coord x, Coord y) const;
-    size_t issue_destroy_site_command(EntityId entity, FactionId faction, Coord x, Coord y);
+    size_t issue_queue_unit_command(FactionId faction, UnitType type, Fixed x, Fixed y);
+    std::string road_order_refusal(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) const;
+    size_t issue_queue_road_command(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y);
+    std::string destroy_site_refusal(EntityId entity, Fixed x, Fixed y) const;
+    size_t issue_destroy_site_command(EntityId entity, FactionId faction, Fixed x, Fixed y);
     std::string reinforcement_zone_refusal(FactionId player, Fixed x, Fixed y) const;
-    size_t issue_reinforcement_zone_command(FactionId player, Coord x, Coord y);
+    size_t issue_reinforcement_zone_command(FactionId player, Fixed x, Fixed y);
     std::string reinforcement_request_refusal(FactionId player) const;
     size_t issue_reinforcement_request_command(FactionId player);
     std::string fuel_shipment_refusal(FactionId player, bool by_sea) const;
@@ -148,8 +150,8 @@ public:
     // replacing it, so a row of buildings is done in order. A new move, stop or attack
     // order to the engineer drops its builds. (This was GDScript's job in main.gd.)
     static constexpr uint32_t ENGINEER_BUILD_QUEUE_FLAG = 0x10000u;
-    std::string engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y) const;
-    size_t issue_engineer_build_command(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y, bool queued = false);
+    std::string engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Fixed x, Fixed y) const;
+    size_t issue_engineer_build_command(EntityId engineer, FactionId faction, uint16_t build_type, Fixed x, Fixed y, bool queued = false);
     bool is_construction_unit(EntityId entity) const;
     // True while the faction's line holds a job for this structure type,
     // counting the earthworks that level its site.
@@ -161,21 +163,21 @@ public:
     void stop_unit(EntityId entity);
     void attack_unit(EntityId entity, EntityId target_id);
     void destroy_unit(EntityId entity);
-    void patrol_unit(EntityId entity, Coord x, Coord y);
+    void patrol_unit(EntityId entity, Fixed x, Fixed y);
     void return_unit(EntityId entity);
-    void build_structure(EntityId entity, Coord x, Coord y, UnitType unit_type);
+    void build_structure(EntityId entity, Fixed x, Fixed y, UnitType unit_type);
     void install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type);
-    void requisition_unit(EntityId entity, Coord x, Coord y, UnitType unit_type);
-    void harvest_resource(EntityId entity, Coord x, Coord y);
-    bool destroy_resource_site(EntityId entity, Coord x, Coord y);
-    void defend_area(EntityId entity, Coord x, Coord y);
+    void requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType unit_type);
+    void harvest_resource(EntityId entity, Fixed x, Fixed y);
+    bool destroy_resource_site(EntityId entity, Fixed x, Fixed y);
+    void defend_area(EntityId entity, Fixed x, Fixed y);
     
     size_t issue_move_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        Coord center_x,
-        Coord center_y,
-        Coord spacing,
+        Fixed center_x,
+        Fixed center_y,
+        Fixed spacing,
         bool queued = false
     );
     size_t issue_stop_commands(
@@ -194,27 +196,27 @@ public:
     size_t issue_build_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        Coord build_x,
-        Coord build_y,
+        Fixed build_x,
+        Fixed build_y,
         int64_t unit_type
     );
     size_t issue_harvest_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        Coord harvest_x,
-        Coord harvest_y
+        Fixed harvest_x,
+        Fixed harvest_y
     );
     size_t issue_defend_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        Coord defend_x,
-        Coord defend_y
+        Fixed defend_x,
+        Fixed defend_y
     );
     size_t issue_install_commands(
         const std::vector<EntityId>& entities,
         FactionId player_id,
-        Coord install_x,
-        Coord install_y,
+        Fixed install_x,
+        Fixed install_y,
         InstallationType installation_type
     );
 
@@ -261,7 +263,7 @@ public:
     
     bool get_unit_health(EntityId entity, Coord& current, Coord& max);
     bool get_unit_is_dead(EntityId entity);
-    bool apply_damage(EntityId entity, Coord damage);
+    bool apply_damage(EntityId entity, Amount damage);
     bool get_unit_faction_id(EntityId entity, FactionId& faction_id);
 
     Pathfinding& pathfinding() { return pathfinding_; }
@@ -297,7 +299,7 @@ public:
      bool validate_command(const InputCommand& cmd, uint32_t execution_tick) const;
      size_t submit_commands(const std::vector<InputCommand>& commands);
      size_t issue_commands(const std::vector<EntityId>& entities, FactionId player,
-                           CommandType type, Coord x = 0, Coord y = 0, uint32_t extra = 0);
+                           CommandType type, Fixed x = Fixed(), Fixed y = Fixed(), uint32_t extra = 0);
     TerritorialControlManager& territorial_control_manager() { return territorial_control_; }
 
 
@@ -335,10 +337,10 @@ public:
     void enable_theater_water_rules(bool enabled = true) { theater_water_rules_enabled_ = enabled; }
 
     // Faction initialization
-    EntityId create_faction_base(FactionId faction, Coord x, Coord y);
-    void initialize_faction(FactionId faction_id, Coord x, Coord y);
+    EntityId create_faction_base(FactionId faction, Fixed x, Fixed y);
+    void initialize_faction(FactionId faction_id, Fixed x, Fixed y);
     // Returns -1 without creating anything when the faction is at its unit cap.
-    int create_unit_with_type(Coord x, Coord y, UnitType unit_type, FactionId faction_id);
+    int create_unit_with_type(Fixed x, Fixed y, UnitType unit_type, FactionId faction_id);
     int unit_count(FactionId faction_id) const;
     int unit_cap_per_player() const { return unit_cap_per_player_; }
     // Benchmarks raise this to probe beyond the gameplay limit.
@@ -472,7 +474,7 @@ public:
     std::string delivery_refusal(FactionId faction, UnitType type) const;
     // Orders a unit the way a faction normally gets one: delivered when the
     // transport rule is on for ground units, otherwise built by its line.
-    bool order_unit(FactionId faction, UnitType type, Coord x, Coord y);
+    bool order_unit(FactionId faction, UnitType type, Fixed x, Fixed y);
     bool order_delivery(FactionId faction, UnitType type);
     bool configure_transport_route(FactionId faction, GroundTransport mode,
                                    Fixed entry_x, Fixed entry_y, Fixed terminal_x, Fixed terminal_y);
@@ -516,9 +518,9 @@ public:
     // sticks existed read.
     static constexpr uint32_t PARADROP_COUNT_SHIFT = 8;
     // Empty when the faction can drop `count` of this unit at this point now, else why not.
-    std::string paradrop_refusal(FactionId faction, UnitType type, Coord x, Coord y, int count = 1) const;
-    bool order_paradrop(FactionId faction, UnitType type, Coord x, Coord y, int count = 1);
-    size_t issue_paradrop_command(FactionId faction, UnitType type, Coord x, Coord y, int count = 1);
+    std::string paradrop_refusal(FactionId faction, UnitType type, Fixed x, Fixed y, int count = 1) const;
+    bool order_paradrop(FactionId faction, UnitType type, Fixed x, Fixed y, int count = 1);
+    size_t issue_paradrop_command(FactionId faction, UnitType type, Fixed x, Fixed y, int count = 1);
     // Ticks from the order until the unit is on the ground at a drop this far east, as first
     // estimated; 0 for an unknown unit.
     uint32_t paradrop_ticks(UnitType type, Fixed x) const;
@@ -663,7 +665,18 @@ private:
     bool ai_enabled_ = true;
     std::vector<InputCommand> command_log_;
     uint32_t tick_{0};
-    Coord command_position_scale_{INPUT_COMMAND_POSITION_SCALE};
+    // Steps to the metre in a command's positions: kFineCommandScale in a theatre of 327 m or less,
+    // which a 16-bit count of hundredths spans, and 1 in a larger one.
+    static constexpr int32_t kFineCommandScale = 100;
+    int32_t command_position_scale_{kFineCommandScale};
+    // A position or spacing as a command's whole steps; false if 16 bits do not hold it. The product
+    // with the scale is rounded to single precision and then to a step, halves away from zero, as
+    // it always has been: what an order puts on the wire has not changed.
+    bool encode_command_steps(Fixed metres, int16_t& steps) const;
+    // A command's steps read back: over the scale at single precision, for the movement code that
+    // still keeps its places in Coord, and the nearest Fixed of that for the rules that do not.
+    Coord command_coord(int64_t steps) const { return static_cast<Coord>(steps) / static_cast<Coord>(command_position_scale_); }
+    Fixed command_metres(int64_t steps) const { return to_fixed(command_coord(steps)); }
     bool theater_water_rules_enabled_{false};
 
     EntityManager entity_manager_{false}; // Match references never alias a later spawn.
@@ -681,6 +694,15 @@ private:
     // Every standing movement order and flight plan: a world resource, not private memory.
     OrderState orders_;
     bool assign_move_target(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
+    // Movement still keeps its places in Coord. These are the orders and spawns the simulation gives
+    // itself, and what a command is read into; the public forms above convert into them once.
+    void move_unit_at(EntityId entity, Coord x, Coord y) { move_with_route_at(entity, x, y, x, y); }
+    void move_with_route_at(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
+    bool queue_move_at(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y);
+    void patrol_at(EntityId entity, Coord x, Coord y);
+    void harvest_at(EntityId entity, Coord x, Coord y);
+    void defend_at(EntityId entity, Coord x, Coord y);
+    int spawn_unit_at(Coord x, Coord y, UnitType unit_type, FactionId faction_id);
     bool trace_route_leg(EntityId entity, Coord from_x, Coord from_y, const MoveTarget& target,
                          std::vector<std::pair<Coord, Coord>>& route) const;
     Terrain terrain_;

@@ -1,6 +1,6 @@
 #include "bridge/session.hpp"
 
-#include <cmath>
+#include "bridge/orders.hpp"
 
 namespace rts::bridge {
 
@@ -18,7 +18,8 @@ size_t Session::submit_command(uint8_t player_id, uint8_t command_type, std::spa
                                double x, double y, uint32_t extra) {
     if (player_id >= kPlayerCount) return 0;
     if (entity_ids.empty() || entity_ids.size() > kMaxUnitsPerCommand) return 0;
-    if (!std::isfinite(x) || !std::isfinite(y)) return 0;
+    const auto at = order_place(x, y);
+    if (!at) return 0;
     std::vector<EntityId> entities;
     entities.reserve(entity_ids.size());
     for (const int32_t id : entity_ids) {
@@ -26,8 +27,7 @@ size_t Session::submit_command(uint8_t player_id, uint8_t command_type, std::spa
         entities.push_back(static_cast<EntityId>(id));
     }
     return simulation_.issue_commands(entities, static_cast<FactionId>(player_id),
-                                      static_cast<CommandType>(command_type),
-                                      static_cast<float>(x), static_cast<float>(y), extra);
+                                      static_cast<CommandType>(command_type), at->x, at->y, extra);
 }
 
 FrameResult Session::advance(double real_seconds) {

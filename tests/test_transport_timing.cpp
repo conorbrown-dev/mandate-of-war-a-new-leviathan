@@ -74,7 +74,7 @@ struct Yard {
     void renew(FactionId faction) {
         simulation.reset();
         simulation.enable_ai(false);
-        verify(simulation.create_faction_base(faction, 0.0f, 0.0f) != INVALID_ENTITY, "a command post");
+        verify(simulation.create_faction_base(faction, fx(0.0f), fx(0.0f)) != INVALID_ENTITY, "a command post");
         simulation.set_forces_by_transport(true);
         simulation.set_reinforcement_resources(faction, Amount::from_int(100000000), Amount::from_int(100000000));
     }
@@ -264,12 +264,12 @@ struct DropRange {
         simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
-        const EntityId mine = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, -9000.0f);
-        const EntityId theirs = simulation.create_faction_base(FactionId::MASS_WARFARE, 0.0f, 9000.0f);
+        const EntityId mine = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(-9000.0f));
+        const EntityId theirs = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(9000.0f));
         simulation.begin_match(mine, theirs);
         simulation.set_forces_by_transport(true);
         for (const FactionId faction : kFactions) {
-            if (faction == FactionId::INDUSTRIAL_EXPERIMENTAL) simulation.create_faction_base(faction, 9000.0f, 9000.0f);
+            if (faction == FactionId::INDUSTRIAL_EXPERIMENTAL) simulation.create_faction_base(faction, fx(9000.0f), fx(9000.0f));
             simulation.set_reinforcement_resources(faction, Amount::from_int(100000000), Amount::from_int(100000000));
         }
     }
@@ -295,7 +295,7 @@ TEST(paradrops_launch_and_are_first_estimated_on_the_same_ticks) {
         }
         const std::optional<UnitType> spotter_type = drops.front();
         for (const float x : points) {
-            const int spotter = range.simulation.create_unit_with_type(x, 40.0f, *spotter_type, faction);
+            const int spotter = range.simulation.create_unit_with_type(fx(x), fx(40.0f), *spotter_type, faction);
             verify(spotter >= 0, "a spotter");
             range.simulation.stop_unit(static_cast<EntityId>(spotter));
         }
@@ -304,8 +304,8 @@ TEST(paradrops_launch_and_are_first_estimated_on_the_same_ticks) {
         for (const float x : points) {
             const UnitType type = drops[next++ % drops.size()];
             if (range.simulation.inbound_count(faction) >= Simulation::kMaxInboundForces) break;
-            verify(range.simulation.order_paradrop(faction, type, x, 50.0f, 1),
-                   "the drop at " + std::to_string(x) + ": " + range.simulation.paradrop_refusal(faction, type, x, 50.0f, 1));
+            verify(range.simulation.order_paradrop(faction, type, fx(x), fx(50.0f), 1),
+                   "the drop at " + std::to_string(x) + ": " + range.simulation.paradrop_refusal(faction, type, fx(x), fx(50.0f), 1));
             const auto& force = range.simulation.inbound_forces().back();
             const Due got{force.launch_tick - range.simulation.simulation_tick(),
                           force.arrive_tick - range.simulation.simulation_tick()};
@@ -321,11 +321,11 @@ TEST(a_whole_paradrop_flies_releases_and_lands_on_the_same_ticks) {
     DropRange range;
     Simulation& simulation = range.simulation;
     const FactionId elite = FactionId::ELITE_PRECISION;
-    const int spotter = simulation.create_unit_with_type(2000.0f, 0.0f, kScoutCar, elite);
+    const int spotter = simulation.create_unit_with_type(fx(2000.0f), fx(0.0f), kScoutCar, elite);
     simulation.stop_unit(static_cast<EntityId>(spotter));
     for (int tick = 0; tick < 10; ++tick) simulation.step();
     const int before = simulation.unit_count(elite);
-    verify(simulation.order_paradrop(elite, kScoutCar, 2100.0f, 50.0f, 3), "a stick of three is ordered");
+    verify(simulation.order_paradrop(elite, kScoutCar, fx(2100.0f), fx(50.0f), 3), "a stick of three is ordered");
     Trail estimates;
     std::uint32_t launched = 0, released = 0, landed = 0;
     for (int tick = 0; tick < 20 * 400 && !simulation.inbound_forces().empty(); ++tick) {

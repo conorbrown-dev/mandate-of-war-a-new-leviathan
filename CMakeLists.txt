@@ -305,6 +305,7 @@ add_executable(rts_integration_tests
     tests/test_frame_clock.cpp
     tests/test_bridge_session.cpp
     tests/test_bridge_arguments.cpp
+    tests/test_bridge_orders.cpp
     tests/test_command_encoding.cpp
     tests/test_edge_numbers.cpp
     tests/test_host_io.cpp

@@ -35,10 +35,10 @@ Drive drive_with(int fuel_in_store) {
     s.enable_ai(false);
     s.set_ground_fuel_burn(true);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
-    const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
+    const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
     s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(static_cast<float>(fuel_in_store)));
-    const auto unit = static_cast<EntityId>(s.create_unit_with_type(-17000.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, side));
-    check(s.issue_move_commands({unit}, side, -9000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");
+    const auto unit = static_cast<EntityId>(s.create_unit_with_type(fx(-17000.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
+    check(s.issue_move_commands({unit}, side, fx(-9000.0f), fx(-1500.0f), fx(3.0f)) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 600; ++tick) s.step();
     return {Amount::from_int(fuel_in_store) - s.production_manager().storages().at(post).tactical.fuel.current, s.get_unit_x(unit)};
 }
@@ -62,11 +62,11 @@ TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
     s.enable_ai(false);
     s.set_ground_fuel_burn(true);
     const auto side = FactionId::ELITE_PRECISION;
-    const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
+    const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
     s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
-    const EntityId unit = s.create_unit(-17000.0f, -1500.0f).id;   // an Elite unit
+    const EntityId unit = s.create_unit(fx(-17000.0f), fx(-1500.0f)).id;   // an Elite unit
     s.component_manager().add_component(unit, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
-    check(s.issue_move_commands({unit}, side, -16000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");
+    check(s.issue_move_commands({unit}, side, fx(-16000.0f), fx(-1500.0f), fx(3.0f)) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 120; ++tick) s.step();
     check(s.get_unit_x(unit) > -16900.0f, "it drives");
     check(s.production_manager().storages().at(post).tactical.fuel.current == Amount::from_int(5000), "and takes no fuel");
@@ -79,7 +79,7 @@ TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
     s.start();
     s.enable_ai(false);
     const auto side = FactionId::ELITE_PRECISION;
-    const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
+    const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
     auto& store = s.production_manager().storages().at(post).tactical;
     // A large store, where floating point could no longer hold the small charges.
     store.materials.max = Amount::from_int(100000);

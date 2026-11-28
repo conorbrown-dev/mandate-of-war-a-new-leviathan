@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "../tests/fx.hpp"
 
 namespace {
 
@@ -107,7 +108,7 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
         const float offset_y = static_cast<float>((i * 11) % 20) - 10.0f;
         
         int entity_id = simulation.create_unit_with_type(
-            FACTION_A_X + offset_x, FACTION_A_Y + offset_y,
+            fx(FACTION_A_X + offset_x), fx(FACTION_A_Y + offset_y),
             rts::UnitType::ELITE_MAIN_BATTLE_TANK,
             rts::FactionId::ELITE_PRECISION
         );
@@ -122,7 +123,7 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
 
 
         entity_id = simulation.create_unit_with_type(
-            FACTION_B_X + offset_x, FACTION_B_Y + offset_y,
+            fx(FACTION_B_X + offset_x), fx(FACTION_B_Y + offset_y),
             rts::UnitType::MASS_SWARM_TANK,
             rts::FactionId::MASS_WARFARE
         );

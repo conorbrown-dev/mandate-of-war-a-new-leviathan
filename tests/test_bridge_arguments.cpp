@@ -8,6 +8,7 @@
 
 #include "bridge/arguments.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 using namespace rts::bridge;
@@ -56,12 +57,12 @@ TEST(a_player_sees_the_route_and_waypoints_of_its_own_units_only) {
     simulation.start();
     simulation.enable_ai(false);
     const auto unit = static_cast<std::int32_t>(simulation.create_unit_with_type(
-        -40.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        fx(-40.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     check(unit > 0, "the unit exists");
     check(visible_route(simulation, unit, 0, 128).empty() && visible_waypoints(simulation, unit, 0, 32).empty(),
           "a unit with no order has neither");
-    simulation.move_units_formation({static_cast<EntityId>(unit)}, 40.0f, 0.0f, 5.0f);
-    simulation.move_units_formation({static_cast<EntityId>(unit)}, 40.0f, 40.0f, 5.0f, true);
+    simulation.move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(0.0f), fx(5.0f));
+    simulation.move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(40.0f), fx(5.0f), true);
 
     std::vector<std::pair<Coord, Coord>> whole;
     check(simulation.get_unit_route(static_cast<EntityId>(unit), whole) && whole.size() >= 2, "the unit has a route");

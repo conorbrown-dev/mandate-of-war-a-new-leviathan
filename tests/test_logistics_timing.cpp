@@ -349,9 +349,9 @@ TEST(a_plane_turns_for_home_on_the_same_tick) {
         simulation.start();
         simulation.enable_ai(false);
         const FactionId elite = FactionId::ELITE_PRECISION;
-        simulation.create_faction_base(elite, -15000.0f, -15000.0f);
+        simulation.create_faction_base(elite, fx(-15000.0f), fx(-15000.0f));
         simulation.territorial_control_manager().add_installation(to_fixed(0.0f), to_fixed(0.0f), InstallationType::AIRFIELD, elite);
-        const int id = simulation.create_unit_with_type(start.x, start.y, UnitType::ELITE_T1_FIGHTER, elite);
+        const int id = simulation.create_unit_with_type(fx(start.x), fx(start.y), UnitType::ELITE_T1_FIGHTER, elite);
         verify(id >= 0, "a fighter");
         Aircraft& plane = *simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id));
         plane.status = Aircraft::Status::AIRBORNE;
@@ -389,9 +389,9 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
         simulation.configure_world_size(fx(4000.0f), fx(4000.0f));
         simulation.start();
         simulation.enable_ai(false);
-        const EntityId field = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+        const EntityId field = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
         add_base(simulation.logistics_manager(), field, 0.0f, 0.0f);
-        const int id = simulation.create_unit_with_type(start.first, start.second, UnitType::ELITE_T1_FIGHTER,
+        const int id = simulation.create_unit_with_type(fx(start.first), fx(start.second), UnitType::ELITE_T1_FIGHTER,
                                                         FactionId::ELITE_PRECISION);
         verify(id >= 0, "a fighter");
         const auto plane_id = static_cast<EntityId>(id);

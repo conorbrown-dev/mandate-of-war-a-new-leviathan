@@ -12,7 +12,9 @@
 
 #include "mow/sim/bytes.hpp"
 #include "simulation/simulation.hpp"
+#include "bridge/orders.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -153,12 +155,14 @@ TEST(a_site_order_at_no_place_leaves_the_site_at_the_middle_of_the_map_alone) {
     simulation.enable_ai(false);
     simulation.production_manager().add_resource_node(
         900, ResourceNode{Fixed::zero(), Fixed::zero(), Amount::from_int(10), Amount::from_int(10), ResourceNode::Type::METAL, false});
-    const EntityId unit = simulation.create_unit(0.0f, 0.0f).id;
+    const EntityId unit = simulation.create_unit(fx(0.0f), fx(0.0f)).id;
     simulation.set_unit_faction(unit, kSide);
-    const float none = std::numeric_limits<float>::quiet_NaN();
-    verify(!simulation.destroy_resource_site(unit, none, 0.0f) && !simulation.destroy_resource_site(unit, 0.0f, none),
-           "nothing is destroyed");
-    verify(simulation.destroy_site_refusal(unit, none, none) == "NO SITE THERE", "and the order is refused");
+    verify(simulation.destroy_site_refusal(unit, Fixed::zero(), Fixed::zero()).empty(), "an order for the middle would be taken");
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    verify(!bridge::destroy_site(simulation, unit, kSide, none, 0.0) && !bridge::destroy_site(simulation, unit, kSide, 0.0, none) &&
+               !bridge::destroy_site(simulation, unit, kSide, none, none),
+           "no order for a place that is no number");
+    simulation.step();
     verify(simulation.production_manager().resource_nodes().count(900) == 1, "the site stands");
 }
 

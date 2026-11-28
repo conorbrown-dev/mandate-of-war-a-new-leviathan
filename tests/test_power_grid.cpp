@@ -45,14 +45,14 @@ struct PowerTheater {
         simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
-        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, -2000.0f, -500.0f);
-        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, 4000.0f, 500.0f);
+        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(-500.0f));
+        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(4000.0f), fx(500.0f));
         engineer = static_cast<EntityId>(simulation.create_unit_with_type(
-            900.0f, -400.0f, UnitType::INDUSTRIAL_ENGINEERING, FactionId::ELITE_PRECISION));
+            fx(900.0f), fx(-400.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::ELITE_PRECISION));
         tank = static_cast<EntityId>(simulation.create_unit_with_type(
-            900.0f, -300.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+            fx(900.0f), fx(-300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
         raider = static_cast<EntityId>(simulation.create_unit_with_type(
-            1100.0f, -300.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+            fx(1100.0f), fx(-300.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
         simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
         simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, rts::to_amount(kStartMaterials), rts::to_amount(0.0f));
 
@@ -100,7 +100,7 @@ TEST(a_side_with_no_grid_keeps_the_power_state_it_was_given) {
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.start();
     simulation.enable_ai(false);
-    const EntityId base = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+    const EntityId base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     simulation.production_manager().set_tactical_power(base, mw(12), mw(3));
     for (int tick = 0; tick < 5; ++tick) simulation.step();
     verify(simulation.production_manager().tactical_resources(base)->power.generation_mw == mw(12),
@@ -228,7 +228,7 @@ TEST(a_redirected_or_dead_unit_abandons_power_line_work) {
     verify(redirected.order(redirected.raider, FactionId::MASS_WARFARE, Simulation::PowerOrder::SEVER_LINE, kPlayerFeed), "ordered");
     redirected.run(2);
     verify(redirected.simulation.power_tasks().size() == 1, "the work is pending");
-    redirected.simulation.move_unit(redirected.raider, 2500.0f, 1500.0f);
+    redirected.simulation.move_unit(redirected.raider, fx(2500.0f), fx(1500.0f));
     redirected.run(600);
     verify(redirected.line(kPlayerFeed).intact && redirected.simulation.power_tasks().empty(), "a redirected unit cuts nothing");
 

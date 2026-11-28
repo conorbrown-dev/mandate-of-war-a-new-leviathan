@@ -58,20 +58,4 @@ void CommandManager::clear_local_commands() {
     local_command_queue_.clear();
 }
 
-void CommandManager::process_command(uint32_t player_id, uint8_t cmd_type, Coord target_x, Coord target_y, Coord extra_x, Coord extra_y, uint32_t extra) {
-    InputCommand cmd{};
-    cmd.entity_id = static_cast<EntityId>(player_id);
-    cmd.player_id = static_cast<uint8_t>(player_id);
-    cmd.cmd_type = cmd_type;
-    cmd.target_x = static_cast<int16_t>(target_x * INPUT_COMMAND_POSITION_SCALE);
-    cmd.target_y = static_cast<int16_t>(target_y * INPUT_COMMAND_POSITION_SCALE);
-    cmd.extra = extra;
-    
-    if (local_command_queue_.size() >= input_buffer_capacity_) {
-        return;
-    }
-    
-    local_command_queue_.push_back(cmd);
-}
-
 } // namespace rts

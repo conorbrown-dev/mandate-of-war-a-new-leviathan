@@ -11,6 +11,7 @@
 #include "simulation/replay_file.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -42,12 +43,12 @@ Played play_and_record(uint32_t ticks) {
     const auto player = static_cast<FactionId>(world.faction[0]);
     for (uint32_t tick = 0; tick < ticks; ++tick) {
         if (tick == 0) {
-            s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, -12000.0f, 500.0f);
-            s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, -12000.0f, 800.0f);
-            s.issue_move_commands({world.engineer[0]}, player, -12300.0f, 400.0f, 10.0f);
+            s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, fx(-12000.0f), fx(500.0f));
+            s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, fx(-12000.0f), fx(800.0f));
+            s.issue_move_commands({world.engineer[0]}, player, fx(-12300.0f), fx(400.0f), fx(10.0f));
         }
-        if (tick == 90) s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, -12000.0f, 1100.0f);
-        if (tick == 240) s.issue_move_commands({world.engineer[0]}, player, -12600.0f, -300.0f, 10.0f);
+        if (tick == 90) s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, fx(-12000.0f), fx(1100.0f));
+        if (tick == 240) s.issue_move_commands({world.engineer[0]}, player, fx(-12600.0f), fx(-300.0f), fx(10.0f));
         s.step();
         recording.tick_done(s);
     }
@@ -126,7 +127,7 @@ TEST(a_file_that_is_not_a_replay_or_is_damaged_is_refused) {
     auto wrong_signature = good;
     wrong_signature[0] = 'X';
     check(replay_from_bytes(wrong_signature, target).find("signature") != std::string::npos, "wrong signature");
-    for (const uint32_t other : {0u, 1u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, kReplayFormatVersion + 1, 77u}) {   // 1 is the version before S14a
+    for (const uint32_t other : {0u, 1u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, kReplayFormatVersion + 1, 77u}) {   // 1 is the version before S14a
         auto versioned = good;
         versioned[4] = static_cast<uint8_t>(other);
         const std::string problem = replay_from_bytes(versioned, target);

@@ -6,6 +6,7 @@
 #include <limits>
 #include <string>
 #include <vector>
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -34,7 +35,7 @@ float max_distance_to(Simulation& s, const std::vector<EntityId>& ids, float x, 
 std::vector<EntityId> spawn_tanks(Simulation& s, int count, float x0, float y0, float step) {
     std::vector<EntityId> ids;
     for (int i = 0; i < count; ++i) {
-        const int id = s.create_unit_with_type(x0 + step * float(i), y0, UnitType::ELITE_MAIN_BATTLE_TANK,
+        const int id = s.create_unit_with_type(fx(x0 + step * float(i)), fx(y0), UnitType::ELITE_MAIN_BATTLE_TANK,
                                                FactionId::ELITE_PRECISION);
         expect(id >= 0, "tank spawns");
         ids.push_back(static_cast<EntityId>(id));
@@ -47,7 +48,7 @@ std::vector<std::pair<float, float>> run_same_point_orders(Simulation& s, std::v
     s.start();
     ids = spawn_tanks(s, 10, -45.0f, -60.0f, 10.0f);
     for (const auto id : ids)
-        expect(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, 0.0f, 100.0f, 3.0f) == 1,
+        expect(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(0.0f), fx(100.0f), fx(3.0f)) == 1,
                "single move order accepted");
     for (int tick = 0; tick < 1200; ++tick) s.step();
     std::vector<std::pair<float, float>> positions;
@@ -76,7 +77,7 @@ TEST(separation_units_ordered_to_one_point_end_a_hull_length_apart) {
 TEST(separation_tight_formation_spacing_does_not_overlap_hulls) {
     Simulation s; s.start();
     auto ids = spawn_tanks(s, 9, -40.0f, -80.0f, 10.0f);
-    expect(s.issue_move_commands(ids, FactionId::ELITE_PRECISION, 0.0f, 60.0f, 3.0f) == ids.size(),
+    expect(s.issue_move_commands(ids, FactionId::ELITE_PRECISION, fx(0.0f), fx(60.0f), fx(3.0f)) == ids.size(),
            "formation order accepted");
     for (int tick = 0; tick < 1200; ++tick) s.step();
     const float closest = min_pairwise_distance(s, ids);
@@ -168,7 +169,7 @@ struct ThroughTraffic {
         mover = spawn_tanks(s, 1, 0.0f, 0.5f, 0.0f).front();
         for (int tick = 0; tick < 20; ++tick) s.step();
         for (const auto id : parked) homes.emplace_back(s.get_unit_x(id), s.get_unit_y(id));
-        expect(s.issue_move_commands({mover}, FactionId::ELITE_PRECISION, 140.0f, 0.5f, 3.0f) == 1, "the mover accepts its order");
+        expect(s.issue_move_commands({mover}, FactionId::ELITE_PRECISION, fx(140.0f), fx(0.5f), fx(3.0f)) == 1, "the mover accepts its order");
     }
 };
 } // namespace
@@ -227,7 +228,7 @@ TEST(separation_a_new_order_while_making_room_is_obeyed) {
     const auto ids = spawn_tanks(s, 2, 50.0f, 50.0f, 3.0f);
     s.step();
     expect(s.has_move_target(ids[1]), "the tank is making room");
-    expect(s.issue_move_commands({ids[1]}, FactionId::ELITE_PRECISION, 50.0f, 120.0f, 3.0f) == 1, "it accepts a new order");
+    expect(s.issue_move_commands({ids[1]}, FactionId::ELITE_PRECISION, fx(50.0f), fx(120.0f), fx(3.0f)) == 1, "it accepts a new order");
     for (int tick = 0; tick < 900; ++tick) s.step();
     expect(std::hypot(s.get_unit_x(ids[1]) - 50.0f, s.get_unit_y(ids[1]) - 120.0f) < 6.0f,
            "it went where it was sent, not back to where it made room from");

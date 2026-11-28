@@ -46,7 +46,7 @@ public:
     void produce_units();
     void attack_enemy();
     void defend_base();
-    void set_objective(Coord x, Coord y);
+    void set_objective(Fixed x, Fixed y);
     // Holds units at home until a wave is ready, then commits them together.
     // Each wave grows by wave_growth up to max_wave.
     // The rectangle is the sector the briefing names, which is all the player is

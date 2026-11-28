@@ -213,8 +213,8 @@ TEST(sight_questions_about_a_position_round_it_down) {
     simulation.start();
     simulation.enable_ai(false);
     simulation.configure_world_size(fx(8000.0f), fx(8000.0f));
-    const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, 400.0f, 50.0f);
-    const EntityId other = simulation.create_faction_base(FactionId::MASS_WARFARE, -3000.0f, -3000.0f);
+    const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(400.0f), fx(50.0f));
+    const EntityId other = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(-3000.0f), fx(-3000.0f));
     require(post != INVALID_ENTITY && other != INVALID_ENTITY, "two command posts");
     simulation.begin_match(post, other);
     const float hair = -1.0e-20f;
@@ -256,12 +256,12 @@ TEST(earthworks_at_places_no_binary_fraction_holds_leave_the_same_ground) {
         simulation.start();
         simulation.enable_ai(false);
         simulation.configure_world_size(fx(319.0f), fx(319.0f));
-        const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -120.0f, 120.0f);
+        const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-120.0f), fx(120.0f));
         simulation.terrain().load_from_file(path);
         auto& store = simulation.production_manager().storages().at(post).tactical;
         store.materials = {Amount::from_int(100000), Amount::from_int(100000), Amount::zero()};
         store.fuel = {Amount::from_int(100000), Amount::from_int(100000)};
-        require(simulation.issue_faction_structure_command(FactionId::ELITE_PRECISION, 0, row.x, row.y) == 1,
+        require(simulation.issue_faction_structure_command(FactionId::ELITE_PRECISION, 0, fx(row.x), fx(row.y)) == 1,
                 "the order is accepted");
         const std::uint32_t revision = simulation.terrain().revision();
         for (int tick = 0; tick < 20 * 90 && simulation.terrain().revision() == revision; ++tick) simulation.step();

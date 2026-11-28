@@ -8,6 +8,7 @@
 #include "network/portable_snapshot.hpp"
 #include "simulation/simulation.hpp"
 #include <cstring>
+#include "fx.hpp"
 
 TEST(replay_writer_open_close) {
     using namespace rts;
@@ -138,7 +139,7 @@ TEST(replay_writer_portable_snapshot) {
     sim.start();
     
     for (int i = 0; i < 10; ++i) {
-        sim.create_unit(static_cast<float>(i * 10), 50.0f);
+        sim.create_unit(fx(static_cast<float>(i * 10)), fx(50.0f));
     }
     
     // Advance simulation to generate some state

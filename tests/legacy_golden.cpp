@@ -32,6 +32,7 @@
 #include "ecs/components/naval_vessel.hpp"
 #include "simulation/simulation.hpp"
 #include "content/skirmish.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -137,7 +138,7 @@ Record scenario_scripted_assault() {
     Collector c;
     size_t seen = 0;
     for (uint32_t t = 1; t <= 1500 && match.result() == -1; ++t) {
-        if (t == 2) simulation.issue_commands(army, FactionId::ELITE_PRECISION, CommandType::MOVE, tx * 0.5f, ty * 0.5f);
+        if (t == 2) simulation.issue_commands(army, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(tx * 0.5f), fx(ty * 0.5f));
         if (t == 600) simulation.issue_attack_commands(army, FactionId::ELITE_PRECISION, match.base(1));
         if (t == 900) simulation.issue_stop_commands(army, FactionId::ELITE_PRECISION);
         match.update(50);
@@ -161,7 +162,7 @@ Record scenario_logistics() {
     Collector c;
     size_t seen = 0;
     for (uint32_t t = 1; t <= 700; ++t) {
-        if (t == 1) simulation.issue_commands({aircraft}, FactionId::ELITE_PRECISION, CommandType::MOVE, -80, 20);
+        if (t == 1) simulation.issue_commands({aircraft}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(-80), fx(20));
         if (t == 62) simulation.issue_return_commands({aircraft}, FactionId::ELITE_PRECISION);
         if (t == 450) simulation.issue_return_commands({vessel}, FactionId::ELITE_PRECISION);
         match.update(50);
@@ -178,9 +179,9 @@ Record scenario_bare_battle() {
     simulation.enable_ai(false);
     std::vector<EntityId> a, b;
     for (int i = 0; i < 12; ++i) {
-        const int ia = simulation.create_unit_with_type(-60.0f + 4.0f * (i % 4), -12.0f + 6.0f * (i / 4),
+        const int ia = simulation.create_unit_with_type(fx(-60.0f + 4.0f * (i % 4)), fx(-12.0f + 6.0f * (i / 4)),
             i % 3 == 0 ? UnitType::ELITE_LONG_RANGE_ARTILLERY : UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-        const int ib = simulation.create_unit_with_type(60.0f - 4.0f * (i % 4), -12.0f + 6.0f * (i / 4),
+        const int ib = simulation.create_unit_with_type(fx(60.0f - 4.0f * (i % 4)), fx(-12.0f + 6.0f * (i / 4)),
             i % 3 == 0 ? UnitType::MASS_ASSAULT_VEHICLE : UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         if (ia < 0 || ib < 0) throw std::runtime_error("bare battle could not create its units");
         a.push_back(static_cast<EntityId>(ia)); b.push_back(static_cast<EntityId>(ib));
@@ -188,8 +189,8 @@ Record scenario_bare_battle() {
     Collector c;
     for (uint32_t t = 1; t <= 800; ++t) {
         if (t == 1) {
-            simulation.issue_commands(a, FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
-            simulation.issue_commands(b, FactionId::MASS_WARFARE, CommandType::MOVE, 0, 0);
+            simulation.issue_commands(a, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
+            simulation.issue_commands(b, FactionId::MASS_WARFARE, CommandType::MOVE, fx(0), fx(0));
         }
         if (t == 200) simulation.issue_attack_commands(a, FactionId::ELITE_PRECISION, b.front());
         if (t == 220) simulation.issue_attack_commands(b, FactionId::MASS_WARFARE, a.front());

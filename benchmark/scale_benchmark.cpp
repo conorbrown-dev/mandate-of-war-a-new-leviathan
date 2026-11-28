@@ -1,4 +1,5 @@
 #include "content/file_host_io.hpp"
+#include "../tests/fx.hpp"
 #include "simulation/simulation.hpp"
 
 #include <algorithm>
@@ -155,7 +156,7 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     for (int index = 0; index < unit_count; ++index) {
         const float x = rts::to_coord(simulation.pathfinding().to_world_x(40 + index % 100));
         const float y = rts::to_coord(simulation.pathfinding().to_world_y(100 + (index / 100) % 100));
-        entities.push_back(simulation.create_unit(x, y).id);
+        entities.push_back(simulation.create_unit(fx(x), fx(y)).id);
     }
 
     const rts::SimulationState initial_state = simulation.get_state();
@@ -179,7 +180,7 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     const auto enqueue_start = Clock::now();
     for (int index = 0; index < unit_count; ++index) {
         const auto destination = destination_for(simulation.pathfinding(), index % unique_destinations);
-        simulation.move_unit(entities[static_cast<std::size_t>(index)], destination.first, destination.second);
+        simulation.move_unit(entities[static_cast<std::size_t>(index)], fx(destination.first), fx(destination.second));
     }
     const double command_enqueue_ms = elapsed_ms(enqueue_start, Clock::now());
 
@@ -318,8 +319,8 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     entities.reserve(static_cast<std::size_t>(unit_count));
     for (int index = 0; index < unit_count; ++index) {
         entities.push_back(simulation.create_unit(
-            rts::to_coord(pathfinding.to_world_x(40 + index % 100)),
-            rts::to_coord(pathfinding.to_world_y(100 + (index / 100) % 100))
+            fx(rts::to_coord(pathfinding.to_world_x(40 + index % 100))),
+            fx(rts::to_coord(pathfinding.to_world_y(100 + (index / 100) % 100)))
         ).id);
     }
     const auto initial_state = simulation.get_state();
@@ -327,9 +328,9 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     const auto enqueue_start = Clock::now();
     simulation.move_units_formation(
         entities,
-        rts::to_coord(pathfinding.to_world_x(220)),
-        rts::to_coord(pathfinding.to_world_y(160)),
-        0.4f
+        fx(rts::to_coord(pathfinding.to_world_x(220))),
+        fx(rts::to_coord(pathfinding.to_world_y(160))),
+        fx(0.4f)
     );
     const double enqueue_ms = elapsed_ms(enqueue_start, Clock::now());
 

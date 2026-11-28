@@ -12,6 +12,7 @@
 #include "bridge/session.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 using namespace rts::bridge;
@@ -31,9 +32,9 @@ Battle build_battle(Simulation& simulation) {
     Battle battle;
     for (int i = 0; i < 6; ++i) {
         const auto a = static_cast<int32_t>(simulation.create_unit_with_type(
-            -40.0f + 4.0f * i, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+            fx(-40.0f + 4.0f * i), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
         const auto b = static_cast<int32_t>(simulation.create_unit_with_type(
-            40.0f - 4.0f * i, 0.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+            fx(40.0f - 4.0f * i), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
         battle.elite.push_back(a);
         battle.mass.push_back(b);
         battle.all.push_back(a);
@@ -51,7 +52,7 @@ std::vector<EntityId> as_entities(const std::vector<int32_t>& ids) {
 TEST(snapshot_rows_are_the_simulations_own_values_in_id_order) {
     Simulation simulation;
     const Battle battle = build_battle(simulation);
-    simulation.issue_commands(as_entities(battle.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
+    simulation.issue_commands(as_entities(battle.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
     for (int tick = 0; tick < 40; ++tick) simulation.step();
 
     WorldSnapshot snapshot;
@@ -82,8 +83,8 @@ TEST(capturing_snapshots_every_tick_does_not_change_the_match) {
     Simulation watched, plain;
     const Battle a = build_battle(watched);
     const Battle b = build_battle(plain);
-    watched.issue_commands(as_entities(a.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
-    plain.issue_commands(as_entities(b.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
+    watched.issue_commands(as_entities(a.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
+    plain.issue_commands(as_entities(b.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
     SnapshotHistory buffer(watched);
     PresentedPoses poses;
     for (int tick = 0; tick < 300; ++tick) {
@@ -98,7 +99,7 @@ TEST(capturing_snapshots_every_tick_does_not_change_the_match) {
 TEST(poses_blend_from_the_previous_snapshot_to_the_current_one) {
     Simulation simulation;
     const Battle battle = build_battle(simulation);
-    simulation.issue_commands(as_entities(battle.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
+    simulation.issue_commands(as_entities(battle.elite), FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
     SnapshotHistory buffer(simulation);
     for (int tick = 0; tick < 10; ++tick) simulation.step();
     buffer.capture();
@@ -172,7 +173,7 @@ TEST(snapshot_changes_accumulate_until_taken) {
 
     // Two ticks with a unit made in the first and another destroyed in the second, one take.
     const auto fresh = static_cast<int32_t>(simulation.create_unit_with_type(
-        0.0f, 20.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        fx(0.0f), fx(20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     simulation.step();
     buffer.capture();
     simulation.destroy_unit(static_cast<EntityId>(battle.mass.front()));
@@ -183,7 +184,7 @@ TEST(snapshot_changes_accumulate_until_taken) {
 
     // Made between ticks, with no tick run: refresh() notices the new entity on its own, once.
     const auto between = static_cast<int32_t>(simulation.create_unit_with_type(
-        10.0f, 10.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        fx(10.0f), fx(10.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     buffer.refresh();
     check(buffer.take_added() == std::vector<int32_t>{between}, "an entity made between ticks is reported without a tick");
     buffer.refresh();
@@ -191,7 +192,7 @@ TEST(snapshot_changes_accumulate_until_taken) {
 
     // Born and gone before anyone asked: it is not reported as new, but its going is reported.
     const auto brief = static_cast<int32_t>(simulation.create_unit_with_type(
-        0.0f, -20.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        fx(0.0f), fx(-20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     simulation.step();
     buffer.capture();
     simulation.destroy_unit(static_cast<EntityId>(brief));
@@ -210,7 +211,7 @@ TEST(poses_for_unknown_and_brand_new_ids_are_answered_honestly) {
     simulation.step();
     buffer.capture();
     const auto made_after = static_cast<int32_t>(simulation.create_unit_with_type(
-        5.0f, 7.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        fx(5.0f), fx(7.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     PresentedPoses poses;
     const std::vector<int32_t> ids = {battle.all.front(), made_after, 424242, 0, -5};
     buffer.poses(ids, 0.5, poses);

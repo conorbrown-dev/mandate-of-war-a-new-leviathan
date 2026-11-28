@@ -6,6 +6,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include "../tests/fx.hpp"
 using namespace rts;
 int main(int argc, char** argv) {
     rts::content::install_file_host_io();
@@ -28,7 +29,7 @@ int main(int argc, char** argv) {
             // Both columns are on their respective landmasses and converge
             // through the authored causeway at y=0.
             const float y=float(i/50-units_per_side/100);
-            const auto id=simulation.create_unit_with_type(x,y,f==0?UnitType::ELITE_MAIN_BATTLE_TANK:UnitType::MASS_SWARM_TANK,static_cast<FactionId>(f));
+            const auto id=simulation.create_unit_with_type(fx(x),fx(y),f==0?UnitType::ELITE_MAIN_BATTLE_TANK:UnitType::MASS_SWARM_TANK,static_cast<FactionId>(f));
             if(id<0) throw std::runtime_error("Benchmark unit spawn rejected");
             simulation.stop_unit(id); movers.push_back(id);
         }
@@ -40,7 +41,7 @@ int main(int argc, char** argv) {
             for(int index=tick*100;index<(tick+1)*100&&index<units_per_side*2;++index) {
                 const int faction=index/units_per_side;
                 if(simulation.issue_commands({movers[index]},static_cast<FactionId>(faction),CommandType::MOVE,
-                    faction==0?8.0f:-8.0f,0)!=1) ++refused_orders; // large forces lose units before their staggered order
+                    fx(faction==0?8.0f:-8.0f),fx(0))!=1) ++refused_orders; // large forces lose units before their staggered order
             }
             const auto start=std::chrono::steady_clock::now();
             // Deliberately advance the simulation rather than the match

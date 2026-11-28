@@ -63,7 +63,7 @@ struct Theater {
     EntityId renew() {
         simulation.reset();
         simulation.enable_ai(false);
-        const EntityId post = simulation.create_faction_base(kElite, -1200.0f, -1300.0f);
+        const EntityId post = simulation.create_faction_base(kElite, fx(-1200.0f), fx(-1300.0f));
         verify(post != INVALID_ENTITY, "a command post");
         simulation.set_reinforcement_resources(kElite, Amount::from_int(100000), Amount::zero());
         return post;
@@ -194,9 +194,9 @@ TEST(a_unit_takes_a_depot_or_a_materials_site_on_the_same_tick) {
             ResourceNode node{to_fixed(start.site_x), to_fixed(start.site_y), Amount::from_int(1500), Amount::from_int(1500),
                               materials ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY, false};
             simulation.production_manager().add_resource_node(910, node);
-            const int unit = simulation.create_unit_with_type(start.from_x, start.from_y, UnitType::INDUSTRIAL_ENGINEERING, kElite);
+            const int unit = simulation.create_unit_with_type(fx(start.from_x), fx(start.from_y), UnitType::INDUSTRIAL_ENGINEERING, kElite);
             verify(unit >= 0, "a unit");
-            verify(simulation.issue_harvest_commands({static_cast<EntityId>(unit)}, kElite, start.site_x, start.site_y) == 1,
+            verify(simulation.issue_harvest_commands({static_cast<EntityId>(unit)}, kElite, fx(start.site_x), fx(start.site_y)) == 1,
                    "ordered to the site");
             const auto owner = [&]() {
                 return materials ? simulation.material_sites().at(0).owner : simulation.fuel_depots().at(0).owner;

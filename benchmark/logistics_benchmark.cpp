@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "../tests/fx.hpp"
 
 namespace {
 
@@ -105,7 +106,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
     for (int i = 0; i < unit_count; ++i) {
         const float offset_x = static_cast<float>((i * 7) % 50) - 25.0f;
         const float offset_y = static_cast<float>((i * 11) % 50) - 25.0f;
-        const rts::Entity aircraft = simulation.create_unit(offset_x, offset_y);
+        const rts::Entity aircraft = simulation.create_unit(fx(offset_x), fx(offset_y));
         simulation.component_manager().remove_component<rts::Weapon>(aircraft.id);
         simulation.logistics_manager().add_aircraft(aircraft.id, offset_x, offset_y, rts::to_amount(100.0f));
         aircraft_ids.push_back(aircraft.id);
@@ -113,7 +114,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
 
     // A stationary conventional recovery point ensures the lookup has both
     // fixed and mobile compatible facilities to compare.
-    const rts::Entity airbase_entity = simulation.create_unit(-250.0f, 0.0f);
+    const rts::Entity airbase_entity = simulation.create_unit(fx(-250.0f), fx(0.0f));
     simulation.component_manager().remove_component<rts::Weapon>(airbase_entity.id);
     rts::Airbase airbase{};
     airbase.x = rts::to_fixed(-250.0f);
@@ -131,7 +132,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         const float y = std::sin(angle) * carrier_radius;
         
         // Create a generic entity first, then add as carrier via logistics manager
-        rts::Entity entity = simulation.create_unit(x, y);
+        rts::Entity entity = simulation.create_unit(fx(x), fx(y));
         rts::EntityId carrier_id = entity.id;
         
         // Add carrier component to the entity

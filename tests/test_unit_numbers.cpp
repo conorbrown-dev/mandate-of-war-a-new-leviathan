@@ -13,6 +13,7 @@
 #include "simulation/simulation.hpp"
 #include "simulation/transport_timing.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -121,7 +122,7 @@ TEST(unit_numbers_a_new_unit_carries_the_datas_figures) {
     simulation.enable_ai(false);
     size_t ground = 0, air = 0, sea = 0;
     for_each_unit([&](const Entry& entry, UnitType type, const UnitPrototype& prototype) {
-        const int id = simulation.create_unit_with_type(0, 0, type, prototype.faction);
+        const int id = simulation.create_unit_with_type(fx(0), fx(0), type, prototype.faction);
         verify(id >= 0, entry.key + " spawns");
         auto& components = simulation.component_manager();
         const auto entity = static_cast<EntityId>(id);

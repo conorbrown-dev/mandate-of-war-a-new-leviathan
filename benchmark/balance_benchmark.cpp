@@ -68,7 +68,7 @@ std::vector<Fielded> deploy(Simulation& simulation, const Army& army, float budg
                 if (spent + price > budget) continue;
                 const float row = static_cast<float>(position / 30);
                 const float column = static_cast<float>(position % 30) - 14.5f;
-                const int id = simulation.create_unit_with_type(x + (x < 0 ? -row : row) * 12.0f, column * 12.0f,
+                const int id = simulation.create_unit_with_type(fx(x + (x < 0 ? -row : row) * 12.0f), fx(column * 12.0f),
                                                                 entry.type, army.faction);
                 if (id < 0) throw std::runtime_error("Balance unit spawn rejected");
                 simulation.stop_unit(static_cast<EntityId>(id));
@@ -121,7 +121,7 @@ void order(Simulation& simulation, const std::vector<Fielded>& force, const std:
         if (nearest <= rts::to_coord(weapon->range) * 0.92f) {
             if (moving) simulation.issue_commands({id}, faction, CommandType::STOP);
         } else if (nearest < std::numeric_limits<float>::max()) {
-            simulation.issue_commands({id}, faction, CommandType::MOVE, target_x, target_y);
+            simulation.issue_commands({id}, faction, CommandType::MOVE, fx(target_x), fx(target_y));
         }
     }
 }

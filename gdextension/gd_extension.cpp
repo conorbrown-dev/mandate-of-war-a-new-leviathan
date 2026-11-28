@@ -27,6 +27,7 @@
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "bridge/arguments.hpp"
+#include "bridge/orders.hpp"
 #include "bridge/session.hpp"
 #include "edge/numbers.hpp"
 #include <bit>
@@ -317,16 +318,13 @@ protected:
         if (faction_id < 0 || faction_id > 2) return false;
         auto* simulation = rts::runtime_simulation();
         const auto faction = static_cast<rts::FactionId>(faction_id);
-        const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
-        const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
-        const std::string refusal = at_x && at_y ? simulation->reinforcement_zone_refusal(faction, *at_x, *at_y)
-                                                 : std::string("SELECT A FRIENDLY AIRFIELD");
+        const std::string refusal = rts::bridge::reinforcement_zone_refusal(*simulation, faction, x, y);
         if (!refusal.empty()) {
             delivery_refusal_ = String(refusal.c_str());
             return false;
         }
         delivery_refusal_ = String();
-        return simulation->issue_reinforcement_zone_command(faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
+        return rts::bridge::select_reinforcement_zone(*simulation, faction, x, y);
     }
 
     bool reinforcement_delivery_request(int64_t faction_id) const {
@@ -1005,14 +1003,13 @@ public:
     }
 
     int64_t create_unit(double x, double y) const {
-        return static_cast<int>(rts::runtime_simulation()->create_unit(
-            static_cast<float>(x), static_cast<float>(y)).id);
+        return static_cast<int>(rts::bridge::create_unit(*rts::runtime_simulation(), x, y));
     }
 
     int64_t create_faction_base(int64_t faction_id, double x, double y) const {
         if (faction_id < 0 || faction_id > 2) return -1;
-        const auto id = rts::runtime_simulation()->create_faction_base(
-            static_cast<rts::FactionId>(faction_id), static_cast<float>(x), static_cast<float>(y));
+        const auto id = rts::bridge::create_faction_base(*rts::runtime_simulation(),
+            static_cast<rts::FactionId>(faction_id), x, y);
         return id == rts::INVALID_ENTITY ? -1 : static_cast<int64_t>(id);
     }
 
@@ -1120,9 +1117,8 @@ public:
 
     bool queue_faction_structure(int64_t faction_id, int64_t structure_type, double x, double y) const {
         if (faction_id < 0 || faction_id > 2 || structure_type < 0 || structure_type > 3) return false;
-        return rts::runtime_simulation()->issue_faction_structure_command(
-            static_cast<rts::FactionId>(faction_id), static_cast<uint8_t>(structure_type),
-            static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
+        return rts::bridge::queue_structure(*rts::runtime_simulation(), static_cast<rts::FactionId>(faction_id),
+                                            static_cast<uint8_t>(structure_type), x, y);
     }
 
     // An engineer is told to build something at a site (a unit type below 100, a
@@ -1130,9 +1126,8 @@ public:
     // arrives; `queued` adds to the engineer's list instead of replacing it.
     bool issue_engineer_build(int64_t engineer_id, int64_t faction_id, int64_t build_type, double x, double y, bool queued = false) const {
         if (engineer_id <= 0 || faction_id < 0 || faction_id > 2 || build_type < 0 || build_type > 355) return false;
-        return rts::runtime_simulation()->issue_engineer_build_command(
-            static_cast<rts::EntityId>(engineer_id), static_cast<rts::FactionId>(faction_id), static_cast<uint16_t>(build_type),
-            static_cast<rts::Coord>(x), static_cast<rts::Coord>(y), queued) == 1;
+        return rts::bridge::engineer_build(*rts::runtime_simulation(), static_cast<rts::EntityId>(engineer_id),
+            static_cast<rts::FactionId>(faction_id), static_cast<uint16_t>(build_type), x, y, queued);
     }
 
     // The engineer's builds, in the order it will do them; the first is under way.
@@ -1254,9 +1249,8 @@ public:
 
     bool queue_faction_unit(int64_t faction_id, int64_t unit_type, double x, double y) const {
         if (faction_id < 0 || faction_id > 2 || unit_type < 0 || unit_type > 255) return false;
-        return rts::runtime_simulation()->issue_queue_unit_command(
-            static_cast<rts::FactionId>(faction_id), static_cast<rts::UnitType>(unit_type),
-            static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
+        return rts::bridge::queue_unit(*rts::runtime_simulation(), static_cast<rts::FactionId>(faction_id),
+                                       static_cast<rts::UnitType>(unit_type), x, y);
     }
 
     bool validate_structure_placement(int64_t structure_type, double x, double y) const {
@@ -1285,10 +1279,8 @@ public:
     bool queue_road(int64_t engineer_id, int64_t faction_id, double start_x, double start_y,
                     double end_x, double end_y) const {
         if (engineer_id <= 0 || faction_id < 0 || faction_id > 2) return false;
-        return rts::runtime_simulation()->issue_queue_road_command(
-            static_cast<rts::EntityId>(engineer_id), static_cast<rts::FactionId>(faction_id),
-            static_cast<rts::Coord>(start_x), static_cast<rts::Coord>(start_y),
-            static_cast<rts::Coord>(end_x), static_cast<rts::Coord>(end_y)) == 1;
+        return rts::bridge::queue_road(*rts::runtime_simulation(), static_cast<rts::EntityId>(engineer_id),
+            static_cast<rts::FactionId>(faction_id), start_x, start_y, end_x, end_y);
     }
 
     PackedFloat32Array get_road_segments() const {
@@ -1357,8 +1349,7 @@ public:
         auto* simulation = rts::runtime_simulation();
         rts::FactionId faction;
         if (!simulation->get_unit_faction_id(static_cast<rts::EntityId>(entity_id), faction)) return false;
-        return simulation->issue_destroy_site_command(
-            static_cast<rts::EntityId>(entity_id), faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y)) == 1;
+        return rts::bridge::destroy_site(*simulation, static_cast<rts::EntityId>(entity_id), faction, x, y);
     }
 
     PackedInt32Array get_entity_ids() const {
@@ -1478,8 +1469,8 @@ public:
     String paradrop_refusal(int64_t faction_id, int64_t unit_type, double x, double y, int64_t count = 1) const {
         if (faction_id < 0 || faction_id > 2 || unit_type < 0 || unit_type > 255) return String("UNKNOWN UNIT");
         const int stick = static_cast<int>(std::clamp<int64_t>(count, -1, 255));
-        return String(rts::runtime_simulation()->paradrop_refusal(static_cast<rts::FactionId>(faction_id),
-            static_cast<rts::UnitType>(unit_type), static_cast<float>(x), static_cast<float>(y), stick).c_str());
+        return String(rts::bridge::paradrop_refusal(*rts::runtime_simulation(), static_cast<rts::FactionId>(faction_id),
+            static_cast<rts::UnitType>(unit_type), x, y, stick).c_str());
     }
 
     // Orders a paratroop drop as a recorded command, which runs on the next
@@ -1487,8 +1478,8 @@ public:
     String order_paradrop(int64_t faction_id, int64_t unit_type, double x, double y, int64_t count = 1) const {
         const String refusal = paradrop_refusal(faction_id, unit_type, x, y, count);
         if (!refusal.is_empty()) return refusal;
-        if (rts::runtime_simulation()->issue_paradrop_command(static_cast<rts::FactionId>(faction_id),
-                static_cast<rts::UnitType>(unit_type), static_cast<float>(x), static_cast<float>(y), static_cast<int>(count)) == 0) {
+        if (rts::bridge::issue_paradrop(*rts::runtime_simulation(), static_cast<rts::FactionId>(faction_id),
+                static_cast<rts::UnitType>(unit_type), x, y, static_cast<int>(count)) == 0) {
             return String("ORDER NOT SENT");
         }
         return String();
@@ -1669,12 +1660,7 @@ public:
         record_action("move_units_formation", std::move(args));
         const auto ids = rts::bridge::formation_ids(ids_of(entity_ids));
         if (!ids) return;
-        rts::runtime_simulation()->move_units_formation(
-            *ids,
-            static_cast<float>(center_x),
-            static_cast<float>(center_y),
-            static_cast<float>(spacing)
-        );
+        rts::bridge::move_formation(*rts::runtime_simulation(), *ids, center_x, center_y, spacing);
     }
 
     int64_t issue_move_commands(
@@ -1687,12 +1673,8 @@ public:
         const auto side = rts::bridge::faction_of(player_id);
         const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
         if (!side || !ids) return 0;
-        return static_cast<int>(rts::runtime_simulation()->issue_move_commands(
-            *ids, *side,
-            static_cast<float>(center_x),
-            static_cast<float>(center_y),
-            static_cast<float>(spacing),
-            queued));
+        return static_cast<int>(rts::bridge::issue_move(*rts::runtime_simulation(), *ids, *side, center_x, center_y,
+                                                       spacing, queued));
     }
 
     int64_t issue_stop_commands(const PackedInt32Array& entity_ids, int64_t player_id) const {
@@ -1724,8 +1706,7 @@ public:
         const auto side = rts::bridge::faction_of(player_id);
         const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
         if (unit_type < 0 || unit_type > 255 || !side || !ids) return 0;
-        return static_cast<int>(rts::runtime_simulation()->issue_build_commands(
-            *ids, *side, static_cast<float>(x), static_cast<float>(y), unit_type));
+        return static_cast<int>(rts::bridge::issue_build(*rts::runtime_simulation(), *ids, *side, x, y, unit_type));
     }
 
     int64_t issue_harvest_commands(
@@ -1737,8 +1718,7 @@ public:
         const auto side = rts::bridge::faction_of(player_id);
         const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
         if (!side || !ids) return 0;
-        return static_cast<int>(rts::runtime_simulation()->issue_harvest_commands(
-            *ids, *side, static_cast<float>(x), static_cast<float>(y)));
+        return static_cast<int>(rts::bridge::issue_harvest(*rts::runtime_simulation(), *ids, *side, x, y));
     }
 
     int64_t issue_install_commands(const PackedInt32Array& entity_ids, int64_t player_id,
@@ -1746,19 +1726,15 @@ public:
         const auto side = rts::bridge::faction_of(player_id);
         const auto ids = rts::bridge::order_ids(ids_of(entity_ids));
         if (!side || !ids || installation_type < 0 || installation_type > 255) return 0;
-        return static_cast<int>(rts::runtime_simulation()->issue_install_commands(
-            *ids, *side, static_cast<float>(x), static_cast<float>(y),
+        return static_cast<int>(rts::bridge::issue_install(*rts::runtime_simulation(), *ids, *side, x, y,
             static_cast<rts::InstallationType>(installation_type)));
     }
 
     int64_t create_unit_with_type(double x, double y, int64_t unit_type, int64_t faction_id) {
         record_action("create_unit_with_type", {x, y, static_cast<double>(unit_type), static_cast<double>(faction_id)});
-        return rts::runtime_simulation()->create_unit_with_type(
-            static_cast<float>(x),
-            static_cast<float>(y),
+        return rts::bridge::create_unit_with_type(*rts::runtime_simulation(), x, y,
             static_cast<rts::UnitType>(static_cast<int>(unit_type)),
-            static_cast<rts::FactionId>(static_cast<int>(faction_id))
-        );
+            static_cast<rts::FactionId>(static_cast<int>(faction_id)));
     }
 
     void destroy_unit(int64_t entity_id) const {

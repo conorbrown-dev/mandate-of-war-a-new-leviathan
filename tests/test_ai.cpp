@@ -14,7 +14,7 @@ void require(bool condition, const char* message) {
 }
 
 EntityId spawn(Simulation& sim, float x, FactionId faction, float vision = 20.0f) {
-    const auto entity = sim.create_unit(x, 0.0f);
+    const auto entity = sim.create_unit(fx(x), fx(0.0f));
     sim.set_unit_faction(entity.id, faction);
     sim.component_manager().add_component(entity.id, UnitData{Fixed::from_int(10), to_fixed(vision)});
     return entity.id;
@@ -114,7 +114,7 @@ TEST(the_runtime_simulations_ai_manager_is_driven_by_its_ticks) {
     ai.reset();
     require(ai.set_faction_index(1), "A side number is accepted");
     const auto spawn_typed = [&](float x, int type, int faction) {
-        return sim.create_unit_with_type(x, 0.0f, static_cast<UnitType>(type), static_cast<FactionId>(faction));
+        return sim.create_unit_with_type(fx(x), fx(0.0f), static_cast<UnitType>(type), static_cast<FactionId>(faction));
     };
     // An Assault Vehicle (type 4) survives the adjacent tank's first shot during the
     // one-second tick check below; a 60 hp Swarm Tank does not.
@@ -138,10 +138,10 @@ TEST(the_runtime_simulations_ai_manager_is_driven_by_its_ticks) {
 TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
     Simulation sim;
     sim.start();
-    const auto base = sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
-    const auto healthy = sim.create_unit_with_type(5, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-    const auto damaged = sim.create_unit_with_type(6, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-    const auto enemy = sim.create_unit_with_type(15, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+    const auto base = sim.create_faction_base(FactionId::MASS_WARFARE, fx(0), fx(0));
+    const auto healthy = sim.create_unit_with_type(fx(5), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+    const auto damaged = sim.create_unit_with_type(fx(6), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+    const auto enemy = sim.create_unit_with_type(fx(15), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     auto* health = sim.component_manager().get_component<Health>(damaged);
     health->current = mow::sim::times(health->max, Fixed::from_ratio(1, 4));
 
@@ -170,10 +170,10 @@ TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
 TEST(ai_equal_worlds_generate_identical_commands_and_plans) {
     const auto setup = [](Simulation& sim) {
         sim.start();
-        sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
-        sim.create_unit_with_type(5, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-        sim.create_unit_with_type(7, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-        sim.create_unit_with_type(15, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        sim.create_faction_base(FactionId::MASS_WARFARE, fx(0), fx(0));
+        sim.create_unit_with_type(fx(5), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+        sim.create_unit_with_type(fx(7), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+        sim.create_unit_with_type(fx(15), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
         for_ms(1000, [&] { sim.ai_manager().update(); });
     };
@@ -200,7 +200,7 @@ TEST(ai_equal_worlds_generate_identical_commands_and_plans) {
 TEST(ai_strategic_production_uses_authoritative_commands) {
     Simulation sim;
     sim.start();
-    const auto base = sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
+    const auto base = sim.create_faction_base(FactionId::MASS_WARFARE, fx(0), fx(0));
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
     for_ms(1000, [&] { sim.ai_manager().update(); });
     bool production = false;
@@ -216,8 +216,8 @@ TEST(ai_strategic_production_uses_authoritative_commands) {
 TEST(ai_strategic_expansion_claims_best_unclaimed_resource_with_authoritative_command) {
     Simulation sim;
     sim.start();
-    sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
-    const auto scout = sim.create_unit_with_type(5, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+    sim.create_faction_base(FactionId::MASS_WARFARE, fx(0), fx(0));
+    const auto scout = sim.create_unit_with_type(fx(5), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     sim.production_manager().add_resource_node(42, ResourceNode{rts::to_fixed(30), rts::to_fixed(0), Amount::from_int(100), Amount::from_int(100), ResourceNode::Type::METAL, false});
     sim.production_manager().add_resource_node(43, ResourceNode{rts::to_fixed(40), rts::to_fixed(0), Amount::from_int(200), Amount::from_int(200), ResourceNode::Type::METAL, false});
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
@@ -238,11 +238,11 @@ TEST(ai_strategic_expansion_claims_best_unclaimed_resource_with_authoritative_co
 TEST(ai_decision_latency_is_bounded_for_active_force) {
     Simulation sim;
     sim.start();
-    sim.create_faction_base(FactionId::MASS_WARFARE, 0, 0);
+    sim.create_faction_base(FactionId::MASS_WARFARE, fx(0), fx(0));
     for (int index = 0; index < 128; ++index) {
-        sim.create_unit_with_type(static_cast<float>(index % 16) * 3.0f, static_cast<float>(index / 16) * 3.0f,
+        sim.create_unit_with_type(fx(static_cast<float>(index % 16) * 3.0f), fx(static_cast<float>(index / 16) * 3.0f),
                                   UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-        sim.create_unit_with_type(40.0f + static_cast<float>(index % 16) * 3.0f, static_cast<float>(index / 16) * 3.0f,
+        sim.create_unit_with_type(fx(40.0f + static_cast<float>(index % 16) * 3.0f), fx(static_cast<float>(index / 16) * 3.0f),
                                   UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     }
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
@@ -275,11 +275,11 @@ TEST(ai_closes_in_until_four_fifths_of_the_shorter_of_range_and_sight) {
             Simulation sim;
             sim.start();
             sim.enable_ai(false);
-            sim.create_faction_base(FactionId::MASS_WARFARE, 0.0f, -100.0f);
-            const auto unit = static_cast<EntityId>(sim.create_unit_with_type(0, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+            sim.create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(-100.0f));
+            const auto unit = static_cast<EntityId>(sim.create_unit_with_type(fx(0), fx(0), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
             const float distance = near ? c.within : c.beyond;
             const auto enemy = static_cast<EntityId>(
-                sim.create_unit_with_type(distance, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+                sim.create_unit_with_type(fx(distance), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
             sim.component_manager().get_component<Weapon>(unit)->range = Fixed::from_int(c.range);
             sim.component_manager().get_component<UnitData>(unit)->view_range = Fixed::from_int(c.sight);
             sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
@@ -299,11 +299,11 @@ TEST(ai_focus_ties_go_to_the_lowest_id_and_threats_at_the_defence_radius_count) 
         Simulation sim;
         sim.start();
         sim.enable_ai(false);
-        sim.create_faction_base(FactionId::MASS_WARFARE, 0.0f, 0.0f);
-        const auto unit = static_cast<EntityId>(sim.create_unit_with_type(0, 5, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+        sim.create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(0.0f));
+        const auto unit = static_cast<EntityId>(sim.create_unit_with_type(fx(0), fx(5), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
         sim.component_manager().get_component<UnitData>(unit)->view_range = Fixed::from_int(400);
-        const auto a = static_cast<EntityId>(sim.create_unit_with_type(first, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-        const auto b = static_cast<EntityId>(sim.create_unit_with_type(-first, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        const auto a = static_cast<EntityId>(sim.create_unit_with_type(fx(first), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        const auto b = static_cast<EntityId>(sim.create_unit_with_type(fx(-first), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
         sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
         sim.ai_manager().attack_enemy();
         require(a < b && sim.ai_manager().focus_target() == a, "the lower id wins a tie");
@@ -318,10 +318,10 @@ TEST(ai_focus_ties_go_to_the_lowest_id_and_threats_at_the_defence_radius_count) 
         Simulation sim;
         sim.start();
         sim.enable_ai(false);
-        sim.create_faction_base(FactionId::MASS_WARFARE, 0.0f, 0.0f);
-        const auto unit = static_cast<EntityId>(sim.create_unit_with_type(0, 5, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+        sim.create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(0.0f));
+        const auto unit = static_cast<EntityId>(sim.create_unit_with_type(fx(0), fx(5), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
         sim.component_manager().get_component<UnitData>(unit)->view_range = Fixed::from_int(400);
-        sim.create_unit_with_type(inside ? 60.0f : 60.001f, 80.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        sim.create_unit_with_type(fx(inside ? 60.0f : 60.001f), fx(80.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
         sim.ai_manager().set_doctrine(close_guard);
         sim.ai_manager().configure_assault(fx(-150.0f), fx(-150.0f), fx(150.0f), fx(150.0f), 100, 4, 200);

@@ -11,6 +11,7 @@
 #include "mow/sim/rng.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -32,9 +33,9 @@ void start_match(Simulation& s, bool with_layout = true) {
 void give_orders(Simulation& s) {
     const WorldSummary& world = s.world_summary();
     const auto player = static_cast<FactionId>(world.faction[0]);
-    s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, -12000.0f, 500.0f);
-    s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, -12000.0f, 800.0f);
-    s.issue_engineer_build_command(world.engineer[0], player, 2, -12500.0f, 3000.0f);
+    s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, fx(-12000.0f), fx(500.0f));
+    s.issue_queue_unit_command(player, UnitType::ELITE_MAIN_BATTLE_TANK, fx(-12000.0f), fx(800.0f));
+    s.issue_engineer_build_command(world.engineer[0], player, 2, fx(-12500.0f), fx(3000.0f));
 }
 
 std::vector<uint8_t> state_of(const Simulation& s) {

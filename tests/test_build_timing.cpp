@@ -160,7 +160,7 @@ std::vector<Job> earthworks_jobs(const std::string& terrain_path, std::uint8_t t
     simulation.configure_world_size(fx(kWorld), fx(kWorld));
     simulation.enable_ai(false);
     const auto side = FactionId::ELITE_PRECISION;
-    const EntityId post = simulation.create_faction_base(side, -19000.0f, -19000.0f);
+    const EntityId post = simulation.create_faction_base(side, fx(-19000.0f), fx(-19000.0f));
     verify(post != INVALID_ENTITY, "the command post is placed");
     simulation.terrain().load_from_file(terrain_path);
     std::vector<Job> jobs;
@@ -171,7 +171,7 @@ std::vector<Job> earthworks_jobs(const std::string& terrain_path, std::uint8_t t
         const float seconds = old_earthworks_seconds(simulation.terrain(), static_cast<float>(x), static_cast<float>(y),
                                                      footprint_x, footprint_y);
         const std::uint32_t revision = simulation.terrain().revision();
-        if (simulation.issue_faction_structure_command(side, type, static_cast<float>(x), static_cast<float>(y)) != 1) continue;
+        if (simulation.issue_faction_structure_command(side, type, fx(static_cast<float>(x)), fx(static_cast<float>(y))) != 1) continue;
         simulation.step();   // the command is carried out and the job takes its first tick
         auto& queue = simulation.production_manager().production_lines().at(post).queue;
         if (queue.empty() || queue.front().structure_type != EARTHWORKS_JOB) {
@@ -270,8 +270,8 @@ TEST(a_road_of_any_length_is_finished_on_the_same_tick_as_before) {
     simulation.configure_world_size(fx(kWorld), fx(kWorld));
     simulation.enable_ai(false);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
-    const EntityId post = simulation.create_faction_base(side, -19000.0f, -19000.0f);
-    const int engineer = simulation.create_unit_with_type(-19000.0f, -18900.0f, UnitType::INDUSTRIAL_ENGINEERING, side);
+    const EntityId post = simulation.create_faction_base(side, fx(-19000.0f), fx(-19000.0f));
+    const int engineer = simulation.create_unit_with_type(fx(-19000.0f), fx(-18900.0f), UnitType::INDUSTRIAL_ENGINEERING, side);
     verify(post != INVALID_ENTITY && engineer > 0, "a post and an engineer");
     auto& store = simulation.production_manager().storages().at(post).tactical;
     store.materials = {Amount::from_int(1000000), Amount::from_int(1000000), Amount::zero()};
@@ -285,7 +285,7 @@ TEST(a_road_of_any_length_is_finished_on_the_same_tick_as_before) {
         orders.push_back({sx, sy, sx + static_cast<float>(along), sy + static_cast<float>(across)});
     }
     for (const Order& o : orders) {
-        verify(simulation.issue_queue_road_command(static_cast<EntityId>(engineer), side, o.sx, o.sy, o.ex, o.ey) == 1,
+        verify(simulation.issue_queue_road_command(static_cast<EntityId>(engineer), side, fx(o.sx), fx(o.sy), fx(o.ex), fx(o.ey)) == 1,
                "the road is ordered");
     }
     std::vector<int> ticks(orders.size(), 0);

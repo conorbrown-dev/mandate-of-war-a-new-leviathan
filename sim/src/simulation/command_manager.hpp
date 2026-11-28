@@ -24,7 +24,6 @@ public:
     std::vector<InputCommand> get_local_commands() const;
     
     void flush_local_commands();
-    void process_command(uint32_t player_id, uint8_t cmd_type, Coord target_x, Coord target_y, Coord extra_x, Coord extra_y, uint32_t extra);
     
     void clear();
     void clear_local_commands();

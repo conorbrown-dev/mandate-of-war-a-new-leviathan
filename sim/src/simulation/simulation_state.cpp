@@ -47,7 +47,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.boolean(ai_enabled_);
     out.boolean(intelligence_tracking_);
     out.u8(static_cast<uint8_t>(intelligence_observer_));
-    put_f32(out, command_position_scale_);
+    out.i32(command_position_scale_);
     out.boolean(theater_water_rules_enabled_);
     put_fixed(out, world_width_);
     put_fixed(out, world_height_);
@@ -342,7 +342,8 @@ bool Simulation::read_state_fields(ByteReader& in) {
     ai_enabled_ = in.boolean();
     intelligence_tracking_ = in.boolean();
     if (!get_faction(in, intelligence_observer_)) return fail();
-    command_position_scale_ = get_f32(in);
+    command_position_scale_ = in.i32();
+    if (command_position_scale_ != 1 && command_position_scale_ != kFineCommandScale) return fail();
     theater_water_rules_enabled_ = in.boolean();
     world_width_ = get_fixed(in);
     world_height_ = get_fixed(in);
@@ -595,7 +596,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         combat_manager_.set_sight_check([this](FactionId faction, EntityId target) { return is_visible_to(faction, target); });
     }
     if (match_player_post_ != INVALID_ENTITY || match_enemy_post_ != INVALID_ENTITY) {
-        match_record_.begin(tick_, to_fixed(command_position_scale_));
+        match_record_.begin(tick_, Fixed::from_int(command_position_scale_));
         match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
         match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
         match_record_.set_info("player_post", std::to_string(match_player_post_));

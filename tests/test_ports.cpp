@@ -32,8 +32,8 @@ struct PortTheater {
         simulation.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
         simulation.start();
         simulation.set_forces_by_transport(true);
-        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
-        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, -15000.0f, -6500.0f);
+        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-12500.0f), fx(0.0f));
+        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(-15000.0f), fx(-6500.0f));
         // The home port is 2 km from its entry; the neutral one is further south.
         simulation.add_port(kHomePort, at(kQuayX), at(3000.0f), at(kBerthX), at(3000.0f), at(kBerthX), at(5000.0f), 0);
         simulation.add_port(kNeutralPort, at(kQuayX), at(-4000.0f), at(kBerthX), at(-4000.0f), at(kBerthX), at(-6000.0f), -1);
@@ -41,7 +41,7 @@ struct PortTheater {
     ~PortTheater() { simulation.stop(); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     EntityId tank(float x, float y, FactionId faction) {
-        const auto id = static_cast<EntityId>(simulation.create_unit_with_type(x, y,
+        const auto id = static_cast<EntityId>(simulation.create_unit_with_type(fx(x), fx(y),
             faction == FactionId::ELITE_PRECISION ? UnitType::ELITE_MAIN_BATTLE_TANK : UnitType::MASS_SWARM_TANK, faction));
         simulation.stop_unit(id);
         return id;
@@ -181,11 +181,11 @@ TEST(an_armed_enemy_ship_in_the_lane_blocks_sea_delivery) {
     auto& simulation = theater.simulation;
     simulation.begin_match(theater.player_post, theater.enemy_post);
     simulation.port_network().set_owner(kNeutralPort, 1); // the Mass side holds it
-    const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX, -4600.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE));
+    const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX), fx(-4600.0f), static_cast<UnitType>(15), FactionId::MASS_WARFARE));
     simulation.stop_unit(scout);
     theater.run(40);
     verify(simulation.sea_delivery_refusal(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 0).empty(), "a clear lane lets it ship");
-    const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(-5400.0f, -4800.0f, UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
+    const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(fx(-5400.0f), fx(-4800.0f), UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
     simulation.stop_unit(boat);
     theater.run(40);
     verify(simulation.sea_delivery_refusal(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 0) == "SEA LANE CONTESTED",
@@ -201,7 +201,7 @@ TEST(a_hidden_enemy_ship_does_not_block_the_lane) {
     auto& simulation = theater.simulation;
     simulation.begin_match(theater.player_post, theater.enemy_post);
     simulation.port_network().set_owner(kNeutralPort, 1);
-    const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(-5400.0f, -4800.0f, UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
+    const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(fx(-5400.0f), fx(-4800.0f), UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
     simulation.stop_unit(boat);
     theater.run(40);
     verify(simulation.sea_delivery_refusal(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, 0).empty(),
@@ -220,9 +220,9 @@ TEST(a_lane_shorter_than_a_metre_measures_to_a_point_short_of_the_nearest) {
         simulation.enable_ai(false);
         // Half a metre of lane, from x = -5300 east to the berth.
         simulation.add_port(kStub, at(kQuayX), at(0.0f), at(-5299.5f), at(0.0f), at(-5300.0f), at(0.0f), 1);
-        const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX, 600.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE));
+        const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX), fx(600.0f), static_cast<UnitType>(15), FactionId::MASS_WARFARE));
         simulation.stop_unit(scout);
-        const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(-5299.0f, boat_y, UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
+        const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(fx(-5299.0f), fx(boat_y), UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
         simulation.stop_unit(boat);
         theater.run(40);
         verify(simulation.get_unit_x(boat) == -5299.0f && simulation.get_unit_y(boat) == boat_y, "the boat has not moved");
@@ -242,7 +242,7 @@ TEST(equally_near_ports_are_chosen_in_a_fixed_order) {
     simulation.start();
     simulation.enable_ai(false);
     simulation.set_forces_by_transport(true);
-    simulation.create_faction_base(FactionId::ELITE_PRECISION, -12500.0f, 0.0f);
+    simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-12500.0f), fx(0.0f));
     simulation.add_port(7, at(kQuayX), at(3000.0f), at(kBerthX), at(3000.0f), at(kBerthX), at(5000.0f), 0);
     simulation.add_port(4, at(kQuayX), at(-3000.0f), at(kBerthX), at(-3000.0f), at(kBerthX), at(-5000.0f), 0);
     verify(simulation.choose_port(FactionId::ELITE_PRECISION) == 4, "the lower number of two as near the command post");
@@ -460,7 +460,7 @@ TEST(enemy_weapons_wear_a_port_down_and_leave_rubble) {
     theater.run(2);
     // Elite artillery shells it from outside the 140 m capture radius.
     for (int unit = 0; unit < 6; ++unit) {
-        const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 165.0f - unit * 4.0f, 3000.0f + unit * 6.0f,
+        const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 165.0f - unit * 4.0f), fx(3000.0f + unit * 6.0f),
             UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
         simulation.stop_unit(gun);
     }
@@ -514,7 +514,7 @@ TEST(engineers_repair_a_ruined_port_and_it_returns_to_service) {
     // Nobody to repair it: nothing changes.
     theater.run(20 * 10);
     verify(to_coord(simulation.port_network().port(kHomePort)->hp) == 0.0f, "an unattended ruin stays a ruin");
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 40.0f, 3000.0f, static_cast<UnitType>(8), FactionId::ELITE_PRECISION));
+    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 40.0f), fx(3000.0f), static_cast<UnitType>(8), FactionId::ELITE_PRECISION));
     simulation.stop_unit(engineer);
     // 600 hit points (20%) at 60 per second: back in service after about 10 seconds.
     theater.run(20 * 8);
@@ -562,7 +562,7 @@ TEST(engineers_also_mend_a_damaged_port_that_is_still_standing) {
     health->current = to_amount(1000.0f);
     theater.run(2);
     verify(to_coord(simulation.port_network().port(kHomePort)->hp) < 1100.0f, "the port is damaged");
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 40.0f, 3000.0f, static_cast<UnitType>(8), FactionId::ELITE_PRECISION));
+    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 40.0f), fx(3000.0f), static_cast<UnitType>(8), FactionId::ELITE_PRECISION));
     simulation.stop_unit(engineer);
     theater.run(20 * 10);
     verify(to_coord(simulation.port_network().port(kHomePort)->hp) > 1500.0f, "an engineer at the quay mends it");
@@ -577,7 +577,7 @@ TEST(a_visible_enemy_port_can_be_picked_as_an_attack_target) {
     theater.run(2);
     // Nobody on the Mass side can see the Elite home port yet.
     verify(simulation.port_attack_target(FactionId::MASS_WARFARE, at(kQuayX), at(3000.0f)) == INVALID_ENTITY, "an unseen port is not a target");
-    const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 350.0f, 3000.0f, static_cast<UnitType>(15), FactionId::MASS_WARFARE));
+    const auto scout = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 350.0f), fx(3000.0f), static_cast<UnitType>(15), FactionId::MASS_WARFARE));
     simulation.stop_unit(scout);
     theater.run(40);
     const EntityId facility = simulation.port_attack_target(FactionId::MASS_WARFARE, at(kQuayX - 30.0f), at(3040.0f));
@@ -589,7 +589,7 @@ TEST(a_visible_enemy_port_can_be_picked_as_an_attack_target) {
     simulation.port_network().set_owner(kHomePort, 1);
     simulation.port_network().set_owner(kNeutralPort, 0);
     theater.run(2);
-    const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 165.0f, -4000.0f - 0.0f, UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
+    const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 165.0f), fx(-4000.0f - 0.0f), UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
     simulation.stop_unit(gun);
     verify(simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f)) == INVALID_ENTITY ||
            simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f)) == facility_of(simulation, kHomePort),
@@ -603,7 +603,7 @@ TEST(an_attack_order_on_a_port_is_accepted_and_the_guns_obey_it) {
     simulation.enable_ai(false);
     simulation.port_network().set_owner(kHomePort, 1); // Mass holds it; Elite shells it
     theater.run(2);
-    const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 165.0f, 3000.0f, UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
+    const auto gun = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 165.0f), fx(3000.0f), UnitType::ELITE_LONG_RANGE_ARTILLERY, FactionId::ELITE_PRECISION));
     simulation.stop_unit(gun);
     theater.run(40);
     const EntityId facility = simulation.port_attack_target(FactionId::ELITE_PRECISION, at(kQuayX), at(3000.0f));
@@ -622,7 +622,7 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     theater.run(2);
     simulation.port_network().mutable_port(kNeutralPort)->destroyed = true;
     simulation.port_network().mutable_port(kNeutralPort)->hp = to_amount(0.0f);
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 1200.0f, -4000.0f, static_cast<UnitType>(8), FactionId::MASS_WARFARE));
+    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 1200.0f), fx(-4000.0f), static_cast<UnitType>(8), FactionId::MASS_WARFARE));
     simulation.stop_unit(engineer);
     simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);
     // Not during the opening: the trip waits for the airfield, but the money is held.
@@ -648,7 +648,7 @@ TEST(the_ai_does_not_repair_a_port_it_does_not_hold) {
     theater.run(2);
     simulation.port_network().mutable_port(kHomePort)->destroyed = true;
     simulation.port_network().mutable_port(kHomePort)->hp = to_amount(0.0f); // the player's port
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(kQuayX - 1200.0f, 3000.0f, static_cast<UnitType>(8), FactionId::MASS_WARFARE));
+    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(fx(kQuayX - 1200.0f), fx(3000.0f), static_cast<UnitType>(8), FactionId::MASS_WARFARE));
     simulation.stop_unit(engineer);
     simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 100, 4, 200);
     theater.run(20 * 200);

@@ -29,9 +29,9 @@ struct RadioTheater {
         simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
-        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, -2000.0f, 0.0f);
-        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, 2000.0f, 0.0f);
-        engineer = simulation.create_unit(0.0f, 0.0f).id;
+        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(0.0f));
+        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(2000.0f), fx(0.0f));
+        engineer = simulation.create_unit(fx(0.0f), fx(0.0f)).id;
         simulation.set_unit_faction(engineer, FactionId::ELITE_PRECISION);
         simulation.production_manager().add_resource_node(kRadioDepot,
             ResourceNode{rts::to_fixed(kRadioDepotX), rts::to_fixed(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
@@ -41,13 +41,13 @@ struct RadioTheater {
 
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     void capture() {
-        verify(simulation.issue_harvest_commands({engineer}, FactionId::ELITE_PRECISION, kRadioDepotX, 0.0f) == 1,
+        verify(simulation.issue_harvest_commands({engineer}, FactionId::ELITE_PRECISION, fx(kRadioDepotX), fx(0.0f)) == 1,
                "capture order is accepted");
         for (int tick = 0; tick < 4000 && simulation.fuel_depots().at(0).owner != 0; ++tick) simulation.step();
         verify(simulation.fuel_depots().at(0).owner == 0, "the depot is captured");
     }
     EntityId fighter(float x, float y, FactionId owner, bool flying = true) {
-        const EntityId plane = simulation.create_unit_with_type(x, y, UnitType::ELITE_T1_FIGHTER, owner);
+        const EntityId plane = simulation.create_unit_with_type(fx(x), fx(y), UnitType::ELITE_T1_FIGHTER, owner);
         simulation.component_manager().remove_component<Weapon>(plane);
         auto* aircraft = simulation.component_manager().get_component<Aircraft>(plane);
         verify(aircraft != nullptr, "the fighter is an aircraft");
@@ -55,7 +55,7 @@ struct RadioTheater {
         return plane;
     }
     void post_watcher() {
-        const EntityId tank = simulation.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        const EntityId tank = simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         simulation.component_manager().remove_component<Weapon>(tank);
         run(10);
         verify(simulation.can_see_sky(FactionId::ELITE_PRECISION, 10.0f, 10.0f), "the listener watches the sky overhead");
@@ -98,8 +98,8 @@ TEST(radio_reads_do_not_consume_or_change_the_match) {
     RadioTheater queried, control;
     queried.simulation.assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE);
     control.simulation.assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE);
-    queried.simulation.issue_harvest_commands({queried.engineer}, FactionId::ELITE_PRECISION, kRadioDepotX, 0.0f);
-    control.simulation.issue_harvest_commands({control.engineer}, FactionId::ELITE_PRECISION, kRadioDepotX, 0.0f);
+    queried.simulation.issue_harvest_commands({queried.engineer}, FactionId::ELITE_PRECISION, fx(kRadioDepotX), fx(0.0f));
+    control.simulation.issue_harvest_commands({control.engineer}, FactionId::ELITE_PRECISION, fx(kRadioDepotX), fx(0.0f));
     for (int tick = 0; tick < 1500; ++tick) {
         queried.simulation.step();
         queried.simulation.radio_events_after(0, FactionId::ELITE_PRECISION);

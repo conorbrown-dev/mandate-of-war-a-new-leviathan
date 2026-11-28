@@ -82,12 +82,12 @@ TEST(terrain_ground_units_follow_heightfield) {
     simulation.start();
     simulation.terrain().load_from_file(path);
     simulation.terrain().set_world_bounds(to_fixed(320.0f), to_fixed(320.0f));
-    const auto entity = simulation.create_unit_with_type(-100.0f, -100.0f,
+    const auto entity = simulation.create_unit_with_type(fx(-100.0f), fx(-100.0f),
         UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(entity > 0, "ground unit created for heightfield collision test");
     auto* position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(entity));
     verify(position && std::abs(position->z - 12.0f) < 0.001f, "ground unit spawns at terrain height");
-    simulation.move_unit(static_cast<EntityId>(entity), -90.0f, -90.0f);
+    simulation.move_unit(static_cast<EntityId>(entity), fx(-90.0f), fx(-90.0f));
     simulation.step();
     position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(entity));
     verify(position && std::abs(position->z - 12.0f) < 0.001f, "ground unit retains terrain height after movement");
@@ -157,7 +157,7 @@ TEST(structure_orders_reserve_direct_ground_before_construction) {
     Simulation simulation;
     simulation.start();
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12000.0f, 0.0f);
+    const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-12000.0f), fx(0.0f));
     verify(line != INVALID_ENTITY, "construction line exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "construction resources exist");
@@ -180,7 +180,7 @@ TEST(command_post_footprint_refuses_overlapping_construction) {
     Simulation simulation;
     simulation.start();
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, 0.0f, 0.0f);
+    const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     verify(line != INVALID_ENTITY, "command post exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "command post has construction resources");
@@ -203,7 +203,7 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
     simulation.start();
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.terrain().load_from_file(path);
-    const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, -12000.0f, 0.0f);
+    const EntityId line = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-12000.0f), fx(0.0f));
     verify(line != INVALID_ENTITY, "faction base exists");
     auto* funds = simulation.production_manager().tactical_resources(line);
     verify(funds != nullptr, "faction has resources");
@@ -243,7 +243,7 @@ TEST(earthworks_flatten_the_terrain_and_spend_materials_and_fuel) {
         "earthworks spend their Materials");
     verify(!simulation.assess_structure_site(0, rts::to_fixed(40.0f), rts::to_fixed(0.0f)).earthworks, "levelled ground needs no more earthworks beside it");
 
-    const auto ground = simulation.create_unit_with_type(0.0f, 20.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+    const auto ground = simulation.create_unit_with_type(fx(0.0f), fx(20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     verify(ground > 0, "unit fixture is created on the pad");
     const auto* position = simulation.component_manager().get_component<Position>(static_cast<EntityId>(ground));
     verify(position && std::abs(position->z - level) < 0.01f, "units stand on the flattened ground");

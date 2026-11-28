@@ -285,11 +285,9 @@ SimulationState Simulation::get_state() const {
     return state;
 }
 
-Entity Simulation::create_unit(Coord x, Coord y) {
-    if (!std::isfinite(x) || !std::isfinite(y)) {
-        return Entity{};
-    }
-    if (theater_water_rules_enabled_ && !is_land_at(x, y)) return Entity{};
+Entity Simulation::create_unit(Fixed at_x, Fixed at_y) {
+    if (theater_water_rules_enabled_ && !is_land_position(at_x, at_y)) return Entity{};
+    const Coord x = to_coord(at_x), y = to_coord(at_y);
 
     Entity entity = entity_manager_.create_entity();
     logistics_manager_.clear_intelligence_memory(entity.id);
@@ -326,16 +324,24 @@ Pathfinding& Simulation::navigation_for(EntityId entity) {
     return const_cast<Pathfinding&>(std::as_const(*this).navigation_for(entity));
 }
 
-void Simulation::move_unit(EntityId entity, Coord x, Coord y) {
-    move_unit_with_route(entity, x, y, x, y);
+void Simulation::move_unit(EntityId entity, Fixed x, Fixed y) {
+    move_unit_at(entity, to_coord(x), to_coord(y));
 }
 
-void Simulation::move_unit_with_route(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y) {
+void Simulation::move_unit_with_route(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y) {
+    move_with_route_at(entity, to_coord(x), to_coord(y), to_coord(route_x), to_coord(route_y));
+}
+
+void Simulation::move_with_route_at(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y) {
     orders_.queued_moves.erase(entity);
     assign_move_target(entity, x, y, route_x, route_y);
 }
 
-bool Simulation::queue_unit_move_with_route(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y) {
+bool Simulation::queue_unit_move_with_route(EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y) {
+    return queue_move_at(entity, to_coord(x), to_coord(y), to_coord(route_x), to_coord(route_y));
+}
+
+bool Simulation::queue_move_at(EntityId entity, Coord x, Coord y, Coord route_x, Coord route_y) {
     if (orders_.move_targets.find(entity) == orders_.move_targets.end()) {
         orders_.queued_moves.erase(entity);
         return assign_move_target(entity, x, y, route_x, route_y);
@@ -414,21 +420,18 @@ bool Simulation::assign_move_target(EntityId entity, Coord x, Coord y, Coord rou
 
 void Simulation::move_units_formation(
     const std::vector<EntityId>& entities,
-    Coord center_x,
-    Coord center_y,
-    Coord spacing,
+    Fixed center_x,
+    Fixed center_y,
+    Fixed spacing,
     bool queued) {
-    if (entities.empty() || !is_finite(center_x) || !is_finite(center_y) ||
-        !is_finite(spacing) || spacing < movement::kMinimumFormationSpacingMeters) {
-        return;
-    }
+    if (entities.empty() || spacing < to_fixed(movement::kMinimumFormationSpacingMeters)) return;
 
     // The smallest square that holds everyone: the whole square root, rounded up.
     const int count = static_cast<int>(entities.size());
     int columns = static_cast<int>(mow::sim::isqrt_u64(static_cast<uint64_t>(count)));
     if (columns * columns < count) ++columns;
     const int rows = (count + columns - 1) / columns;
-    Fixed effective_spacing = to_fixed(spacing);
+    Fixed effective_spacing = spacing;
     // Slots closer than a hull length would only be fought over by unit
     // separation, so ground formation slots leave a gap between hulls.
     if (entities.size() > 1) {
@@ -446,16 +449,16 @@ void Simulation::move_units_formation(
 
     const Fixed half_width = Fixed::from_int(columns - 1) * effective_spacing / Fixed::from_int(2);
     const Fixed half_height = Fixed::from_int(rows - 1) * effective_spacing / Fixed::from_int(2);
-    const Fixed route_x = mow::sim::clamp(to_fixed(center_x), min_x + half_width, max_x - half_width);
-    const Fixed route_y = mow::sim::clamp(to_fixed(center_y), min_y + half_height, max_y - half_height);
+    const Fixed route_x = mow::sim::clamp(center_x, min_x + half_width, max_x - half_width);
+    const Fixed route_y = mow::sim::clamp(center_y, min_y + half_height, max_y - half_height);
 
     for (std::size_t index = 0; index < entities.size(); ++index) {
         const int row = static_cast<int>(index) / columns;
         const int column = static_cast<int>(index) % columns;
         const Coord arrival_x = to_coord(route_x + Fixed::from_int(column) * effective_spacing - half_width);
         const Coord arrival_y = to_coord(route_y + Fixed::from_int(row) * effective_spacing - half_height);
-        if (queued) queue_unit_move_with_route(entities[index], arrival_x, arrival_y, to_coord(route_x), to_coord(route_y));
-        else move_unit_with_route(entities[index], arrival_x, arrival_y, to_coord(route_x), to_coord(route_y));
+        if (queued) queue_move_at(entities[index], arrival_x, arrival_y, to_coord(route_x), to_coord(route_y));
+        else move_with_route_at(entities[index], arrival_x, arrival_y, to_coord(route_x), to_coord(route_y));
     }
 }
 
@@ -476,12 +479,16 @@ void Simulation::attack_unit(EntityId entity, EntityId target_id) {
     combat_manager_.start_attack(entity, target_id, component_manager_);
 }
 
-void Simulation::patrol_unit(EntityId entity, Coord x, Coord y) {
+void Simulation::patrol_unit(EntityId entity, Fixed x, Fixed y) {
+    patrol_at(entity, to_coord(x), to_coord(y));
+}
+
+void Simulation::patrol_at(EntityId entity, Coord x, Coord y) {
     auto* position = component_manager_.get_component<Position>(entity);
     if (!position) return;
     stop_unit(entity);
     orders_.patrol_orders[entity] = {*position, {x, y, position->z}, false};
-    move_unit(entity, x, y);
+    move_unit_at(entity, x, y);
 }
 
 void Simulation::return_unit(EntityId entity) {
@@ -534,22 +541,19 @@ void Simulation::return_unit(EntityId entity) {
                        to_fixed(get_unit_y(entity)) - to_fixed(base_pos->y), return_radius)) {
         stop_unit(entity);
     } else {
-        move_unit(entity, base_pos->x, base_pos->y);
+        move_unit_at(entity, base_pos->x, base_pos->y);
     }
 }
 
-void Simulation::build_structure(EntityId entity, Coord x, Coord y, UnitType unit_type) {
+void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
     auto* faction = component_manager_.get_component<Faction>(entity);
     if (faction) order_unit(faction->faction_id, unit_type, x, y);
 }
 
-bool Simulation::order_unit(FactionId faction, UnitType type, Coord x, Coord y) {
+bool Simulation::order_unit(FactionId faction, UnitType type, Fixed x, Fixed y) {
     if (needs_delivery(type)) return order_delivery(faction, type);
     const EntityId line = production_manager_.faction_line(faction);
-    // The order still comes in Coord. A place that is not a number takes no order (it must not
-    // turn into the middle of the map).
-    if (!is_finite(x) || !is_finite(y)) return false;
-    return line != INVALID_ENTITY && production_manager_.queue_unit(line, faction, type, to_fixed(x), to_fixed(y));
+    return line != INVALID_ENTITY && production_manager_.queue_unit(line, faction, type, x, y);
 }
 
 bool Simulation::needs_delivery(UnitType type) const {
@@ -731,7 +735,7 @@ size_t Simulation::issue_ground_transport_command(FactionId faction, UnitType ty
     const EntityId post = production_manager_.faction_line(faction);
     if (post == INVALID_ENTITY) return 0;
     const uint32_t flag = mode == GroundTransport::ROAD ? ROAD_DELIVERY_ORDER_FLAG : RAIL_DELIVERY_ORDER_FLAG;
-    return issue_commands({post}, faction, CommandType::BUILD, 0.0f, 0.0f, flag | static_cast<uint32_t>(type));
+    return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(), flag | static_cast<uint32_t>(type));
 }
 
 bool Simulation::add_port(uint32_t id, Fixed x, Fixed y, Fixed berth_x, Fixed berth_y, Fixed entry_x, Fixed entry_y, int owner) {
@@ -927,24 +931,24 @@ size_t Simulation::issue_naval_command(FactionId faction, UnitType type) {
     if (!naval_order_refusal(faction, type).empty()) return 0;
     const EntityId post = production_manager_.faction_line(faction);
     if (post == INVALID_ENTITY) return 0;
-    return issue_commands({post}, faction, CommandType::BUILD, 0.0f, 0.0f, NAVAL_ORDER_FLAG | static_cast<uint32_t>(type));
+    return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(), NAVAL_ORDER_FLAG | static_cast<uint32_t>(type));
 }
 
 size_t Simulation::issue_sea_delivery_command(FactionId faction, UnitType type, uint32_t port_id) {
     if (port_id > 255 || !sea_delivery_refusal(faction, type, port_id).empty()) return 0;
     const EntityId post = production_manager_.faction_line(faction);
     if (post == INVALID_ENTITY) return 0;
-    return issue_commands({post}, faction, CommandType::BUILD, 0.0f, 0.0f,
+    return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(),
         SEA_DELIVERY_ORDER_FLAG | (port_id << 8) | static_cast<uint32_t>(type));
 }
 
 EntityId Simulation::launch_cargo_ship(FactionId faction, const Port& port) {
     const auto ship_type = cargo_ship_type(faction);
     if (!ship_type) return INVALID_ENTITY;
-    const int spawned = create_unit_with_type(to_coord(port.entry_x), to_coord(port.entry_y), *ship_type, faction);
+    const int spawned = create_unit_with_type(port.entry_x, port.entry_y, *ship_type, faction);
     if (spawned < 0) return INVALID_ENTITY;
     const auto ship = static_cast<EntityId>(spawned);
-    move_unit(ship, to_coord(port.berth_x), to_coord(port.berth_y));
+    move_unit(ship, port.berth_x, port.berth_y);
     return ship;
 }
 
@@ -956,7 +960,7 @@ bool Simulation::unload_at_port(const InboundForce& force, const Port& port) {
         const Coord x = to_coord(port.x + mow::sim::cos(bearing) * reach);
         const Coord y = to_coord(port.y + mow::sim::sin(bearing) * reach);
         if (!is_land_at(x, y)) continue;
-        if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
+        if (spawn_unit_at(x, y, force.type, force.faction) >= 0) return true;
     }
     return false;
 }
@@ -1070,16 +1074,16 @@ void Simulation::sync_port_facilities() {
     }
 }
 
-std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Coord x, Coord y, int count) const {
+std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed x, Fixed y, int count) const {
     const auto proto = get_unit_prototypes().find(type);
     if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
     if (!forces_by_transport_ || !needs_delivery(type) || !proto->second.airdrop) return "CANNOT BE AIRDROPPED";
     if (count < 1 || count > kMaxParadropStick) return "BAD STICK SIZE";
     if (!cargo_aircraft_type(faction)) return "NO CARGO AIRCRAFT";
-    if (!std::isfinite(x) || !std::isfinite(y) || !is_land_at(x, y) ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)))) return "NO DROP ZONE THERE";
+    if (!is_land_position(x, y) ||
+        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return "NO DROP ZONE THERE";
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
-    if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
+    if (!can_see(faction, to_coord(x), to_coord(y))) return "DROP ZONE NOT SCOUTED";
     if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) + count > unit_cap_per_player_) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
@@ -1123,7 +1127,7 @@ EntityId Simulation::launch_cargo_aircraft(FactionId faction, Coord x, Coord y) 
     const auto cargo = cargo_aircraft_type(faction);
     if (!cargo) return INVALID_ENTITY;
     const Coord entry_x = to_coord(pathfinding_.west_centre()) - to_coord(pathfinding_.cell_extent());
-    const int spawned = create_unit_with_type(entry_x, y, *cargo, faction);
+    const int spawned = spawn_unit_at(entry_x, y, *cargo, faction);
     if (spawned < 0) return INVALID_ENTITY;
     const auto transport = static_cast<EntityId>(spawned);
     if (auto* aircraft = component_manager_.get_component<Aircraft>(transport)) {
@@ -1133,16 +1137,14 @@ EntityId Simulation::launch_cargo_aircraft(FactionId faction, Coord x, Coord y) 
         aircraft->fuel_consumption_rate = Amount::zero();
         aircraft->material_consumption_rate = Amount::zero();
     }
-    move_unit(transport, x, y);
+    move_unit_at(transport, x, y);
     return transport;
 }
 
-bool Simulation::order_paradrop(FactionId faction, UnitType type, Coord x, Coord y, int count) {
-    if (!paradrop_refusal(faction, type, x, y, count).empty()) return false;
+bool Simulation::order_paradrop(FactionId faction, UnitType type, Fixed drop_x, Fixed drop_y, int count) {
+    if (!paradrop_refusal(faction, type, drop_x, drop_y, count).empty()) return false;
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type) * count;
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    // The order is still carried in Coord (the refusal above rejects what is not a number).
-    const Fixed drop_x = to_fixed(x), drop_y = to_fixed(y);
     const transport::Schedule schedule = paradrop_schedule(get_unit_prototypes().at(type), drop_x);
     InboundForce force{faction, type, tick_ + schedule.arrive};
     force.airdrop = true;
@@ -1158,11 +1160,11 @@ bool Simulation::order_paradrop(FactionId faction, UnitType type, Coord x, Coord
 size_t Simulation::issue_fuel_shipment_command(FactionId faction, bool by_sea) {
     const EntityId post = production_manager_.faction_line(faction);
     if (post == INVALID_ENTITY) return 0;
-    return issue_commands({post}, faction, CommandType::BUILD, 0.0f, 0.0f,
+    return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(),
         FUEL_SHIPMENT_ORDER_FLAG | (by_sea ? SEA_DELIVERY_ORDER_FLAG : 0u));
 }
 
-size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Coord x, Coord y, int count) {
+size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Fixed x, Fixed y, int count) {
     const EntityId post = production_manager_.faction_line(faction);
     if (post == INVALID_ENTITY || count < 1 || count > kMaxParadropStick) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, x, y,
@@ -1240,8 +1242,8 @@ void Simulation::deliver_inbound_forces() {
             for (int attempt = 0; attempt < 16 && !launched; ++attempt) {
                 const motion::Angle bearing = motion::golden_spiral(force.order_id + static_cast<uint32_t>(attempt) * 3u);
                 const Fixed reach = Fixed::from_int(attempt == 0 ? 0 : 30 + 12 * attempt);
-                launched = create_unit_with_type(to_coord(port->berth_x + mow::sim::cos(bearing) * reach),
-                    to_coord(port->berth_y + mow::sim::sin(bearing) * reach), force.type, force.faction) >= 0;
+                launched = create_unit_with_type(port->berth_x + mow::sim::cos(bearing) * reach,
+                    port->berth_y + mow::sim::sin(bearing) * reach, force.type, force.faction) >= 0;
             }
             if (launched) inbound_forces_.erase(inbound_forces_.begin() + static_cast<std::ptrdiff_t>(index));
             else ++index;
@@ -1348,7 +1350,7 @@ void Simulation::deliver_inbound_forces() {
                                      {Fixed::from_int(-30), Fixed::from_int(30)}};
         bool landed_ok = false;
         for (const auto& offset : attempts) {   // a new unit's place is still in Coord
-            if (create_unit_with_type(to_coord(site_x + offset[0]), to_coord(site_y + offset[1]), force.type, force.faction) >= 0) {
+            if (create_unit_with_type(site_x + offset[0], site_y + offset[1], force.type, force.faction) >= 0) {
                 landed_ok = true;
                 break;
             }
@@ -1383,9 +1385,9 @@ bool Simulation::land_paradrop(const InboundForce& force) {
         const Coord y = to_coord(force.drop_y + mow::sim::sin(bearing) * reach);
         if (!is_land_at(x, y) ||
             !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y)))) continue;
-        if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
+        if (spawn_unit_at(x, y, force.type, force.faction) >= 0) return true;
     }
-    return create_unit_with_type(to_coord(force.drop_x), to_coord(force.drop_y), force.type, force.faction) >= 0;
+    return create_unit_with_type(force.drop_x, force.drop_y, force.type, force.faction) >= 0;
 }
 
 void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {
@@ -1404,20 +1406,21 @@ void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType
     territorial_control_.add_installation(x, y, installation_type, faction->faction_id);
 }
 
-void Simulation::requisition_unit(EntityId entity, Coord x, Coord y, UnitType unit_type) {
+void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
     auto* faction = component_manager_.get_component<Faction>(entity);
     if (!faction) return;
     
     auto line_id = production_manager_.faction_line(faction->faction_id);
     if (line_id == INVALID_ENTITY) return;
     
-    if (!is_finite(x) || !is_finite(y)) return;
-    production_manager_.queue_requisition(line_id, faction->faction_id, unit_type, to_fixed(x), to_fixed(y));
+    production_manager_.queue_requisition(line_id, faction->faction_id, unit_type, x, y);
 }
 
-void Simulation::harvest_resource(EntityId entity, Coord x, Coord y) {
-    // The order still comes in Coord; a place that is not a number is no site.
-    if (!is_finite(x) || !is_finite(y)) return;
+void Simulation::harvest_resource(EntityId entity, Fixed x, Fixed y) {
+    harvest_at(entity, to_coord(x), to_coord(y));
+}
+
+void Simulation::harvest_at(EntityId entity, Coord x, Coord y) {
     const Fixed at_x = to_fixed(x), at_y = to_fixed(y);
     if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         // A depot changes hands when a unit reaches it, not when one is ordered to.
@@ -1426,7 +1429,7 @@ void Simulation::harvest_resource(EntityId entity, Coord x, Coord y) {
         if (component_manager_.get_component<Faction>(entity)) {
             const auto& node = production_manager_.resource_nodes().at(depot);
             fuel_captures_.push_back({entity, depot});
-            move_unit(entity, to_coord(node.x), to_coord(node.y));
+            move_unit(entity, node.x, node.y);
         }
         return;
     }
@@ -1442,7 +1445,7 @@ void Simulation::harvest_resource(EntityId entity, Coord x, Coord y) {
     std::erase_if(fuel_captures_, [entity](const FuelCapture& capture) { return capture.unit == entity; });
     std::erase_if(site_captures_, [entity](const SiteCapture& capture) { return capture.unit == entity; });
     site_captures_.push_back({entity, node_id, extractor_id});
-    move_unit(entity, x, y);
+    move_unit_at(entity, x, y);
 }
 
 // Claiming a site reroutes its single shared Materials output to the
@@ -1492,9 +1495,8 @@ std::vector<MaterialSiteStatus> Simulation::material_sites() const {
     return sites;
 }
 
-bool Simulation::destroy_resource_site(EntityId entity, Coord x, Coord y) {
-    if (!component_manager_.get_component<Faction>(entity) || !is_finite(x) || !is_finite(y)) return false;
-    const Fixed at_x = to_fixed(x), at_y = to_fixed(y);
+bool Simulation::destroy_resource_site(EntityId entity, Fixed at_x, Fixed at_y) {
+    if (!component_manager_.get_component<Faction>(entity)) return false;
     if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
@@ -1506,18 +1508,19 @@ bool Simulation::destroy_resource_site(EntityId entity, Coord x, Coord y) {
     return production_manager_.destroy_resource_site(at_x, at_y);
 }
 
-void Simulation::defend_area(EntityId entity, Coord x, Coord y) {
+void Simulation::defend_area(EntityId entity, Fixed x, Fixed y) {
+    defend_at(entity, to_coord(x), to_coord(y));
+}
+
+void Simulation::defend_at(EntityId entity, Coord x, Coord y) {
     stop_unit(entity);
-    // The spot is the order's own, and orders are still single precision. A spot that is not a
-    // number would read as (0, 0) below, so it only stops the unit.
-    if (!is_finite(x) || !is_finite(y)) return;
     const Fixed spot_x = to_fixed(x), spot_y = to_fixed(y);
     FactionId faction = FactionId::ELITE_PRECISION;
     auto* faction_comp = component_manager_.get_component<Faction>(entity);
     if (faction_comp) faction = faction_comp->faction_id;
     const EntityId nearest_enemy = find_nearest_visible_enemy(faction, spot_x, spot_y, Fixed::from_int(80));
     if (nearest_enemy == 0) {
-        move_unit(entity, x, y);
+        move_unit_at(entity, x, y);
     } else {
         const auto* enemy_pos = component_manager_.get_component<Position>(nearest_enemy);
         if (enemy_pos) {
@@ -1526,7 +1529,7 @@ void Simulation::defend_area(EntityId entity, Coord x, Coord y) {
             if (dist > Fixed::zero()) {
                 // 30 m from the spot, toward the enemy.
                 const Fixed stand = Fixed::from_int(30);
-                move_unit(entity, to_coord(spot_x + dx * stand / dist), to_coord(spot_y + dy * stand / dist));
+                move_unit(entity, spot_x + dx * stand / dist, spot_y + dy * stand / dist);
             }
         }
     }
@@ -1785,9 +1788,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             log_message("VALIDATE_FAIL: INSTALL requires FOB capability (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
             return false;
         }
-        const Coord install_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-        const Coord install_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
-        if (!is_land_at(install_x, install_y)) return false;
+        if (!is_land_at(command_coord(cmd.target_x), command_coord(cmd.target_y))) return false;
         return true;
     }
     if (unit && unit->speed <= Fixed::zero()) {
@@ -1795,8 +1796,8 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         return false;
     }
     const auto& navigation = navigation_for(cmd.entity_id);
-    const Coord x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-    const Coord y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
+    const Coord x = command_coord(cmd.target_x);
+    const Coord y = command_coord(cmd.target_y);
     if (type != CommandType::DEFEND && type != CommandType::HARVEST) {
         int gx = navigation.to_grid_x(grid_query(x));
         int gy = navigation.to_grid_y(grid_query(y));
@@ -1842,18 +1843,18 @@ size_t Simulation::submit_commands(const std::vector<InputCommand>& commands) {
     return success ? commands.size() : 0;
 }
 
+bool Simulation::encode_command_steps(Fixed metres, int16_t& steps) const {
+    const std::int64_t scaled =
+        (legacy::Single::from_fixed(metres) * legacy::Single::from_int(command_position_scale_)).round_int();
+    if (scaled < std::numeric_limits<int16_t>::min() || scaled > std::numeric_limits<int16_t>::max()) return false;
+    steps = static_cast<int16_t>(scaled);
+    return true;
+}
+
 size_t Simulation::issue_commands(const std::vector<EntityId>& entities, FactionId player,
-                                 CommandType type, Coord x, Coord y, uint32_t extra) {
+                                 CommandType type, Fixed x, Fixed y, uint32_t extra) {
     int16_t encoded_x, encoded_y;
-    const auto encode_position = [this](Coord value, int16_t& encoded) {
-        if (!std::isfinite(value)) return false;
-        const Coord scaled = std::round(value * command_position_scale_);
-        if (scaled < static_cast<Coord>(std::numeric_limits<int16_t>::min()) ||
-            scaled > static_cast<Coord>(std::numeric_limits<int16_t>::max())) return false;
-        encoded = static_cast<int16_t>(scaled);
-        return true;
-    };
-    if (!encode_position(x, encoded_x) || !encode_position(y, encoded_y) || entities.size() > MAX_COMMANDS_PER_TICK) return 0;
+    if (!encode_command_steps(x, encoded_x) || !encode_command_steps(y, encoded_y) || entities.size() > MAX_COMMANDS_PER_TICK) return 0;
     std::vector<InputCommand> commands;
     commands.reserve(entities.size());
     for (auto id : entities) {
@@ -1871,40 +1872,38 @@ size_t Simulation::issue_commands(const std::vector<EntityId>& entities, Faction
 }
 
 size_t Simulation::issue_move_commands(const std::vector<EntityId>& ids, FactionId player,
-                                      Coord x, Coord y, Coord spacing, bool queued) {
-    if (!std::isfinite(spacing) || spacing < movement::kMinimumFormationSpacingMeters ||
-        spacing > movement::kMaximumFormationSpacingMeters) return 0;
+                                      Fixed x, Fixed y, Fixed spacing, bool queued) {
+    int16_t spacing_steps = 0;
+    if (spacing < to_fixed(movement::kMinimumFormationSpacingMeters) ||
+        spacing > to_fixed(movement::kMaximumFormationSpacingMeters) || !encode_command_steps(spacing, spacing_steps)) return 0;
     return issue_commands(ids, player, CommandType::MOVE, x, y,
-                          static_cast<uint32_t>(std::round(spacing * command_position_scale_)) |
-                              (queued ? MOVE_QUEUE_FLAG : 0u));
+                          static_cast<uint32_t>(spacing_steps) | (queued ? MOVE_QUEUE_FLAG : 0u));
 }
 size_t Simulation::issue_stop_commands(const std::vector<EntityId>& ids, FactionId player) {
     return issue_commands(ids, player, CommandType::STOP);
 }
 size_t Simulation::issue_attack_commands(const std::vector<EntityId>& ids, FactionId player, EntityId target) {
-    return issue_commands(ids, player, CommandType::ATTACK, 0, 0, target);
+    return issue_commands(ids, player, CommandType::ATTACK, Fixed::zero(), Fixed::zero(), target);
 }
 size_t Simulation::issue_return_commands(const std::vector<EntityId>& ids, FactionId player) {
     return issue_commands(ids, player, CommandType::RETURN);
 }
 size_t Simulation::issue_build_commands(const std::vector<EntityId>& ids, FactionId player,
-                                       Coord x, Coord y, int64_t unit_type) {
+                                       Fixed x, Fixed y, int64_t unit_type) {
     if (unit_type < 0 || unit_type > 255) return 0;
     return issue_commands(ids, player, CommandType::BUILD, x, y, static_cast<uint32_t>(unit_type));
 }
 size_t Simulation::issue_structure_command(EntityId engineer, FactionId faction, uint8_t structure_type,
-                                           Coord x, Coord y) {
+                                           Fixed x, Fixed y) {
     if (structure_type > 3) return 0;
     return issue_commands({engineer}, faction, CommandType::BUILD, x, y, STRUCTURE_ORDER_FLAG | structure_type);
 }
 
-std::string Simulation::structure_order_refusal(FactionId faction, uint8_t structure_type, Coord x, Coord y) const {
+std::string Simulation::structure_order_refusal(FactionId faction, uint8_t structure_type, Fixed x, Fixed y) const {
     if (structure_type > 3) return "UNKNOWN STRUCTURE";
     const EntityId line = production_manager_.faction_line(faction);
     if (line == INVALID_ENTITY) return "NO COMMAND POST";
-    // The order itself is still carried in Coord; a place that is not a number is no site.
-    const StructureSite site = is_finite(x) && is_finite(y)
-        ? assess_structure_site(structure_type, to_fixed(x), to_fixed(y)) : StructureSite{};
+    const StructureSite site = assess_structure_site(structure_type, x, y);
     if (!site.buildable) return "SITE NOT BUILDABLE";
     if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
         return "CANNOT AFFORD OR QUEUE THIS STRUCTURE";
@@ -1912,7 +1911,7 @@ std::string Simulation::structure_order_refusal(FactionId faction, uint8_t struc
     return {};
 }
 
-size_t Simulation::issue_faction_structure_command(FactionId faction, uint8_t structure_type, Coord x, Coord y) {
+size_t Simulation::issue_faction_structure_command(FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
     if (!structure_order_refusal(faction, structure_type, x, y).empty()) return 0;
     return issue_commands({production_manager_.faction_line(faction)}, faction, CommandType::BUILD, x, y,
                           STRUCTURE_ORDER_FLAG | structure_type);
@@ -1926,50 +1925,37 @@ std::string Simulation::unit_order_refusal(FactionId faction, UnitType type) con
     return {};
 }
 
-size_t Simulation::issue_queue_unit_command(FactionId faction, UnitType type, Coord x, Coord y) {
+size_t Simulation::issue_queue_unit_command(FactionId faction, UnitType type, Fixed x, Fixed y) {
     if (!unit_order_refusal(faction, type).empty()) return 0;
     return issue_commands({production_manager_.faction_line(faction)}, faction, CommandType::QUEUE_UNIT, x, y,
                           static_cast<uint32_t>(type));
 }
 
-std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, Coord start_x, Coord start_y,
-                                           Coord end_x, Coord end_y) const {
+std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y,
+                                           Fixed end_x, Fixed end_y) const {
     if (!entity_manager_.is_alive(engineer) || component_manager_.get_component<GroundSteering>(engineer) == nullptr) {
         return "NO AVAILABLE ENGINEER";
     }
     const auto* faction = component_manager_.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
-    // The order itself is still carried in Coord; a place that is not a number takes no road.
-    if (!is_finite(start_x) || !is_finite(start_y) || !is_finite(end_x) || !is_finite(end_y) ||
-        !validate_road_placement(to_fixed(start_x), to_fixed(start_y), to_fixed(end_x), to_fixed(end_y)))
-        return "ROAD CANNOT RUN THERE";
+    if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
     const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
     if (!funds || funds->materials.current < get_road_settings().material_cost) return "INSUFFICIENT MATERIALS";
     return {};
 }
 
-size_t Simulation::issue_queue_road_command(EntityId engineer, FactionId owner, Coord start_x, Coord start_y,
-                                            Coord end_x, Coord end_y) {
+size_t Simulation::issue_queue_road_command(EntityId engineer, FactionId owner, Fixed start_x, Fixed start_y,
+                                            Fixed end_x, Fixed end_y) {
     if (!road_order_refusal(engineer, owner, start_x, start_y, end_x, end_y).empty()) return 0;
     // The end point rides in `extra` as two int16 at the command scale.
-    const auto encode = [this](Coord value, int16_t& encoded) {
-        if (!std::isfinite(value)) return false;
-        const Coord scaled = std::round(value * command_position_scale_);
-        if (scaled < static_cast<Coord>(std::numeric_limits<int16_t>::min()) ||
-            scaled > static_cast<Coord>(std::numeric_limits<int16_t>::max())) return false;
-        encoded = static_cast<int16_t>(scaled);
-        return true;
-    };
     int16_t ex = 0, ey = 0;
-    if (!encode(end_x, ex) || !encode(end_y, ey)) return 0;
+    if (!encode_command_steps(end_x, ex) || !encode_command_steps(end_y, ey)) return 0;
     return issue_commands({engineer}, owner, CommandType::QUEUE_ROAD, start_x, start_y,
                           (static_cast<uint32_t>(static_cast<uint16_t>(ex)) << 16) | static_cast<uint32_t>(static_cast<uint16_t>(ey)));
 }
 
-std::string Simulation::destroy_site_refusal(EntityId entity, Coord x, Coord y) const {
+std::string Simulation::destroy_site_refusal(EntityId entity, Fixed at_x, Fixed at_y) const {
     if (!component_manager_.get_component<Faction>(entity)) return "NO SUCH UNIT";
-    if (!is_finite(x) || !is_finite(y)) return "NO SITE THERE";
-    const Fixed at_x = to_fixed(x), at_y = to_fixed(y);
     if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto& node = production_manager_.resource_nodes().at(depot);
@@ -1980,7 +1966,7 @@ std::string Simulation::destroy_site_refusal(EntityId entity, Coord x, Coord y) 
     return {};
 }
 
-size_t Simulation::issue_destroy_site_command(EntityId entity, FactionId faction, Coord x, Coord y) {
+size_t Simulation::issue_destroy_site_command(EntityId entity, FactionId faction, Fixed x, Fixed y) {
     if (!destroy_site_refusal(entity, x, y).empty()) return 0;
     return issue_commands({entity}, faction, CommandType::DESTROY_SITE, x, y);
 }
@@ -2001,9 +1987,8 @@ std::string Simulation::reinforcement_zone_refusal(FactionId player, Fixed x, Fi
     return {};
 }
 
-size_t Simulation::issue_reinforcement_zone_command(FactionId player, Coord x, Coord y) {
-    // The order itself is still carried in Coord; a place that is not a number is no airfield.
-    if (!is_finite(x) || !is_finite(y) || !reinforcement_zone_refusal(player, to_fixed(x), to_fixed(y)).empty()) return 0;
+size_t Simulation::issue_reinforcement_zone_command(FactionId player, Fixed x, Fixed y) {
+    if (!reinforcement_zone_refusal(player, x, y).empty()) return 0;
     return issue_commands({production_manager_.faction_line(player)}, player, CommandType::SELECT_REINFORCEMENT_ZONE, x, y);
 }
 
@@ -2022,7 +2007,7 @@ size_t Simulation::issue_reinforcement_request_command(FactionId player) {
     return issue_commands({production_manager_.faction_line(player)}, player, CommandType::REQUEST_REINFORCEMENT);
 }
 
-std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y) const {
+std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Fixed x, Fixed y) const {
     if (!is_construction_unit(engineer)) return "NOT A CONSTRUCTION UNIT";
     const auto* owner = component_manager_.get_component<Faction>(engineer);
     if (!owner || owner->faction_id != faction) return "NOT THIS SIDE'S ENGINEER";
@@ -2031,7 +2016,7 @@ std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId fact
     return unit_order_refusal(faction, static_cast<UnitType>(build_type));
 }
 
-size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId faction, uint16_t build_type, Coord x, Coord y, bool queued) {
+size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId faction, uint16_t build_type, Fixed x, Fixed y, bool queued) {
     if (!engineer_build_refusal(engineer, faction, build_type, x, y).empty()) return 0;
     return issue_commands({engineer}, faction, CommandType::ENGINEER_BUILD, x, y,
                           static_cast<uint32_t>(build_type) | (queued ? ENGINEER_BUILD_QUEUE_FLAG : 0u));
@@ -2077,7 +2062,7 @@ bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
     // `standoff` back from the site along that direction, multiplied before it is divided.
     build.approach = Position{to_coord(target_x - mow::sim::mul_div(toward_x, standoff.raw(), length.raw())),
                               to_coord(target_y - mow::sim::mul_div(toward_y, standoff.raw(), length.raw())), 0.0f};
-    move_unit_with_route(engineer, build.approach.x, build.approach.y,
+    move_with_route_at(engineer, build.approach.x, build.approach.y,
                          build.approach.x + movement::kMinimumFormationSpacingMeters, build.approach.y + movement::kMinimumFormationSpacingMeters);
     build.started = true;
     return true;
@@ -2126,7 +2111,7 @@ void Simulation::update_engineer_builds() {
             const bool placed = build.build_type >= 100
                 ? queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
                                   static_cast<uint8_t>(build.build_type - 100), to_fixed(build.target.x), to_fixed(build.target.y))
-                : order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
+                : order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), to_fixed(build.target.x), to_fixed(build.target.y));
             if (placed) orders_.placed_builds.push_back({engineer, build.build_type, build.target});
             builds.pop_front();  // the next one, if any, starts on the next pass of this loop
         }
@@ -2155,14 +2140,14 @@ bool Simulation::structure_queued(FactionId faction, uint8_t structure_type) con
     return false;
 }
 
-size_t Simulation::issue_harvest_commands(const std::vector<EntityId>& ids, FactionId player, Coord x, Coord y) {
+size_t Simulation::issue_harvest_commands(const std::vector<EntityId>& ids, FactionId player, Fixed x, Fixed y) {
     return issue_commands(ids, player, CommandType::HARVEST, x, y);
 }
-size_t Simulation::issue_defend_commands(const std::vector<EntityId>& ids, FactionId player, Coord x, Coord y) {
+size_t Simulation::issue_defend_commands(const std::vector<EntityId>& ids, FactionId player, Fixed x, Fixed y) {
     return issue_commands(ids, player, CommandType::DEFEND, x, y);
 }
 size_t Simulation::issue_install_commands(const std::vector<EntityId>& ids, FactionId player,
-                                          Coord x, Coord y, InstallationType installation_type) {
+                                          Fixed x, Fixed y, InstallationType installation_type) {
     if (installation_type != InstallationType::FORWARD_OPERATING_BASE) return 0;
     return issue_commands(ids, player, CommandType::INSTALL, x, y,
                           static_cast<uint32_t>(installation_type));
@@ -2498,7 +2483,7 @@ void Simulation::prediction_phase() {
         if (patrol != orders_.patrol_orders.end() && orders_.move_targets.find(entity_id) == orders_.move_targets.end()) {
             patrol->second.returning = !patrol->second.returning;
             const auto target_position = patrol->second.returning ? patrol->second.origin : patrol->second.destination;
-            move_unit(entity_id, target_position.x, target_position.y);
+            move_unit_at(entity_id, target_position.x, target_position.y);
         }
     }
     separate_ground_units();
@@ -3171,7 +3156,7 @@ void Simulation::economy_phase() {
                 spawn_y = ay + (ay >= 0.0f ? 4500.0f : -4500.0f);
             }
         }
-        const auto spawned_id = create_unit_with_type(rally_x, spawn_y, comp.unit_type, comp.faction_id);
+        const auto spawned_id = spawn_unit_at(rally_x, spawn_y, comp.unit_type, comp.faction_id);
         if (arriving_aircraft && spawned_id >= 0) {
             // This aircraft was manufactured at an external strategic airfield
             // and paid an operational ferry cost. It therefore enters the
@@ -3214,7 +3199,7 @@ void Simulation::economy_phase() {
             if (flight_plan) {
                 orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_ticks};
             }
-            move_unit(static_cast<EntityId>(spawned_id), destination_x, destination_y);
+            move_unit_at(static_cast<EntityId>(spawned_id), destination_x, destination_y);
         }
     }
     production_manager_.clear_completed_constructions();
@@ -3277,7 +3262,7 @@ void Simulation::update_reinforcements() {
                                       pathfinding_.to_grid_y(grid_query(deploy_y)))) {
             deploy_y = to_coord(reinforcement_delivery_.selected_y() - kEgress);
         }
-        create_unit_with_type(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
+        spawn_unit_at(deploy_x, deploy_y, package.unit_type, reinforcement_delivery_.owner());
     }
 }
 
@@ -3294,7 +3279,7 @@ void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     if (const auto* owner = component_manager_.get_component<Faction>(player_post)) match_player_faction_ = owner->faction_id;
     if (const auto* owner = component_manager_.get_component<Faction>(enemy_post)) match_enemy_faction_ = owner->faction_id;
     match_start_tick_ = tick_;
-    match_record_.begin(tick_, to_fixed(command_position_scale_));
+    match_record_.begin(tick_, Fixed::from_int(command_position_scale_));
     match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
     match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
     match_record_.set_info("player_post", std::to_string(player_post));
@@ -3405,11 +3390,11 @@ void Simulation::update_recon_flights() {
         if (flight.loiter_ticks_left > 0) --flight.loiter_ticks_left;
         if (flight.loiter_ticks_left == 0) {
             flight.leaving = true;
-            move_unit(plane, map_edge, position->y);
+            move_unit_at(plane, map_edge, position->y);
         } else if (tick_ >= flight.next_leg_tick) {
             constexpr std::array<std::array<Coord, 2>, 4> kLegs{{{1.0f, 0.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}, {0.0f, -1.0f}}};
             const auto& leg = kLegs[static_cast<size_t>(flight.leg++ % 4)];
-            move_unit(plane, flight.x + leg[0] * kStationRadius, flight.y + leg[1] * kStationRadius);
+            move_unit_at(plane, flight.x + leg[0] * kStationRadius, flight.y + leg[1] * kStationRadius);
             flight.next_leg_tick = tick_ + kLegTicks;
         }
     }
@@ -3456,7 +3441,7 @@ bool Simulation::begin_airfield_return(EntityId entity) {
     orders_.patrol_orders.erase(entity);
     orders_.queued_moves.erase(entity);
     orders_.ferry_flights[entity] = {false, true};
-    move_unit(entity, to_coord(ax), to_coord(ay));
+    move_unit(entity, ax, ay);
     return true;
 }
 
@@ -3577,7 +3562,7 @@ void Simulation::update_ferry_flights() {
                 departed.push_back(plane);
                 finished.push_back(plane);
             } else if (orders_.move_targets.find(plane) == orders_.move_targets.end()) {
-                move_unit(plane, map_edge, position->y);
+                move_unit_at(plane, map_edge, position->y);
             }
             continue;
         }
@@ -4162,7 +4147,7 @@ std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uin
 
 size_t Simulation::issue_power_command(EntityId unit, FactionId faction, PowerOrder order, uint32_t target) {
     if (!power_order_refusal(unit, order, target).empty()) return 0;
-    return issue_commands({unit}, faction, CommandType::HARVEST, 0.0f, 0.0f, power_order_extra(order, target));
+    return issue_commands({unit}, faction, CommandType::HARVEST, Fixed::zero(), Fixed::zero(), power_order_extra(order, target));
 }
 
 void Simulation::order_power_work(EntityId unit, uint32_t extra) {
@@ -4175,7 +4160,7 @@ void Simulation::order_power_work(EntityId unit, uint32_t extra) {
     std::erase_if(site_captures_, [unit](const SiteCapture& capture) { return capture.unit == unit; });
     std::erase_if(power_tasks_, [unit](const PowerTask& task) { return task.unit == unit; });
     power_tasks_.push_back({unit, order, target, x, y});
-    move_unit(unit, to_coord(x), to_coord(y));
+    move_unit(unit, x, y);
 }
 
 void Simulation::update_power_grid() {
@@ -4488,10 +4473,10 @@ bool Simulation::get_unit_is_dead(EntityId entity) {
     return health ? health->is_dead : true;
 }
 
-bool Simulation::apply_damage(EntityId entity, Coord damage) {
+bool Simulation::apply_damage(EntityId entity, Amount damage) {
     auto* health = component_manager_.get_component<Health>(entity);
     if (!health) return false;
-    health->current -= to_amount(damage);
+    health->current -= damage;
     health->is_dead = health->current <= Amount::zero();
     return true;
 }
@@ -4534,7 +4519,7 @@ void Simulation::configure_world_size(Fixed width, Fixed height) {
     world_width_ = width;
     world_height_ = height;
 
-    command_position_scale_ = std::max(width, height) > Fixed::from_int(327) ? 1.0f : INPUT_COMMAND_POSITION_SCALE;
+    command_position_scale_ = std::max(width, height) > Fixed::from_int(327) ? 1 : kFineCommandScale;
 
     terrain_.set_world_bounds(width, height);
     // Navigation stays at the 320 cell strategic resolution of the authored heightmap.
@@ -4829,10 +4814,10 @@ void Simulation::apply_completed_road(const RoadSegment& segment) {
     }
 }
 
-EntityId Simulation::create_faction_base(FactionId faction, Coord x, Coord y) {
+EntityId Simulation::create_faction_base(FactionId faction, Fixed x, Fixed y) {
     const auto data = get_faction_start_data().find(faction);
-    if (data == get_faction_start_data().end() || !std::isfinite(x) || !std::isfinite(y) ||
-        !pathfinding_.is_walkable(pathfinding_.to_grid_x(grid_query(x)), pathfinding_.to_grid_y(grid_query(y))) ||
+    if (data == get_faction_start_data().end() ||
+        !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y)) ||
         production_manager_.faction_line(faction) != INVALID_ENTITY) return INVALID_ENTITY;
     const auto id = create_unit(x, y).id;
     set_unit_faction(id, faction);
@@ -4840,7 +4825,7 @@ EntityId Simulation::create_faction_base(FactionId faction, Coord x, Coord y) {
     component_manager_.add_component(id, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
     component_manager_.add_component(id, Health{1500, 1500});
     const auto& start = data->second;
-    production_manager_.add_storage(id, Storage{to_fixed(x), to_fixed(y), start.start_material, start.start_energy,
+    production_manager_.add_storage(id, Storage{x, y, start.start_material, start.start_energy,
         Amount::from_int(10000), Amount::from_int(10000)});
     ProductionLine line{}; line.storage_id = id; line.max_jobs = 5;
     production_manager_.add_production_line(id, line);
@@ -4850,7 +4835,7 @@ EntityId Simulation::create_faction_base(FactionId faction, Coord x, Coord y) {
     return id;
 }
 
-void Simulation::initialize_faction(FactionId faction_id, Coord x, Coord y) {
+void Simulation::initialize_faction(FactionId faction_id, Fixed x, Fixed y) {
     // Get faction start data
     const auto& faction_data = get_faction_start_data();
     auto it = faction_data.find(faction_id);
@@ -4864,8 +4849,8 @@ void Simulation::initialize_faction(FactionId faction_id, Coord x, Coord y) {
     // Create storage for the faction
     int storage_id = static_cast<int>(faction_id) * 10000;
     rts::Storage storage{};
-    storage.x = to_fixed(x);
-    storage.y = to_fixed(y);
+    storage.x = x;
+    storage.y = y;
     storage.metal_storage = start_data.start_material;
     storage.energy_storage = start_data.start_energy;
     storage.metal_capacity = Amount::from_int(10000);
@@ -4888,13 +4873,17 @@ void Simulation::initialize_faction(FactionId faction_id, Coord x, Coord y) {
     
     // Spawn starting units
     for (size_t i = 0; i < start_data.start_units.size(); ++i) {
-        const Coord offset_x = static_cast<Coord>((i * 7) % 20) - 10.0f;
-        const Coord offset_y = static_cast<Coord>((i * 11) % 20) - 10.0f;
+        const Fixed offset_x = Fixed::from_int(static_cast<std::int64_t>((i * 7) % 20) - 10);
+        const Fixed offset_y = Fixed::from_int(static_cast<std::int64_t>((i * 11) % 20) - 10);
         create_unit_with_type(x + offset_x, y + offset_y, start_data.start_units[i], faction_id);
     }
 }
 
-int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_type, rts::FactionId faction_id) {
+int rts::Simulation::create_unit_with_type(Fixed x, Fixed y, rts::UnitType unit_type, rts::FactionId faction_id) {
+    return spawn_unit_at(to_coord(x), to_coord(y), unit_type, faction_id);
+}
+
+int rts::Simulation::spawn_unit_at(Coord x, Coord y, rts::UnitType unit_type, rts::FactionId faction_id) {
     if (!std::isfinite(x) || !std::isfinite(y) || at_unit_cap(faction_id)) {
         return -1;
     }
@@ -5054,9 +5043,8 @@ void rts::Simulation::process_commands() {
                     if (!retask_recon_flight(next)) formation.push_back(next.entity_id);
                 }
             }
-            move_units_formation(formation, static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                                 static_cast<Coord>(cmd.target_y) / command_position_scale_,
-                                 (cmd.extra & ~MOVE_QUEUE_FLAG) / command_position_scale_,
+            move_units_formation(formation, command_metres(cmd.target_x), command_metres(cmd.target_y),
+                                 command_metres(cmd.extra & ~MOVE_QUEUE_FLAG),
                                  (cmd.extra & MOVE_QUEUE_FLAG) != 0);
         } else {
             process_command_internal(cmd);
@@ -5088,15 +5076,15 @@ bool rts::Simulation::retask_recon_flight(const InputCommand& cmd) {
     if (!retasks_recon_flight(cmd)) return false;
     const auto plane = static_cast<EntityId>(cmd.entity_id);
     const auto flight = orders_.recon_flights.find(plane);
-    const Coord x = std::clamp(static_cast<Coord>(cmd.target_x) / command_position_scale_,
+    const Coord x = std::clamp(command_coord(cmd.target_x),
                                to_coord(pathfinding_.west_centre()), to_coord(pathfinding_.east_centre()));
-    const Coord y = std::clamp(static_cast<Coord>(cmd.target_y) / command_position_scale_,
+    const Coord y = std::clamp(command_coord(cmd.target_y),
                                to_coord(pathfinding_.north_centre()), to_coord(pathfinding_.south_centre()));
     flight->second.x = x;
     flight->second.y = y;
     flight->second.on_station = false;
     flight->second.leg = 0;
-    move_unit(plane, x, y);
+    move_unit_at(plane, x, y);
     return true;
 }
 
@@ -5111,24 +5099,22 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
                 else logistics_manager_.queue_aircraft_for_takeoff(cmd.entity_id,
                     logistics_manager_.find_nearest_aircraft_recovery_facility(aircraft->x,aircraft->y,cmd.entity_id));
             }
-            const Coord target_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord target_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
+            const Coord target_x = command_coord(cmd.target_x);
+            const Coord target_y = command_coord(cmd.target_y);
             
             if ((cmd.extra & MOVE_QUEUE_FLAG) != 0) {
-                queue_unit_move_with_route(static_cast<EntityId>(cmd.entity_id), target_x, target_y, target_x, target_y);
+                queue_move_at(static_cast<EntityId>(cmd.entity_id), target_x, target_y, target_x, target_y);
             } else if (cmd.extra != 0) {
-                const Coord spacing = static_cast<Coord>(cmd.extra) / command_position_scale_;
+                const Coord spacing = command_coord(cmd.extra);
                 const Coord route_x = target_x + spacing;
                 const Coord route_y = target_y + spacing;
-                move_unit_with_route(static_cast<EntityId>(cmd.entity_id), target_x, target_y, route_x, route_y);
+                move_with_route_at(static_cast<EntityId>(cmd.entity_id), target_x, target_y, route_x, route_y);
             } else {
-                move_unit(static_cast<EntityId>(cmd.entity_id), target_x, target_y);
+                move_unit_at(static_cast<EntityId>(cmd.entity_id), target_x, target_y);
             }
             break;
         }
         case static_cast<uint8_t>(CommandType::ATTACK): {
-            const Coord target_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord target_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
             attack_unit(static_cast<EntityId>(cmd.entity_id), static_cast<EntityId>(cmd.extra));
             break;
         }
@@ -5137,8 +5123,8 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::BUILD): {
-            const Coord build_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord build_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
+            const Fixed build_x = command_metres(cmd.target_x);
+            const Fixed build_y = command_metres(cmd.target_y);
             if (cmd.extra == FUEL_SHIPMENT_ORDER_FLAG) {
                 if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) request_fuel_shipment(owner->faction_id);
                 break;
@@ -5173,7 +5159,7 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
                 const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id);
                 if (owner) {
                     queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
-                                    static_cast<uint8_t>(cmd.extra & 0xFFu), to_fixed(build_x), to_fixed(build_y));
+                                    static_cast<uint8_t>(cmd.extra & 0xFFu), build_x, build_y);
                 }
                 break;
             }
@@ -5182,55 +5168,48 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::INSTALL): {
-            const Coord install_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord install_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
             const InstallationType installation_type = static_cast<InstallationType>(cmd.extra);
-            install_fob(static_cast<EntityId>(cmd.entity_id), to_fixed(install_x), to_fixed(install_y), installation_type);
+            install_fob(static_cast<EntityId>(cmd.entity_id), command_metres(cmd.target_x), command_metres(cmd.target_y),
+                        installation_type);
             break;
         }
         case static_cast<uint8_t>(CommandType::REQUISITION): {
-            const Coord requisition_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord requisition_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
             const UnitType unit_type = static_cast<UnitType>(cmd.extra);
-            requisition_unit(static_cast<EntityId>(cmd.entity_id), requisition_x, requisition_y, unit_type);
+            requisition_unit(static_cast<EntityId>(cmd.entity_id), command_metres(cmd.target_x), command_metres(cmd.target_y),
+                             unit_type);
             break;
         }
         case static_cast<uint8_t>(CommandType::ENGINEER_BUILD): {
             order_engineer_build(static_cast<EntityId>(cmd.entity_id), static_cast<uint16_t>(cmd.extra & 0xFFFFu),
-                                 static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                                 static_cast<Coord>(cmd.target_y) / command_position_scale_,
+                                 command_coord(cmd.target_x), command_coord(cmd.target_y),
                                  (cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) != 0);
             break;
         }
         case static_cast<uint8_t>(CommandType::QUEUE_UNIT): {
             if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
                 order_unit(owner->faction_id, static_cast<UnitType>(cmd.extra),
-                           static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                           static_cast<Coord>(cmd.target_y) / command_position_scale_);
+                           command_metres(cmd.target_x), command_metres(cmd.target_y));
             }
             break;
         }
         case static_cast<uint8_t>(CommandType::QUEUE_ROAD): {
             if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
-                // The command carries Coord positions, whole numbers of its own steps: always numbers.
-                const auto metres = [this](int16_t steps) { return to_fixed(static_cast<Coord>(steps) / command_position_scale_); };
                 queue_road(static_cast<EntityId>(cmd.entity_id), owner->faction_id,
-                           metres(cmd.target_x), metres(cmd.target_y),
-                           metres(static_cast<int16_t>(cmd.extra >> 16)), metres(static_cast<int16_t>(cmd.extra & 0xFFFFu)));
+                           command_metres(cmd.target_x), command_metres(cmd.target_y),
+                           command_metres(static_cast<int16_t>(cmd.extra >> 16)),
+                           command_metres(static_cast<int16_t>(cmd.extra & 0xFFFFu)));
             }
             break;
         }
         case static_cast<uint8_t>(CommandType::DESTROY_SITE): {
-            destroy_resource_site(static_cast<EntityId>(cmd.entity_id),
-                                  static_cast<Coord>(cmd.target_x) / command_position_scale_,
-                                  static_cast<Coord>(cmd.target_y) / command_position_scale_);
+            destroy_resource_site(static_cast<EntityId>(cmd.entity_id), command_metres(cmd.target_x),
+                                  command_metres(cmd.target_y));
             break;
         }
         case static_cast<uint8_t>(CommandType::SELECT_REINFORCEMENT_ZONE): {
             if (const auto* owner = component_manager_.get_component<Faction>(cmd.entity_id)) {
-                select_reinforcement_delivery_zone(owner->faction_id,
-                                                   to_fixed(static_cast<Coord>(cmd.target_x) / command_position_scale_),
-                                                   to_fixed(static_cast<Coord>(cmd.target_y) / command_position_scale_));
+                select_reinforcement_delivery_zone(owner->faction_id, command_metres(cmd.target_x),
+                                                   command_metres(cmd.target_y));
             }
             break;
         }
@@ -5239,10 +5218,8 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::HARVEST): {
-            const Coord harvest_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord harvest_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
             if ((cmd.extra & POWER_ORDER_FLAG) != 0) order_power_work(static_cast<EntityId>(cmd.entity_id), cmd.extra);
-            else harvest_resource(static_cast<EntityId>(cmd.entity_id), harvest_x, harvest_y);
+            else harvest_at(static_cast<EntityId>(cmd.entity_id), command_coord(cmd.target_x), command_coord(cmd.target_y));
             break;
         }
         case static_cast<uint8_t>(CommandType::RETURN): {
@@ -5250,15 +5227,11 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::DEFEND): {
-            const Coord defend_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord defend_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
-            defend_area(static_cast<EntityId>(cmd.entity_id), defend_x, defend_y);
+            defend_at(static_cast<EntityId>(cmd.entity_id), command_coord(cmd.target_x), command_coord(cmd.target_y));
             break;
         }
         case static_cast<uint8_t>(CommandType::PATROL): {
-            const Coord patrol_x = static_cast<Coord>(cmd.target_x) / command_position_scale_;
-            const Coord patrol_y = static_cast<Coord>(cmd.target_y) / command_position_scale_;
-            patrol_unit(static_cast<EntityId>(cmd.entity_id), patrol_x, patrol_y);
+            patrol_at(static_cast<EntityId>(cmd.entity_id), command_coord(cmd.target_x), command_coord(cmd.target_y));
             break;
         }
         default:

@@ -26,9 +26,9 @@ struct FuelTheater {
         simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
         simulation.enable_ai(false);
-        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, -2000.0f, 0.0f);
-        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, 2000.0f, 0.0f);
-        engineer = simulation.create_unit(0.0f, 0.0f).id;
+        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(0.0f));
+        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(2000.0f), fx(0.0f));
+        engineer = simulation.create_unit(fx(0.0f), fx(0.0f)).id;
         simulation.set_unit_faction(engineer, FactionId::ELITE_PRECISION);
         simulation.production_manager().add_resource_node(kDepot,
             ResourceNode{rts::to_fixed(kDepotX), rts::to_fixed(0.0f), to_amount(kDepotStock), to_amount(kDepotStock), ResourceNode::Type::ENERGY, false});
@@ -43,7 +43,7 @@ struct FuelTheater {
     int owner() { return simulation.fuel_depots().at(0).owner; }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order_capture() {
-        return simulation.issue_harvest_commands({engineer}, FactionId::ELITE_PRECISION, kDepotX, 0.0f) == 1;
+        return simulation.issue_harvest_commands({engineer}, FactionId::ELITE_PRECISION, fx(kDepotX), fx(0.0f)) == 1;
     }
     void run_until_captured() {
         for (int tick = 0; tick < 4000 && owner() != 0; ++tick) simulation.step();
@@ -114,7 +114,7 @@ TEST(redirected_unit_abandons_a_fuel_capture) {
     FuelTheater redirected;
     verify(redirected.order_capture(), "capture order is accepted");
     redirected.run(2);
-    redirected.simulation.move_unit(redirected.engineer, -300.0f, 0.0f);
+    redirected.simulation.move_unit(redirected.engineer, fx(-300.0f), fx(0.0f));
     redirected.run(400);
     verify(redirected.owner() == -1, "a redirected unit does not capture the depot");
     verify(!redirected.simulation.fuel_depots().at(0).capturing, "the capture is abandoned");
@@ -132,12 +132,12 @@ TEST(dead_unit_abandons_a_fuel_capture) {
 
 TEST(fuel_depot_can_only_be_demolished_on_site) {
     FuelTheater theater;
-    verify(!theater.simulation.destroy_resource_site(theater.engineer, kDepotX, 0.0f),
+    verify(!theater.simulation.destroy_resource_site(theater.engineer, fx(kDepotX), fx(0.0f)),
         "a distant unit cannot demolish a depot");
     verify(theater.simulation.fuel_depots().size() == 1, "the depot survives a distant order");
     verify(theater.order_capture(), "capture order is accepted");
     theater.run_until_captured();
-    verify(theater.simulation.destroy_resource_site(theater.engineer, kDepotX, 0.0f),
+    verify(theater.simulation.destroy_resource_site(theater.engineer, fx(kDepotX), fx(0.0f)),
         "a unit at the depot can demolish it");
     verify(theater.simulation.fuel_depots().empty(), "the depot and its stock are gone");
 }
@@ -203,10 +203,10 @@ TEST(demolishing_a_site_leaves_other_claimed_sites_with_their_owners) {
     production.add_resource_node(911, ResourceNode{rts::to_fixed(-70.0f), rts::to_fixed(400.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::ENERGY, false});
     verify(theater.simulation.assign_fuel_depot(kDepot, FactionId::MASS_WARFARE), "enemy holds the first depot");
     verify(theater.simulation.assign_fuel_depot(911, FactionId::MASS_WARFARE), "enemy holds the second depot");
-    verify(theater.simulation.issue_harvest_commands({theater.engineer}, FactionId::ELITE_PRECISION, -50.0f, 0.0f) == 1, "first site claimed");
+    verify(theater.simulation.issue_harvest_commands({theater.engineer}, FactionId::ELITE_PRECISION, fx(-50.0f), fx(0.0f)) == 1, "first site claimed");
     theater.run(1);
-    verify(theater.simulation.destroy_resource_site(theater.enemy_base, -50.0f, 0.0f), "first site demolished");
-    verify(theater.simulation.issue_harvest_commands({theater.engineer}, FactionId::ELITE_PRECISION, -60.0f, 200.0f) == 1, "second site claimed");
+    verify(theater.simulation.destroy_resource_site(theater.enemy_base, fx(-50.0f), fx(0.0f)), "first site demolished");
+    verify(theater.simulation.issue_harvest_commands({theater.engineer}, FactionId::ELITE_PRECISION, fx(-60.0f), fx(200.0f)) == 1, "second site claimed");
     theater.run(1);
     const auto depots = theater.simulation.fuel_depots();
     verify(depots.size() == 2 && depots[0].owner == 1 && depots[1].owner == 1, "a new claim keeps both depots with their owner");
@@ -261,7 +261,7 @@ TEST(key_site_victory_can_lose_and_command_post_loss_takes_precedence) {
     verify(other.configure_key_site_victory({910, 911}, 2, 1), "post-priority rule configures");
     verify(other.assign_fuel_depot(910, FactionId::ELITE_PRECISION) &&
            other.assign_fuel_depot(911, FactionId::ELITE_PRECISION), "player holds the sites");
-    other.apply_damage(posts.player_base, 100000.0f);
+    other.apply_damage(posts.player_base, to_amount(100000.0f));
     posts.run(1);
     verify(other.match_result() == 1 && other.match_victory_reason() == 0,
            "destroyed command post takes precedence over site hold");
@@ -276,7 +276,7 @@ TEST(a_fuel_shipment_shot_down_on_the_way_never_arrives) {
             // A line of enemy anti-air under the flight path, which runs along y = 0.
             for (int index = 0; index < 8; ++index) {
                 const EntityId gun = static_cast<EntityId>(theater.simulation.create_unit_with_type(
-                    -9000.0f + static_cast<float>(index) * 60.0f, 30.0f, UnitType::MASS_ANTI_AIR, FactionId::MASS_WARFARE));
+                    fx(-9000.0f + static_cast<float>(index) * 60.0f), fx(30.0f), UnitType::MASS_ANTI_AIR, FactionId::MASS_WARFARE));
                 theater.simulation.stop_unit(gun);
             }
         }
@@ -296,7 +296,7 @@ TEST(a_cargo_aircraft_cannot_be_diverted) {
     theater.add_airfield();
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "the shipment is ordered");
     const EntityId cargo = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION)->transport;
-    theater.simulation.issue_move_commands({cargo}, FactionId::ELITE_PRECISION, -15000.0f, 15000.0f, 12.0f);
+    theater.simulation.issue_move_commands({cargo}, FactionId::ELITE_PRECISION, fx(-15000.0f), fx(15000.0f), fx(12.0f));
     theater.run(20 * 20);
     verify(std::abs(theater.simulation.get_unit_y(cargo)) < 50.0f, "a move order does not turn it off its route");
 }
@@ -325,7 +325,7 @@ TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     std::vector<EntityId> tanks;
     for (int index = 0; index < 8; ++index) {
         tanks.push_back(static_cast<EntityId>(theater.simulation.create_unit_with_type(
-            -9000.0f + static_cast<float>(index) * 60.0f, 30.0f, UnitType::MASS_ASSAULT_VEHICLE, FactionId::MASS_WARFARE)));
+            fx(-9000.0f + static_cast<float>(index) * 60.0f), fx(30.0f), UnitType::MASS_ASSAULT_VEHICLE, FactionId::MASS_WARFARE)));
         theater.simulation.stop_unit(tanks.back());
     }
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "the shipment is ordered");
@@ -352,8 +352,8 @@ TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
 
 TEST(a_surface_to_air_missile_cannot_engage_a_ground_target) {
     FuelTheater theater;
-    const EntityId sam = static_cast<EntityId>(theater.simulation.create_unit_with_type(0.0f, 500.0f, UnitType::MASS_ANTI_AIR, FactionId::MASS_WARFARE));
-    const EntityId tank = static_cast<EntityId>(theater.simulation.create_unit_with_type(40.0f, 500.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const EntityId sam = static_cast<EntityId>(theater.simulation.create_unit_with_type(fx(0.0f), fx(500.0f), UnitType::MASS_ANTI_AIR, FactionId::MASS_WARFARE));
+    const EntityId tank = static_cast<EntityId>(theater.simulation.create_unit_with_type(fx(40.0f), fx(500.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     theater.simulation.stop_unit(sam);
     theater.simulation.stop_unit(tank);
     const float tank_health = health_of(theater.simulation, tank);
@@ -378,7 +378,7 @@ TEST(a_ground_shot_passes_under_an_aircraft_in_flight) {
     const float y = theater.simulation.get_unit_y(cargo);
     const float before = health_of(theater.simulation, cargo);
     // A ground target further along the line, which the shell must still reach.
-    const EntityId behind = static_cast<EntityId>(theater.simulation.create_unit_with_type(x - 250.0f, y, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const EntityId behind = static_cast<EntityId>(theater.simulation.create_unit_with_type(fx(x - 250.0f), fx(y), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     theater.simulation.stop_unit(behind);
     auto& shots = theater.simulation.combat_manager().projectile_manager();
     // A shell fired straight through the aircraft's position, ahead of it.
@@ -400,7 +400,7 @@ TEST(a_ground_burst_does_not_harm_an_aircraft_overhead) {
     const float x = theater.simulation.get_unit_x(cargo);
     const float y = theater.simulation.get_unit_y(cargo);
     // A tank directly under the aircraft, and a big shell bursting on it.
-    const EntityId tank = static_cast<EntityId>(theater.simulation.create_unit_with_type(x, y, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const EntityId tank = static_cast<EntityId>(theater.simulation.create_unit_with_type(fx(x), fx(y), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     theater.simulation.stop_unit(tank);
     const float cargo_before = health_of(theater.simulation, cargo);
     const float tank_before = health_of(theater.simulation, tank);

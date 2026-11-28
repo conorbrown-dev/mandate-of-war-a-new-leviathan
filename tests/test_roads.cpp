@@ -11,6 +11,7 @@
 #include "simulation/motion_math.hpp"
 #include "simulation/off_road.hpp"
 #include "simulation/simulation.hpp"
+#include "bridge/orders.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
 
@@ -44,12 +45,12 @@ TEST(wear_keeps_adding_up_however_much_has_built_up) {
     simulation.start();
     simulation.enable_ai(false);
     const auto id = static_cast<EntityId>(
-        simulation.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+        simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     auto* wear = simulation.component_manager().get_component<OffRoadWear>(id);
     verify(wear != nullptr, "a tank wears");
     // A floating-point total this large steps by 1/32: a tick's few thousandths would be lost.
     wear->accumulated = Amount::from_int(300000);
-    verify(simulation.issue_commands({id}, FactionId::ELITE_PRECISION, CommandType::MOVE, 100.0f, 0.0f) == 1, "it sets off");
+    verify(simulation.issue_commands({id}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(100.0f), fx(0.0f)) == 1, "it sets off");
     const auto& settings = get_off_road_settings();
     Amount expected = Amount::from_int(300000);
     int ticks_driven = 0;
@@ -74,20 +75,19 @@ TEST(a_road_order_at_no_place_builds_nothing_rather_than_a_road_to_the_middle_of
     simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.enable_ai(false);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
-    verify(simulation.create_faction_base(side, -17500.0f, -1500.0f) != INVALID_ENTITY, "a post");
+    verify(simulation.create_faction_base(side, fx(-17500.0f), fx(-1500.0f)) != INVALID_ENTITY, "a post");
     const auto engineer = static_cast<EntityId>(
-        simulation.create_unit_with_type(-17500.0f, -1500.0f, UnitType::INDUSTRIAL_ENGINEERING, side));
+        simulation.create_unit_with_type(fx(-17500.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
     const float good[4] = {0.0f, 0.0f, 500.0f, 0.0f};
-    verify(simulation.road_order_refusal(engineer, side, good[0], good[1], good[2], good[3]).empty(),
+    verify(simulation.road_order_refusal(engineer, side, fx(good[0]), fx(good[1]), fx(good[2]), fx(good[3])).empty(),
            "a road from the middle of the map would be taken");
-    const float none = std::numeric_limits<float>::quiet_NaN();
-    const float endless = std::numeric_limits<float>::infinity();
-    for (const float bad : {none, endless, -endless}) {
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    const double endless = std::numeric_limits<double>::infinity();
+    for (const double bad : {none, endless, -endless}) {
         for (int which = 0; which < 4; ++which) {
-            float at[4] = {good[0], good[1], good[2], good[3]};
+            double at[4] = {good[0], good[1], good[2], good[3]};
             at[which] = bad;
-            verify(simulation.road_order_refusal(engineer, side, at[0], at[1], at[2], at[3]) == "ROAD CANNOT RUN THERE" &&
-                   simulation.issue_queue_road_command(engineer, side, at[0], at[1], at[2], at[3]) == 0, "refused");
+            verify(!bridge::queue_road(simulation, engineer, side, at[0], at[1], at[2], at[3]), "refused");
         }
     }
     simulation.step();

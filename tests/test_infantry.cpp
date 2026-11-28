@@ -3,6 +3,7 @@
 #include "simulation/simulation.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/faction.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -32,11 +33,11 @@ float damage_dealt_by_company(float lost_fraction) {
     Simulation simulation;
     simulation.start();
     const auto& company = infantry(FactionId::ELITE_PRECISION, "company");
-    const auto shooter = static_cast<EntityId>(simulation.create_unit_with_type(0.0f, 0.0f, company.type, FactionId::ELITE_PRECISION));
-    const auto target = static_cast<EntityId>(simulation.create_unit_with_type(60.0f, 0.0f, static_cast<UnitType>(22) /* Dockhorse Freighter, unarmed */, FactionId::MASS_WARFARE));
+    const auto shooter = static_cast<EntityId>(simulation.create_unit_with_type(fx(0.0f), fx(0.0f), company.type, FactionId::ELITE_PRECISION));
+    const auto target = static_cast<EntityId>(simulation.create_unit_with_type(fx(60.0f), fx(0.0f), static_cast<UnitType>(22) /* Dockhorse Freighter, unarmed */, FactionId::MASS_WARFARE));
     simulation.stop_unit(shooter);
     simulation.stop_unit(target);
-    if (lost_fraction > 0.0f) simulation.apply_damage(shooter, to_coord(company.hp) * lost_fraction);
+    if (lost_fraction > 0.0f) simulation.apply_damage(shooter, to_amount(to_coord(company.hp) * lost_fraction));
     float before = 0.0f, max = 0.0f, after = 0.0f;
     simulation.get_unit_health(target, before, max);
     for (int tick = 0; tick < 100; ++tick) simulation.step();

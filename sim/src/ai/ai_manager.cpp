@@ -4,6 +4,7 @@
 #include "simulation/simulation.hpp"
 #include "simulation/legacy_single.hpp"
 #include "simulation/motion_math.hpp"
+#include "simulation/transport_timing.hpp"
 #include "ecs/components/faction.hpp"
 #include <algorithm>
 #include <limits>
@@ -330,8 +331,8 @@ void AIManager::update_scouts() {
         const size_t next = stalest_sector(at.x, at.y, unit);
         state_.sectors[next].last_tasked_tick = tick;
         state_.scout_tasks[unit] = {next, tick};
-        simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, to_coord(state_.sectors[next].x),
-                                    to_coord(state_.sectors[next].y));
+        simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, state_.sectors[next].x,
+                                    state_.sectors[next].y);
     }
 }
 
@@ -428,7 +429,7 @@ void AIManager::update_port_repair() {
     const uint32_t tick = simulation_->simulation_tick();
     if (tick < state_.next_repair_order_tick) return;
     state_.next_repair_order_tick = tick + kRepairOrderSpacingTicks;
-    if (simulation_->issue_commands({engineer}, state_.faction_id, CommandType::MOVE, to_coord(port.x), to_coord(port.y)) > 0) {
+    if (simulation_->issue_commands({engineer}, state_.faction_id, CommandType::MOVE, port.x, port.y) > 0) {
         ++state_.port_repair_orders;
     }
 }
@@ -485,7 +486,7 @@ void AIManager::update_port_squad() {
     for (EntityId unit : state_.port_squad) {
         const auto at = place_of(*simulation_, unit);
         if (!motion::within(at.x - target.x, at.y - target.y, kPortSquadReach)) {
-            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, to_coord(target.x), to_coord(target.y));
+            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, target.x, target.y);
         }
     }
 }
@@ -606,9 +607,8 @@ std::vector<EntityId> AIManager::get_enemy_units() const {
     return state_.enemy_units;
 }
 
-void AIManager::set_objective(Coord x, Coord y) {
-    if (!is_finite(x) || !is_finite(y)) return;
-    state_.objective_x = to_fixed(x); state_.objective_y = to_fixed(y); state_.objective_set = true;
+void AIManager::set_objective(Fixed x, Fixed y) {
+    state_.objective_x = x; state_.objective_y = y; state_.objective_set = true;
 }
 
 void AIManager::gather_resources() {
@@ -638,7 +638,8 @@ void AIManager::produce_units() {
         return ca != cb ? ca < cb : a < b;
     });
     if (!candidates.empty() && !holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, candidates.front())))
-        simulation_->issue_build_commands({base}, state_.faction_id, 0, 0, static_cast<int>(candidates.front()));
+        simulation_->issue_build_commands({base}, state_.faction_id, Fixed::zero(), Fixed::zero(),
+                                          static_cast<int>(candidates.front()));
 }
 
 // Everything here is an ordinary order through the production line, at the
@@ -647,8 +648,7 @@ void AIManager::produce_units() {
 void AIManager::produce_for_assault(EntityId base) {
     auto& production = simulation_->production_manager();
     const uint32_t tick = simulation_->simulation_tick();
-    const Coord base_x = simulation_->get_unit_x(base);
-    const Coord base_y = simulation_->get_unit_y(base);
+    const auto [base_x, base_y] = place_of(*simulation_, base);
     std::vector<UnitType> fighters;
     std::optional<UnitType> scout, plane;
     Amount flight_price;
@@ -689,9 +689,9 @@ void AIManager::produce_for_assault(EntityId base) {
     }
     const bool enemy_unknown = simulation_->last_known(state_.faction_id).empty();
     if (plane && !state_.sectors.empty() && enemy_unknown && tick >= state_.next_flight_tick && !holding_for_fuel(flight_price)) {
-        const size_t target = plot_recon_flight(flight_view, to_fixed(base_x), to_fixed(base_y));
-        simulation_->issue_build_commands({base}, state_.faction_id, to_coord(state_.sectors[target].x),
-                                          to_coord(state_.sectors[target].y), static_cast<int>(*plane));
+        const size_t target = plot_recon_flight(flight_view, base_x, base_y);
+        simulation_->issue_build_commands({base}, state_.faction_id, state_.sectors[target].x,
+                                          state_.sectors[target].y, static_cast<int>(*plane));
         ++state_.recon_flights_ordered;
         state_.next_flight_tick = tick + state_.doctrine.recon_flight_interval_ticks;
         return;
@@ -763,10 +763,10 @@ void AIManager::order_paradrop(EntityId base) {
         if (motion::closer_than(at.x - home.x, at.y - home.y, kMinimumAdvance)) continue;
         for (int side = 0; side < 8; ++side) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(side), 8);
-            // The order takes Coord.
-            const Fixed drop_x = at.x + mow::sim::cos(bearing) * kDropOffset;
-            const Fixed drop_y = at.y + mow::sim::sin(bearing) * kDropOffset;
-            const Coord x = to_coord(drop_x), y = to_coord(drop_y);
+            // A command rounds its position to single precision on the way to whole steps, so the place
+            // asked about is rounded so too.
+            const Fixed x = transport::single_rounded(at.x + mow::sim::cos(bearing) * kDropOffset);
+            const Fixed y = transport::single_rounded(at.y + mow::sim::sin(bearing) * kDropOffset);
             const Amount price = simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
             for (int stick = std::min(state_.doctrine.paradrop_stick, Simulation::kMaxParadropStick); stick >= 1; --stick) {
                 // A bigger stick must not eat the money a fuel shipment is waiting for.
@@ -858,7 +858,7 @@ void AIManager::build_airfield(EntityId base) {
     // for example because the site's earthworks cost more than is in store.
     state_.next_airfield_tick = tick + kAirfieldRetryTicks;
     if (!find_airfield_site(base, site_x, site_y)) return;
-    if (simulation_->issue_structure_command(engineer, state_.faction_id, kAirfield, to_coord(site_x), to_coord(site_y)) > 0) {
+    if (simulation_->issue_structure_command(engineer, state_.faction_id, kAirfield, site_x, site_y) > 0) {
         ++state_.airfield_orders;
     }
 }
@@ -885,9 +885,10 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
         const int steps = std::max(12, static_cast<int>((round.raw() + kRingStep.raw() - 1) / kRingStep.raw()));
         for (int step = 0; step < steps; ++step) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(step), static_cast<std::uint32_t>(steps));
-            // The order carries the site as Coord, so the site assessed is the one the order will name.
-            const Fixed x = to_fixed(to_coord(home.x + mow::sim::cos(bearing) * ring));
-            const Fixed y = to_fixed(to_coord(home.y + mow::sim::sin(bearing) * ring));
+            // A command rounds its position to single precision on the way to whole steps, so the site
+            // assessed is rounded so too.
+            const Fixed x = transport::single_rounded(home.x + mow::sim::cos(bearing) * ring);
+            const Fixed y = transport::single_rounded(home.y + mow::sim::sin(bearing) * ring);
             const StructureSite site = simulation_->assess_structure_site(kAirfield, x, y);
             if (!site.buildable ||
                 !production.can_queue_structure(base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
@@ -973,7 +974,7 @@ void AIManager::plan_expansion() {
     state_.expansion_target = selected;
     if (selected != INVALID_ENTITY) {
         const auto& node = simulation_->production_manager().resource_nodes().at(selected);
-        simulation_->issue_harvest_commands({mobile.front()}, state_.faction_id, to_coord(node.x), to_coord(node.y));
+        simulation_->issue_harvest_commands({mobile.front()}, state_.faction_id, node.x, node.y);
     }
 }
 
@@ -1005,16 +1006,15 @@ void AIManager::attack_enemy() {
         const auto* health = simulation_->component_manager().get_component<Health>(unit);
         if (state_.difficulty.retreat_health > Amount::zero() && health && health->max > Amount::zero() &&
             health->current <= mow::sim::product(health->max, state_.difficulty.retreat_health)) {
-            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
-                                        simulation_->get_unit_x(base), simulation_->get_unit_y(base));
+            const auto retreat = place_of(*simulation_, base);
+            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, retreat.x, retreat.y);
             continue;
         }
         const Fixed unit_x = to_fixed(position->x), unit_y = to_fixed(position->y);
         if (state_.focus_target != INVALID_ENTITY) {
             const auto focus = place_of(*simulation_, state_.focus_target);
             if (!motion::within(focus.x - unit_x, focus.y - unit_y, closing_range(weapon->range, sensor->view_range))) {
-                simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
-                                            simulation_->get_unit_x(state_.focus_target), simulation_->get_unit_y(state_.focus_target));
+                simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, focus.x, focus.y);
             } else {
                 simulation_->issue_stop_commands({unit}, state_.faction_id);
                 simulation_->issue_attack_commands({unit}, state_.faction_id, state_.focus_target);
@@ -1034,9 +1034,10 @@ void AIManager::attack_enemy() {
             }
         }
         if (target != INVALID_ENTITY) {
-            if (!motion::within(best.dx, best.dy, closing_range(weapon->range, sensor->view_range))) simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
-                simulation_->get_unit_x(target), simulation_->get_unit_y(target));
-            else {
+            if (!motion::within(best.dx, best.dy, closing_range(weapon->range, sensor->view_range))) {
+                const auto at = place_of(*simulation_, target);
+                simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, at.x, at.y);
+            } else {
                 simulation_->issue_stop_commands({unit}, state_.faction_id);
                 simulation_->issue_attack_commands({unit}, state_.faction_id, target);
             }
@@ -1046,7 +1047,7 @@ void AIManager::attack_enemy() {
             Fixed x = state_.sweep_x, y = state_.sweep_y;
             sweep_target(unit, x, y);
             nearest_contact(unit_x, unit_y, x, y);
-            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, to_coord(x), to_coord(y));
+            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
         } else if (state_.objective_set) {
             // Search a public, bounded objective perimeter when no enemy is
             // currently visible. This does not read hidden unit coordinates.
@@ -1054,7 +1055,7 @@ void AIManager::attack_enemy() {
             const Fixed offset = Fixed::from_int(15);
             const Fixed x = state_.objective_x + (corner<2 ? -offset : offset);
             const Fixed y = state_.objective_y + (corner%2 ? -offset : offset);
-            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, to_coord(x), to_coord(y));
+            simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
         }
     }
     state_.order_cursor = units.empty() ? 0 : (state_.order_cursor + considered) % units.size();

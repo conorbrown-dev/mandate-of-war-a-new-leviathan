@@ -63,7 +63,7 @@ void the_old_way(Simulation& s) {
         const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number()));
         const auto spawn = *side.get("spawn");
         const float sx = pt(spawn, 0), sy = pt(spawn, 1);
-        bases[index] = s.create_faction_base(faction, sx, sy);
+        bases[index] = s.create_faction_base(faction, fx(sx), fx(sy));
         summary.faction[index] = static_cast<int>(faction);
         summary.base[index] = bases[index];
         // _find_engineer_spawn
@@ -73,7 +73,7 @@ void the_old_way(Simulation& s) {
             for (const auto& d : dirs) offsets.push_back({d[0] * radius * 500.0f, d[1] * radius * 500.0f});
         for (const auto& [ox, oy] : offsets) {
             if (!s.validate_engineer_placement(rts::to_fixed(sx + ox), rts::to_fixed(sy + oy))) continue;
-            summary.engineer[index] = static_cast<uint32_t>(s.create_unit_with_type(sx + ox, sy + oy, UnitType::INDUSTRIAL_ENGINEERING, faction));
+            summary.engineer[index] = static_cast<uint32_t>(s.create_unit_with_type(fx(sx + ox), fx(sy + oy), UnitType::INDUSTRIAL_ENGINEERING, faction));
             break;
         }
     }

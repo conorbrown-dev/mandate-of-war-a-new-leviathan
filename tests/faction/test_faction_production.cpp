@@ -2,6 +2,7 @@
 #include "ecs/components/faction.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/factions.hpp"
+#include "fx.hpp"
 
 TEST(faction_initialization) {
     using namespace rts;
@@ -12,7 +13,7 @@ TEST(faction_initialization) {
     int faction_id = static_cast<int>(FactionId::ELITE_PRECISION);
     float x = 100.0f, y = 100.0f;
     
-    sim.initialize_faction(static_cast<FactionId>(faction_id), x, y);
+    sim.initialize_faction(static_cast<FactionId>(faction_id), fx(x), fx(y));
     
     auto& storages = sim.production_manager().storages();
     int storage_id = faction_id * 10000;
@@ -46,7 +47,7 @@ TEST(faction_production_queue) {
     int faction_id = static_cast<int>(FactionId::MASS_WARFARE);
     float x = 200.0f, y = 200.0f;
     
-    sim.initialize_faction(static_cast<FactionId>(faction_id), x, y);
+    sim.initialize_faction(static_cast<FactionId>(faction_id), fx(x), fx(y));
     
     int storage_id = faction_id * 10000;
     int line_id = faction_id * 10000 + 1;
@@ -87,7 +88,7 @@ TEST(faction_resource_consumption) {
     int faction_id = static_cast<int>(FactionId::ELITE_PRECISION);
     float x = 300.0f, y = 300.0f;
     
-    sim.initialize_faction(static_cast<FactionId>(faction_id), x, y);
+    sim.initialize_faction(static_cast<FactionId>(faction_id), fx(x), fx(y));
     
     int storage_id = faction_id * 10000;
     
@@ -139,7 +140,7 @@ TEST(faction_resource_consumption) {
     // Manually spawn the unit since we're not using the full simulation loop
     auto& completed = sim.production_manager().get_completed_constructions();
     for (const auto& comp : completed) {
-        sim.create_unit_with_type(comp.x, comp.y, comp.unit_type, comp.faction_id);
+        sim.create_unit_with_type(fx(comp.x), fx(comp.y), comp.unit_type, comp.faction_id);
     }
     sim.production_manager().clear_completed_constructions();
     
@@ -170,7 +171,7 @@ TEST(faction_unit_spawn_on_completion) {
     int faction_id = static_cast<int>(FactionId::INDUSTRIAL_EXPERIMENTAL);
     float x = 400.0f, y = 400.0f;
     
-    sim.initialize_faction(static_cast<FactionId>(faction_id), x, y);
+    sim.initialize_faction(static_cast<FactionId>(faction_id), fx(x), fx(y));
     
     int storage_id = faction_id * 10000;
     int line_id = faction_id * 10000 + 1;
@@ -204,7 +205,7 @@ TEST(faction_unit_spawn_on_completion) {
     
     // Manually process completed constructions
     for (const auto& comp : completed) {
-        sim.create_unit_with_type(comp.x, comp.y, comp.unit_type, comp.faction_id);
+        sim.create_unit_with_type(fx(comp.x), fx(comp.y), comp.unit_type, comp.faction_id);
     }
     sim.production_manager().clear_completed_constructions();
     
@@ -249,7 +250,7 @@ TEST(faction_start_units_spawned) {
     
     int initial_count = sim.entity_count();
     
-    sim.initialize_faction(static_cast<FactionId>(faction_id), x, y);
+    sim.initialize_faction(static_cast<FactionId>(faction_id), fx(x), fx(y));
     
     int final_count = sim.entity_count();
     
@@ -274,7 +275,7 @@ TEST(faction_research_consumption) {
     int faction_id = static_cast<int>(FactionId::ELITE_PRECISION);
     float x = 600.0f, y = 600.0f;
     
-    sim.initialize_faction(static_cast<FactionId>(faction_id), x, y);
+    sim.initialize_faction(static_cast<FactionId>(faction_id), fx(x), fx(y));
     
     int storage_id = faction_id * 10000;
     int line_id = faction_id * 10000 + 1;

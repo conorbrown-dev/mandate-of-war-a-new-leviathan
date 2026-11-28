@@ -4,6 +4,7 @@
 #include "ecs/components/factions.hpp"
 #include "ecs/components/naval_vessel.hpp"
 #include <cmath>
+#include "fx.hpp"
 
 using namespace rts;
 
@@ -15,8 +16,8 @@ TEST(scenario_two_landmasses_separated_by_ocean) {
     constexpr float ocean_width = 3000.0f;
     constexpr float land_y = 0.0f;
 
-    const Entity land1 = simulation.create_unit(0.0f, land_y);
-    const Entity land2 = simulation.create_unit(landmass_width + ocean_width, land_y);
+    const Entity land1 = simulation.create_unit(fx(0.0f), fx(land_y));
+    const Entity land2 = simulation.create_unit(fx(landmass_width + ocean_width), fx(land_y));
 
     if (std::abs(simulation.get_unit_x(land2.id) - simulation.get_unit_x(land1.id) - landmass_width - ocean_width) > 10.0f)
         throw std::runtime_error("scenario_two_landmasses_separated_by_ocean");
@@ -60,7 +61,7 @@ TEST(scenario_normal_fighter_cannot_safely_cross_alone) {
     const float ocean_width = 3000.0f;
     const float mid_ocean = ocean_width / 2.0f;
 
-    const Entity fighter = simulation.create_unit(0.0f, 0.0f);
+    const Entity fighter = simulation.create_unit(fx(0.0f), fx(0.0f));
     simulation.logistics_manager().add_aircraft(fighter.id, 0.0f, 0.0f, to_amount(100.0f));
     
     auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter.id);
@@ -109,7 +110,7 @@ TEST(scenario_t1_carrier_enables_staged_crossing) {
     carrier.max_speed = to_fixed(50.0f);
     simulation.logistics_manager().add_carrier(200, carrier);
 
-    const Entity fighter1 = simulation.create_unit(carrier_x - 100.0f, 0.0f);
+    const Entity fighter1 = simulation.create_unit(fx(carrier_x - 100.0f), fx(0.0f));
     std::cerr << "fighter1.id=" << fighter1.id << "\n";
     simulation.logistics_manager().add_aircraft(fighter1.id, carrier_x - 100.0f, 0.0f, to_amount(100.0f));
     auto* fighter1_aircraft = simulation.component_manager().get_component<Aircraft>(fighter1.id);
@@ -207,7 +208,7 @@ TEST(scenario_fighter_refuel_recover_on_carrier) {
     carrier.max_speed = to_fixed(50.0f);
     simulation.logistics_manager().add_carrier(210, carrier);
 
-    const Entity fighter = simulation.create_unit(-50.0f, 0.0f);
+    const Entity fighter = simulation.create_unit(fx(-50.0f), fx(0.0f));
     simulation.logistics_manager().add_aircraft(fighter.id, -50.0f, 0.0f, to_amount(100.0f));
     auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter.id);
     if (!fighter_aircraft)
@@ -285,7 +286,7 @@ TEST(scenario_conventional_aircraft_requires_runway_deck_recovery) {
     Simulation simulation;
     simulation.start();
 
-    const Entity fighter = simulation.create_unit(0.0f, 0.0f);
+    const Entity fighter = simulation.create_unit(fx(0.0f), fx(0.0f));
     simulation.logistics_manager().add_aircraft(fighter.id, 0.0f, 0.0f, to_amount(100.0f));
     auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter.id);
     if (!fighter_aircraft)
@@ -304,7 +305,7 @@ TEST(scenario_vtol_does_not_require_runway) {
     Simulation simulation;
     simulation.start();
 
-    const Entity vtol = simulation.create_unit(100.0f, 0.0f);
+    const Entity vtol = simulation.create_unit(fx(100.0f), fx(0.0f));
     simulation.logistics_manager().add_aircraft(vtol.id, 100.0f, 0.0f, to_amount(100.0f));
     auto* vtol_aircraft = simulation.component_manager().get_component<Aircraft>(vtol.id);
     if (!vtol_aircraft)
@@ -329,7 +330,7 @@ TEST(scenario_overextended_conventional_aircraft_crashes) {
     Simulation simulation;
     simulation.start();
 
-    const Entity aircraft = simulation.create_unit(1000.0f, 0.0f);
+    const Entity aircraft = simulation.create_unit(fx(1000.0f), fx(0.0f));
     simulation.logistics_manager().add_aircraft(aircraft.id, 1000.0f, 0.0f, to_amount(1.0f));
     auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft.id);
     if (!aircraft_ptr)
@@ -359,7 +360,7 @@ TEST(scenario_destroyer_has_finite_endurance) {
     Simulation simulation;
     simulation.start();
 
-    const Entity vessel = simulation.create_unit(0.0f, 0.0f);
+    const Entity vessel = simulation.create_unit(fx(0.0f), fx(0.0f));
     simulation.logistics_manager().add_naval_vessel(vessel.id, 0.0f, 0.0f, to_amount(100.0f));
     auto* vessel_ptr = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_ptr)
@@ -378,7 +379,7 @@ TEST(scenario_destroyer_becomes_stranded_when_depleted) {
     Simulation simulation;
     simulation.start();
 
-    const Entity vessel = simulation.create_unit(0.0f, 0.0f);
+    const Entity vessel = simulation.create_unit(fx(0.0f), fx(0.0f));
     simulation.logistics_manager().add_naval_vessel(vessel.id, 0.0f, 0.0f, to_amount(50.0f));
     auto* vessel_ptr = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_ptr)
@@ -397,7 +398,7 @@ TEST(scenario_naval_base_restores_it) {
     Simulation simulation;
     simulation.start();
 
-    const Entity vessel = simulation.create_unit(0.0f, 0.0f);
+    const Entity vessel = simulation.create_unit(fx(0.0f), fx(0.0f));
     simulation.logistics_manager().add_naval_vessel(vessel.id, 0.0f, 0.0f, to_amount(10.0f));
     auto* vessel_ptr = simulation.component_manager().get_component<NavalVessel>(vessel.id);
     if (!vessel_ptr)
@@ -457,7 +458,7 @@ TEST(scenario_complete_logistics_test_map) {
 
     simulation.logistics_manager().add_naval_base(300, to_fixed(100.0f), to_fixed(land_y + 200.0f), to_fixed(500.0f));
 
-    Entity fighter1 = simulation.create_unit(1500.0f, land_y);
+    Entity fighter1 = simulation.create_unit(fx(1500.0f), fx(land_y));
     simulation.logistics_manager().add_aircraft(fighter1.id, 1500.0f, land_y, to_amount(100.0f));
     auto* fighter1_aircraft = simulation.component_manager().get_component<Aircraft>(fighter1.id);
     if (!fighter1_aircraft)
@@ -471,7 +472,7 @@ TEST(scenario_complete_logistics_test_map) {
     fighter1_aircraft->ammunition = to_amount(10.0f);
     fighter1_aircraft->max_ammunition = to_amount(10.0f);
 
-    Entity fighter2 = simulation.create_unit(1500.0f, land_y);
+    Entity fighter2 = simulation.create_unit(fx(1500.0f), fx(land_y));
     simulation.logistics_manager().add_aircraft(fighter2.id, 1500.0f, land_y, to_amount(100.0f));
     auto* fighter2_aircraft = simulation.component_manager().get_component<Aircraft>(fighter2.id);
     if (!fighter2_aircraft)
@@ -485,7 +486,7 @@ TEST(scenario_complete_logistics_test_map) {
     fighter2_aircraft->ammunition = to_amount(10.0f);
     fighter2_aircraft->max_ammunition = to_amount(10.0f);
 
-    Entity vtol = simulation.create_unit(1500.0f, land_y + 100.0f);
+    Entity vtol = simulation.create_unit(fx(1500.0f), fx(land_y + 100.0f));
     simulation.logistics_manager().add_aircraft(vtol.id, 1500.0f, land_y + 100.0f, to_amount(100.0f));
     auto* vtol_aircraft = simulation.component_manager().get_component<Aircraft>(vtol.id);
     if (!vtol_aircraft)
@@ -497,7 +498,7 @@ TEST(scenario_complete_logistics_test_map) {
     vtol_aircraft->material = to_amount(10.0f);
     vtol_aircraft->max_material = to_amount(10.0f);
 
-    Entity destroyer = simulation.create_unit(1500.0f, land_y + 300.0f);
+    Entity destroyer = simulation.create_unit(fx(1500.0f), fx(land_y + 300.0f));
     simulation.logistics_manager().add_naval_vessel(destroyer.id, 1500.0f, land_y + 300.0f, to_amount(500.0f));
     auto* destroyer_ptr = simulation.component_manager().get_component<NavalVessel>(destroyer.id);
     if (!destroyer_ptr)
@@ -507,7 +508,7 @@ TEST(scenario_complete_logistics_test_map) {
     destroyer_ptr->fuel_consumption_rate = to_amount(200.0f);
     const float initial_destroyer_fuel = to_coord(destroyer_ptr->fuel);
 
-    Entity recon = simulation.create_unit(1500.0f, land_y + 400.0f);
+    Entity recon = simulation.create_unit(fx(1500.0f), fx(land_y + 400.0f));
     simulation.logistics_manager().add_aircraft(recon.id, 1500.0f, land_y + 400.0f, to_amount(200.0f));
     auto* recon_aircraft = simulation.component_manager().get_component<Aircraft>(recon.id);
     if (!recon_aircraft)
@@ -607,7 +608,7 @@ TEST(scenario_t3_recon_aircraft_crosses_theater_and_returns) {
      airbase1.current_munitions = to_amount(100.0f);
      simulation.logistics_manager().add_airbase(100, airbase1);
 
-     const Entity recon = simulation.create_unit(100.0f, land_y);
+     const Entity recon = simulation.create_unit(fx(100.0f), fx(land_y));
      simulation.logistics_manager().add_aircraft(recon.id, 100.0f, land_y, to_amount(200.0f));
      auto* recon_aircraft = simulation.component_manager().get_component<Aircraft>(recon.id);
      if (!recon_aircraft)
@@ -667,7 +668,7 @@ TEST(scenario_intel_becomes_stale_over_time) {
      Simulation simulation;
      simulation.start();
 
-     const Entity enemy = simulation.create_unit(100.0f, 0.0f);
+     const Entity enemy = simulation.create_unit(fx(100.0f), fx(0.0f));
 
      simulation.logistics_manager().update_intelligence(enemy.id, to_fixed(100.0f), to_fixed(0.0f), 1000);
      auto* intel = simulation.component_manager().get_component<Intelligence>(enemy.id);

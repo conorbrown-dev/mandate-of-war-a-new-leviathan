@@ -31,6 +31,7 @@
 #include "content/file_host_io.hpp"
 #include "content/match_replay.hpp"
 #include "content/save_file.hpp"
+#include "edge/numbers.hpp"
 #include "simulation/simulation.hpp"
 
 namespace {
@@ -167,22 +168,31 @@ std::string give(Simulation& simulation, const Order& order) {
     double x = 0, y = 0, third = 0;
     rts::EntityId unit = 0, target = 0;
     const auto count = [&](size_t least, size_t most) { return a.size() >= least && a.size() <= most; };
-    if (order.verb == "move" && count(3, 4) && unit_of(simulation, order, a[0], unit) && number(a[1], x) && number(a[2], y) &&
-        (a.size() == 3 || number(a[3], third))) {
-        simulation.issue_move_commands({unit}, faction, static_cast<float>(x), static_cast<float>(y),
-                                       a.size() == 4 ? static_cast<float>(third) : 10.0f);
+    // A position or spacing as the simulation takes it. "nan", "inf" and a number beyond the range are
+    // numbers to the reader of the line but no place: the file is refused.
+    rts::Fixed at_x, at_y, apart = rts::Fixed::from_int(10);
+    const auto metres = [](double value, rts::Fixed& out) {
+        const auto exact = rts::edge::fixed_from(static_cast<float>(value));
+        if (exact) out = *exact;
+        return exact.has_value();
+    };
+    const auto place = [&](const std::string& first, const std::string& second) {
+        return number(first, x) && number(second, y) && metres(x, at_x) && metres(y, at_y);
+    };
+    if (order.verb == "move" && count(3, 4) && unit_of(simulation, order, a[0], unit) && place(a[1], a[2]) &&
+        (a.size() == 3 || (number(a[3], third) && metres(third, apart)))) {
+        simulation.issue_move_commands({unit}, faction, at_x, at_y, apart);
     } else if (order.verb == "stop" && count(1, 1) && unit_of(simulation, order, a[0], unit)) {
         simulation.issue_stop_commands({unit}, faction);
     } else if (order.verb == "attack" && count(2, 2) && unit_of(simulation, order, a[0], unit) && unit_of(simulation, order, a[1], target)) {
         simulation.issue_attack_commands({unit}, faction, target);
-    } else if (order.verb == "queue_unit" && count(3, 3) && number(a[0], third) && number(a[1], x) && number(a[2], y)) {
-        simulation.issue_queue_unit_command(faction, static_cast<rts::UnitType>(static_cast<int>(third)), static_cast<rts::Coord>(x),
-                                            static_cast<rts::Coord>(y));
-    } else if (order.verb == "build" && count(4, 5) && unit_of(simulation, order, a[0], unit) && number(a[1], third) && number(a[2], x) && number(a[3], y)) {
-        simulation.issue_engineer_build_command(unit, faction, static_cast<uint16_t>(third), static_cast<rts::Coord>(x),
-                                                static_cast<rts::Coord>(y), a.size() == 5 && a[4] == "queued");
-    } else if (order.verb == "zone" && count(2, 2) && number(a[0], x) && number(a[1], y)) {
-        simulation.issue_reinforcement_zone_command(faction, static_cast<rts::Coord>(x), static_cast<rts::Coord>(y));
+    } else if (order.verb == "queue_unit" && count(3, 3) && number(a[0], third) && place(a[1], a[2])) {
+        simulation.issue_queue_unit_command(faction, static_cast<rts::UnitType>(static_cast<int>(third)), at_x, at_y);
+    } else if (order.verb == "build" && count(4, 5) && unit_of(simulation, order, a[0], unit) && number(a[1], third) && place(a[2], a[3])) {
+        simulation.issue_engineer_build_command(unit, faction, static_cast<uint16_t>(third), at_x, at_y,
+                                                a.size() == 5 && a[4] == "queued");
+    } else if (order.verb == "zone" && count(2, 2) && place(a[0], a[1])) {
+        simulation.issue_reinforcement_zone_command(faction, at_x, at_y);
     } else if (order.verb == "request" && count(0, 0)) {
         simulation.issue_reinforcement_request_command(faction);
     } else {

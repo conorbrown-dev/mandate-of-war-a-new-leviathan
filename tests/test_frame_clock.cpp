@@ -10,6 +10,7 @@
 #include "network/network_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace rts;
 using rts::bridge::FrameClock;
@@ -24,12 +25,12 @@ void build_battle(Simulation& simulation) {
     std::vector<EntityId> elite, mass;
     for (int i = 0; i < 6; ++i) {
         elite.push_back(static_cast<EntityId>(simulation.create_unit_with_type(
-            -40.0f + 4.0f * i, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION)));
+            fx(-40.0f + 4.0f * i), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION)));
         mass.push_back(static_cast<EntityId>(simulation.create_unit_with_type(
-            40.0f - 4.0f * i, 0.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE)));
+            fx(40.0f - 4.0f * i), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE)));
     }
-    simulation.issue_commands(elite, FactionId::ELITE_PRECISION, CommandType::MOVE, 0, 0);
-    simulation.issue_commands(mass, FactionId::MASS_WARFARE, CommandType::MOVE, 0, 0);
+    simulation.issue_commands(elite, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
+    simulation.issue_commands(mass, FactionId::MASS_WARFARE, CommandType::MOVE, fx(0), fx(0));
 }
 
 }  // namespace
