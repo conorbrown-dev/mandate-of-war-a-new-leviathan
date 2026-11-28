@@ -5,6 +5,7 @@
 // whatever number types combat uses inside.
 
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -427,4 +428,104 @@ TEST(a_unit_whose_position_is_not_a_number_fires_nothing) {
     chase.components.add_component(2, Velocity{nan, 0.0f, 0.0f});
     for (int tick = 0; tick < 30; ++tick) chase.combat.update(chase.grid, chase.components);
     check(chase.shots() == 0, "no shot led at nonsense");
+}
+
+namespace {
+
+// A shell's coordinate in metres, whatever type the shell keeps it in.
+float metres(float value) { return value; }
+float metres(Fixed value) { return to_coord(value); }
+
+// The shell's place after ticks 1, 2, 10, 30 and 60 of a flight that meets nothing, and the
+// update on which it expires.
+std::string flight_of(const char* key, float ox, float oy, float tx, float ty) {
+    const Weapon weapon = shipped_weapon(key);
+    Range field;
+    field.shooter(weapon, ox, oy);
+    field.target(2, ox + tx, oy + ty, weapon);
+    std::string flight;
+    for (int tick = 1; tick <= 70; ++tick) {
+        field.combat.update(field.grid, field.components);
+        if (tick == 1) {
+            // Take the target and the gun away: the shell flies on alone.
+            field.components.remove_component<Weapon>(1);
+            field.grid.remove(2);
+        }
+        const auto& shells = field.combat.projectile_manager().projectiles();
+        if (shells.empty()) return flight + "expires " + std::to_string(tick);
+        if (tick == 1 || tick == 2 || tick == 10 || tick == 30 || tick == 60) {
+            char at[80];
+            std::snprintf(at, sizeof(at), "%.9g,%.9g ", static_cast<double>(metres(shells[0].x)),
+                          static_cast<double>(metres(shells[0].y)));
+            flight += at;
+        }
+    }
+    return flight + "never expires";
+}
+
+}  // namespace
+
+TEST(a_shell_flies_the_same_path_and_expires_on_the_same_tick) {
+    // To the millimetre: which tick a shell strikes on can turn on it.
+    const std::string flights =
+        flight_of("MASS_RIFLE_COMPANY", 23456.5f, 31234.25f, 41.3f, 97.9f) + "; " +
+        flight_of("ELITE_MAIN_BATTLE_TANK", 23456.5f, 31234.25f, -87.1f, 33.7f) + "; " +
+        flight_of("MASS_SWARM_TANK", 3.0f, -2.0f, 11.7f, 58.9f);
+    check(flights == "23462.3301,31248.0703 23468.1602,31261.8906 23514.8008,31372.4531 23631.4023,31648.8594 "
+                     "23806.3047,32063.4688 expires 61; "
+                     "23448.1055,31237.498 23439.7109,31240.7461 23372.5547,31266.7305 23204.6641,31331.6914 "
+                     "22952.8281,31429.1328 expires 61; "
+                     "4.26643372,4.3754425 5.53286743,10.750885 15.6643372,61.754425 40.9930115,189.263275 "
+                     "78.9860229,380.526245 expires 61",
+          "shells fly: " + flights);
+}
+
+TEST(defending_a_spot_stands_30_metres_off_it_toward_the_nearest_enemy_within_80) {
+    // The destination `defender` is given when told to defend (x, y) with these enemies about.
+    const auto defend = [](float x, float y, const std::vector<std::pair<float, float>>& enemies) {
+        Simulation s;
+        s.start();
+        const EntityId defender = s.create_unit(x - 200.0f, y).id;
+        for (const auto& [ex, ey] : enemies) {
+            check(s.create_unit_with_type(x + ex, y + ey, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
+        }
+        s.defend_area(defender, x, y);
+        return s.get_unit_waypoints(defender);
+    };
+    using Path = std::vector<std::pair<float, float>>;
+    // Both spots are on the 320 m square an unconfigured match can drive over.
+    for (const float at : {0.0f, -70.0f}) {
+        const float x = at + 10.25f, y = at + 20.5f;
+        check(defend(x, y, {}) == Path{{x, y}}, "with nobody about it goes to the spot");
+        check(defend(x, y, {{80.0f, 0.0f}}) == Path{{x, y}}, "an enemy exactly 80 m off is not near");
+        check(defend(x, y, {{48.0f, 64.0f}}) == Path{{x, y}}, "nor one 80 m off at a slope");
+        check(defend(x, y, {{79.75f, 0.0f}}) == Path{{x + 30.0f, y}}, "just inside, it is");
+        check(defend(x, y, {{30.0f, 40.0f}}) == Path{{x + 18.0f, y + 24.0f}}, "30 m toward it");
+        check(defend(x, y, {{60.0f, 0.0f}, {0.0f, -40.0f}}) == Path{{x, y - 30.0f}}, "the nearer of two");
+        check(defend(x, y, {{50.0f, 0.0f}, {0.0f, 50.0f}}) == Path{{x + 30.0f, y}}, "of two equally near, the lower id");
+        check(defend(x, y, {{0.0f, 50.0f}, {50.0f, 0.0f}}) == Path{{x, y + 30.0f}}, "of two equally near, the lower id");
+        check(defend(x, y, {{0.0f, 0.0f}}).empty(), "an enemy on the spot itself: it only stops");
+    }
+    // A spot with digits below the fixed-point step is passed on untouched.
+    check(defend(12.3456f, -7.89123f, {}) == Path{{12.3456f, -7.89123f}}, "the spot is the order's own");
+}
+
+TEST(without_fog_a_side_sees_exactly_as_far_as_its_units_look) {
+    for (const float at : {0.0f, 30000.0f}) {
+        // A plain unit has no sensor of its own and looks as far as its 100 m gun reaches.
+        Simulation plain;
+        plain.start();
+        plain.create_unit(at, at);
+        const auto sees = [](const Simulation& s, float x, float y) {
+            return s.is_position_visible_to(FactionId::ELITE_PRECISION, x, y);
+        };
+        check(sees(plain, at + 100.0f, at) && sees(plain, at - 60.0f, at - 80.0f), "to the metre of its reach");
+        check(!sees(plain, at + 100.0078125f, at) && !sees(plain, at - 60.0f, at - 80.0078125f), "and no farther");
+        // A unit from the data looks as far as its view range: 150 m for this tank.
+        Simulation typed;
+        typed.start();
+        check(typed.create_unit_with_type(at, at, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION) >= 0, "tank");
+        check(sees(typed, at + 150.0f, at) && sees(typed, at + 90.0f, at + 120.0f), "150 m is seen");
+        check(!sees(typed, at + 150.0078125f, at) && !sees(typed, at + 90.0f, at + 120.0078125f), "beyond it is not");
+    }
 }
