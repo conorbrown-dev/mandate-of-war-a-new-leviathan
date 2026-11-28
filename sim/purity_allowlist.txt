@@ -39,9 +39,8 @@ src/simulation/legacy_float.hpp | legacy::Single | 1 | the definition of held() 
 src/simulation/legacy_float.hpp | legacy::held | 1 | the definition of held() | kept until the user decides
 src/simulation/transport_timing.hpp | legacy::Single | 36 | launch and arrival ticks by air, road, rail, sea and parachute: single precision ends many of them a tick from the exact figure | kept until the user decides
 src/simulation/transport_timing.hpp | single-helper | 11 | the definitions of those sums' whole numbers, rounded places and least speed | kept until the user decides
-src/simulation/simulation.cpp | legacy::Single | 33 | route, port, voyage, drop, fuel-shipment and fuel-reserve ticks, the leg home, the taxi and the command encoding | kept until the user decides
-src/simulation/simulation.cpp | legacy::held | 8 | where a movement step ends (2 mm grid at 28 km), the leg home and the taxi: without them deliveries, landings and parking end on other ticks | kept until the user decides
-src/simulation/simulation.cpp | single-helper | 9 | the transport and fuel-reserve sums' numbers, the port, berth and airfield places their ticks are measured to, and the sight grids' heights (lit cells are pinned) | kept until the user decides
+src/simulation/simulation.cpp | legacy::Single | 2 | route, port, voyage, drop, fuel-shipment and fuel-reserve ticks, the leg home, the taxi and the command encoding | kept until the user decides
+src/simulation/simulation.cpp | single-helper | 1 | the transport and fuel-reserve sums' numbers, the port, berth and airfield places their ticks are measured to, and the sight grids' heights (lit cells are pinned) | kept until the user decides
 src/transport/delivery_orders.cpp | legacy::Single | 3 | a road or rail corridor's length, and the sea voyage's tick sum | kept until the user decides
 src/transport/delivery_system.cpp | legacy::Single | 8 | the drop and voyage ticks while a carrier is on its way | kept until the user decides
 src/transport/transport_rules.cpp | legacy::Single | 5 | where transports enter, and the cargo speed of the paradrop tick sum | kept until the user decides
@@ -82,3 +81,9 @@ src/economy/fuel_orders.cpp | legacy::Single | 6 | the fuel-shipment tick sums w
 src/economy/fuel_shipment_system.cpp | legacy::Single | 6 | a fuel shipment's remaining ticks and when it reaches the berth or the airfield | kept until the user decides
 src/economy/fuel_orders.cpp | single-helper | 6 | those sums' numbers and the airfield, port and lane places their ticks are measured to | kept until the user decides
 src/economy/fuel_shipment_system.cpp | single-helper | 4 | those sums' fallback speeds and the berth places they are measured to | kept until the user decides
+src/logistics/air_discipline_system.cpp | legacy::Single | 10 | the fuel-reserve time that decides the tick a plane turns for home | kept until the user decides
+src/logistics/ferry_flight_system.cpp | legacy::Single | 11 | the taxi's steps, which decide the tick an aircraft is parked | kept until the user decides
+src/logistics/return_leg_system.cpp | legacy::Single | 10 | the leg home, which decides the tick a plane is near enough to land | kept until the user decides
+src/logistics/ferry_flight_system.cpp | legacy::held | 4 | the taxi's places: without them parking ends on other ticks | kept until the user decides
+src/logistics/return_leg_system.cpp | legacy::held | 4 | the leg home's places: in Fixed a pinned return lands a tick later | kept until the user decides
+src/logistics/air_discipline_system.cpp | single-helper | 8 | that sum's numbers, airfield places and airborne times | kept until the user decides

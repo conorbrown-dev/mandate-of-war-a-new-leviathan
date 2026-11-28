@@ -32,7 +32,7 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
         "roads", "territory", "control_points", "reinforcements", "site_captures", "fuel_depot_captures", "fuel_shipments", "power_work", "power_grid",
         "port_control", "port_repairs", "port_facilities",
         "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh", "player_intelligence",
-        "logistics",
+        "return_legs", "logistics", "safe_return_check", "grounded_aircraft", "aircraft_crashes",
         "unit_slots", "production", "requisition", "harvest", "construction", "deliveries", "ai", "match_record", "network_update"};
     std::vector<std::string> actual;
     for (const ScheduledSystem& system : tick_schedule()) actual.push_back(system.name);
@@ -62,7 +62,11 @@ TEST(orders_come_in_before_the_world_moves_and_decisions_come_last) {
     check(position_of(SystemId::PowerWork) + 1 == position_of(SystemId::PowerGrid), "work done reaches the grid the same tick");
     check(position_of(SystemId::PortControl) + 1 == position_of(SystemId::PortRepairs) &&
           position_of(SystemId::PortRepairs) + 1 == position_of(SystemId::PortFacilities), "ports change hands, are mended, then stand");
-    check(position_of(SystemId::Logistics) < position_of(SystemId::UnitSlots), "aircraft recovery precedes production");
+    check(position_of(SystemId::ReturnLegs) + 1 == position_of(SystemId::Logistics) &&
+          position_of(SystemId::Logistics) + 1 == position_of(SystemId::SafeReturnCheck) &&
+          position_of(SystemId::SafeReturnCheck) + 1 == position_of(SystemId::GroundedAircraft) &&
+          position_of(SystemId::GroundedAircraft) + 1 == position_of(SystemId::AircraftCrashes), "aircraft recovery in its order");
+    check(position_of(SystemId::AircraftCrashes) < position_of(SystemId::UnitSlots), "aircraft recovery precedes production");
     check(position_of(SystemId::UnitSlots) + 1 == position_of(SystemId::Production), "production sees the free slots");
     check(position_of(SystemId::Production) + 1 == position_of(SystemId::Requisition) &&
           position_of(SystemId::Requisition) + 1 == position_of(SystemId::Harvest) &&

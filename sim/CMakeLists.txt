@@ -136,6 +136,14 @@ set(MOW_SIM_LEGACY_SOURCES
     src/economy/unit_slot_system.cpp
     src/economy/harvest_system.cpp
     src/production/construction_system.cpp
+    src/production/engineer_orders.cpp
+    src/production/engineer_build_system.cpp
+    src/logistics/recon_flight_system.cpp
+    src/logistics/air_discipline_system.cpp
+    src/logistics/ferry_flight_system.cpp
+    src/logistics/return_leg_system.cpp
+    src/logistics/grounded_aircraft_system.cpp
+    src/logistics/aircraft_crash_system.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})

@@ -703,12 +703,9 @@ private:
     // Sizes both sight grids to the world, and takes their ground heights from the terrain.
     void configure_sight_grids();
     void sample_sight_terrain();
-    void update_recon_flights();
     // A player order takes a recon plane off its flight plan and under normal
     // aircraft rules (endurance, return to an airfield, orbiting when idle).
     void release_recon_flight(EntityId entity);
-    void update_ferry_flights();
-    void update_air_discipline();
     bool orbit_eligible(EntityId entity) const;
     bool nearest_friendly_airfield(FactionId faction, Fixed x, Fixed y, Fixed& ax, Fixed& ay) const;
     bool begin_airfield_return(EntityId entity);
@@ -752,21 +749,10 @@ private:
     void run_system(SystemId id);
     std::function<void(SystemId)> system_observer_;
     void refresh_vision_when_due();
-    void update_engineer_builds();
-    // Whether a structure here would overlap one of these builds. `slack` shrinks the distance
-    // that counts as overlapping.
-    bool overlaps_builds(const std::deque<PendingBuild>& builds, uint8_t structure_type, Fixed x, Fixed y, Fixed slack) const;
     // The engineer's builds as they will be once the build orders queued for it have run.
     std::deque<PendingBuild> waiting_builds(EntityId engineer) const;
-    // An engineer given a move, stop, attack or similar order gives up its builds.
-    void drop_builds_on_new_order(const InputCommand& cmd);
-    void order_engineer_build(EntityId engineer, uint16_t build_type, Fixed x, Fixed y, bool queued);
-    // Starts the front build of an engineer: works out where it stands and sends it there.
-    // False (and the build is dropped) if there is nowhere to send it.
-    bool start_engineer_build(EntityId engineer, PendingBuild& build);
     void update_player_intelligence();
     void generate_layout(const ScenarioDefinition& scenario);
-    void logistics_phase();
 };
 
 Simulation* runtime_simulation();

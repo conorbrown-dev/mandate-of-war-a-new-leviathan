@@ -9,6 +9,14 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "logistics/recon_flight_system.hpp"
+#include "logistics/ferry_flight_system.hpp"
+#include "logistics/air_discipline_system.hpp"
+#include "logistics/return_leg_system.hpp"
+#include "logistics/grounded_aircraft_system.hpp"
+#include "logistics/aircraft_crash_system.hpp"
+#include "production/engineer_orders.hpp"
+#include "production/engineer_build_system.hpp"
 #include "economy/site_status.hpp"
 #include "economy/site_capture_system.hpp"
 #include "economy/fuel_depot_capture_system.hpp"
@@ -237,7 +245,10 @@ void Simulation::run_system(SystemId id) {
         case SystemId::Separation:
             movement::separation_system({movement_world(), entity_manager_, spatial_grid_, terrain_, map_view()});
             break;
-        case SystemId::EngineerBuilds: update_engineer_builds(); break;
+        case SystemId::EngineerBuilds:
+            construction::engineer_build_system({{movement_world()}, production_manager_, sites_, site_view(),
+                                                 transport_order_world()});
+            break;
         case SystemId::Combat:
             combat::combat_system({combat_manager_, spatial_grid_, component_manager_, entity_manager_, sight_, observers_});
             break;
@@ -270,13 +281,24 @@ void Simulation::run_system(SystemId id) {
             environment::port_facility_system({port_network_, entity_manager_, component_manager_, spatial_grid_, terrain_,
                                                removal_world()});
             break;
-        case SystemId::ReconFlights: update_recon_flights(); break;
-        case SystemId::FerryFlights: update_ferry_flights(); break;
-        case SystemId::AirDiscipline: update_air_discipline(); break;
+        case SystemId::ReconFlights: air::recon_flight_system({movement_world(), removal_world(), tick_}); break;
+        case SystemId::FerryFlights:
+            air::ferry_flight_system({movement_world(), terrain_, spatial_grid_, removal_world()});
+            break;
+        case SystemId::AirDiscipline: air::air_discipline_system({movement_world(), entity_manager_}); break;
         case SystemId::MatchResult: update_match_result(); break;
         case SystemId::VisionRefresh: refresh_vision_when_due(); break;
         case SystemId::PlayerIntelligence: update_player_intelligence(); break;
-        case SystemId::Logistics: logistics_phase(); break;
+        case SystemId::ReturnLegs: air::return_leg_system({component_manager_, entity_manager_, logistics_manager_}); break;
+        case SystemId::Logistics: logistics_manager_.update_all(); break;
+        case SystemId::SafeReturnCheck:
+            logistics_manager_.batch_safe_return_check(component_manager_.entities_with<Aircraft>(entity_manager_.get_entities()),
+                                                       grids_.ground);
+            break;
+        case SystemId::GroundedAircraft:
+            air::grounded_aircraft_system(component_manager_, entity_manager_, spatial_grid_);
+            break;
+        case SystemId::AircraftCrashes: air::aircraft_crash_system(removal_world()); break;
         case SystemId::UnitSlots:
             economy::unit_slot_system({roster_, component_manager_, entity_manager_, reinforcement_delivery_, transport_,
                                        production_manager_});
@@ -1008,7 +1030,7 @@ std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId fact
     if (build_type >= 100) {
         const std::string refusal = structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), x, y);
         if (!refusal.empty()) return refusal;
-        if (overlaps_builds(waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
+        if (construction::overlaps_builds(grids_.ground, waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
             return "SITE TAKEN BY A WAITING BUILD";
         }
         return {};
@@ -1021,68 +1043,6 @@ size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId fac
     if (!engineer_build_refusal(engineer, faction, build_type, x, y).empty()) return 0;
     return issue_commands({engineer}, faction, CommandType::ENGINEER_BUILD, x, y,
                           static_cast<uint32_t>(build_type) | (queued ? ENGINEER_BUILD_QUEUE_FLAG : 0u));
-}
-
-namespace {
-// Nearer the site than this (the root of 0.001 m), the engineer has no side it comes from.
-constexpr Fixed kNoDirectionMeters = Fixed::from_raw(2072);
-}  // namespace
-
-bool Simulation::start_engineer_build(EntityId engineer, PendingBuild& build) {
-    const auto* position = component_manager_.get_component<Position>(engineer);
-    if (!position) return false;
-    // The direction from the engineer to the site; due +x if it is standing on it.
-    const Fixed target_x = build.target.x, target_y = build.target.y;
-    Fixed toward_x = target_x - position->x;
-    Fixed toward_y = target_y - position->y;
-    Fixed length = motion::length(toward_x, toward_y);
-    if (length < kNoDirectionMeters) { toward_x = Fixed::one(); toward_y = Fixed::zero(); length = Fixed::one(); }
-    // From the centre of a unit's build site; a structure's is worked out below.
-    Fixed standoff = balance_rules().orders.unit_build_standoff;
-    if (build.build_type >= 100) {
-        // Stand just past the structure's clearance, on the side the engineer comes from.
-        const StructureSiteRules rules = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
-        const Fixed cell = grids_.ground.cell_extent();
-        const Fixed clearance = cell + cell / Fixed::from_int(2);
-        const Fixed half_x = rules.footprint_x / Fixed::from_int(2) + clearance;
-        const Fixed half_y = rules.footprint_y / Fixed::from_int(2) + clearance;
-        if (half_x > Fixed::zero() && half_y > Fixed::zero()) {
-            // How far along that direction the clearance box is left: by its nearer face.
-            Fixed edge = Fixed::max();
-            const auto leaves_at = [&](Fixed half, Fixed toward) {
-                if (toward != Fixed::zero())
-                    edge = mow::sim::min(edge, mow::sim::mul_div(half, length.raw(), mow::sim::abs(toward).raw()));
-            };
-            leaves_at(half_x, toward_x);
-            leaves_at(half_y, toward_y);
-            // Beyond the structure's clearance edge.
-            standoff = edge + balance_rules().orders.structure_build_standoff_margin;
-        }
-    }
-    // `standoff` back from the site along that direction, multiplied before it is divided.
-    build.approach = Position{target_x - mow::sim::mul_div(toward_x, standoff.raw(), length.raw()),
-                              target_y - mow::sim::mul_div(toward_y, standoff.raw(), length.raw()), Fixed::zero()};
-    move_unit_with_route(engineer, build.approach.x, build.approach.y,
-                         build.approach.x + movement::tuning().minimum_formation_spacing, build.approach.y + movement::tuning().minimum_formation_spacing);
-    build.started = true;
-    return true;
-}
-
-bool Simulation::overlaps_builds(const std::deque<PendingBuild>& waiting, uint8_t structure_type, Fixed x, Fixed y,
-                                 Fixed slack) const {
-    const Fixed two = Fixed::from_int(2);
-    const StructureSiteRules rules = structure_site_rules(structure_type);
-    // The same clearance a claimed site keeps (site_claimed).
-    const Fixed margin = grids_.ground.cell_extent() - slack;
-    for (const PendingBuild& build : waiting) {
-        if (build.build_type < 100) continue;
-        const StructureSiteRules other = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
-        if (mow::sim::abs(x - build.target.x) < rules.footprint_x / two + other.footprint_x / two + margin &&
-            mow::sim::abs(y - build.target.y) < rules.footprint_y / two + other.footprint_y / two + margin) {
-            return true;
-        }
-    }
-    return false;
 }
 
 std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
@@ -1103,7 +1063,7 @@ std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
 
 bool Simulation::structure_site_occupied(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y) const {
     return structure_site_claimed(structure_type, x, y) ||
-           overlaps_builds(waiting_builds(engineer), structure_type, x, y, Fixed::zero());
+           construction::overlaps_builds(grids_.ground, waiting_builds(engineer), structure_type, x, y, Fixed::zero());
 }
 
 namespace {
@@ -1122,7 +1082,7 @@ std::optional<Simulation::SitePlace> Simulation::resolve_structure_site(EntityId
     const std::deque<PendingBuild> waiting = waiting_builds(engineer);
     const auto occupied = [&](Fixed at_x, Fixed at_y) {
         return structure_site_claimed(structure_type, at_x, at_y) ||
-               overlaps_builds(waiting, structure_type, at_x, at_y, Fixed::zero());
+               construction::overlaps_builds(grids_.ground, waiting, structure_type, at_x, at_y, Fixed::zero());
     };
     // An occupied spot stays under the cursor: the player is pointing at a structure.
     if (occupied(x, y)) return std::nullopt;
@@ -1141,69 +1101,6 @@ std::optional<Simulation::SitePlace> Simulation::resolve_structure_site(EntityId
         }
     }
     return std::nullopt;
-}
-
-void Simulation::order_engineer_build(EntityId engineer, uint16_t build_type, Fixed x, Fixed y, bool queued) {
-    // The order is judged again as it runs: a structure may not overlap one the engineer is
-    // already waiting to build. The command carries the place rounded to its step, which may
-    // bring a site that was accepted up to half a step closer, so a step is allowed for.
-    if (build_type >= 100) {
-        const auto waiting = orders_.pending_builds.find(engineer);
-        if (waiting != orders_.pending_builds.end() &&
-            overlaps_builds(waiting->second, static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
-            log_message("VALIDATE_FAIL: build site overlaps a waiting build (entity=%u type=%u)\n", engineer, build_type);
-            return;
-        }
-    }
-    auto& builds = orders_.pending_builds[engineer];
-    if (!queued) builds.clear();
-    PendingBuild build;
-    build.build_type = build_type;
-    build.target = Position{x, y, Fixed::zero()};
-    const bool first = builds.empty();
-    builds.push_back(build);
-    if (first && !start_engineer_build(engineer, builds.front())) builds.pop_front();
-    if (builds.empty()) orders_.pending_builds.erase(engineer);
-}
-
-void Simulation::drop_builds_on_new_order(const InputCommand& cmd) {
-    switch (static_cast<CommandType>(cmd.cmd_type)) {
-        case CommandType::MOVE: case CommandType::STOP: case CommandType::ATTACK: case CommandType::PATROL:
-        case CommandType::DEFEND: case CommandType::HARVEST: case CommandType::RETURN: case CommandType::INSTALL:
-            orders_.pending_builds.erase(static_cast<EntityId>(cmd.entity_id));
-            break;
-        default: break;
-    }
-}
-
-void Simulation::update_engineer_builds() {
-    std::vector<EntityId> finished;
-    for (auto& [engineer, builds] : orders_.pending_builds) {  // ascending id
-        const auto* position = component_manager_.get_component<Position>(engineer);
-        const auto* owner = component_manager_.get_component<Faction>(engineer);
-        if (!position || !owner || get_unit_is_dead(engineer)) {
-            finished.push_back(engineer);
-            continue;
-        }
-        while (!builds.empty()) {
-            PendingBuild& build = builds.front();
-            if (!build.started && !start_engineer_build(engineer, build)) {
-                builds.pop_front();
-                continue;
-            }
-            if (!motion::within(position->x - build.approach.x,
-                                position->y - build.approach.y, balance_rules().orders.build_arrival_distance)) break;
-            // Arrived: hand the order to the production line, under its usual rules.
-            const bool placed = build.build_type >= 100
-                ? queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
-                                  static_cast<uint8_t>(build.build_type - 100), build.target.x, build.target.y)
-                : order_unit(owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
-            if (placed) orders_.placed_builds.push_back({engineer, build.build_type, build.target});
-            builds.pop_front();  // the next one, if any, starts on the next pass of this loop
-        }
-        if (builds.empty()) finished.push_back(engineer);
-    }
-    for (const EntityId engineer : finished) orders_.pending_builds.erase(engineer);
 }
 
 bool Simulation::structure_queued(FactionId faction, uint8_t structure_type) const {
@@ -1279,51 +1176,6 @@ void Simulation::update_air_threat_reports() {
         } else if (threat.active && tick_ - threat.last_seen_tick >= kAirThreatClearTicks) {
             threat.active = false;
         }
-    }
-}
-
-void Simulation::logistics_phase() {
-    const auto aircraft = component_manager_.entities_with<Aircraft>(entity_manager_.get_entities());
-    // Return orders transfer motion to recovery guidance until touchdown.
-    for (auto id : aircraft) {
-        auto* plane=component_manager_.get_component<Aircraft>(id);
-        if (!plane || plane->status != Aircraft::Status::RETURNING) continue;
-        const auto* facility=component_manager_.get_component<RecoveryFacility>(plane->target_base);
-        if (!facility || get_unit_is_dead(plane->target_base)) continue;
-        // KEPT AT SINGLE PRECISION: the leg home decides the tick the plane is near enough to
-        // land. In Fixed, a return the logistics tests pin lands a tick later.
-        const Fixed home_x = legacy::held(facility->x), home_y = legacy::held(facility->y);
-        const Fixed dx = legacy::held(home_x - plane->x), dy = legacy::held(home_y - plane->y);
-        const auto distance = legacy::Single::from_fixed(motion::length(home_x - plane->x, home_y - plane->y));
-        const auto pace = legacy::Single::from_fixed(plane->cruise_speed) *
-                          legacy::Single::from_int(mow::sim::kTickMilliseconds) / legacy::Single::from_int(1000);
-        const auto step = pace < distance ? pace : distance;
-        if (distance > legacy::Single() && step > legacy::Single()) {
-            plane->x = (legacy::Single::from_fixed(plane->x) + legacy::Single::from_fixed(dx) / distance * step).to_fixed();
-            plane->y = (legacy::Single::from_fixed(plane->y) + legacy::Single::from_fixed(dy) / distance * step).to_fixed();
-        }
-        logistics_manager_.queue_aircraft_for_landing(id,plane->target_base);
-    }
-    logistics_manager_.update_all();
-    logistics_manager_.batch_safe_return_check(aircraft, grids_.ground);
-    for (auto id : aircraft) {
-        auto* plane = component_manager_.get_component<Aircraft>(id);
-        auto* position = component_manager_.get_component<Position>(id);
-        if (plane && position && plane->status != Aircraft::Status::AIRBORNE) {
-            position->x = plane->x; position->y = plane->y;
-            spatial_grid_.update(id, position->x, position->y);
-        }
-    }
-
-    std::vector<EntityId> crashed;
-    for (EntityId entity_id : aircraft) {
-        auto* aircraft_component = component_manager_.get_component<Aircraft>(entity_id);
-        if (aircraft_component && aircraft_component->status == Aircraft::Status::CRASHED) {
-            crashed.push_back(entity_id);
-        }
-    }
-    for (EntityId entity_id : crashed) {
-        destroy_unit(entity_id);
     }
 }
 
@@ -1403,220 +1255,6 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
         if (owner && owner->faction_id == faction) ++flights;
     }
     return flights;
-}
-
-void Simulation::update_recon_flights() {
-    const AirRules& air = balance_rules().air;
-    const Fixed map_edge = grids_.ground.west_centre();
-    std::vector<EntityId> finished;
-    for (auto& [plane, flight] : orders_.recon_flights) {
-        const auto* position = component_manager_.get_component<Position>(plane);
-        if (!position || get_unit_is_dead(plane)) {
-            finished.push_back(plane);
-            continue;
-        }
-        if (flight.leaving) {
-            if (position->x <= map_edge + grids_.ground.cell_extent()) {
-                destroy_unit(plane);
-                finished.push_back(plane);
-            }
-            continue;
-        }
-        if (!flight.on_station) {
-            if (!motion::within(flight.x - position->x, flight.y - position->y, air.recon_station_radius)) continue;
-            flight.on_station = true;
-            flight.next_leg_tick = tick_;
-        }
-        if (flight.loiter_ticks_left > 0) --flight.loiter_ticks_left;
-        if (flight.loiter_ticks_left == 0) {
-            flight.leaving = true;
-            move_unit(plane, map_edge, position->y);
-        } else if (tick_ >= flight.next_leg_tick) {
-            constexpr std::array<std::array<int, 2>, 4> kLegs{{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}};
-            const auto& leg = kLegs[static_cast<size_t>(flight.leg++ % 4)];
-            move_unit(plane, flight.x + Fixed::from_int(air.recon_leg_meters * leg[0]),
-                      flight.y + Fixed::from_int(air.recon_leg_meters * leg[1]));
-            flight.next_leg_tick = tick_ + air.recon_leg_ticks;
-        }
-    }
-    for (const auto plane : finished) orders_.recon_flights.erase(plane);
-}
-
-void Simulation::update_air_discipline() {
-    // Send a plane home while it still has the fuel (and airframe hours) to
-    // get there, with a margin for the leg it flies before the order lands.
-    const AirRules& air = balance_rules().air;
-    // The sums are single precision, as they have always been: they decide the tick a plane turns.
-    const legacy::Single reserve_fraction = legacy::Single::from_ratio(air.return_reserve_factor.raw(), Amount::kOneRaw);
-    for (const auto plane : component_manager_.entities_with<Aircraft>(entity_manager_.get_entities())) {
-        const auto* aircraft = component_manager_.get_component<Aircraft>(plane);
-        const auto* position = component_manager_.get_component<Position>(plane);
-        const auto* owner = component_manager_.get_component<Faction>(plane);
-        if (!aircraft || !position || !owner || aircraft->status != Aircraft::Status::AIRBORNE ||
-            aircraft->type != Aircraft::Type::CONVENTIONAL || aircraft->mission == Aircraft::Mission::RECON ||
-            orders_.ferry_flights.contains(plane) || aircraft->cruise_speed <= Fixed::zero()) continue;
-        Fixed ax, ay;
-        if (!nearest_friendly_airfield(owner->faction_id, position->x, position->y, ax, ay)) continue;
-        // Reserve for the curved approach, straight final and rollout too.
-        // A straight-line estimate sent fighters home too late to fly a circuit.
-        const auto distance = legacy::Single::from_fixed(motion::length(
-            transport::single_rounded(ax) - position->x, transport::single_rounded(ay) - position->y));
-        const legacy::Single cruise = legacy::Single::from_fixed(aircraft->cruise_speed);
-        const legacy::Single most = transport::single_whole(air.return_approach_speed);
-        const legacy::Single approach = most < cruise ? most : cruise;
-        const legacy::Single seconds = (distance + legacy::Single::from_fixed(air.return_reserve_distance)) / approach +
-                                       transport::single_whole(air.return_pattern_seconds);
-        const legacy::Single with_margin = seconds * reserve_fraction + transport::single_whole(air.return_reserve_seconds);
-        const Fixed reserve = with_margin.to_fixed();
-        const bool low_fuel = aircraft->fuel <= mow::sim::times(aircraft->fuel_consumption_rate, reserve);
-        const bool low_material = aircraft->material_consumption_rate > Amount::zero() &&
-            aircraft->material <= mow::sim::times(aircraft->material_consumption_rate, reserve);
-        const bool low_time = aircraft->max_airborne_ticks > 0 &&
-            single_ms_of_ticks(aircraft->max_airborne_ticks) - single_ms_of_ticks(aircraft->airborne_ticks) <=
-                with_margin * transport::single_whole(1000);
-        if (low_fuel || low_material || low_time) begin_airfield_return(plane);
-    }
-}
-
-void Simulation::update_ferry_flights() {
-    std::vector<EntityId> departed;
-    const Fixed map_edge = grids_.ground.west_centre();
-    std::vector<EntityId> finished;
-    for (auto& [plane, flight] : orders_.ferry_flights) {
-        auto* position = component_manager_.get_component<Position>(plane);
-        auto* aircraft = component_manager_.get_component<Aircraft>(plane);
-        const auto* owner = component_manager_.get_component<Faction>(plane);
-        if (flight.landed && aircraft && aircraft->status == Aircraft::Status::ON_GROUND && !get_unit_is_dead(plane)) continue;
-        if (flight.taxiing && position && aircraft && flight.approach && !get_unit_is_dead(plane)) {
-            // Follow the paved runway, end link, parallel taxiway and apron.
-            // A slot is reserved until this aircraft takes off or is destroyed.
-            // The taxi's places and its steps are single-precision sums: they decide the tick the
-            // aircraft is parked.
-            const auto from = [](Fixed base, int metres) { return legacy::held(base + Fixed::from_int(metres)); };
-            // Heading zero or short of one radian: the rollout ran toward +y.
-            const int side = motion::radians_of(flight.approach->pose.heading) < Fixed::one() ? 1 : -1;
-            const Fixed runway_x = legacy::held(flight.airfield_x + kAirfieldRunwayOffsetX);
-            const Fixed slot_y = from(from(flight.airfield_y, -94), 28 * (flight.parking_slot % 7));
-            const Fixed slot_x = from(from(flight.airfield_x, 43), 27 * (flight.parking_slot / 7));
-            const std::array<std::pair<Fixed, Fixed>, 4> route{{
-                {runway_x, from(flight.airfield_y, side * 291)},
-                {from(flight.airfield_x, 12), from(flight.airfield_y, side * 291)},
-                {from(flight.airfield_x, 12), slot_y},
-                {slot_x, slot_y}
-            }};
-            // One tick at 8 m/s, and a millimetre of slack.
-            legacy::Single remaining = legacy::Single::from_ratio(8 * mow::sim::kTickMilliseconds, 1000);
-            const legacy::Single slack = legacy::Single::from_ratio(1, 1000);
-            while (remaining > legacy::Single() && flight.taxi_leg < route.size()) {
-                const auto [tx, ty] = route[flight.taxi_leg];
-                const Fixed dx = legacy::held(tx - position->x), dy = legacy::held(ty - position->y);
-                const auto distance = legacy::Single::from_fixed(motion::length(dx, dy));
-                if (distance <= remaining + slack) {
-                    position->x = tx;
-                    position->y = ty;
-                    remaining = remaining - distance;
-                    ++flight.taxi_leg;
-                } else {
-                    position->x = (legacy::Single::from_fixed(position->x) +
-                                   legacy::Single::from_fixed(dx) / distance * remaining).to_fixed();
-                    position->y = (legacy::Single::from_fixed(position->y) +
-                                   legacy::Single::from_fixed(dy) / distance * remaining).to_fixed();
-                    remaining = legacy::Single();
-                }
-                flight.approach->pose.heading = mow::sim::atan2(dx, dy);
-            }
-            position->z = terrain_.height_at(position->x, position->y);
-            aircraft->x = position->x;
-            aircraft->y = position->y;
-            flight.approach->pose.x = position->x;
-            flight.approach->pose.y = position->y;
-            flight.approach->pose.altitude = Fixed::zero();
-            flight.approach->pose.speed = Fixed::from_int(flight.taxi_leg < route.size() ? 8 : 0);
-            spatial_grid_.update(plane, position->x, position->y);
-            if (flight.taxi_leg == route.size()) {
-                flight.taxiing = false;
-                flight.landed = true;
-                aircraft->status = Aircraft::Status::ON_GROUND;
-                aircraft->mission = Aircraft::Mission::REFUEL;
-                aircraft->target_base = INVALID_ENTITY;
-                aircraft->fuel = aircraft->max_fuel;
-                aircraft->material = aircraft->max_material;
-                aircraft->ammunition = aircraft->max_ammunition;
-                aircraft->airborne_ticks = 0;
-            }
-            continue;
-        }
-        if (!position || !aircraft || !owner || get_unit_is_dead(plane) ||
-            aircraft->status != Aircraft::Status::AIRBORNE) {
-            finished.push_back(plane);
-            continue;
-        }
-        Fixed field_x, field_y;
-        const bool have_airfield = !flight.leaving &&
-            nearest_friendly_airfield(owner->faction_id, position->x, position->y, field_x, field_y);
-        const Fixed airfield_x = field_x, airfield_y = field_y;
-        if (!have_airfield && flight.sortie) {
-            finished.push_back(plane);  // nowhere to land: back to orbiting
-            continue;
-        }
-        if (!have_airfield) {
-            // No airfield to land on: keep flying out of the theatre rather than loiter.
-            flight.leaving = true;
-            if (position->x <= map_edge + grids_.ground.cell_extent()) {
-                departed.push_back(plane);
-                finished.push_back(plane);
-            } else if (orders_.move_targets.find(plane) == orders_.move_targets.end()) {
-                move_unit(plane, map_edge, position->y);
-            }
-            continue;
-        }
-        if (!flight.approach || flight.airfield_x != airfield_x || flight.airfield_y != airfield_y) {
-            const auto* data = component_manager_.get_component<UnitData>(plane);
-            // A plane ferried in enters due east.
-            const motion::Angle heading = flight.sortie ? get_unit_heading(plane) : motion::Angle::from_raw(0x40000000u);
-            flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
-                                    data ? data->speed : aircraft->cruise_speed);
-            flight.airfield_x = airfield_x;
-            flight.airfield_y = airfield_y;
-            orders_.air_orbits.erase(plane);
-            orders_.move_targets.erase(plane);
-            orders_.queued_moves.erase(plane);
-        }
-        flight.approach->advance();
-        const auto& pose = flight.approach->pose;
-        position->x = pose.x;
-        position->y = pose.y;
-        position->z = terrain_.height_at(pose.x, pose.y) + pose.altitude;
-        aircraft->x = pose.x;
-        aircraft->y = pose.y;
-        if (auto* velocity = component_manager_.get_component<Velocity>(plane)) {
-            velocity->x = mow::sim::sin(pose.heading) * pose.speed;
-            velocity->y = mow::sim::cos(pose.heading) * pose.speed;
-            velocity->z = Fixed::zero();
-        }
-        spatial_grid_.update(plane, pose.x, pose.y);
-        if (pose.finished) {
-            int slot = 0;
-            // Reuse a slot vacated by a sortie, but never one still occupied.
-            while (std::any_of(orders_.ferry_flights.begin(), orders_.ferry_flights.end(), [&](const auto& entry) {
-                const auto& other = entry.second;
-                return entry.first != plane && other.parking_slot == slot &&
-                    other.airfield_x == flight.airfield_x && other.airfield_y == flight.airfield_y &&
-                    (other.landed || other.taxiing);
-            })) ++slot;
-            flight.parking_slot = slot;
-            flight.taxiing = true;
-            aircraft->status = Aircraft::Status::LANDING;
-            // Ground crews service the aircraft once it has safely rolled out;
-            // low-fuel sorties must not run dry while taxiing to the apron.
-            aircraft->fuel = aircraft->max_fuel;
-            aircraft->material = aircraft->max_material;
-            aircraft->ammunition = aircraft->max_ammunition;
-            aircraft->airborne_ticks = 0;
-        }
-    }
-    for (const auto plane : finished) orders_.ferry_flights.erase(plane);
-    for (const auto plane : departed) destroy_unit(plane);
 }
 
 void Simulation::update_sightings(FactionId faction) {
@@ -2166,7 +1804,7 @@ void rts::Simulation::process_commands() {
         const auto& cmd = local_commands[i++];
         if (!validate_command(cmd, tick_)) continue;
         if (!retasks_recon_flight(cmd)) release_recon_flight(cmd.entity_id);
-        drop_builds_on_new_order(cmd);
+        construction::drop_builds_on_new_order(orders_, cmd);
         if (network_ && network_->is_connected()) network_->send_command(cmd);
         command_log_.push_back(cmd);
         match_record_.add_command(cmd);
@@ -2181,7 +1819,7 @@ void rts::Simulation::process_commands() {
                 if (validate_command(next, tick_) && std::find(formation.begin(), formation.end(), next.entity_id) == formation.end()) {
                     if (network_ && network_->is_connected()) network_->send_command(next);
                     if (!retasks_recon_flight(next)) release_recon_flight(next.entity_id);
-                    drop_builds_on_new_order(next);
+                    construction::drop_builds_on_new_order(orders_, next);
                     command_log_.push_back(next);
                     match_record_.add_command(next);
                     // A recon plane in the group flies to the point itself, not in formation.
@@ -2324,9 +1962,9 @@ void rts::Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::ENGINEER_BUILD): {
-            order_engineer_build(static_cast<EntityId>(cmd.entity_id), static_cast<uint16_t>(cmd.extra & 0xFFFFu),
+            construction::order_engineer_build({movement_world()}, static_cast<EntityId>(cmd.entity_id), static_cast<uint16_t>(cmd.extra & 0xFFFFu),
                                  command_metres(cmd.target_x), command_metres(cmd.target_y),
-                                 (cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) != 0);
+                                 (cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) != 0, command_metres(1));
             break;
         }
         case static_cast<uint8_t>(CommandType::QUEUE_UNIT): {

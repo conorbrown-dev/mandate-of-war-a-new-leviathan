@@ -48,7 +48,11 @@ enum class SystemId : uint8_t {
     VisionRefresh,
     PlayerIntelligence,
     // Aircraft recovery, then what everyone can afford.
+    ReturnLegs,
     Logistics,
+    SafeReturnCheck,
+    GroundedAircraft,
+    AircraftCrashes,
     UnitSlots,
     Production,
     Requisition,
