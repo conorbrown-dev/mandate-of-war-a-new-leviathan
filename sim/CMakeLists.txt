@@ -144,6 +144,12 @@ set(MOW_SIM_LEGACY_SOURCES
     src/logistics/return_leg_system.cpp
     src/logistics/grounded_aircraft_system.cpp
     src/logistics/aircraft_crash_system.cpp
+    src/fog_of_war/vision_refresh_system.cpp
+    src/fog_of_war/player_intelligence_system.cpp
+    src/match/match_digest.cpp
+    src/match/match_record_system.cpp
+    src/match/match_result_system.cpp
+    src/simulation/playback_system.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})

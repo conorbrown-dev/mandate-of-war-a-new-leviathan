@@ -32,6 +32,8 @@
 #include "environment/road_system.hpp"
 #include "units/unit_roster.hpp"
 #include "units/unit_removal.hpp"
+#include "fog_of_war/vision_refresh_system.hpp"
+#include "match/match_digest.hpp"
 #include "economy/site_orders.hpp"
 #include "economy/fuel_orders.hpp"
 #include "transport/transport_rules.hpp"
@@ -637,7 +639,6 @@ private:
     void process_command_internal(const InputCommand& cmd);
     void record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y,
                             int count = 1, EntityId subject = INVALID_ENTITY);
-    void update_air_threat_reports();
     void refresh_unit_counts();
     static constexpr size_t FACTION_COUNT = kSideCount;
 
@@ -694,9 +695,7 @@ private:
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
     Terrain terrain_;
-    void update_match_result();
     void refresh_vision();
-    void update_sightings(FactionId faction);
     bool is_airborne(EntityId entity) const;
     bool is_watched(FactionId faction, EntityId entity, Fixed x, Fixed y) const;   // at a unit's own place
     bool has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const;
@@ -713,9 +712,6 @@ private:
     bool retasks_recon_flight(const InputCommand& cmd) const;
     bool retask_recon_flight(const InputCommand& cmd);
     MatchRecord match_record_;
-    void feed_playback();
-    void record_match_tick();
-    MatchSample sample_factions() const;
     RoadNetwork road_network_;
     PowerGrid power_grid_;
     TerritorialControlManager territorial_control_;
@@ -728,6 +724,8 @@ private:
 
     // What each module is given of the world: each struct names what it reads and writes.
     movement::MovementWorld movement_world();
+    fog::VisionRefreshWorld vision_refresh_world();
+    matchflow::MatchDigestView match_digest_view() const;
     economy::HarvestOrderWorld harvest_order_world();
     economy::FuelOrderWorld fuel_order_world();
     transport::TransportView transport_view() const;
@@ -748,10 +746,8 @@ private:
     // One system of the tick schedule (schedule.hpp). step() walks the schedule.
     void run_system(SystemId id);
     std::function<void(SystemId)> system_observer_;
-    void refresh_vision_when_due();
     // The engineer's builds as they will be once the build orders queued for it have run.
     std::deque<PendingBuild> waiting_builds(EntityId engineer) const;
-    void update_player_intelligence();
     void generate_layout(const ScenarioDefinition& scenario);
 };
 

@@ -9,6 +9,10 @@
 #include "util/host_io.hpp"
 
 #include "simulation/simulation.hpp"
+#include "fog_of_war/player_intelligence_system.hpp"
+#include "match/match_record_system.hpp"
+#include "match/match_result_system.hpp"
+#include "simulation/playback_system.hpp"
 #include "logistics/recon_flight_system.hpp"
 #include "logistics/ferry_flight_system.hpp"
 #include "logistics/air_discipline_system.hpp"
@@ -106,6 +110,13 @@ economy::HarvestOrderWorld Simulation::harvest_order_world() {
 }
 economy::FuelOrderWorld Simulation::fuel_order_world() {
     return {{fuel_, transport_view()}, production_manager_, launch_world()};
+}
+
+fog::VisionRefreshWorld Simulation::vision_refresh_world() {
+    return {sight_, sight_view(), terrain_, match_, radio_event_world()};
+}
+matchflow::MatchDigestView Simulation::match_digest_view() const {
+    return {entity_manager_, component_manager_, production_manager_, power_grid_, match_, tick_};
 }
 
 Simulation::Simulation() {
@@ -234,7 +245,7 @@ void Simulation::run_system(SystemId id) {
     switch (id) {
         case SystemId::AdvanceTick: tick_++; break;
         case SystemId::ReceivePackets: if (network_) network_->receive_packets(); break;
-        case SystemId::FeedPlayback: feed_playback(); break;
+        case SystemId::FeedPlayback: playback::playback_system(playback_, command_manager_, tick_); break;
         case SystemId::ProcessNetworkCommands: process_network_commands(); break;
         case SystemId::ProcessCommands: process_commands(); break;
         case SystemId::ContactGrid: movement::contact_grid_system(contacts_, component_manager_, entity_manager_, tick_); break;
@@ -286,9 +297,14 @@ void Simulation::run_system(SystemId id) {
             air::ferry_flight_system({movement_world(), terrain_, spatial_grid_, removal_world()});
             break;
         case SystemId::AirDiscipline: air::air_discipline_system({movement_world(), entity_manager_}); break;
-        case SystemId::MatchResult: update_match_result(); break;
-        case SystemId::VisionRefresh: refresh_vision_when_due(); break;
-        case SystemId::PlayerIntelligence: update_player_intelligence(); break;
+        case SystemId::MatchResult:
+            matchflow::match_result_system({match_, component_manager_, production_manager_, sites_, fuel_});
+            break;
+        case SystemId::VisionRefresh: fog::vision_refresh_system(vision_refresh_world()); break;
+        case SystemId::PlayerIntelligence:
+            if (intelligence_tracking_)
+                fog::player_intelligence_system(logistics_manager_, sight_view(), intelligence_observer_, tick_);
+            break;
         case SystemId::ReturnLegs: air::return_leg_system({component_manager_, entity_manager_, logistics_manager_}); break;
         case SystemId::Logistics: logistics_manager_.update_all(); break;
         case SystemId::SafeReturnCheck:
@@ -313,7 +329,7 @@ void Simulation::run_system(SystemId id) {
             break;
         case SystemId::Deliveries: transport::delivery_system(delivery_system_world()); break;
         case SystemId::Ai: if (ai_enabled_) ai_manager_->update(); break;
-        case SystemId::MatchRecord: record_match_tick(); break;
+        case SystemId::MatchRecord: matchflow::match_record_system(match_record_, sight_, match_digest_view()); break;
         case SystemId::NetworkUpdate: if (network_) network_->end_tick(); break;
     }
 }
@@ -1129,56 +1145,6 @@ size_t Simulation::issue_install_commands(const std::vector<EntityId>& ids, Fact
                           static_cast<uint32_t>(installation_type));
 }
 
-void Simulation::update_player_intelligence() {
-    if (!intelligence_tracking_) return;
-    for (const EntityId id : entity_manager_.get_entities()) {
-        FactionId faction;
-        if (get_unit_is_dead(id) || !get_unit_faction_id(id, faction) || faction == intelligence_observer_) continue;
-        if (is_visible_to(intelligence_observer_, id)) {
-            logistics_manager_.update_intelligence(id, get_unit_x(id), get_unit_y(id), tick_);
-        } else if (logistics_manager_.get_intelligence(id) && logistics_manager_.get_intelligence(id)->currently_observed) {
-            logistics_manager_.archive_intelligence(id);
-        }
-    }
-}
-
-void Simulation::refresh_vision_when_due() {
-    if (sight_.active && tick_ % balance_rules().sight.refresh_ticks == 0) refresh_vision();
-}
-
-// Runs on the vision refresh, over aircraft only. A side is told once when
-// hostile aircraft enter its own sight, however many there are.
-void Simulation::update_air_threat_reports() {
-    std::array<int, FACTION_COUNT> counts{};
-    std::array<Fixed, FACTION_COUNT> sum_x{}, sum_y{};
-    for (const auto entity : component_manager_.entities_with<Aircraft, Position, Faction>(entity_manager_.get_entities())) {
-        if (!is_airborne(entity) || get_unit_is_dead(entity)) continue;
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const auto owner = component_manager_.get_component<Faction>(entity)->faction_id;
-        for (size_t side = 0; side < FACTION_COUNT; ++side) {
-            const auto viewer = static_cast<FactionId>(side);
-            if (viewer == owner || !can_see_sky(viewer, position->x, position->y)) continue;
-            ++counts[side];
-            sum_x[side] += position->x;
-            sum_y[side] += position->y;
-        }
-    }
-    for (size_t side = 0; side < FACTION_COUNT; ++side) {
-        auto& threat = events_.air_threats[side];
-        if (counts[side] > 0) {
-            if (!threat.active) {
-                record_radio_event(RadioEventKind::AIR_HOSTILE_INBOUND, static_cast<FactionId>(side),
-                                   mow::sim::mul_div(sum_x[side], 1, counts[side]),
-                                   mow::sim::mul_div(sum_y[side], 1, counts[side]), counts[side]);
-            }
-            threat.active = true;
-            threat.last_seen_tick = tick_;
-        } else if (threat.active && tick_ - threat.last_seen_tick >= kAirThreatClearTicks) {
-            threat.active = false;
-        }
-    }
-}
-
 void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     match_.player_post = player_post;
     match_.enemy_post = enemy_post;
@@ -1230,23 +1196,6 @@ bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, 
     return true;
 }
 
-void Simulation::configure_sight_grids() {
-    // (A theatre that was never sized is sight-mapped at 40 km.)
-    const Fixed width = theater_.width > Fixed::zero() ? theater_.width : Fixed::from_int(40000);
-    const Fixed height = theater_.height > Fixed::zero() ? theater_.height : Fixed::from_int(40000);
-    sight_.vision.configure(width, height);
-    sight_.intel.configure(width, height);
-}
-
-void Simulation::sample_sight_terrain() {
-    // KEPT AT SINGLE PRECISION: the sight grids hold each height as a float did, which rounds the
-    // last places of ground above 256 m. What is lit over real ground is pinned, and turns on it.
-    const auto at = [this](Fixed x, Fixed y) { return transport::single_rounded(terrain_.height_at(x, y)); };
-    sight_.vision.sample_terrain(at);
-    sight_.intel.sample_terrain(at);
-    sight_.terrain_revision = terrain_.revision();
-}
-
 int Simulation::recon_flights_in_air(FactionId faction) const {
     int flights = 0;
     for (const auto& [plane, flight] : orders_.recon_flights) {
@@ -1257,75 +1206,6 @@ int Simulation::recon_flights_in_air(FactionId faction) const {
     return flights;
 }
 
-void Simulation::update_sightings(FactionId faction) {
-    auto& log = sight_.sightings[static_cast<size_t>(faction)];
-    for (auto& [id, sighting] : log) {
-        (void)id;
-        sighting.in_view = false;
-    }
-    for (const auto entity : seen_enemies(faction)) {
-        if (component_manager_.get_component<Aircraft>(entity)) continue;
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const auto* data = component_manager_.get_component<UnitData>(entity);
-        // Command posts carry generic unit data, but a found one stays found.
-        const bool mobile = data && data->speed > Fixed::zero() && entity != match_.player_post && entity != match_.enemy_post;
-        log[entity] = {position->x, position->y, data ? data->unit_type : -1, tick_, mobile, true};
-    }
-    for (auto it = log.begin(); it != log.end();) {
-        const auto& sighting = it->second;
-        const bool seen_gone = !sighting.in_view && get_unit_is_dead(it->first) && can_see(faction, sighting.x, sighting.y);
-        const bool checked = !sighting.in_view && can_see(faction, sighting.x, sighting.y) &&
-                             has_unit_near(faction, sighting.x, sighting.y, balance_rules().sight.sighting_checked_radius);
-        const bool stale = !sighting.in_view && sighting.mobile && tick_ - sighting.tick > balance_rules().sight.sighting_memory_ticks;
-        it = seen_gone || checked || stale ? log.erase(it) : std::next(it);
-    }
-}
-
-void Simulation::refresh_vision() {
-    if (sight_.terrain_revision != terrain_.revision()) sample_sight_terrain();
-    sight_.vision.clear();
-    sight_.intel.clear();
-    for (const auto& source : sight_.sources) sight_.vision.reveal(source.faction, source.x, source.y, source.radius, source.eye_height);
-    for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
-        const auto* sensor = component_manager_.get_component<UnitData>(entity);
-        const auto* health = component_manager_.get_component<Health>(entity);
-        if (!sensor || (sensor->view_range <= Fixed::zero() && sensor->intel_range <= Fixed::zero()) ||
-            (health && (health->is_dead || health->current <= Amount::zero()))) continue;
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const Fixed at_x = position->x, at_y = position->y;
-        sight_.intel.reveal(component_manager_.get_component<Faction>(entity)->faction_id,
-                          at_x, at_y, sensor->intel_range,
-                          is_airborne(entity) ? balance_rules().structures.observers.aircraft_eye_height : balance_rules().structures.observers.ground_eye_height);
-        sight_.vision.reveal(component_manager_.get_component<Faction>(entity)->faction_id, at_x, at_y, sensor->view_range,
-                           is_airborne(entity) ? balance_rules().structures.observers.aircraft_eye_height : balance_rules().structures.observers.ground_eye_height);
-    }
-    for (const EntityId post : {match_.player_post, match_.enemy_post}) {
-        const auto* faction = component_manager_.get_component<Faction>(post);
-        if (faction) update_sightings(faction->faction_id);
-    }
-    // Radar grants current anonymous contacts, not identity, sight or a lock.
-    for (size_t side = 0; side < sight_.radar_contacts.size(); ++side) {
-        auto& contacts = sight_.radar_contacts[side];
-        contacts.clear();
-        std::set<std::pair<int, int>> cells;
-        const auto faction = static_cast<FactionId>(side);
-        for (const auto entity : entity_manager_.get_entities()) {
-            const auto* owner = component_manager_.get_component<Faction>(entity);
-            const auto* position = component_manager_.get_component<Position>(entity);
-            if (!owner || !position || owner->faction_id == faction || get_unit_is_dead(entity) ||
-                is_watched(faction, entity, position->x, position->y)) continue;
-            const Fixed at_x = position->x, at_y = position->y;
-            const bool detected = is_airborne(entity) ? sight_.intel.visible_in_sky(faction, at_x, at_y)
-                                                      : sight_.intel.visible(faction, at_x, at_y);
-            if (detected) cells.emplace(static_cast<int>(motion::grid_cell(position->x, VisionMap::kCellSize)),
-                                        static_cast<int>(motion::grid_cell(position->y, VisionMap::kCellSize)));
-        }
-        for (const auto& [x,y] : cells) contacts.push_back({Fixed::from_int(x * 100 + 50), Fixed::from_int(y * 100 + 50)});
-    }
-    update_air_threat_reports();
-    ++sight_.revision;
-}
-
 void Simulation::record_external_action(std::string name, std::vector<std::optional<Amount>> args) {
     match_record_.add_action(tick_, std::move(name), std::move(args));
 }
@@ -1334,144 +1214,6 @@ void Simulation::play_back_commands(std::vector<InputCommand> commands) {
     std::stable_sort(commands.begin(), commands.end(), [](const InputCommand& a, const InputCommand& b) { return a.tick_id < b.tick_id; });
     playback_.orders = std::move(commands);
     playback_.cursor = 0;
-}
-
-// Orders that ran at this tick go back into the queue in their original order,
-// so formations regroup exactly as they did.
-void Simulation::feed_playback() {
-    std::vector<InputCommand> due;
-    while (playback_.cursor < playback_.orders.size() && playback_.orders[playback_.cursor].tick_id <= tick_) {
-        if (playback_.orders[playback_.cursor].tick_id == tick_) due.push_back(playback_.orders[playback_.cursor]);
-        ++playback_.cursor;
-    }
-    if (!due.empty()) command_manager_.inject_local_commands(due);
-}
-
-uint64_t Simulation::state_hash() const {
-    uint64_t hash = 1469598103934665603ull;
-    // FNV-1a over each figure as a 64-bit whole number, its low byte first: the value, never the way
-    // this machine or this build lays it out. Fixed and Amount figures go in as their raw counts.
-    const auto mix = [&hash](std::int64_t value) {
-        auto bits = static_cast<std::uint64_t>(value);
-        for (int byte = 0; byte < 8; ++byte, bits >>= 8) {
-            hash ^= bits & 255u;
-            hash *= 1099511628211ull;
-        }
-    };
-    mix(tick_);
-    auto entities = entity_manager_.get_entities();
-    std::sort(entities.begin(), entities.end());   // total-order: entity ids are unique
-    for (const EntityId entity : entities) {
-        mix(entity);
-        if (const auto* faction = component_manager_.get_component<Faction>(entity)) mix(static_cast<std::int64_t>(faction->faction_id));
-        if (const auto* position = component_manager_.get_component<Position>(entity)) {
-            mix(position->x.raw());
-            mix(position->y.raw());
-        }
-        if (const auto* health = component_manager_.get_component<Health>(entity)) {
-            mix(health->current.raw());
-            mix(health->is_dead ? 1 : 0);
-        }
-    }
-    for (const FactionId faction : {FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, FactionId::INDUSTRIAL_EXPERIMENTAL}) {
-        if (const auto* resources = production_manager_.tactical_resources(production_manager_.faction_storage(faction))) {
-            mix(resources->materials.current.raw());
-            mix(resources->fuel.current.raw());
-        }
-    }
-    for (const auto& [id, node] : power_grid_.nodes()) {
-        mix(id);
-        mix(node.owner);
-    }
-    for (const auto& [id, line] : power_grid_.lines()) {
-        mix(id);
-        mix(line.owner);
-        mix(line.intact ? 1 : 0);
-        mix(line.repair_ticks_left);
-    }
-    mix(match_.result);
-    mix(match_.victory_reason);
-    for (const auto held : match_.key_sites_held) mix(held);
-    for (const auto ticks : match_.key_site_hold_ticks) mix(ticks);
-    return hash;
-}
-
-MatchSample Simulation::sample_factions() const {
-    MatchSample sample;
-    sample.tick = tick_;
-    for (const EntityId entity : entity_manager_.get_entities()) {
-        const auto* faction = component_manager_.get_component<Faction>(entity);
-        const auto* data = component_manager_.get_component<UnitData>(entity);
-        const auto* health = component_manager_.get_component<Health>(entity);
-        const auto* position = component_manager_.get_component<Position>(entity);
-        const auto index = faction ? static_cast<size_t>(faction->faction_id) : sample.factions.size();
-        if (index >= sample.factions.size() || !data || !position || (health && health->is_dead)) continue;
-        auto& summary = sample.factions[index];
-        ++summary.units;
-        if (data->speed > Fixed::zero() && component_manager_.get_component<Weapon>(entity) &&
-            entity != match_.player_post && entity != match_.enemy_post) {
-            ++summary.fighters;
-            summary.army_x += position->x;
-            summary.army_y += position->y;
-        }
-    }
-    for (size_t index = 0; index < sample.factions.size(); ++index) {
-        auto& summary = sample.factions[index];
-        if (summary.fighters > 0) {
-            summary.army_x /= Fixed::from_int(summary.fighters);
-            summary.army_y /= Fixed::from_int(summary.fighters);
-        }
-        if (const auto* resources = production_manager_.tactical_resources(production_manager_.faction_storage(static_cast<FactionId>(index)))) {
-            summary.materials = resources->materials.current;
-        }
-    }
-    return sample;
-}
-
-void Simulation::record_match_tick() {
-    if (!match_record_.recording()) return;
-    for (size_t faction = 0; faction < sight_.sightings.size(); ++faction) {
-        if (!sight_.sightings[faction].empty()) match_record_.note_first_contact(faction, tick_);
-    }
-    if (tick_ % MatchRecord::kHashEveryTicks == 0) match_record_.add_hash(tick_, state_hash());
-    if (tick_ % MatchRecord::kSampleEveryTicks == 0) match_record_.add_sample(sample_factions());
-    if (match_.result != -1) {
-        match_record_.add_hash(tick_, state_hash());
-        match_record_.add_sample(sample_factions());
-        match_record_.finish(tick_, match_.result, match_ticks());
-    }
-}
-
-void Simulation::update_match_result() {
-    if (match_.result != -1 || match_.player_post == INVALID_ENTITY) return;
-    const bool player_lost = get_unit_is_dead(match_.player_post);
-    const bool enemy_lost = get_unit_is_dead(match_.enemy_post);
-    if (player_lost || enemy_lost) {
-        match_.result = player_lost == enemy_lost ? 2 : player_lost ? 1 : 0;
-        match_.victory_reason = 0;
-        return;
-    }
-    if (match_.key_sites.empty()) return;
-    match_.key_sites_held.fill(0);
-    const auto count_owned = [this](EntityId id, int owner) {
-        if (owner >= 0 && static_cast<size_t>(owner) < match_.key_sites_held.size() &&
-            std::binary_search(match_.key_sites.begin(), match_.key_sites.end(), id))
-            ++match_.key_sites_held[static_cast<size_t>(owner)];
-    };
-    for (const auto& site : material_sites()) count_owned(site.id, site.owner);
-    for (const auto& depot : fuel_depots()) count_owned(depot.id, depot.owner);
-    for (const auto faction : {match_.player_faction, match_.enemy_faction}) {
-        const size_t index = static_cast<size_t>(faction);
-        if (index >= match_.key_site_hold_ticks.size()) continue;
-        match_.key_site_hold_ticks[index] = match_.key_sites_held[index] >= match_.key_sites_required
-            ? match_.key_site_hold_ticks[index] + 1 : 0;
-    }
-    const bool player_held = match_.key_site_hold_ticks[static_cast<size_t>(match_.player_faction)] >= match_.key_site_hold_ticks_required;
-    const bool enemy_held = match_.key_site_hold_ticks[static_cast<size_t>(match_.enemy_faction)] >= match_.key_site_hold_ticks_required;
-    if (player_held || enemy_held) {
-        match_.result = player_held == enemy_held ? 2 : player_held ? 0 : 1;
-        match_.victory_reason = 1;
-    }
 }
 
 size_t Simulation::issue_power_command(EntityId unit, FactionId faction, PowerOrder order, uint32_t target) {
@@ -2223,4 +1965,11 @@ bool Simulation::request_fuel_shipment(FactionId player) {
 bool Simulation::request_sea_fuel_shipment(FactionId player) {
     return economy::request_sea_fuel_shipment(fuel_order_world(), player);
 }
+// The match's older partial hash (match/match_digest.hpp).
+uint64_t Simulation::state_hash() const { return matchflow::match_state_hash(match_digest_view()); }
+
+// Sight, drawn at once (fog_of_war/vision_refresh_system.hpp).
+void Simulation::configure_sight_grids() { fog::configure_sight_grids(sight_, theater_); }
+void Simulation::sample_sight_terrain() { fog::sample_sight_terrain(sight_, terrain_); }
+void Simulation::refresh_vision() { fog::refresh_vision(vision_refresh_world()); }
 }  // namespace rts

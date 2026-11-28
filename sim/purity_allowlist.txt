@@ -40,7 +40,6 @@ src/simulation/legacy_float.hpp | legacy::held | 1 | the definition of held() | 
 src/simulation/transport_timing.hpp | legacy::Single | 36 | launch and arrival ticks by air, road, rail, sea and parachute: single precision ends many of them a tick from the exact figure | kept until the user decides
 src/simulation/transport_timing.hpp | single-helper | 11 | the definitions of those sums' whole numbers, rounded places and least speed | kept until the user decides
 src/simulation/simulation.cpp | legacy::Single | 2 | route, port, voyage, drop, fuel-shipment and fuel-reserve ticks, the leg home, the taxi and the command encoding | kept until the user decides
-src/simulation/simulation.cpp | single-helper | 1 | the transport and fuel-reserve sums' numbers, the port, berth and airfield places their ticks are measured to, and the sight grids' heights (lit cells are pinned) | kept until the user decides
 src/transport/delivery_orders.cpp | legacy::Single | 3 | a road or rail corridor's length, and the sea voyage's tick sum | kept until the user decides
 src/transport/delivery_system.cpp | legacy::Single | 8 | the drop and voyage ticks while a carrier is on its way | kept until the user decides
 src/transport/transport_rules.cpp | legacy::Single | 5 | where transports enter, and the cargo speed of the paradrop tick sum | kept until the user decides
@@ -87,3 +86,4 @@ src/logistics/return_leg_system.cpp | legacy::Single | 10 | the leg home, which 
 src/logistics/ferry_flight_system.cpp | legacy::held | 4 | the taxi's places: without them parking ends on other ticks | kept until the user decides
 src/logistics/return_leg_system.cpp | legacy::held | 4 | the leg home's places: in Fixed a pinned return lands a tick later | kept until the user decides
 src/logistics/air_discipline_system.cpp | single-helper | 8 | that sum's numbers, airfield places and airborne times | kept until the user decides
+src/fog_of_war/vision_refresh_system.cpp | single-helper | 1 | the sight grids' heights (lit cells are pinned) | kept until the user decides
