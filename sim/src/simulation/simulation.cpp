@@ -2322,12 +2322,12 @@ void Simulation::prediction_phase() {
                         ? desired
                         : heading + motion::angle_of(heading_error < zero ? -turn_step : turn_step);
                     steering->heading = legacy::held_angle(turned);
-                    steering->current_speed = legacy::held(current_speed);
-                    vel->x = legacy::held(mow::sim::sin(turned) * current_speed);
-                    vel->y = legacy::held(mow::sim::cos(turned) * current_speed);
+                    steering->current_speed = current_speed;
+                    vel->x = mow::sim::sin(turned) * current_speed;
+                    vel->y = mow::sim::cos(turned) * current_speed;
                 } else {
-                    vel->x = legacy::held(desired_x * move_speed);
-                    vel->y = legacy::held(desired_y * move_speed);
+                    vel->x = desired_x * move_speed;
+                    vel->y = desired_y * move_speed;
                 }
             };
 
@@ -2392,6 +2392,9 @@ void Simulation::prediction_phase() {
 
         const Fixed previous_x = pos->x;
         const Fixed previous_y = pos->y;
+        // KEPT AT SINGLE PRECISION: a moving thing's place stays on the grid a float had (2 mm at
+        // 28 km). Without it a slow ship far from the middle sails measurably faster, and sea
+        // deliveries and fuel by sea end on other ticks.
         pos->x = legacy::held(pos->x + motion::per_tick(vel->x));
         pos->y = legacy::held(pos->y + motion::per_tick(vel->y));
         if (ground_fuel_burn_ && !aircraft && !vessel) {
