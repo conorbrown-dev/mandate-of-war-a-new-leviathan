@@ -5,6 +5,7 @@
 #include "simulation/simulation.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -17,6 +18,31 @@ using namespace rts;
 namespace {
 void verify(bool condition, const char* reason) {
     if (!condition) throw std::runtime_error(reason);
+}
+
+// The AI's times as ticks, and its radius and health share as the rules take them. Each takes either
+// kind of number, so the pins below were run against the single-precision file first.
+Amount amount_of(Amount value) { return value; }
+Amount amount_of(float value) { return to_amount(value); }
+Fixed length_of(Fixed value) { return value; }
+Fixed length_of(float value) { return to_fixed(value); }
+uint32_t seconds_as_ticks(float seconds) { return static_cast<uint32_t>(std::lround(seconds * 20.0f)); }
+template <typename Style>
+std::array<uint32_t, 2> flight_ticks(const Style& style) {
+    if constexpr (requires { style.first_recon_flight_ticks; }) {
+        return {style.first_recon_flight_ticks, style.recon_flight_interval_ticks};
+    } else {
+        return {seconds_as_ticks(style.first_recon_flight_seconds), seconds_as_ticks(style.recon_flight_interval_seconds)};
+    }
+}
+template <typename Level>
+std::array<uint32_t, 3> level_ticks(const Level& level) {
+    if constexpr (requires { level.decision_ticks; }) {
+        return {level.decision_ticks, level.reaction_ticks, level.scout_retask_ticks};
+    } else {
+        return {seconds_as_ticks(level.decision_seconds), seconds_as_ticks(level.reaction_seconds),
+                seconds_as_ticks(level.scout_retask_seconds)};
+    }
 }
 
 void place_unit(Simulation& simulation, EntityId unit, float x, float y) {
@@ -120,6 +146,38 @@ TEST(the_built_in_ai_defaults_match_the_data_file) {
            level.reaction_seconds == file_level.reaction_seconds && level.orders_per_decision == file_level.orders_per_decision &&
            level.retreat_health == file_level.retreat_health && level.scout_retask_seconds == file_level.scout_retask_seconds,
            "the built-in difficulty is the file's default difficulty");
+}
+
+TEST(every_shipped_ai_style_and_difficulty_gives_the_same_ticks_and_figures) {
+    struct Style { const char* key; int64_t radius; uint32_t first, interval; };
+    for (const Style& wanted : {Style{"balanced", 1500, 1200, 2400}, Style{"swarm", 1200, 1800, 3600},
+                                Style{"turtle", 3000, 1200, 2400}, Style{"tech", 2000, 900, 1800}}) {
+        const AIDoctrine& style = doctrine(wanted.key);
+        verify(length_of(style.defence_radius) == Fixed::from_int(wanted.radius), "the defence radius");
+        verify(flight_ticks(style) == std::array<uint32_t, 2>{wanted.first, wanted.interval}, "the recon flight times");
+    }
+    struct Level { const char* key; uint32_t decision, reaction, retask; int64_t retreat_millionths; };
+    for (const Level& wanted : {Level{"easy", 60, 160, 2400, 0}, Level{"normal", 20, 0, 1200, 300000},
+                                Level{"hard", 10, 0, 800, 400000}}) {
+        const AIDifficulty& level = difficulty(wanted.key);
+        verify(level_ticks(level) == std::array<uint32_t, 3>{wanted.decision, wanted.reaction, wanted.retask},
+               "the decision, reaction and retasking times");
+        verify(amount_of(level.retreat_health).raw() == wanted.retreat_millionths, "the retreat share of health");
+        AIManager manager;
+        manager.set_difficulty(level);
+        verify(manager.state().decision_interval_ticks == wanted.decision, "the AI decides that often");
+    }
+    // A file's own times round to the nearest tick, halves up, as the single-precision sum did.
+    std::string file = read_game_data("ai_doctrines.json");
+    const std::string field = "\"reaction_seconds\": 8.0";
+    for (const auto& [seconds, ticks] : {std::pair<const char*, uint32_t>{"0.12", 2}, {"0.125", 3}, {"0.074", 1}, {"0.025", 1},
+                                         {"0.024", 0}, {"2.675", 54}, {"119.975", 2400}, {"1.0249", 20}}) {
+        std::string changed = file;
+        changed.replace(changed.find(field), field.size(), std::string("\"reaction_seconds\": ") + seconds);
+        const auto catalog = parse_ai_doctrines(changed);
+        verify(level_ticks(catalog.difficulties.front())[1] == ticks, "a written time rounds as it did");
+        verify(ticks == seconds_as_ticks(std::stof(seconds)), "and the table is single precision's own rounding");
+    }
 }
 
 TEST(a_broken_ai_style_file_is_refused) {
