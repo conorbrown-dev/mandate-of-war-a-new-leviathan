@@ -1,5 +1,7 @@
 #include "data/balance_rules.hpp"
 #include "logistics/logistics.hpp"
+#include "logistics/flight_deck.hpp"
+#include "logistics/logistics_system.hpp"
 
 #include <algorithm>
 
@@ -18,14 +20,6 @@ bool LogisticsManager::is_safe_return(EntityId aircraft_id, const Pathfinding& p
 
 Amount LogisticsManager::estimate_return_cost(EntityId aircraft_id, const Pathfinding& pathfinding) {
     return estimate_safe_return(aircraft_id, pathfinding).energy_cost;
-}
-
-bool LogisticsManager::is_in_powered_flight(Aircraft::Status status) {
-    return status == Aircraft::Status::TAKING_OFF ||
-           status == Aircraft::Status::AIRBORNE ||
-           status == Aircraft::Status::RETURNING ||
-           status == Aircraft::Status::QUEUED_FOR_LANDING ||
-           status == Aircraft::Status::LANDING;
 }
 
 bool LogisticsManager::has_safe_return_reserves(
@@ -63,7 +57,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     }
 
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-    if (!aircraft || !is_in_powered_flight(aircraft->status) ||
+    if (!aircraft || !air::is_in_powered_flight(aircraft->status) ||
         aircraft->cruise_speed <= Fixed::zero() ||
         aircraft->fuel_consumption_rate < Amount::zero() || aircraft->material_consumption_rate < Amount::zero()) {
         if (aircraft) {
@@ -306,16 +300,6 @@ void LogisticsManager::index_recovery_facility(EntityId facility_id, RecoveryFac
     }
 }
 
-void LogisticsManager::invalidate_facility_caches() {
-    ++state_.facility_revision;
-    state_.facility_lookup_cache.clear();
-    if (component_manager_) {
-        // The walk goes on from each id to the next higher one that still has a way home.
-        for (const EntityId id : component_manager_->view<SafeReturnCacheEntry>())
-            component_manager_->remove_component<SafeReturnCacheEntry>(id);
-    }
-}
-
 bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, Fixed x, Fixed y) {
     if (!component_manager_) {
         return false;
@@ -369,7 +353,7 @@ bool LogisticsManager::set_airbase_runway_usable(EntityId airbase_id, bool usabl
     }
     if (airbase->runway_usable != usable) {
         airbase->runway_usable = usable;
-        invalidate_facility_caches();
+        air::invalidate_facility_caches(*component_manager_, state_);
     }
     return true;
 }
@@ -465,54 +449,17 @@ std::vector<EntityId> LogisticsManager::get_stale_intelligence(uint32_t current_
 }
 
 // Endurance updates
+// One tick, as the logistics system does it (for a manager used by itself).
 void LogisticsManager::update_aircraft_endurance(EntityId aircraft_id) {
-    if (!component_manager_) {
-        return;
-    }
-
-    auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-    if (!aircraft) {
-        return;
-    }
-
-    if (!is_in_powered_flight(aircraft->status)) {
-        return;
-    }
-
-    aircraft->fuel -= mow::sim::per_tick(aircraft->fuel_consumption_rate);
-    aircraft->material -= mow::sim::per_tick(aircraft->material_consumption_rate);
-    ++aircraft->airborne_ticks;
-
-    const bool energy_exhausted = aircraft->fuel <= Amount::zero();
-    const bool material_exhausted = aircraft->material_consumption_rate > Amount::zero() &&
-                                    aircraft->material <= Amount::zero();
-    const bool time_exhausted = aircraft->max_airborne_ticks > 0 &&
-                                aircraft->airborne_ticks >= aircraft->max_airborne_ticks;
-    aircraft->fuel = mow::sim::max(Amount::zero(), aircraft->fuel);
-    aircraft->material = mow::sim::max(Amount::zero(), aircraft->material);
-    if (energy_exhausted || material_exhausted || time_exhausted) {
-        aircraft->status = Aircraft::Status::CRASHED;
-        aircraft->safe_return = false;
-        ++state_.crashed_aircraft_count;
-    }
+    if (component_manager_) air::aircraft_endurance({*component_manager_, state_}, aircraft_id);
 }
 
 void LogisticsManager::update_naval_endurance(EntityId vessel_id) {
-    if (!component_manager_) {
-        return;
-    }
+    if (component_manager_) air::naval_endurance({*component_manager_, state_}, vessel_id);
+}
 
-    auto* vessel = component_manager_->get_component<NavalVessel>(vessel_id);
-    if (!vessel) {
-        return;
-    }
-
-    vessel->fuel -= mow::sim::per_tick(vessel->fuel_consumption_rate);
-
-    if (vessel->fuel <= Amount::zero()) {
-        vessel->fuel = Amount::zero();
-        vessel->is_stranded = true;
-    }
+void LogisticsManager::update_all() {
+    if (component_manager_) air::logistics_system({*component_manager_, state_});
 }
 
 // Airbase operations
@@ -532,24 +479,11 @@ void LogisticsManager::add_airbase(EntityId airbase_id, const Airbase& airbase) 
     component_manager_->add_component<RecoveryFacility>(airbase_id, facility);
     component_manager_->add_component(airbase_id, FlightDeckOperations{});
     index_recovery_facility(airbase_id, facility.type);
-    invalidate_facility_caches();
+    air::invalidate_facility_caches(*component_manager_, state_);
 }
 
 FlightDeckOperations* LogisticsManager::deck_of(EntityId facility_id) const {
     return component_manager_ ? component_manager_->get_component<FlightDeckOperations>(facility_id) : nullptr;
-}
-
-Airbase* LogisticsManager::get_flight_deck(EntityId facility_id) const {
-    if (!component_manager_) {
-        return nullptr;
-    }
-    if (auto* airbase = component_manager_->get_component<Airbase>(facility_id)) {
-        return airbase;
-    }
-    if (auto* carrier = component_manager_->get_component<Carrier>(facility_id)) {
-        return static_cast<Airbase*>(carrier);
-    }
-    return nullptr;
 }
 
 size_t LogisticsManager::carrier_recovery_reservations(EntityId carrier_id) const {
@@ -622,15 +556,6 @@ EntityId LogisticsManager::find_aircraft_recovery_facility(
     return find_nearest_aircraft_recovery_facility(aircraft.x, aircraft.y, aircraft_id);
 }
 
-void LogisticsManager::sync_carrier_diagnostics(
-    EntityId carrier_id,
-    const FlightDeckOperations& operations) {
-    if (auto* carrier = component_manager_->get_component<Carrier>(carrier_id)) {
-        carrier->deck_occupancy = static_cast<int>(operations.stored_aircraft.size());
-        carrier->launch_queue_size = static_cast<int>(operations.takeoff_queue.size());
-    }
-}
-
 bool LogisticsManager::embark_aircraft(EntityId aircraft_id, EntityId carrier_id) {
     if (!component_manager_ || !compatible_facility(aircraft_id, carrier_id)) {
         return false;
@@ -660,8 +585,8 @@ bool LogisticsManager::embark_aircraft(EntityId aircraft_id, EntityId carrier_id
         position->x = aircraft->x;
         position->y = aircraft->y;
     }
-    sync_carrier_diagnostics(carrier_id, *operations);
-    invalidate_facility_caches();
+    air::sync_carrier_diagnostics(*component_manager_, carrier_id, *operations);
+    air::invalidate_facility_caches(*component_manager_, state_);
     return true;
 }
 
@@ -671,7 +596,7 @@ bool LogisticsManager::queue_aircraft_for_takeoff(EntityId aircraft_id, EntityId
     }
 
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-    auto* flight_deck = get_flight_deck(facility_id);
+    auto* flight_deck = air::flight_deck_of(*component_manager_, facility_id);
     auto* operations = deck_of(facility_id);
     const auto* carrier = component_manager_->get_component<Carrier>(facility_id);
     const bool stored_on_carrier = carrier && operations &&
@@ -691,8 +616,8 @@ bool LogisticsManager::queue_aircraft_for_takeoff(EntityId aircraft_id, EntityId
     operations->takeoff_queue.push_back(aircraft_id);
     aircraft->status = Aircraft::Status::QUEUED_FOR_TAKEOFF;
     aircraft->target_base = facility_id;
-    update_queue_slots(*operations);
-    sync_carrier_diagnostics(facility_id, *operations);
+    air::update_queue_slots(*component_manager_, *operations);
+    air::sync_carrier_diagnostics(*component_manager_, facility_id, *operations);
     return true;
 }
 
@@ -702,7 +627,7 @@ bool LogisticsManager::order_aircraft_return(EntityId aircraft_id, EntityId faci
     }
 
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-    auto* flight_deck = get_flight_deck(facility_id);
+    auto* flight_deck = air::flight_deck_of(*component_manager_, facility_id);
     if (!aircraft || !flight_deck || !deck_of(facility_id) ||
         aircraft->type != Aircraft::Type::CONVENTIONAL ||
         aircraft->status != Aircraft::Status::AIRBORNE) {
@@ -721,7 +646,7 @@ bool LogisticsManager::queue_aircraft_for_landing(EntityId aircraft_id, EntityId
     }
 
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-    auto* flight_deck = get_flight_deck(facility_id);
+    auto* flight_deck = air::flight_deck_of(*component_manager_, facility_id);
     auto* operations = deck_of(facility_id);
     const bool carrier_has_capacity =
         !component_manager_->get_component<Carrier>(facility_id) ||
@@ -739,9 +664,9 @@ bool LogisticsManager::queue_aircraft_for_landing(EntityId aircraft_id, EntityId
     aircraft->status = Aircraft::Status::QUEUED_FOR_LANDING;
     aircraft->mission = Aircraft::Mission::REFUEL;
     aircraft->target_base = facility_id;
-    update_queue_slots(*operations);
+    air::update_queue_slots(*component_manager_, *operations);
     if (component_manager_->get_component<Carrier>(facility_id)) {
-        invalidate_facility_caches();
+        air::invalidate_facility_caches(*component_manager_, state_);
     }
     return true;
 }
@@ -814,8 +739,8 @@ void LogisticsManager::remove_aircraft(EntityId aircraft_id) {
         );
         std::erase(operations.recovering, aircraft_id);
         std::erase(operations.stored_aircraft, aircraft_id);
-        update_queue_slots(operations);
-        sync_carrier_diagnostics(facility_id, operations);
+        air::update_queue_slots(*component_manager_, operations);
+        air::sync_carrier_diagnostics(*component_manager_, facility_id, operations);
         carrier_capacity_changed = carrier_capacity_changed ||
             (component_manager_->get_component<Carrier>(facility_id) &&
              (previous_reservations != carrier_recovery_reservations(facility_id) ||
@@ -823,7 +748,7 @@ void LogisticsManager::remove_aircraft(EntityId aircraft_id) {
     }
     component_manager_->remove_component<SafeReturnCacheEntry>(aircraft_id);
     if (carrier_capacity_changed) {
-        invalidate_facility_caches();
+        air::invalidate_facility_caches(*component_manager_, state_);
     }
 }
 
@@ -835,165 +760,6 @@ bool LogisticsManager::is_aircraft_near_facility(const Aircraft& aircraft, Entit
     // A returning plane comes to the edge of this circle step by step, and the tick it is inside
     // is decided here. Compared exactly, edge included.
     return motion::within(aircraft.x - facility->x, aircraft.y - facility->y, facility->max_recovery_distance);
-}
-
-void LogisticsManager::update_queue_slots(FlightDeckOperations& operations) {
-    int slot = 0;
-    for (EntityId aircraft_id : operations.landing_queue) {
-        if (auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id)) {
-            aircraft->queue_slot = slot++;
-        }
-    }
-    for (EntityId aircraft_id : operations.takeoff_queue) {
-        if (auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id)) {
-            aircraft->queue_slot = slot++;
-        }
-    }
-}
-
-void LogisticsManager::update_recovering_aircraft(
-    EntityId facility_id,
-    FlightDeckOperations& operations) {
-    auto* flight_deck = get_flight_deck(facility_id);
-    if (!flight_deck) {
-        return;
-    }
-
-    auto recovered_end = std::remove_if(
-        operations.recovering.begin(),
-        operations.recovering.end(),
-        [&](EntityId aircraft_id) {
-            auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-            if (!aircraft || aircraft->status == Aircraft::Status::CRASHED) {
-                return true;
-            }
-
-            const auto a_tick_of = [](int per_second) { return mow::sim::per_tick(Amount::from_int(std::max(0, per_second))); };
-            const Amount fuel_transfer = mow::sim::min(
-                mow::sim::max(Amount::zero(), aircraft->max_fuel - aircraft->fuel),
-                mow::sim::min(a_tick_of(flight_deck->refuel_rate), mow::sim::max(Amount::zero(), flight_deck->current_fuel)));
-            aircraft->fuel += fuel_transfer;
-            flight_deck->current_fuel -= fuel_transfer;
-
-            Amount rearm_budget = a_tick_of(flight_deck->rearm_rate);
-            const Amount material_transfer = mow::sim::min(
-                mow::sim::max(Amount::zero(), aircraft->max_material - aircraft->material),
-                mow::sim::min(rearm_budget, mow::sim::max(Amount::zero(), flight_deck->current_munitions)));
-            aircraft->material += material_transfer;
-            flight_deck->current_munitions -= material_transfer;
-            rearm_budget -= material_transfer;
-
-            const Amount ammunition_transfer = mow::sim::min(
-                mow::sim::max(Amount::zero(), aircraft->max_ammunition - aircraft->ammunition),
-                mow::sim::min(rearm_budget, mow::sim::max(Amount::zero(), flight_deck->current_munitions)));
-            aircraft->ammunition += ammunition_transfer;
-            flight_deck->current_munitions -= ammunition_transfer;
-
-            const bool serviced = aircraft->fuel >= aircraft->max_fuel &&
-                                    aircraft->material >= aircraft->max_material &&
-                                    aircraft->ammunition >= aircraft->max_ammunition;
-            if (serviced) {
-                aircraft->status = Aircraft::Status::ON_GROUND;
-                aircraft->queue_slot = -1;
-            } else {
-                aircraft->status = Aircraft::Status::RECOVERING;
-            }
-            return serviced;
-        }
-    );
-    operations.recovering.erase(recovered_end, operations.recovering.end());
-}
-
-void LogisticsManager::update_flight_deck_operations() {
-    for (const EntityId facility_id : component_manager_->view<FlightDeckOperations>()) {
-        FlightDeckOperations& operations = *deck_of(facility_id);
-        auto* flight_deck = get_flight_deck(facility_id);
-        const bool is_carrier = component_manager_->get_component<Carrier>(facility_id) != nullptr;
-        if (!flight_deck) {
-            continue;
-        }
-
-        update_recovering_aircraft(facility_id, operations);
-
-        for (auto& operation : operations.active) {
-            if (operation.remaining_ticks > 0) --operation.remaining_ticks;
-        }
-        
-        auto completed_end = std::remove_if(
-            operations.active.begin(),
-            operations.active.end(),
-            [&](const RunwayOperation& operation) {
-                if (operation.remaining_ticks > 0) {
-                    return false;
-                }
-                 auto* aircraft = component_manager_->get_component<Aircraft>(operation.aircraft_id);
-                 if (!aircraft || aircraft->status == Aircraft::Status::CRASHED) {
-                     return true;
-                 }
-                 aircraft->queue_slot = -1;
-                  if (operation.type == RunwayOperationType::TAKEOFF) {
-                      aircraft->status = Aircraft::Status::AIRBORNE;
-                     aircraft->mission = Aircraft::Mission::PATROL;
-                    aircraft->target_base = INVALID_ENTITY;
-                    if (is_carrier) {
-                        std::erase(operations.stored_aircraft, operation.aircraft_id);
-                        invalidate_facility_caches();
-                     }
-                  } else {
-                      aircraft->status = Aircraft::Status::RECOVERING;
-                      aircraft->x = flight_deck->x;
-                      aircraft->y = flight_deck->y;
-                     if (auto* position = component_manager_->get_component<Position>(operation.aircraft_id)) {
-                         position->x = aircraft->x;
-                         position->y = aircraft->y;
-                     }
-                     operations.recovering.push_back(operation.aircraft_id);
-          if (is_carrier && std::find(
-                 operations.stored_aircraft.begin(),
-                 operations.stored_aircraft.end(),
-                 operation.aircraft_id
-             ) == operations.stored_aircraft.end()) {
-             operations.stored_aircraft.push_back(operation.aircraft_id);
-        }
-                }
-                return true;
-            }
-        );
-        operations.active.erase(completed_end, operations.active.end());
-
-        if (!flight_deck->runway_usable || flight_deck->runway_capacity <= 0) {
-            update_queue_slots(operations);
-            sync_carrier_diagnostics(facility_id, operations);
-            continue;
-        }
-
-        while (operations.active.size() < static_cast<size_t>(flight_deck->runway_capacity)) {
-            EntityId aircraft_id = INVALID_ENTITY;
-            RunwayOperationType type = RunwayOperationType::TAKEOFF;
-            if (!operations.landing_queue.empty()) {
-                aircraft_id = operations.landing_queue.front();
-                operations.landing_queue.pop_front();
-                type = RunwayOperationType::LANDING;
-            } else if (!operations.takeoff_queue.empty()) {
-                aircraft_id = operations.takeoff_queue.front();
-                operations.takeoff_queue.pop_front();
-            } else {
-                break;
-            }
-
-            auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
-            if (!aircraft || aircraft->status == Aircraft::Status::CRASHED) {
-                continue;
-            }
-            aircraft->status = type == RunwayOperationType::TAKEOFF
-                ? Aircraft::Status::TAKING_OFF
-                : Aircraft::Status::LANDING;
-            aircraft->queue_slot = -1;
-            operations.active.push_back({aircraft_id, type, balance_rules().air.runway_operation_ticks});
-        }
-        update_queue_slots(operations);
-        sync_carrier_diagnostics(facility_id, operations);
-    }
 }
 
 void LogisticsManager::add_carrier(EntityId carrier_id, const Carrier& carrier) {
@@ -1015,7 +781,7 @@ void LogisticsManager::add_carrier(EntityId carrier_id, const Carrier& carrier) 
     component_manager_->add_component<RecoveryFacility>(carrier_id, facility);
     component_manager_->add_component(carrier_id, FlightDeckOperations{});
     index_recovery_facility(carrier_id, facility.type);
-    invalidate_facility_caches();
+    air::invalidate_facility_caches(*component_manager_, state_);
 }
 
 void LogisticsManager::add_naval_base(EntityId base_id, Fixed x, Fixed y, Fixed max_recovery_distance) {
@@ -1036,7 +802,7 @@ void LogisticsManager::add_naval_base(EntityId base_id, Fixed x, Fixed y, Fixed 
         component_manager_->add_component<RecoveryFacility>(base_id, naval_facility);
     }
     index_recovery_facility(base_id, RecoveryFacility::Type::NAVAL_BASE);
-    invalidate_facility_caches();
+    air::invalidate_facility_caches(*component_manager_, state_);
 }
 
 void LogisticsManager::add_aircraft(EntityId aircraft_id, Fixed x, Fixed y, Amount fuel) {
@@ -1108,34 +874,6 @@ void LogisticsManager::resupply_naval_vessel(EntityId vessel_id, Amount fuel) {
 void LogisticsManager::batch_safe_return_check(const std::vector<EntityId>& aircraft_ids, const Pathfinding& pathfinding) {
     for (auto aircraft_id : aircraft_ids) {
         is_safe_return(aircraft_id, pathfinding);
-    }
-}
-
-void LogisticsManager::update_all() {
-    if (!component_manager_) {
-        return;
-    }
-    
-    // Update endurance for all aircraft
-    for (const auto entity_id : component_manager_->view<Aircraft>()) {
-        update_aircraft_endurance(entity_id);
-    }
-
-    update_flight_deck_operations();
-    
-    // Update endurance for all naval vessels
-    for (const auto entity_id : component_manager_->view<NavalVessel>()) {
-        update_naval_endurance(entity_id);
-    }
-    
-    // A contact out of sight fades, one tick of its freshness each tick.
-    for (const auto entity_id : component_manager_->view<Intelligence>()) {
-        auto* intel = component_manager_->get_component<Intelligence>(entity_id);
-        if (intel && !intel->currently_observed && intel->fresh_ticks_left > 0) --intel->fresh_ticks_left;
-    }
-    for (auto& [entity_id, intel] : state_.intelligence_memory) {
-        (void)entity_id;
-        if (!intel.currently_observed && intel.fresh_ticks_left > 0) --intel.fresh_ticks_left;
     }
 }
 

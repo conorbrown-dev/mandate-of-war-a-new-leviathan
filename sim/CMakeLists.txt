@@ -105,7 +105,9 @@ set(MOW_SIM_LEGACY_SOURCES
     src/fog_of_war/sight.cpp
     src/simulation/presentation_events.cpp
     src/movement/movement_orders.cpp
+    src/logistics/flight_deck.cpp
     src/logistics/flight_orders.cpp
+    src/logistics/logistics_system.cpp
     src/production/construction_sites.cpp
     src/environment/road_system.cpp
     src/units/unit_roster.cpp

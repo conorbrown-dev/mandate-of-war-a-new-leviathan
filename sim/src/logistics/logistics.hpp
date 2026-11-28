@@ -127,19 +127,12 @@ private:
     LogisticsState& state_;
     ComponentManager* component_manager_ = nullptr;
 
-    void update_flight_deck_operations();
-    void update_recovering_aircraft(EntityId facility_id, FlightDeckOperations& operations);
-    void update_queue_slots(FlightDeckOperations& operations);
-    Airbase* get_flight_deck(EntityId facility_id) const;
     FlightDeckOperations* deck_of(EntityId facility_id) const;
     bool carrier_has_available_recovery_slot(EntityId carrier_id) const;
     bool carrier_has_recovery_reservation(EntityId carrier_id, EntityId aircraft_id) const;
     EntityId find_aircraft_recovery_facility(EntityId aircraft_id, const Aircraft& aircraft);
-    void sync_carrier_diagnostics(EntityId carrier_id, const FlightDeckOperations& operations);
     bool is_aircraft_near_facility(const Aircraft& aircraft, EntityId facility_id) const;
     void index_recovery_facility(EntityId facility_id, RecoveryFacility::Type type);
-    void invalidate_facility_caches();
-    static bool is_in_powered_flight(Aircraft::Status status);
     static bool has_safe_return_reserves(const Aircraft& aircraft, const SafeReturnEstimate& estimate);
     void apply_safe_return_diagnostics(Aircraft& aircraft, const SafeReturnEstimate& estimate) const;
 

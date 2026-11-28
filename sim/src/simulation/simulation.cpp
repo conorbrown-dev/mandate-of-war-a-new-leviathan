@@ -22,6 +22,7 @@
 #include "logistics/aircraft_crash_system.hpp"
 #include "logistics/ferry_flight_system.hpp"
 #include "logistics/grounded_aircraft_system.hpp"
+#include "logistics/logistics_system.hpp"
 #include "logistics/recon_flight_system.hpp"
 #include "logistics/return_leg_system.hpp"
 #include "match/match_record_system.hpp"
@@ -206,7 +207,7 @@ void Simulation::run_system(SystemId id) {
                 fog::player_intelligence_system(logistics_manager_, sight_view(), world_.run.intelligence_observer, world_.run.tick);
             break;
         case SystemId::ReturnLegs: air::return_leg_system({world_.components, world_.entities, logistics_manager_}); break;
-        case SystemId::Logistics: logistics_manager_.update_all(); break;
+        case SystemId::Logistics: air::logistics_system({world_.components, world_.logistics}); break;
         case SystemId::SafeReturnCheck:
             // In the allocator's order, which is the order the lookups fill their caches in.
             for (const EntityId plane : world_.components.view<Aircraft>(world_.entities.get_entities()))
