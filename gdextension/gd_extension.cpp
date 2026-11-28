@@ -376,7 +376,7 @@ protected:
         state["key_site_hold_player_seconds"] = simulation->key_site_hold_ticks(rts::FactionId::ELITE_PRECISION) / 20.0;
         state["key_site_hold_enemy_seconds"] = simulation->key_site_hold_ticks(rts::FactionId::MASS_WARFARE) / 20.0;
         state["key_site_hold_target_seconds"] = simulation->key_site_hold_ticks_required() / 20.0;
-        state["seconds"] = simulation->match_seconds();
+        state["seconds"] = static_cast<float>(simulation->match_ticks()) * 0.05f;
         state["waves"] = simulation->ai_manager().waves_launched();
         return state;
     }
@@ -531,8 +531,11 @@ protected:
         return String::utf8(rts::runtime_simulation()->match_record().to_json().c_str());
     }
 
-    static void record_action(const char* name, std::vector<double> args) {
-        rts::runtime_simulation()->record_external_action(name, std::move(args));
+    static void record_action(const char* name, const std::vector<double>& args) {
+        std::vector<std::optional<rts::Amount>> numbers;
+        numbers.reserve(args.size());
+        for (const double value : args) numbers.push_back(rts::edge::amount_from(value));
+        rts::runtime_simulation()->record_external_action(name, std::move(numbers));
     }
 
     bool fuel_shipment_request(int64_t faction_id, bool by_sea = false) const {

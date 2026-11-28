@@ -597,7 +597,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
         combat_manager_.set_sight_check([this](FactionId faction, EntityId target) { return is_visible_to(faction, target); });
     }
     if (match_player_post_ != INVALID_ENTITY || match_enemy_post_ != INVALID_ENTITY) {
-        match_record_.begin(tick_, command_position_scale_);
+        match_record_.begin(tick_, to_fixed(command_position_scale_));
         match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
         match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
         match_record_.set_info("player_post", std::to_string(match_player_post_));

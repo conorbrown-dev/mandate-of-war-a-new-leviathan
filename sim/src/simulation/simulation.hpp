@@ -367,7 +367,7 @@ public:
     MatchRecord& match_record() { return match_record_; }
     const MatchRecord& match_record() const { return match_record_; }
     // A presentation-layer call that changed the match outside the command queue.
-    void record_external_action(std::string name, std::vector<double> args);
+    void record_external_action(std::string name, std::vector<std::optional<Amount>> args);
     // A hash of everything that decides the match. Two runs that agree on every
     // hash played out the same way.
     uint64_t state_hash() const;
@@ -573,7 +573,7 @@ public:
         const auto index = static_cast<size_t>(faction);
         return index < key_site_hold_ticks_.size() ? key_site_hold_ticks_[index] : 0;
     }
-    Coord match_seconds() const { return (tick_ - match_start_tick_) * 0.05f; }
+    uint32_t match_ticks() const { return tick_ - match_start_tick_; }
 
     const VisionMap& vision_map() const { return vision_map_; }
     const std::vector<std::array<Coord, 2>>& radar_contacts(FactionId faction) const {

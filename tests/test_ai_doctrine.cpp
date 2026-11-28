@@ -497,6 +497,17 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
     verify(data::JsonParser::parse(json).has_value(), "the record is valid JSON");
     std::vector<InputCommand> read;
     verify(MatchRecord::commands_from_json(json, read) && read.size() == record.commands().size(), "the orders read back from the file");
+    // A number that no command can hold is refused, not squeezed in.
+    const auto one_order = [](const std::string& fields) {
+        std::vector<InputCommand> none;
+        return MatchRecord::commands_from_json("{\"format_version\": 1, \"commands\": [[" + fields + "]]}", none);
+    };
+    verify(one_order("5, 1, 2, 7, -32768, 32767, 4294967295"), "the widest numbers a command holds");
+    for (const char* fields : {"-0.5, 1, 2, 7, 0, 0, 0", "4294967296, 1, 2, 7, 0, 0, 0", "5, 256, 2, 7, 0, 0, 0",
+                               "5, 1, 2, 4294967296, 0, 0, 0", "5, 1, 2, 7, 32767.5, 0, 0", "5, 1, 2, 7, 0, -32769, 0",
+                               "5, 1, 2, 7, 0, 0, 4294967296", "5, 1, 2, 7, 0, 0, 1e300"}) {
+        verify(!one_order(fields), "a number out of range is refused");
+    }
     verify(std::equal(read.begin(), read.end(), record.commands().begin(), [](const InputCommand& a, const InputCommand& b) {
         return a.tick_id == b.tick_id && a.entity_id == b.entity_id && a.player_id == b.player_id && a.cmd_type == b.cmd_type &&
                a.target_x == b.target_x && a.target_y == b.target_y && a.extra == b.extra;

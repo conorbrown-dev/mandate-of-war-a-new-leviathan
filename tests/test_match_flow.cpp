@@ -106,7 +106,7 @@ TEST(match_stays_open_while_both_command_posts_stand) {
     MatchFront front;
     front.run(40);
     verify(front.simulation.match_result() == -1, "the match is still playing");
-    verify(front.simulation.match_seconds() > 1.9f && front.simulation.match_seconds() < 2.1f, "match time counts ticks");
+    verify(front.simulation.match_ticks() >= 39 && front.simulation.match_ticks() <= 41, "match time counts ticks");
 }
 
 TEST(destroying_the_enemy_command_post_wins_the_match) {

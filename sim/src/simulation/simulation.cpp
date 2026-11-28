@@ -3283,7 +3283,7 @@ void Simulation::begin_match(EntityId player_post, EntityId enemy_post) {
     if (const auto* owner = component_manager_.get_component<Faction>(player_post)) match_player_faction_ = owner->faction_id;
     if (const auto* owner = component_manager_.get_component<Faction>(enemy_post)) match_enemy_faction_ = owner->faction_id;
     match_start_tick_ = tick_;
-    match_record_.begin(tick_, command_position_scale_);
+    match_record_.begin(tick_, to_fixed(command_position_scale_));
     match_record_.set_info("ai_doctrine", ai_manager_->doctrine().key);
     match_record_.set_info("ai_difficulty", ai_manager_->difficulty().key);
     match_record_.set_info("player_post", std::to_string(player_post));
@@ -3688,7 +3688,7 @@ std::vector<EntityId> Simulation::seen_enemies(FactionId faction) const {
     return seen;
 }
 
-void Simulation::record_external_action(std::string name, std::vector<double> args) {
+void Simulation::record_external_action(std::string name, std::vector<std::optional<Amount>> args) {
     match_record_.add_action(tick_, std::move(name), std::move(args));
 }
 
@@ -3773,18 +3773,18 @@ MatchSample Simulation::sample_factions() const {
         if (data->speed > Fixed::zero() && component_manager_.get_component<Weapon>(entity) &&
             entity != match_player_post_ && entity != match_enemy_post_) {
             ++summary.fighters;
-            summary.army_x += position->x;
-            summary.army_y += position->y;
+            summary.army_x += to_fixed(position->x);
+            summary.army_y += to_fixed(position->y);
         }
     }
     for (size_t index = 0; index < sample.factions.size(); ++index) {
         auto& summary = sample.factions[index];
         if (summary.fighters > 0) {
-            summary.army_x /= static_cast<Coord>(summary.fighters);
-            summary.army_y /= static_cast<Coord>(summary.fighters);
+            summary.army_x /= Fixed::from_int(summary.fighters);
+            summary.army_y /= Fixed::from_int(summary.fighters);
         }
         if (const auto* resources = production_manager_.tactical_resources(production_manager_.faction_storage(static_cast<FactionId>(index)))) {
-            summary.materials = to_coord(resources->materials.current);
+            summary.materials = resources->materials.current;
         }
     }
     return sample;
@@ -3800,7 +3800,7 @@ void Simulation::record_match_tick() {
     if (match_result_ != -1) {
         match_record_.add_hash(tick_, state_hash());
         match_record_.add_sample(sample_factions());
-        match_record_.finish(tick_, match_result_, match_seconds());
+        match_record_.finish(tick_, match_result_, match_ticks());
     }
 }
 

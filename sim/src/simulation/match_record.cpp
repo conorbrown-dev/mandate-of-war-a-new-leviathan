@@ -1,16 +1,20 @@
 #include "simulation/coord.hpp"
 #include "simulation/match_record.hpp"
 
-#include <cinttypes>
-#include <cmath>
-#include <cstdio>
+#include <limits>
 #include <sstream>
 
 #include "data/json_parser.hpp"
+#include "mow/sim/ticks.hpp"
 
 namespace rts {
 
 namespace {
+
+// The last `digits` hexadecimal digits of a number.
+void write_hex(std::ostringstream& out, uint64_t value, int digits) {
+    for (int digit = digits - 1; digit >= 0; --digit) out << "0123456789abcdef"[(value >> (4 * digit)) & 15u];
+}
 
 void write_string(std::ostringstream& out, const std::string& text) {
     out << '"';
@@ -23,9 +27,8 @@ void write_string(std::ostringstream& out, const std::string& text) {
             case '\t': out << "\\t"; break;
             default:
                 if (static_cast<unsigned char>(c) < 0x20) {
-                    char escaped[8];
-                    std::snprintf(escaped, sizeof(escaped), "\\u%04x", static_cast<unsigned char>(c));
-                    out << escaped;
+                    out << "\\u";
+                    write_hex(out, static_cast<unsigned char>(c), 4);
                 } else {
                     out << c;
                 }
@@ -34,28 +37,40 @@ void write_string(std::ostringstream& out, const std::string& text) {
     out << '"';
 }
 
-void write_number(std::ostringstream& out, double value) {
-    if (!std::isfinite(value)) {
-        out << "null";
-        return;
+// A count of millionths as a decimal, in full and without trailing zeros.
+void write_number(std::ostringstream& out, Amount value) {
+    const int64_t raw = value.raw();
+    const uint64_t size = raw < 0 ? 0u - static_cast<uint64_t>(raw) : static_cast<uint64_t>(raw);
+    const auto one = static_cast<uint64_t>(Amount::kOneRaw);
+    if (raw < 0) out << '-';
+    out << size / one;
+    uint64_t rest = size % one;
+    if (rest == 0) return;
+    out << '.';
+    for (uint64_t place = one / 10; rest != 0; place /= 10) {
+        out << static_cast<char>('0' + rest / place);
+        rest %= place;
     }
-    char text[32];
-    std::snprintf(text, sizeof(text), "%.9g", value);
-    out << text;
+}
+// A length, to the nearest millionth.
+void write_number(std::ostringstream& out, Fixed value) {
+    const int64_t whole = value.raw() / Fixed::kOneRaw, part = value.raw() % Fixed::kOneRaw;
+    const int64_t half = part < 0 ? -Fixed::kOneRaw / 2 : Fixed::kOneRaw / 2;
+    write_number(out, Amount::from_raw(whole * Amount::kOneRaw + (part * Amount::kOneRaw + half) / Fixed::kOneRaw));
 }
 
 } // namespace
 
 void MatchRecord::clear() { *this = MatchRecord{}; }
 
-void MatchRecord::begin(uint32_t tick, Coord command_position_scale) {
+void MatchRecord::begin(uint32_t tick, Fixed command_position_scale) {
     clear();
     started_ = recording_ = true;
     start_tick_ = end_tick_ = tick;
     command_position_scale_ = command_position_scale;
 }
 
-void MatchRecord::add_action(uint32_t tick, std::string name, std::vector<double> args) {
+void MatchRecord::add_action(uint32_t tick, std::string name, std::vector<std::optional<Amount>> args) {
     if (recording_) actions_.push_back({tick, std::move(name), std::move(args)});
 }
 
@@ -63,12 +78,12 @@ void MatchRecord::note_first_contact(size_t faction, uint32_t tick) {
     if (recording_ && faction < first_contact_.size() && !first_contact_[faction]) first_contact_[faction] = tick;
 }
 
-void MatchRecord::finish(uint32_t tick, int result, Coord seconds) {
+void MatchRecord::finish(uint32_t tick, int result, uint32_t match_ticks) {
     if (!recording_) return;
     recording_ = false;
     end_tick_ = tick;
     result_ = result;
-    seconds_ = seconds;
+    match_ticks_ = match_ticks;
 }
 
 std::string MatchRecord::to_json() const {
@@ -87,7 +102,8 @@ std::string MatchRecord::to_json() const {
     out << ",\n  \"start_tick\": " << start_tick_ << ",\n  \"end_tick\": " << end_tick_;
     out << ",\n  \"finished\": " << (started_ && !recording_ ? "true" : "false");
     out << ",\n  \"result\": " << result_ << ",\n  \"match_seconds\": ";
-    write_number(out, recording_ ? 0.0 : seconds_);
+    write_number(out, Amount::from_raw((recording_ ? int64_t{0} : int64_t{match_ticks_}) *
+                                       (Amount::kOneRaw / static_cast<int64_t>(mow::sim::kTicksPerSecond))));
     out << ",\n  \"first_contact_tick\": [";
     for (size_t faction = 0; faction < first_contact_.size(); ++faction) {
         if (faction) out << ", ";
@@ -113,16 +129,17 @@ std::string MatchRecord::to_json() const {
         out << ", \"args\": [";
         for (size_t arg = 0; arg < action.args.size(); ++arg) {
             if (arg) out << ", ";
-            write_number(out, action.args[arg]);
+            if (action.args[arg]) write_number(out, *action.args[arg]);
+            else out << "null";
         }
         out << "]}";
     }
     out << (actions_.empty() ? "]" : "\n  ]");
     out << ",\n  \"state_hashes\": [";
     for (size_t index = 0; index < hashes_.size(); ++index) {
-        char hash[24];
-        std::snprintf(hash, sizeof(hash), "%016" PRIx64, hashes_[index].second);
-        out << (index ? ", " : "") << "[" << hashes_[index].first << ", \"" << hash << "\"]";
+        out << (index ? ", " : "") << "[" << hashes_[index].first << ", \"";
+        write_hex(out, hashes_[index].second, 16);
+        out << "\"]";
     }
     out << "]";
     out << ",\n  \"sample_fields\": [\"units\", \"fighters\", \"materials\", \"army_x\", \"army_y\"]";
@@ -153,19 +170,25 @@ bool MatchRecord::commands_from_json(const std::string& json, std::vector<InputC
     if (!parsed || parsed->type() != data::JsonValue::Type::Object) return false;
     const auto version = parsed->get("format_version");
     const auto list = parsed->get("commands");
-    if (!version || version->type() != data::JsonValue::Type::Number || version->as_number() != kFormatVersion ||
+    if (!version || version->type() != data::JsonValue::Type::Number || amount_from_data(version->as_number()) != Amount::from_int(kFormatVersion) ||
         !list || list->type() != data::JsonValue::Type::Array) return false;
     std::vector<InputCommand> read;
     for (const auto& entry : list->as_array()) {
         if (entry.type() != data::JsonValue::Type::Array || entry.array_size() != 7) return false;
-        double fields[7];
+        // The least and most each field may be; a number outside would not fit the command.
+        constexpr int64_t kMost32 = std::numeric_limits<uint32_t>::max();
+        constexpr int64_t kLeast[7] = {0, 0, 0, 0, -32768, -32768, 0};
+        constexpr int64_t kMost[7] = {kMost32, 255, 255, kMost32, 32767, 32767, kMost32};
+        int64_t fields[7];
         for (size_t field = 0; field < 7; ++field) {
             const auto& value = entry.as_array()[field];
-            if (value.type() != data::JsonValue::Type::Number || !std::isfinite(value.as_number())) return false;
-            fields[field] = value.as_number();
+            if (value.type() != data::JsonValue::Type::Number) return false;
+            const auto written = value.as_number();
+            if (!(written - written == 0)) return false;   // not a finite number
+            const Amount number = amount_from_data(written);
+            if (number < Amount::from_int(kLeast[field]) || number > Amount::from_int(kMost[field])) return false;
+            fields[field] = number.raw() / Amount::kOneRaw;   // toward zero
         }
-        if (fields[0] < 0 || fields[1] < 0 || fields[1] > 255 || fields[2] < 0 || fields[2] > 255 || fields[3] < 0 ||
-            fields[4] < -32768 || fields[4] > 32767 || fields[5] < -32768 || fields[5] > 32767 || fields[6] < 0) return false;
         InputCommand command{};
         command.tick_id = static_cast<uint32_t>(fields[0]);
         command.player_id = static_cast<uint8_t>(fields[1]);

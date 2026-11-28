@@ -18,9 +18,9 @@ namespace rts {
 struct FactionSummary {
     int units = 0;
     int fighters = 0;
-    Coord materials = 0.0f;
-    Coord army_x = 0.0f;
-    Coord army_y = 0.0f;
+    Amount materials;
+    Fixed army_x;   // the centre of the fighting units; zero with none
+    Fixed army_y;
 };
 
 struct MatchSample {
@@ -34,7 +34,8 @@ struct MatchSample {
 struct RecordedAction {
     uint32_t tick = 0;
     std::string name;
-    std::vector<double> args;
+    // The host's numbers; nothing where it gave something that is not one (written as null).
+    std::vector<std::optional<Amount>> args;
 };
 
 // Everything needed to study a match and, with the same setup, to play it back:
@@ -47,17 +48,18 @@ public:
     static constexpr uint32_t kSampleEveryTicks = 200;
 
     void clear();
-    void begin(uint32_t tick, Coord command_position_scale);
+    void begin(uint32_t tick, Fixed command_position_scale);
     bool recording() const { return recording_; }
     bool started() const { return started_; }
 
     void set_info(const std::string& key, const std::string& value) { info_[key] = value; }
     void add_command(const InputCommand& command) { if (recording_) commands_.push_back(command); }
-    void add_action(uint32_t tick, std::string name, std::vector<double> args);
+    void add_action(uint32_t tick, std::string name, std::vector<std::optional<Amount>> args);
     void add_hash(uint32_t tick, uint64_t hash) { hashes_.emplace_back(tick, hash); }
     void add_sample(const MatchSample& sample) { samples_.push_back(sample); }
     void note_first_contact(size_t faction, uint32_t tick);
-    void finish(uint32_t tick, int result, Coord seconds);
+    // match_ticks is how long the match ran, which is longer than the record if it was loaded.
+    void finish(uint32_t tick, int result, uint32_t match_ticks);
 
     const std::vector<InputCommand>& commands() const { return commands_; }
     const std::vector<RecordedAction>& actions() const { return actions_; }
@@ -80,8 +82,8 @@ private:
     uint32_t start_tick_ = 0;
     uint32_t end_tick_ = 0;
     int result_ = -1;
-    Coord seconds_ = 0.0f;
-    Coord command_position_scale_ = 100.0f;
+    uint32_t match_ticks_ = 0;
+    Fixed command_position_scale_ = Fixed::from_int(100);
     std::map<std::string, std::string> info_;
     std::vector<InputCommand> commands_;
     std::vector<RecordedAction> actions_;
