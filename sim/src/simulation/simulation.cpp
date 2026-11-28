@@ -2254,7 +2254,7 @@ void Simulation::prediction_phase() {
                     const bool reverse = !steering->can_pivot_turn && max_reverse > zero &&
                         forward_error >= steering->reverse_preference_threshold;
                     const motion::Angle desired = reverse ? forward + motion::Angle::half() : forward;
-                    steering->desired_heading = legacy::held_angle(desired);
+                    steering->desired_heading = desired;
                     const motion::Angle error = desired - heading;
                     const Fixed heading_error = motion::radians_of(error);
                     Fixed current_speed = steering->current_speed;
@@ -2321,7 +2321,7 @@ void Simulation::prediction_phase() {
                     const motion::Angle turned = mow::sim::abs(heading_error) <= turn_step
                         ? desired
                         : heading + motion::angle_of(heading_error < zero ? -turn_step : turn_step);
-                    steering->heading = legacy::held_angle(turned);
+                    steering->heading = turned;
                     steering->current_speed = current_speed;
                     vel->x = mow::sim::sin(turned) * current_speed;
                     vel->y = mow::sim::cos(turned) * current_speed;
@@ -2375,14 +2375,13 @@ void Simulation::prediction_phase() {
                 created.cx = legacy::held(pos->x - hy * radius);
                 created.cy = legacy::held(pos->y + hx * radius);
                 // The orbit's own angle is the mathematical one, from +x toward +y.
-                created.angle = legacy::held_angle(mow::sim::atan2(pos->y - created.cy,
-                                                           pos->x - created.cx));
+                created.angle = mow::sim::atan2(pos->y - created.cy, pos->x - created.cx);
                 orbit = orders_.air_orbits.emplace(entity_id, created).first;
             }
             auto& circle = orbit->second;
             const Fixed radius = circle.radius;
             const motion::Angle angle = circle.angle + motion::orbit_step(speed, radius);
-            circle.angle = legacy::held_angle(angle);
+            circle.angle = angle;
             // The velocity that carries the plane to its next point on the circle in one tick.
             const Fixed per_second = Fixed::from_int(static_cast<int64_t>(mow::sim::kTicksPerSecond));
             vel->x = (circle.cx + mow::sim::cos(angle) * radius - pos->x) * per_second;
@@ -4405,7 +4404,7 @@ mow::sim::Angle Simulation::get_unit_heading(EntityId entity) const {
     constexpr Fixed kStill = Fixed::from_raw(6);
     if (const auto* velocity = component_manager_.get_component<Velocity>(entity);
         velocity && (mow::sim::abs(velocity->x) > kStill || mow::sim::abs(velocity->y) > kStill)) {
-        return legacy::held_angle(mow::sim::atan2(velocity->x, velocity->y));
+        return mow::sim::atan2(velocity->x, velocity->y);
     }
     return mow::sim::Angle::zero();
 }
