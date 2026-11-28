@@ -375,6 +375,16 @@ target_include_directories(rts_legacy_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME legacy_golden COMMAND rts_legacy_golden)
 set_tests_properties(legacy_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} SKIP_RETURN_CODE 77)
 
+# The cross-platform golden (migration S27): scripted, seeded matches driven by commands, whose
+# full-state hashes must be the same on every compiler, optimisation level and system. One
+# checked-in file, tests/golden/scripted_match.hashes; it is written only by --record.
+add_executable(mow_scripted_golden tests/scripted_golden.cpp)
+target_link_libraries(mow_scripted_golden rts_content rts_simulation)
+target_include_directories(mow_scripted_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME scripted_golden COMMAND mow_scripted_golden)
+set_tests_properties(scripted_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800
+    PASS_REGULAR_EXPRESSION "scripted_golden: MATCH")
+
 # The headless runner (migration S13): runs the simulation with no Godot, and saves, loads,
 # records and replays. Lands in build/tools/ (and build/tools/<config>/ with a multi-config generator).
 add_executable(mow_runner tools/mow_runner.cpp)
@@ -401,6 +411,11 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_bridge_methods.py --self-test)
     add_test(NAME layout_dump_prints_a_layout
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_layout_dump.py $<TARGET_FILE:rts_layout_dump> ${CMAKE_SOURCE_DIR})
+    # The cross-platform golden's comparison fails on a damaged copy, names the match and tick,
+    # and never rewrites what it compares against.
+    add_test(NAME scripted_golden_detects_a_change
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_scripted_golden.py $<TARGET_FILE:mow_scripted_golden> ${CMAKE_SOURCE_DIR})
+    set_tests_properties(scripted_golden_detects_a_change PROPERTIES TIMEOUT 1800)
     # mow_runner end to end: deterministic, save and load, record and replay, bad input refused.
     add_test(NAME runner_end_to_end
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_runner.py $<TARGET_FILE:mow_runner> ${CMAKE_SOURCE_DIR})

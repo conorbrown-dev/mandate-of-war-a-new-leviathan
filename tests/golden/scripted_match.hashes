@@ -1,0 +1,490 @@
+# Cross-platform golden: Simulation::full_state_hash() through scripted, seeded Broken Strait matches.
+# One file for every compiler and system. Written by mow_scripted_golden --record; do not edit by hand.
+# A new recording is committed together with the rule or data change that caused it.
+format 1
+content-hash 3b8211fbc5cd2ddf413e39906856b2ab62bf64eb283ced59ba3a30d724952c54
+scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=661f9cd091a989cc192b7a71fd6132f88fc984e3c1a823b34d6a63e7417e4adc
+  0 509d6cf9b890166a
+  50 e8b6ab1d2afa3c76
+  100 dfbc89bb8127bba4
+  150 0e839be0765a9d5d
+  200 37a9770e94997c73
+  250 15dff661dcef1d7c
+  300 9c364536ca013d56
+  350 19a3d09b882ae5f7
+  400 fa8c997223c20316
+  450 3df29690402da2c1
+  500 25d8f06aeef375fa
+  550 5cd98a1b9aef9f7e
+  600 580315b8069e5513
+  650 cfae3b031e955710
+  700 c9e9cfaa7c0e0e52
+  750 c43c9ed18142291c
+  800 40aca2730a7b434c
+  850 3a2b6ad1df425ce7
+  900 7e912fe86cb8cfe2
+  950 0e6a628228cca727
+  1000 0963f0ff7c482c76
+  1050 bc1fe0369823843c
+  1100 a01fda31637a3427
+  1150 19c3d256c9a31048
+  1200 c3631eb021be6744
+  1250 99f1654adb3ecdc8
+  1300 55360f261ee64d9f
+  1350 e420f773a4346b8f
+  1400 09021f3943e82fd6
+  1450 4759dd91b0acfe80
+  1500 66465fc15abbebe9
+  1550 22ee31e9e738fc9e
+  1600 5c82d31afd7fb32d
+  1650 45257bf11d6f15c8
+  1700 2c1ccd8bcb75cf4b
+  1750 ab03da10162fb05f
+  1800 cb84e0587a30b0f1
+  final tick=1800 entities=23 result=-1 commands=178 hash=cb84e0587a30b0f1
+  count air.became_airborne 1
+  count combat.events 135
+  count combat.units_gone 20
+  count command.attack.side0 45
+  count command.defend.side1 9
+  count command.move.side0 55
+  count command.move.side1 51
+  count command.patrol.side0 9
+  count command.stop.side0 9
+  count ground.unit_ticks_under_way 33535
+  count script.orders_refused 2
+  count script.orders_taken 17
+scenario control_points ticks=1800 every=50 seed=12 km=40 content=37b46a9b31fbe72834705967fe5c5f70c7a215d9d3614a108b00d5cf50008875
+  0 8a5be80a05ef2ad2
+  50 248aa6d031a8a56e
+  100 1305169702f87116
+  150 c7232ca2396f36ea
+  200 31d36262e3bde163
+  250 8212a18440cf50a2
+  300 c3daa181be7905be
+  350 edc5fda041bffb06
+  400 922ef3624ef23739
+  450 970c47bf2dbacac4
+  500 462d0e52695ed928
+  550 f3dc7628fac7d3d5
+  600 0d3bb1211beba621
+  650 f15c611075232d6b
+  700 f337e88937a75c12
+  750 51f542b8779f28d4
+  800 9d3613adf10c1ec1
+  850 cd32a46fe49d1062
+  900 e1a29bf407dec2d2
+  950 b97512e234325f8c
+  1000 8851cf4d03762f97
+  1050 7401cc956f72623f
+  1100 f5a501db9724e437
+  1150 faced32fe6cea6e4
+  1200 523ad35e72a3953f
+  1250 8e4e2d7ddeb64e3e
+  1300 38bdf95edca758c9
+  1350 b0c77f0b3f6eb138
+  1400 59c23aa75825911a
+  1450 a3f4fb279a941d7d
+  1500 b9885f0b3d7c08c2
+  1550 964b4cb8c7fcb57c
+  1600 5ddf0a5bae4409cc
+  1650 191ad071807d6718
+  1700 c4b25aa52846f63d
+  1750 2b8041f4b0eab0bd
+  1800 565b9998ace3f891
+  final tick=1800 entities=12 result=-1 commands=7 hash=565b9998ace3f891
+  count combat.events 3
+  count combat.units_gone 1
+  count command.move.side0 6
+  count command.move.side1 1
+  count control_point.changed_state 6
+  count ground.unit_ticks_under_way 2397
+  count script.orders_taken 7
+scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=f5a5946aad5e17d14f48e79a5ea9cb0dfaeeaa1878ba5fbeaaf50cbbb3410c2d
+  0 3fc4b44159619210
+  100 08c2b15b8d42815f
+  200 53a20c32839642e9
+  300 85b38151e6f5f94f
+  400 b6ac5811e8e6f28c
+  500 96f084a9ee4bac02
+  600 1c548e209703c124
+  700 2b236b7c66b88446
+  800 790337f87449ed8e
+  900 f96aeff8f20cb846
+  1000 6ebc3a24583c5c01
+  1100 a69babb599b0f55b
+  1200 2de760daf48f0422
+  1300 118d2ab15c7eb753
+  1400 9cf948f641b74fc8
+  1500 c3a0ed1bce59dbaa
+  1600 94306ddd20c14d60
+  1700 788986dcf1ab50f8
+  1800 fa61008c52d1b209
+  1900 395fb904b5b38fb3
+  2000 c394987b7b2de3ee
+  2100 4c5f4851980de418
+  2200 b985f839a0a6d026
+  2300 76cfa25f40ebfee2
+  2400 06214926a7da2c6c
+  2500 4d80ecb5b932e2d6
+  2600 1f2185cfa5f5ae46
+  2700 80678c0d484335a3
+  2800 d345c84c183f9591
+  2900 e8a2091518ae8b5e
+  3000 524223f09e3377b4
+  3100 d8b8e6053d119fb4
+  3200 3de06e0272bcf943
+  3300 314881cd7b39aa5d
+  3400 e93682faed770773
+  3500 d7692636f1ba8edc
+  3600 8d45419884e99282
+  3700 43fea4477a531f3e
+  3800 cc1c88b970be7c4d
+  3900 69157a0a94a6a5e1
+  4000 7af77021435e1408
+  4100 5793e7042f3ab072
+  4200 c89b82dac730467c
+  4300 0a65329cdad132b7
+  4400 7d0e41f744a20799
+  4500 79042dc0fcc4d60f
+  4600 4fba482d11a14729
+  4700 e6223b43396d7938
+  4800 172b7312656838e7
+  4900 74dd68deda438b4a
+  5000 a1de3680c9dd3341
+  5100 aa49b226409181ef
+  5200 93b44920e567a70e
+  5300 c3801c2eb42e01cc
+  5400 bf7e556fec6b1755
+  5500 62b8491dfaa4edb1
+  5600 66054bc43888d9c1
+  5700 e7d826002990169b
+  5800 19f76cf2d78bcf2c
+  5900 1292c2c4c80b7891
+  6000 83e75c28aaa89721
+  6100 83512623ba174949
+  6200 aab01408b326f075
+  6300 95692cae1abb56f8
+  6400 b3624094ab1a3653
+  6500 2855a9db2736bb73
+  6600 beb7d68587163578
+  6700 65cab75cd0d5ca61
+  6800 9eea84bbd538e2d1
+  6900 4a3f5e63de9f07ca
+  7000 58f5ec76869fde7a
+  7100 749cdf8fd32b0564
+  7200 db8782ec9aae69c9
+  7300 51b7104e314ec72d
+  7400 cf3a991d99a41b9c
+  7500 2c65a2778b638748
+  7600 d4b05fa008384f5f
+  7700 e51acc05a25de11c
+  7800 cb9d4920bdc6314c
+  7900 9ad86c1a368b63f1
+  8000 5ff096c45946c8fa
+  8100 29c594dc4f110abc
+  8200 e491977a4a1c8bd8
+  8300 fde57d89395ec73c
+  8400 1ec2e759268e1f72
+  8500 070383b2680122c8
+  8600 4ee98115be2a8db3
+  8700 80a613a049b31fd0
+  8800 a09f4d8d6b4dc986
+  8900 dbeddcdbaf6e770d
+  9000 45149e936011f620
+  final tick=9000 entities=24 result=-1 commands=46 hash=45149e936011f620
+  count air.became_airborne 1
+  count air.ferry_landed 1
+  count air.landed 1
+  count air.sortie_home 2
+  count combat.units_gone 5
+  count command.build.side0 8
+  count command.destroy_site.side0 1
+  count command.engineer_build.side0 1
+  count command.harvest.side0 7
+  count command.install.side0 3
+  count command.move.side0 12
+  count command.queue_road.side0 1
+  count command.queue_unit.side0 5
+  count command.request_reinforcement.side0 1
+  count command.return.side0 6
+  count command.select_zone.side0 1
+  count construction.airfield_working 1
+  count construction.forward_base_working 1
+  count delivery.ended.air 1
+  count delivery.ended.rail 1
+  count delivery.ended.road 1
+  count delivery.ended.sea 2
+  count delivery.ended.warship 1
+  count delivery.ordered.air 1
+  count delivery.ordered.rail 1
+  count delivery.ordered.road 1
+  count delivery.ordered.sea 2
+  count delivery.ordered.warship 1
+  count economy.material_site_changed_hands 1
+  count engineer.build_placed 1
+  count fuel.depot_changed_hands 1
+  count fuel.shipment_ended.air 1
+  count fuel.shipment_ended.sea 1
+  count fuel.shipment_sent.air 1
+  count fuel.shipment_sent.sea 1
+  count ground.unit_ticks_under_way 3829
+  count naval.vessel_ticks_under_way 10761
+  count port.changed_hands 1
+  count power.line_changed_hands 1
+  count power.line_cut 2
+  count power.line_repaired 1
+  count power.station_changed_hands 1
+  count recon.flight 2
+  count reinforcement.arrived 1
+  count reinforcement.requested 1
+  count road.completed 1
+  count script.orders_taken 46
+scenario ai_against_idle_turtle ticks=6000 every=100 seed=14 km=40 content=3d74c07954823b4981d41d635a8b2741a683fd8b8c4b9c30958e129b9f67533c
+  0 6d25910490009a39
+  100 49039c085512c013
+  200 a25352eab5364fbb
+  300 cbe212b669c38e8d
+  400 ff433c5323c26f99
+  500 eff31609320f06b9
+  600 b1b1075ab9f26885
+  700 17f7f22d7923ff4e
+  800 759980011b0e79b2
+  900 e64f9e6c3413c2d6
+  1000 8e00f758e3ee079e
+  1100 19e07931404eddae
+  1200 980bd64e4ccdd875
+  1300 46a6f51fafc9513a
+  1400 f300a184e0b8e825
+  1500 715cd0a645a84e87
+  1600 4a40a13af73454f2
+  1700 b02bab7559e489ca
+  1800 e28557bb39d78cab
+  1900 e5417f31c39cdd2a
+  2000 d1354b52a55cc9aa
+  2100 988d48a2c952cf39
+  2200 6aac6ab986420ab6
+  2300 f5cd3bdb3e813b93
+  2400 ba8abf094b0e0812
+  2500 34c2c682e15311e3
+  2600 8957c53d1c5bd891
+  2700 e943881dd1217e7f
+  2800 017c2036b52f87ee
+  2900 68f4bf874e721715
+  3000 336765fc0cd0efd6
+  3100 d73e14bf341cb6b6
+  3200 dad87e63a58badf2
+  3300 e6e43f8a752254a0
+  3400 be5bfdca391afb85
+  3500 bee0cfcc12cdfa36
+  3600 c57fe386cfcf5a6b
+  3700 67a8fbf76fbb1aa3
+  3800 bce09ed07346ef66
+  3900 7198ee5c2acc39a6
+  4000 59a6e2c2aaf78d71
+  4100 a952e6a8d7f2a3b0
+  4200 6efeaca2d99d829c
+  4300 b63e817d1aac5226
+  4400 64c46cb2d44cb2ad
+  4500 c1dd94ce610b0ec3
+  4600 3d1f78ec1056269b
+  4700 fab459ac6dd6331a
+  4800 19aabacb6b2a96f4
+  4900 74a1e7f323b0a506
+  5000 d43f12fe10fa8251
+  5100 331c0f19713f3eef
+  5200 5ec5f058f1b0ba46
+  5300 008f43774f64afe4
+  5400 b18327a50cef6bbf
+  5500 59796069a2f82f78
+  5600 fa9ed50a0237d9f7
+  5700 a91acb966838f268
+  5800 819a1e5f1b3209bb
+  5900 d0a3af388e8b6b52
+  6000 fb1f51b77781f767
+  final tick=6000 entities=71 result=-1 commands=696 hash=fb1f51b77781f767
+  count command.build.side1 77
+  count command.harvest.side1 599
+  count command.move.side1 20
+  count construction.airfield_working 1
+  count delivery.ended.air 60
+  count delivery.ordered.air 65
+  count delivery.ordered.sea 9
+  count ground.unit_ticks_under_way 22630
+  count naval.vessel_ticks_under_way 13977
+  count recon.flight 2
+scenario ai_against_ai_balanced_swarm ticks=24000 every=200 seed=1 km=40 content=1fb3ccae47051bd7b8cbf9ce9ca72f0af71f8640f34a9caa27cd3f0a0d589eb7
+  0 cecb0a21085efd06
+  200 c51b48c59fd1451c
+  400 43ed6353f0d1a88d
+  600 c1a4257f2cdbecd5
+  800 b8e54baafa8739d9
+  1000 365af7ae0bdf319f
+  1200 1932659238915677
+  1400 a972878c23885537
+  1600 55397d264638ccca
+  1800 544579c3597f0aaf
+  2000 95d509db03391c73
+  2200 9424b61f7d1f4208
+  2400 6c07149c240cd969
+  2600 a1adf58927f2422d
+  2800 e730d8429145f541
+  3000 16f15d0b6c772bcf
+  3200 f5c1cea125633077
+  3400 efe5244fe0b0135d
+  3600 8636f919193c1807
+  3800 4f087eb77d78e2b0
+  4000 4732b4b03ce98176
+  4200 e9506c4901519526
+  4400 300dea63523058e7
+  4600 c3f254cf6425d69d
+  4800 c4c6d320aa0ee297
+  5000 2c2cc4272a47d486
+  5200 e3de0d8b16f6e9ca
+  5400 5bac6d206f6ecdfc
+  5600 4edb69df6914ed39
+  5800 7cda2e3b3760a724
+  6000 978a92bcc33be35e
+  6200 48ca6c3b5a657443
+  6400 91aea423f9f66167
+  6600 54a73037f5c5e18d
+  6800 baec0908731210eb
+  7000 a57baeb917d7e7d0
+  7200 90c86033ddd5894e
+  7400 c637cdcfe4438f9c
+  7600 4148109f7faa9d03
+  7800 c0b917c6c99a189c
+  8000 0c70c6ddec9c72e2
+  8200 8f5191e69d0d31a9
+  8400 cff49d78fa76528a
+  8600 a643a6fb9cfa337b
+  8800 d5a1a4e4a47a5945
+  9000 c9f9a6345fcca9aa
+  9200 fb28266025a06fd0
+  9400 0535a4f175c831a2
+  9600 efb3710cd3e11f18
+  9800 b27dd5a0be9e9aa7
+  10000 92e6910d2947f160
+  10200 a7ae85b4eb6d7d8e
+  10400 d05d144b8aba7538
+  10600 10b0946fc5b7d891
+  10800 be33ec113eef905f
+  11000 a1e00a18373e906c
+  11200 89d324370e0eb0ee
+  11400 62ce9e9b9f5adfaf
+  11600 02f3741a84f8e597
+  11800 f0e0bb8d30a8fd3f
+  12000 b5ab01bd89dd33c0
+  12200 e6a283fb403cd65c
+  12400 0578d3b9a65b1d43
+  12600 a6a750e946cc90ab
+  12800 8415373528feede4
+  final tick=12953 entities=85 result=1 commands=23723 hash=ba964695e77c0bb9
+  count combat.events 216
+  count combat.units_gone 16
+  count command.attack.side1 84
+  count command.build.side0 14
+  count command.build.side1 89
+  count command.harvest.side0 647
+  count command.harvest.side1 647
+  count command.move.side0 3290
+  count command.move.side1 18848
+  count command.stop.side0 20
+  count command.stop.side1 84
+  count construction.airfield_working 2
+  count delivery.ended.air 45
+  count delivery.ended.paradrop 2
+  count delivery.ended.sea 24
+  count delivery.ordered.air 45
+  count delivery.ordered.paradrop 2
+  count delivery.ordered.sea 48
+  count ground.unit_ticks_under_way 537931
+  count match.decided 1
+  count naval.vessel_ticks_under_way 71237
+  count port.changed_hands 1
+  count recon.flight 2
+scenario ai_against_ai_tech_turtle ticks=12000 every=200 seed=2024 km=40 content=4a1aad9b4e1c3f02826d842f12d1d7cf063c5eb90af79a251eaef6aec63d62ba
+  0 243c588b93fc8ba0
+  200 43423b5532bdb46f
+  400 6f375ae8f0255aab
+  600 213eca6637c00765
+  800 5b83b279441b51a2
+  1000 63fec28dca5246b9
+  1200 6bbb14852d13a2a1
+  1400 9867efb1354784d3
+  1600 e298b3ec7949cd3b
+  1800 fc2492e3ca7726b0
+  2000 15ddca1d8f166580
+  2200 51000715a4573175
+  2400 43d3ac9a4dcd2154
+  2600 13b45ccdfd063f92
+  2800 b8e44db1790c011f
+  3000 731b89b81075d7b6
+  3200 be78c5b16d3143cd
+  3400 b32805f822f2082c
+  3600 05313cf159b36707
+  3800 332d0c06a2da5a6c
+  4000 af26656adec2c509
+  4200 f76f2a966a3c6df9
+  4400 79040e1fbc5da6ce
+  4600 301e9c530121644f
+  4800 8ae4be3fe591cb71
+  5000 dd2c72c8d7e8c466
+  5200 1e22234327a6ccc9
+  5400 ed31cf0d32e354fd
+  5600 e26d8d404df53594
+  5800 83254032aef80445
+  6000 a946e14290596e59
+  6200 c595dd4ad04593d5
+  6400 f7e3e290aa442087
+  6600 e9f77ae39f399fd7
+  6800 e5a38ad30d96a13c
+  7000 116900719fafc8d4
+  7200 5669ddd9a39f62b0
+  7400 9022d0f0c86d3c79
+  7600 f611c6257511e71a
+  7800 acd5c32ea30cde8d
+  8000 306d90075c29c516
+  8200 47291d5e40198411
+  8400 f0ee61c661e191b5
+  8600 0d491dec034eefbf
+  8800 2883aa033dbee50c
+  9000 8dc65121135f8ac1
+  9200 7216ae3bea31905d
+  9400 70310a6adad3ae72
+  9600 d69db31e86a60a17
+  9800 ae69d1d9aa37d501
+  10000 c47b6a6c6cb6fdc8
+  10200 22342db94f48cd62
+  10400 342ed6d3e8a6b97f
+  10600 a449d0b7b133c418
+  10800 68ffc16b0f4a4595
+  11000 ed3ac23a1498251a
+  11200 c12cbcd1d94b3175
+  11400 db5170bdd2c00b56
+  11600 f9d50b4cc6f91ac3
+  11800 b84b7898d86dafda
+  12000 f220fabd59021ebd
+  final tick=12000 entities=124 result=-1 commands=55830 hash=f220fabd59021ebd
+  count combat.events 133
+  count combat.units_gone 22
+  count command.attack.side0 62
+  count command.attack.side1 28
+  count command.build.side0 10
+  count command.build.side1 133
+  count command.harvest.side0 1199
+  count command.harvest.side1 1199
+  count command.move.side0 1504
+  count command.move.side1 51587
+  count command.stop.side0 78
+  count command.stop.side1 30
+  count construction.airfield_working 2
+  count delivery.ended.air 74
+  count delivery.ended.paradrop 4
+  count delivery.ended.sea 2
+  count delivery.ordered.air 79
+  count delivery.ordered.paradrop 5
+  count delivery.ordered.sea 2
+  count ground.unit_ticks_under_way 628710
+  count naval.vessel_ticks_under_way 5383
+  count recon.flight 5
