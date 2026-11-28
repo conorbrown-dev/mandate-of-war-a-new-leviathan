@@ -2,8 +2,6 @@ extends Node3D
 
 const DEFAULT_UNIT_COUNT := 1000
 const DEFAULT_SKIRMISH_PATH := "res://scenarios/commander_start_skirmish.json"
-const SKIRMISH_PRESENTATION_STARTING_MATERIALS := 5000.0
-const SKIRMISH_PRESENTATION_STARTING_FUEL := 5000.0
 const UNIT_SPACING := 3.0
 const UNIT_BASE_COLOR := Color(0.12, 0.62, 1.0, 1.0)
 const UNIT_SELECTED_COLOR := Color(1.0, 0.72, 0.08, 1.0)
