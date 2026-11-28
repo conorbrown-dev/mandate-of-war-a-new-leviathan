@@ -123,6 +123,10 @@ set(MOW_SIM_LEGACY_SOURCES
     src/environment/port_control_system.cpp
     src/environment/port_repair_system.cpp
     src/environment/port_facility_system.cpp
+    src/transport/transport_rules.cpp
+    src/transport/carrier_launch.cpp
+    src/transport/delivery_orders.cpp
+    src/transport/delivery_system.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})

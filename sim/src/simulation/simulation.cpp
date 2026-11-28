@@ -75,6 +75,17 @@ environment::PowerCommandWorld Simulation::power_command_world() {
     return {power_order_view(), movement_world(), fuel_, sites_, power_work_};
 }
 
+transport::TransportView Simulation::transport_view() const {
+    return {transport_, production_manager_, roster_, map_view(), territorial_control_, port_network_, sight_view()};
+}
+transport::TransportOrderWorld Simulation::transport_order_world() {
+    return {transport_, production_manager_, transport_view(), tick_};
+}
+transport::LaunchWorld Simulation::launch_world() { return {spawn_world(), movement_world()}; }
+transport::DeliverySystemWorld Simulation::delivery_system_world() {
+    return {transport_, launch_world(), removal_world(), transport_view(), tick_};
+}
+
 Simulation::Simulation() {
     combat_manager_.set_event_sink([this](CombatEventKind kind, EntityId entity, Fixed vx, Fixed vy) {
         presentation::record_combat_event(combat_event_world(), kind, entity, vx, vy);
@@ -450,186 +461,6 @@ void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType uni
     if (faction) order_unit(faction->faction_id, unit_type, x, y);
 }
 
-bool Simulation::order_unit(FactionId faction, UnitType type, Fixed x, Fixed y) {
-    if (needs_delivery(type)) return order_delivery(faction, type);
-    const EntityId line = production_manager_.faction_line(faction);
-    return line != INVALID_ENTITY && production_manager_.queue_unit(line, faction, type, x, y);
-}
-
-bool Simulation::needs_delivery(UnitType type) const {
-    if (!transport_.by_transport) return false;
-    const auto proto = get_unit_prototypes().find(type);
-    return proto != get_unit_prototypes().end() && !proto->second.is_aircraft && !proto->second.is_naval;
-}
-
-int Simulation::inbound_count(FactionId faction) const {
-    int count = 0;
-    for (const auto& force : transport_.inbound) count += force.faction == faction ? 1 : 0;
-    return count;
-}
-
-int Simulation::inbound_unit_count(FactionId faction) const {
-    int count = 0;
-    for (const auto& force : transport_.inbound) count += force.faction == faction ? force.count : 0;
-    return count;
-}
-
-bool Simulation::set_landing_zone(FactionId faction, Fixed x, Fixed y) {
-    const auto index = static_cast<size_t>(faction);
-    if (index >= FACTION_COUNT ||
-        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y)) || !is_land_position(x, y)) {
-        return false;
-    }
-    transport_.has_landing_zone[index] = true;
-    transport_.landing_zones[index] = {x, y};
-    return true;
-}
-
-bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
-    Fixed airfield_x, airfield_y;
-    if (territorial_control_.get_active_installation_position(faction, InstallationType::AIRFIELD, airfield_x, airfield_y)) {
-        // Land just clear of the airfield's runway: beyond either end of its
-        // 750 m site first, then beside it, taking the nearest ground that a
-        // unit can actually stand on.
-        for (const int distance : {460, 520, 600, 700, 850, 1000}) {
-            for (const int direction : {1, -1}) {
-                const Fixed site_y = airfield_y + Fixed::from_int(direction * distance);
-                if (grids_.ground.is_walkable(grids_.ground.to_grid_x(airfield_x), grids_.ground.to_grid_y(site_y)) &&
-                    is_land_position(airfield_x, site_y)) {
-                    x = airfield_x;
-                    y = site_y;
-                    return true;
-                }
-            }
-        }
-        for (const int distance : {210, 300, 420}) {
-            for (const int direction : {1, -1}) {
-                const Fixed site_x = airfield_x + Fixed::from_int(direction * distance);
-                if (grids_.ground.is_walkable(grids_.ground.to_grid_x(site_x), grids_.ground.to_grid_y(airfield_y)) &&
-                    is_land_position(site_x, airfield_y)) {
-                    x = site_x;
-                    y = airfield_y;
-                    return true;
-                }
-            }
-        }
-        // An airfield with no open ground around it cannot receive forces.
-        return false;
-    }
-    const auto index = static_cast<size_t>(faction);
-    if (index < FACTION_COUNT && transport_.has_landing_zone[index]) {
-        x = transport_.landing_zones[index][0];
-        y = transport_.landing_zones[index][1];
-        return true;
-    }
-    return false;
-}
-
-std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const {
-    const auto proto = get_unit_prototypes().find(type);
-    if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
-    Fixed x, y;
-    if (!landing_site(faction, x, y)) return "AIRFIELD REQUIRED FOR REINFORCEMENTS";
-    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto line_it = production_manager_.production_lines().find(line);
-    if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost) {
-        return "INSUFFICIENT MATERIALS";
-    }
-    return {};
-}
-
-bool Simulation::order_delivery(FactionId faction, UnitType type) {
-    if (!delivery_refusal(faction, type).empty()) return false;
-    const auto& proto = get_unit_prototypes().at(type);
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    transport_.inbound.push_back({faction, type, tick_ + transport::airlift_ticks(proto.build_time_seconds)});
-    return true;
-}
-
-bool Simulation::configure_transport_route(FactionId faction, GroundTransport mode,
-                                            Fixed entry_x, Fixed entry_y, Fixed terminal_x, Fixed terminal_y) {
-    const size_t side = static_cast<size_t>(faction);
-    const int route = static_cast<int>(mode) - 1;
-    if (side >= FACTION_COUNT || route < 0 || route >= 2) return false;
-    const Fixed run_x = terminal_x - entry_x, run_y = terminal_y - entry_y;
-    // 100 m to 20 km, measured as single precision measured it, and checked every 100 m or less.
-    const auto length = legacy::Single::from_fixed(motion::length(run_x, run_y));
-    if (length < transport::single_whole(100) || length > transport::single_whole(20000)) return false;
-    const std::int64_t count = std::max<std::int64_t>(1, (length / transport::single_whole(100)).ceil_int());
-    for (std::int64_t sample = 0; sample <= count; ++sample) {
-        if (!is_land_position(entry_x + mow::sim::mul_div(run_x, sample, count),
-                              entry_y + mow::sim::mul_div(run_y, sample, count))) return false;
-    }
-    transport_.routes[side][static_cast<size_t>(route)] = {true, entry_x, entry_y, terminal_x, terminal_y};
-    if (mode == GroundTransport::ROAD) {
-        RoadSegment paved;
-        paved.owner = faction;
-        paved.start_x = entry_x;
-        paved.start_y = entry_y;
-        paved.end_x = terminal_x;
-        paved.end_y = terminal_y;
-        paved.width = balance_rules().transport.route_road_width;
-        paved.completed = true;
-        environment::apply_completed_road(grids_.ground, paved);
-    }
-    return true;
-}
-
-Simulation::TransportRoute Simulation::transport_route(FactionId faction, GroundTransport mode) const {
-    const size_t side = static_cast<size_t>(faction);
-    const int route = static_cast<int>(mode) - 1;
-    if (side >= FACTION_COUNT || route < 0 || route >= 2) return {};
-    return transport_.routes[side][static_cast<size_t>(route)];
-}
-
-std::string Simulation::delivery_refusal_via(FactionId faction, UnitType type, GroundTransport mode) const {
-    if (mode == GroundTransport::AIR) return delivery_refusal(faction, type);
-    if (mode == GroundTransport::SEA) return sea_delivery_refusal(faction, type, 0);
-    const auto proto = get_unit_prototypes().find(type);
-    if (!transport_.by_transport || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
-        !needs_delivery(type)) return "UNKNOWN GROUND FORCE";
-    if (!transport_route(faction, mode).enabled) return mode == GroundTransport::RAIL ? "RAIL ROUTE UNAVAILABLE" : "ROAD ROUTE UNAVAILABLE";
-    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto line_it = production_manager_.production_lines().find(line);
-    if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost)
-        return "INSUFFICIENT MATERIALS";
-    return {};
-}
-
-bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTransport mode) {
-    if (mode == GroundTransport::AIR) return order_delivery(faction, type);
-    if (mode == GroundTransport::SEA) return order_sea_delivery(faction, type, 0);
-    if (!delivery_refusal_via(faction, type, mode).empty()) return false;
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    const auto route = transport_route(faction, mode);
-    const Fixed length = motion::length(route.terminal_x - route.entry_x, route.terminal_y - route.entry_y);
-    const TransportRules& rules = balance_rules().transport;
-    const std::int64_t speed = mode == GroundTransport::RAIL ? rules.rail_speed : rules.road_speed;   // metres a second
-    int queued_on_route = 0;
-    for (const auto& inbound : transport_.inbound)
-        if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(mode)) ++queued_on_route;
-    const transport::Schedule schedule = transport::overland(
-        get_unit_prototypes().at(type).build_time_seconds, queued_on_route, length, speed);
-    InboundForce force{faction, type, tick_ + schedule.arrive};
-    force.route_mode = static_cast<uint8_t>(mode);
-    force.order_id = transport_.next_order_id++;
-    force.launch_tick = tick_ + schedule.launch;
-    transport_.inbound.push_back(force);
-    return true;
-}
-
 size_t Simulation::issue_ground_transport_command(FactionId faction, UnitType type, GroundTransport mode) {
     if (mode != GroundTransport::ROAD && mode != GroundTransport::RAIL) return 0;
     if (!delivery_refusal_via(faction, type, mode).empty()) return 0;
@@ -652,182 +483,6 @@ bool Simulation::add_port(uint32_t id, Fixed x, Fixed y, Fixed berth_x, Fixed be
     return port_network_.add(port);
 }
 
-std::optional<UnitType> Simulation::cargo_ship_type(FactionId faction) const {
-    std::optional<UnitType> cargo;
-    for (const auto& [type, prototype] : get_unit_prototypes()) {
-        if (prototype.faction == faction && prototype.cargo_transport && prototype.is_naval && (!cargo || type < *cargo)) cargo = type;
-    }
-    return cargo;
-}
-
-bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
-    const Port* port = port_network_.port(port_id);
-    if (!port) return true;
-    const Fixed lane_x = port->berth_x - port->entry_x;
-    const Fixed lane_y = port->berth_y - port->entry_y;
-    // The lane's squared length counts as at least a square metre, so on a lane shorter than a
-    // metre the point measured to stops short of the nearest. No shipped lane is that short.
-    const bool stub = motion::closer_than(lane_x, lane_y, Fixed::one());
-    // Only what the side can see blocks it, so a lane never gives away a hidden ship.
-    for (const EntityId enemy : seen_enemies(faction)) {
-        const auto* position = component_manager_.get_component<Position>(enemy);
-        const auto* data = component_manager_.get_component<UnitData>(enemy);
-        const auto* weapon = component_manager_.get_component<Weapon>(enemy);
-        if (!position || !data || !weapon || weapon->damage <= Amount::zero()) continue;
-        const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(data->unit_type));
-        if (prototype == get_unit_prototypes().end() || !prototype->second.is_naval) continue;
-        const Fixed ship_x = position->x, ship_y = position->y;
-        motion::PlanarPoint nearest = motion::nearest_on_segment(ship_x, ship_y, port->entry_x, port->entry_y,
-                                                                 port->berth_x, port->berth_y);
-        if (stub) {
-            const Fixed along = mow::sim::clamp((ship_x - port->entry_x) * lane_x + (ship_y - port->entry_y) * lane_y,
-                                                Fixed::zero(), Fixed::one());
-            nearest = {port->entry_x + lane_x * along, port->entry_y + lane_y * along};
-        }
-        if (motion::within(ship_x - nearest.x, ship_y - nearest.y, balance_rules().transport.sea_lane_clearance)) return true;
-    }
-    return false;
-}
-
-EntityId Simulation::port_attack_target(FactionId faction, Fixed x, Fixed y, Fixed radius) const {
-    EntityId best = INVALID_ENTITY;
-    Fixed best_dx, best_dy;
-    for (const auto& [id, port] : port_network_.ports()) {
-        if (port.owner < 0 || port.owner == static_cast<int>(faction) || port.destroyed || port.entity == INVALID_ENTITY) continue;
-        if (!is_visible_to(faction, port.entity)) continue;
-        const Fixed dx = port.x - x, dy = port.y - y;
-        if (!motion::within(dx, dy, radius)) continue;
-        if (best != INVALID_ENTITY && motion::squared_less(best_dx, best_dy, dx, dy)) continue;   // further than the best
-        best_dx = dx;
-        best_dy = dy;
-        best = port.entity;
-    }
-    return best;
-}
-
-uint32_t Simulation::nearest_port_to_post(FactionId faction, const std::vector<uint32_t>& ids) const {
-    const auto storage = production_manager_.storages().find(production_manager_.faction_line(faction));
-    uint32_t best = 0;
-    Fixed best_dx, best_dy;
-    for (const uint32_t id : ids) {
-        const Port& port = *port_network_.port(id);
-        Fixed dx, dy;
-        if (storage != production_manager_.storages().end()) {
-            dx = port.x - storage->second.x;
-            dy = port.y - storage->second.y;
-        }
-        if (best != 0 && !motion::squared_less(dx, dy, best_dx, best_dy)) continue;
-        best_dx = dx;
-        best_dy = dy;
-        best = id;
-    }
-    return best;
-}
-
-uint32_t Simulation::choose_port(FactionId faction) const {
-    std::vector<uint32_t> open = port_network_.usable_by(static_cast<int>(faction));
-    std::erase_if(open, [this, faction](uint32_t id) { return sea_lane_contested(faction, id); });
-    return nearest_port_to_post(faction, open);
-}
-
-std::string Simulation::sea_delivery_refusal(FactionId faction, UnitType type, uint32_t port_id) const {
-    const auto proto = get_unit_prototypes().find(type);
-    if (!transport_.by_transport || proto == get_unit_prototypes().end() || proto->second.faction != faction ||
-        !needs_delivery(type)) return "UNKNOWN GROUND FORCE";
-    if (!cargo_ship_type(faction)) return "NO CARGO SHIP";
-    if (port_network_.owned_by(static_cast<int>(faction)).empty()) return "NO PORT HELD";
-    if (port_network_.usable_by(static_cast<int>(faction)).empty()) return "PORT DESTROYED";
-    if (port_id != 0) {
-        const Port* port = port_network_.port(port_id);
-        if (!port || port->owner != static_cast<int>(faction)) return "PORT NOT HELD";
-        if (port->destroyed) return "PORT DESTROYED";
-        if (sea_lane_contested(faction, port_id)) return "SEA LANE CONTESTED";
-    } else if (choose_port(faction) == 0) {
-        return "SEA LANE CONTESTED";
-    }
-    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto line_it = production_manager_.production_lines().find(line);
-    if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost)
-        return "INSUFFICIENT MATERIALS";
-    return {};
-}
-
-bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t port_id) {
-    if (!sea_delivery_refusal(faction, type, port_id).empty()) return false;
-    if (port_id == 0) port_id = choose_port(faction);
-    const Port* port = port_network_.port(port_id);
-    if (!port) return false;
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    const auto ship = cargo_ship_type(faction);
-    const legacy::Single speed = ship
-        ? transport::speed_at_least_one(legacy::Single::from_fixed(get_unit_prototypes().at(*ship).speed))
-        : transport::single_whole(7);
-    // The lane is measured between its ends as single precision holds them.
-    const Fixed lane = motion::length(
-        transport::single_rounded(port->berth_x) - transport::single_rounded(port->entry_x),
-        transport::single_rounded(port->berth_y) - transport::single_rounded(port->entry_y));
-    int queued_by_sea = 0;
-    for (const auto& inbound : transport_.inbound)
-        if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
-    // Orders fill a ship at a time; each further ship leaves a little later.
-    const transport::Schedule schedule = transport::by_sea(
-        get_unit_prototypes().at(type).build_time_seconds, queued_by_sea / balance_rules().transport.ship_capacity, lane, speed);
-    InboundForce force{faction, type, tick_ + schedule.arrive};
-    force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
-    force.port_id = port_id;
-    force.order_id = transport_.next_order_id++;
-    force.launch_tick = tick_ + schedule.launch;
-    transport_.inbound.push_back(force);
-    return true;
-}
-
-bool Simulation::is_warship(UnitType type) const {
-    const auto proto = get_unit_prototypes().find(type);
-    return proto != get_unit_prototypes().end() && proto->second.is_naval && !proto->second.cargo_transport;
-}
-
-std::string Simulation::naval_order_refusal(FactionId faction, UnitType type) const {
-    const auto proto = get_unit_prototypes().find(type);
-    if (!transport_.by_transport || proto == get_unit_prototypes().end() || proto->second.faction != faction || !is_warship(type))
-        return "UNKNOWN WARSHIP";
-    if (port_network_.owned_by(static_cast<int>(faction)).empty()) return "NO PORT HELD";
-    if (port_network_.usable_by(static_cast<int>(faction)).empty()) return "PORT DESTROYED";
-    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (unit_count(faction) + inbound_unit_count(faction) >= unit_cap_per_player()) return "UNIT CAP REACHED";
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto line_it = production_manager_.production_lines().find(line);
-    if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost)
-        return "INSUFFICIENT MATERIALS";
-    return {};
-}
-
-bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
-    if (!naval_order_refusal(faction, type).empty()) return false;
-    // Built at the held port nearest the command post, contested or not.
-    const uint32_t port_id = nearest_port_to_post(faction, port_network_.usable_by(static_cast<int>(faction)));
-    if (port_id == 0) return false;
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
-    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    InboundForce force{faction, type,
-        tick_ + transport::ticks_for(get_unit_prototypes().at(type).build_time_seconds)};
-    force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
-    force.port_id = port_id;
-    force.naval_build = true;
-    force.order_id = transport_.next_order_id++;
-    force.launch_tick = force.arrive_tick;
-    transport_.inbound.push_back(force);
-    return true;
-}
-
 size_t Simulation::issue_naval_command(FactionId faction, UnitType type) {
     if (!naval_order_refusal(faction, type).empty()) return 0;
     const EntityId post = production_manager_.faction_line(faction);
@@ -843,115 +498,10 @@ size_t Simulation::issue_sea_delivery_command(FactionId faction, UnitType type, 
         SEA_DELIVERY_ORDER_FLAG | (port_id << 8) | static_cast<uint32_t>(type));
 }
 
-EntityId Simulation::launch_cargo_ship(FactionId faction, const Port& port) {
-    const auto ship_type = cargo_ship_type(faction);
-    if (!ship_type) return INVALID_ENTITY;
-    const int spawned = create_unit_with_type(port.entry_x, port.entry_y, *ship_type, faction);
-    if (spawned < 0) return INVALID_ENTITY;
-    const auto ship = static_cast<EntityId>(spawned);
-    move_unit(ship, port.berth_x, port.berth_y);
-    return ship;
-}
-
-// The cargo comes ashore on open ground beside the quay, on its own spot.
-bool Simulation::unload_at_port(const InboundForce& force, const Port& port) {
-    for (int attempt = 0; attempt < 24; ++attempt) {
-        const motion::Angle bearing = motion::golden_spiral(force.order_id + static_cast<uint32_t>(attempt) * 5u);
-        const Fixed reach = Fixed::from_int(25 + 8 * attempt);
-        const Fixed x = port.x + mow::sim::cos(bearing) * reach;
-        const Fixed y = port.y + mow::sim::sin(bearing) * reach;
-        if (!is_land_position(x, y)) continue;
-        if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
-    }
-    return false;
-}
-
 std::vector<EntityId> Simulation::get_entity_list() const {
     auto entities = entity_manager_.get_entities();
     std::erase_if(entities, [this](EntityId entity) { return component_manager_.get_component<PortFacility>(entity) != nullptr; });
     return entities;
-}
-
-std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed x, Fixed y, int count) const {
-    const auto proto = get_unit_prototypes().find(type);
-    if (proto == get_unit_prototypes().end() || proto->second.faction != faction) return "UNKNOWN UNIT";
-    if (!transport_.by_transport || !needs_delivery(type) || !proto->second.airdrop) return "CANNOT BE AIRDROPPED";
-    if (count < 1 || count > balance_rules().transport.max_paradrop_stick) return "BAD STICK SIZE";
-    if (!cargo_aircraft_type(faction)) return "NO CARGO AIRCRAFT";
-    if (!is_land_position(x, y) ||
-        !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y))) return "NO DROP ZONE THERE";
-    // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
-    if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
-    if (inbound_count(faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (unit_count(faction) + inbound_unit_count(faction) + count > unit_cap_per_player()) return "UNIT CAP REACHED";
-    const EntityId line = production_manager_.faction_line(faction);
-    const auto line_it = production_manager_.production_lines().find(line);
-    if (line_it == production_manager_.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = production_manager_.storages().find(line_it->second.storage_id);
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type) * count;
-    if (storage == production_manager_.storages().end() || storage->second.tactical.materials.current < cost) {
-        return "INSUFFICIENT MATERIALS";
-    }
-    return {};
-}
-
-legacy::Single Simulation::transport_entry_x() const {
-    return legacy::Single::from_fixed(grids_.ground.west_centre()) - legacy::Single::from_fixed(grids_.ground.cell_extent());
-}
-
-transport::Schedule Simulation::paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const {
-    const auto cargo = cargo_aircraft_type(prototype.faction);
-    const legacy::Single speed = cargo ? legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed)
-                                       : transport::single_whole(90);
-    return transport::paradrop(prototype.build_time_seconds, drop_x,
-                               transport_entry_x(), balance_rules().transport.paradrop_release_radius, speed);
-}
-
-uint32_t Simulation::paradrop_ticks(UnitType type, Fixed x) const {
-    const auto proto = get_unit_prototypes().find(type);
-    if (proto == get_unit_prototypes().end()) return 0;
-    return paradrop_schedule(proto->second, x).arrive;
-}
-
-std::optional<UnitType> Simulation::cargo_aircraft_type(FactionId faction) const {
-    std::optional<UnitType> cargo;
-    for (const auto& [type, prototype] : get_unit_prototypes()) {
-        if (prototype.faction == faction && prototype.cargo_transport && prototype.is_aircraft && (!cargo || type < *cargo)) cargo = type;
-    }
-    return cargo;
-}
-
-EntityId Simulation::launch_cargo_aircraft(FactionId faction, Fixed x, Fixed y) {
-    const auto cargo = cargo_aircraft_type(faction);
-    if (!cargo) return INVALID_ENTITY;
-    const int spawned = create_unit_with_type(grids_.ground.west_centre() - grids_.ground.cell_extent(), y, *cargo, faction);
-    if (spawned < 0) return INVALID_ENTITY;
-    const auto transport = static_cast<EntityId>(spawned);
-    if (auto* aircraft = component_manager_.get_component<Aircraft>(transport)) {
-        aircraft->status = Aircraft::Status::AIRBORNE;
-        aircraft->mission = Aircraft::Mission::RECON;
-        aircraft->max_airborne_ticks = 0;
-        aircraft->fuel_consumption_rate = Amount::zero();
-        aircraft->material_consumption_rate = Amount::zero();
-    }
-    move_unit(transport, x, y);
-    return transport;
-}
-
-bool Simulation::order_paradrop(FactionId faction, UnitType type, Fixed drop_x, Fixed drop_y, int count) {
-    if (!paradrop_refusal(faction, type, drop_x, drop_y, count).empty()) return false;
-    const Amount cost = production_manager_.get_unit_metal_cost(faction, type) * count;
-    if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    const transport::Schedule schedule = paradrop_schedule(get_unit_prototypes().at(type), drop_x);
-    InboundForce force{faction, type, tick_ + schedule.arrive};
-    force.airdrop = true;
-    force.count = count;
-    force.launch_tick = tick_ + schedule.launch;
-    force.drop_x = drop_x;
-    force.drop_y = drop_y;
-    force.drop_sequence = transport_.paradrop_sequence++;
-    transport_.inbound.push_back(force);
-    return true;
 }
 
 size_t Simulation::issue_fuel_shipment_command(FactionId faction, bool by_sea) {
@@ -966,225 +516,6 @@ size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Fixe
     if (post == INVALID_ENTITY || count < 1 || count > balance_rules().transport.max_paradrop_stick) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, x, y,
         PARADROP_ORDER_FLAG | (static_cast<uint32_t>(count) << PARADROP_COUNT_SHIFT) | static_cast<uint32_t>(type));
-}
-
-void Simulation::deliver_inbound_forces() {
-    if (transport_.inbound.empty()) return;
-    std::array<int, FACTION_COUNT> landed{};
-    for (size_t index = 0; index < transport_.inbound.size();) {
-        const auto force = transport_.inbound[index];
-        Fixed site_x, site_y;
-        if (force.airdrop && !force.released) {
-            auto& flight = transport_.inbound[index];
-            if (flight.transport == INVALID_ENTITY) {
-                // Ready: the aircraft takes off from beyond the west map edge.
-                if (tick_ >= flight.launch_tick)
-                    flight.transport = launch_cargo_aircraft(flight.faction, flight.drop_x, flight.drop_y);
-                ++index;
-                continue;
-            }
-            const auto* position = component_manager_.get_component<Position>(flight.transport);
-            if (!position || get_unit_is_dead(flight.transport)) {
-                ++transport_.paradrops_lost[static_cast<size_t>(flight.faction)];
-                transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
-                continue;
-            }
-            const auto distance = legacy::Single::from_fixed(motion::length(
-                flight.drop_x - position->x, flight.drop_y - position->y));
-            const auto* data = component_manager_.get_component<UnitData>(flight.transport);
-            const legacy::Single speed = transport::speed_at_least_one(
-                data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(90));
-            if (distance <= legacy::Single::from_fixed(balance_rules().transport.paradrop_release_radius)) {
-                // Released over the zone: the unit comes down under canopy and
-                // the aircraft, unloaded, leaves the theatre.
-                flight.released = true;
-                flight.arrive_tick = tick_ + transport::parachute_ticks();
-                destroy_unit(flight.transport);
-                flight.transport = INVALID_ENTITY;
-            } else {
-                flight.arrive_tick = tick_ + transport::drop_flight_ticks(distance, balance_rules().transport.paradrop_release_radius, speed);
-            }
-            ++index;
-            continue;
-        }
-        if (force.airdrop) {
-            if (force.arrive_tick > tick_) {
-                ++index;
-                continue;
-            }
-            // The stick jumps together. A unit the cap or the ground refuses
-            // stays in the air with the rest until there is room.
-            auto& drop = transport_.inbound[index];
-            while (drop.count > 0 && unit_count(drop.faction) < unit_cap_per_player() && land_paradrop(drop)) {
-                ++drop.dropped;
-                --drop.count;
-            }
-            if (drop.count <= 0) {
-                transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
-            } else {
-                ++index;
-            }
-            continue;
-        }
-        if (force.naval_build) {
-            // A warship is launched at its port's berth once it is built, on the
-            // first free spot of water; it waits there if its port is lost.
-            const Port* port = port_network_.port(force.port_id);
-            if (force.arrive_tick > tick_ || !port || port->owner != static_cast<int>(force.faction) || port->destroyed ||
-                unit_count(force.faction) >= unit_cap_per_player()) {
-                ++index;
-                continue;
-            }
-            bool launched = false;
-            for (int attempt = 0; attempt < 16 && !launched; ++attempt) {
-                const motion::Angle bearing = motion::golden_spiral(force.order_id + static_cast<uint32_t>(attempt) * 3u);
-                const Fixed reach = Fixed::from_int(attempt == 0 ? 0 : 30 + 12 * attempt);
-                launched = create_unit_with_type(port->berth_x + mow::sim::cos(bearing) * reach,
-                    port->berth_y + mow::sim::sin(bearing) * reach, force.type, force.faction) >= 0;
-            }
-            if (launched) transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
-            else ++index;
-            continue;
-        }
-        if (force.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) {
-            auto& voyage = transport_.inbound[index];
-            const Port* port = port_network_.port(voyage.port_id);
-            const auto same_voyage = [&](const InboundForce& other) {
-                return other.route_mode == static_cast<uint8_t>(GroundTransport::SEA) && !other.naval_build &&
-                    other.faction == voyage.faction && other.port_id == voyage.port_id;
-            };
-            if (voyage.transport == INVALID_ENTITY) {
-                // Ready: the cargo ship sails in from the start of the sea lane,
-                // taking along other orders for this port that are about to leave.
-                if (tick_ >= voyage.launch_tick && port) {
-                    const EntityId ship = launch_cargo_ship(voyage.faction, *port);
-                    if (ship != INVALID_ENTITY) {
-                        voyage.transport = ship;
-                        int carried = 1;
-                        const uint32_t window = tick_ + balance_rules().transport.convoy_window_ticks;
-                        for (size_t other = 0; other < transport_.inbound.size() && carried < balance_rules().transport.ship_capacity; ++other) {
-                            auto& candidate = transport_.inbound[other];
-                            if (other == index || !same_voyage(candidate) || candidate.transport != INVALID_ENTITY ||
-                                candidate.launch_tick > window) continue;
-                            candidate.transport = ship;
-                            ++carried;
-                        }
-                    }
-                }
-                ++index;
-                continue;
-            }
-            const EntityId ship = voyage.transport;
-            const auto* position = component_manager_.get_component<Position>(ship);
-            if (!position || get_unit_is_dead(ship)) {
-                // The ship is lost with everything aboard; it counts as one loss.
-                ++transport_.ships_lost[static_cast<size_t>(voyage.faction)];
-                std::erase_if(transport_.inbound, [ship](const InboundForce& other) { return other.transport == ship; });
-                index = 0;
-                continue;
-            }
-            if (!port) {
-                ++index;
-                continue;
-            }
-            const auto distance = legacy::Single::from_fixed(motion::length(
-                transport::single_rounded(port->berth_x) - position->x,
-                transport::single_rounded(port->berth_y) - position->y));
-            const auto* data = component_manager_.get_component<UnitData>(ship);
-            const legacy::Single speed = transport::speed_at_least_one(
-                data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(7));
-            const auto berth_reach = legacy::Single::from_fixed(balance_rules().ports.berth_radius);
-            voyage.arrive_tick = tick_ + transport::sailing_ticks(distance, berth_reach, speed);
-            // A ship waits at the berth until its side holds the port and there is room.
-            if (distance <= berth_reach && port->owner == static_cast<int>(voyage.faction) && !port->destroyed) {
-                bool all_ashore = true;
-                const size_t aboard_before = transport_.inbound.size();
-                for (size_t aboard = 0; aboard < transport_.inbound.size();) {
-                    if (transport_.inbound[aboard].transport != ship) {
-                        ++aboard;
-                        continue;
-                    }
-                    const InboundForce cargo = transport_.inbound[aboard];
-                    if (unit_count(cargo.faction) < unit_cap_per_player() && unload_at_port(cargo, *port)) {
-                        transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(aboard));
-                    } else {
-                        all_ashore = false;
-                        ++aboard;
-                    }
-                }
-                if (all_ashore) destroy_unit(ship);
-                // The list changed if anything came ashore: start the pass again.
-                // Otherwise the ship is waiting for room, and the pass moves on.
-                if (transport_.inbound.size() != aboard_before) index = 0;
-                else ++index;
-                continue;
-            }
-            ++index;
-            continue;
-        }
-        // A force waits for an intact terminal if its route becomes unavailable.
-        bool terminal_ready = false;
-        if (force.route_mode == static_cast<uint8_t>(GroundTransport::AIR)) {
-            terminal_ready = landing_site(force.faction, site_x, site_y);
-        } else if (force.route_mode <= static_cast<uint8_t>(GroundTransport::RAIL)) {
-            const auto route = transport_route(force.faction, static_cast<GroundTransport>(force.route_mode));
-            terminal_ready = route.enabled && is_land_position(route.terminal_x, route.terminal_y);
-            site_x = route.terminal_x;
-            site_y = route.terminal_y;
-        }
-        if (force.arrive_tick > tick_ || !terminal_ready ||
-            unit_count(force.faction) >= unit_cap_per_player()) {
-            ++index;
-            continue;
-        }
-        const int slot = landed[static_cast<size_t>(force.faction)]++;
-        // Land in a loose block, spread so arrivals on one tick do not overlap.
-        const Fixed spread_x = Fixed::from_int((slot % 6) * 14 - 35);   // columns centred on the site
-        const Fixed spread_y = Fixed::from_int((slot / 6) * 14);
-        // A force is only taken off the list once it is on the ground: if its
-        // spot is refused, it tries the site itself, then circles and retries.
-        const Fixed attempts[][2] = {{spread_x, spread_y}, {Fixed::zero(), Fixed::zero()}, {spread_x, -spread_y},
-                                     {Fixed::from_int(-30), Fixed::from_int(30)}};
-        bool landed_ok = false;
-        for (const auto& offset : attempts) {
-            if (create_unit_with_type(site_x + offset[0], site_y + offset[1], force.type, force.faction) >= 0) {
-                landed_ok = true;
-                break;
-            }
-        }
-        if (landed_ok) {
-            transport_.inbound.erase(transport_.inbound.begin() + static_cast<std::ptrdiff_t>(index));
-        } else {
-            --landed[static_cast<size_t>(force.faction)];
-            ++index;
-        }
-    }
-}
-
-// Parachutes drift, so each unit comes down on its own spot around the drop
-// point: a sunflower spiral by order, with the radius varied by a fixed hash so
-// the drop is scattered but the same in every playback. A spot a unit cannot
-// stand on is passed over for the next one out, then the point itself.
-bool Simulation::land_paradrop(const InboundForce& force) {
-    // Each unit of a stick has its own place in the sequence; the first of a
-    // drop keeps the drop's own number, so single drops land where they did.
-    const uint32_t sequence = force.drop_sequence + static_cast<uint32_t>(force.dropped) * 5u;
-    uint32_t hash = sequence * 2654435761u;
-    hash ^= hash >> 15;
-    for (int attempt = 0; attempt < 12; ++attempt) {
-        const motion::Angle bearing = motion::golden_spiral(sequence + static_cast<uint32_t>(attempt) * 7u);
-        // 0.35 to 1 of the scatter, in millionths by the hash; from 0.4 of that, a tenth more each
-        // try, up to all of it.
-        const std::int64_t spread = 350000 + 650 * std::int64_t{(hash >> 8) % 1000u};
-        const std::int64_t tenths = std::min(10, 4 + attempt);
-        const Fixed reach = mow::sim::mul_div(balance_rules().transport.paradrop_scatter, spread * tenths, 10000000);
-        const Fixed x = force.drop_x + mow::sim::cos(bearing) * reach;
-        const Fixed y = force.drop_y + mow::sim::sin(bearing) * reach;
-        if (!is_land_position(x, y) ||
-            !grids_.ground.is_walkable(grids_.ground.to_grid_x(x), grids_.ground.to_grid_y(y))) continue;
-        if (create_unit_with_type(x, y, force.type, force.faction) >= 0) return true;
-    }
-    return create_unit_with_type(force.drop_x, force.drop_y, force.type, force.faction) >= 0;
 }
 
 void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {
@@ -2170,7 +1501,7 @@ void Simulation::economy_phase() {
         }
     }
     production_manager_.clear_completed_constructions();
-    deliver_inbound_forces();
+    transport::delivery_system(delivery_system_world());
 }
 
 void Simulation::update_harvesters() {
@@ -2826,7 +2157,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     }
     // The cargo aircraft enters at the west map edge level with its airfield and
     // flies straight there, so anything under its path can shoot at it.
-    const EntityId transport = launch_cargo_aircraft(player, field_x, field_y);
+    const EntityId transport = transport::launch_cargo_aircraft(launch_world(), player, field_x, field_y);
     if (transport == INVALID_ENTITY) {
         production_manager_.update_storage(production_manager_.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
         reason = "UNIT CAP REACHED";
@@ -2834,7 +2165,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     }
     const Fixed bound_x = transport::single_rounded(field_x), bound_y = transport::single_rounded(field_y);
     const uint32_t total = transport::estimate_ticks(
-        legacy::Single::from_fixed(field_x) - transport_entry_x() - legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius),
+        legacy::Single::from_fixed(field_x) - transport::transport_entry_x(grids_.ground) - legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius),
         legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed));
     fuel_.shipments.push_back({player, bound_x, bound_y, total, transport, total});
     reason = "FUEL SHIPMENT INBOUND";
@@ -2881,7 +2212,7 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
         return false;
     }
     const Port& port = *port_network_.port(port_id);
-    const EntityId ship = launch_cargo_ship(player, port);
+    const EntityId ship = transport::launch_cargo_ship(launch_world(), player, port);
     if (ship == INVALID_ENTITY) {
         production_manager_.update_storage(production_manager_.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
         reason = "UNIT CAP REACHED";
@@ -3651,5 +2982,72 @@ bool Simulation::request_reinforcement_delivery(FactionId player) {
 }
 std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const {
     return environment::power_order_refusal(power_order_view(), unit, order, target);
+}
+// Forces by transport: the questions (transport/transport_rules.hpp) and the orders
+// (transport/delivery_orders.hpp).
+bool Simulation::needs_delivery(UnitType type) const { return transport::needs_delivery(transport_, type); }
+int Simulation::inbound_count(FactionId faction) const { return transport::inbound_count(transport_, faction); }
+int Simulation::inbound_unit_count(FactionId faction) const { return transport::inbound_unit_count(transport_, faction); }
+bool Simulation::set_landing_zone(FactionId faction, Fixed x, Fixed y) {
+    return transport::set_landing_zone(transport_, map_view(), faction, x, y);
+}
+bool Simulation::landing_site(FactionId faction, Fixed& x, Fixed& y) const {
+    return transport::landing_site(transport_view(), faction, x, y);
+}
+std::string Simulation::delivery_refusal(FactionId faction, UnitType type) const {
+    return transport::delivery_refusal(transport_view(), faction, type);
+}
+bool Simulation::configure_transport_route(FactionId faction, GroundTransport mode, Fixed entry_x, Fixed entry_y,
+                                           Fixed terminal_x, Fixed terminal_y) {
+    return transport::configure_transport_route(transport_, grids_.ground, map_view(), faction, mode, entry_x, entry_y,
+                                                terminal_x, terminal_y);
+}
+Simulation::TransportRoute Simulation::transport_route(FactionId faction, GroundTransport mode) const {
+    return transport::transport_route(transport_, faction, mode);
+}
+std::string Simulation::delivery_refusal_via(FactionId faction, UnitType type, GroundTransport mode) const {
+    return transport::delivery_refusal_via(transport_view(), faction, type, mode);
+}
+std::optional<UnitType> Simulation::cargo_ship_type(FactionId faction) const { return transport::cargo_ship_type(faction); }
+std::optional<UnitType> Simulation::cargo_aircraft_type(FactionId faction) const {
+    return transport::cargo_aircraft_type(faction);
+}
+bool Simulation::sea_lane_contested(FactionId faction, uint32_t port_id) const {
+    return transport::sea_lane_contested(transport_view(), faction, port_id);
+}
+EntityId Simulation::port_attack_target(FactionId faction, Fixed x, Fixed y, Fixed radius) const {
+    return transport::port_attack_target(transport_view(), faction, x, y, radius);
+}
+uint32_t Simulation::choose_port(FactionId faction) const { return transport::choose_port(transport_view(), faction); }
+std::string Simulation::sea_delivery_refusal(FactionId faction, UnitType type, uint32_t port_id) const {
+    return transport::sea_delivery_refusal(transport_view(), faction, type, port_id);
+}
+bool Simulation::is_warship(UnitType type) const { return transport::is_warship(type); }
+std::string Simulation::naval_order_refusal(FactionId faction, UnitType type) const {
+    return transport::naval_order_refusal(transport_view(), faction, type);
+}
+std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed x, Fixed y, int count) const {
+    return transport::paradrop_refusal(transport_view(), faction, type, x, y, count);
+}
+uint32_t Simulation::paradrop_ticks(UnitType type, Fixed x) const {
+    return transport::paradrop_ticks(grids_.ground, type, x);
+}
+bool Simulation::order_unit(FactionId faction, UnitType type, Fixed x, Fixed y) {
+    return transport::order_unit(transport_order_world(), faction, type, x, y);
+}
+bool Simulation::order_delivery(FactionId faction, UnitType type) {
+    return transport::order_delivery(transport_order_world(), faction, type);
+}
+bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTransport mode) {
+    return transport::order_delivery_via(transport_order_world(), faction, type, mode);
+}
+bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t port_id) {
+    return transport::order_sea_delivery(transport_order_world(), faction, type, port_id);
+}
+bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
+    return transport::order_naval_unit(transport_order_world(), faction, type);
+}
+bool Simulation::order_paradrop(FactionId faction, UnitType type, Fixed drop_x, Fixed drop_y, int count) {
+    return transport::order_paradrop(transport_order_world(), faction, type, drop_x, drop_y, count);
 }
 }  // namespace rts

@@ -32,6 +32,10 @@
 #include "environment/road_system.hpp"
 #include "units/unit_roster.hpp"
 #include "units/unit_removal.hpp"
+#include "transport/transport_rules.hpp"
+#include "transport/delivery_orders.hpp"
+#include "transport/carrier_launch.hpp"
+#include "transport/delivery_system.hpp"
 #include "environment/power_orders.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
@@ -721,27 +725,16 @@ private:
      ControlPointBattle control_point_battle_;
      ReinforcementDelivery reinforcement_delivery_;
     PortNetwork port_network_;
-    EntityId launch_cargo_ship(FactionId faction, const Port& port);
-    bool unload_at_port(const InboundForce& force, const Port& port);
-    // Where transports come in from: one cell west of the westmost cell's centre, in single
-    // precision.
-    legacy::Single transport_entry_x() const;
-    // The paradrop's schedule from the order, in ticks (transport_timing.hpp).
-    transport::Schedule paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const;
-    // The port of these nearest the side's command post's store, the first listed of any as near;
-    // the first listed if the side has no store. 0 for none.
-    uint32_t nearest_port_to_post(FactionId faction, const std::vector<uint32_t>& ids) const;
-     // Puts a side's cargo aircraft in the air at the west map edge, level with
-     // its destination, flying straight there. INVALID_ENTITY if it cannot.
-     EntityId launch_cargo_aircraft(FactionId faction, Fixed x, Fixed y);
-     void deliver_inbound_forces();
-     bool land_paradrop(const InboundForce& force);
      RequisitionManager requisition_manager_;
     
     std::unique_ptr<AIManager> ai_manager_;
 
     // What each module is given of the world: each struct names what it reads and writes.
     movement::MovementWorld movement_world();
+    transport::TransportView transport_view() const;
+    transport::TransportOrderWorld transport_order_world();
+    transport::LaunchWorld launch_world();
+    transport::DeliverySystemWorld delivery_system_world();
     environment::PowerOrderView power_order_view() const;
     environment::PowerCommandWorld power_command_world();
     construction::MapView map_view() const;
