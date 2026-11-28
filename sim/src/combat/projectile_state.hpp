@@ -14,13 +14,15 @@ namespace rts {
 
 struct Projectile {
     EntityId id;
-    Coord x;
-    Coord y;
-    Coord vel_x;
-    Coord vel_y;
-    Coord speed;
+    // Place (metres) and velocity (metres a second), each held at single precision's resolution
+    // (combat::held_single).
+    Fixed x;
+    Fixed y;
+    Fixed vel_x;
+    Fixed vel_y;
+    Fixed speed;
     Amount damage;
-    Coord aoe_radius;
+    Fixed aoe_radius;
     // Whole ticks flown, and the tick of its flight on which it expires (S18).
     uint32_t age_ticks;
     uint32_t lifetime_ticks;
@@ -29,7 +31,7 @@ struct Projectile {
     bool hits_ground = true;
     bool hits_air = false;
     // Targets flying above this altitude, in metres, are out of reach.
-    Coord max_target_altitude = to_coord(DEFAULT_WEAPON_CEILING_METERS);
+    Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
 };
 
 // Shells in flight, as plain data. A world resource: ProjectileManager is the

@@ -1,3 +1,4 @@
+#include "shells.hpp"
 #include "ticks.hpp"
 #include "test_framework.hpp"
 #include "ecs/components/resources.hpp"
@@ -18,7 +19,7 @@ TEST(projectile_manager_spawns_projectiles) {
     
     ProjectileManager pm(100);
     
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     if (pm.active_count() != 1) {
         throw std::runtime_error("Should have 1 active projectile");
@@ -32,7 +33,7 @@ TEST(projectile_manager_updates_trajectory) {
     SpatialGrid grid(100.0f);
     ComponentManager cm;
     
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.5f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.5f, FactionId::ELITE_PRECISION);
     
     for_ms(1000, [&] { pm.update(grid, cm); });
     
@@ -56,7 +57,7 @@ TEST(projectile_manager_apply_damage) {
     auto entities_before = grid.query_in_region(100.0f, 100.0f, 15.0f);
     (void)entities_before;
     
-    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
@@ -99,7 +100,7 @@ TEST(projectile_manager_aoe_damage) {
     cm.add_component<Health>(e3.id, Health{100.0f, 100.0f, false});
     grid.insert(e3.id, 200.0f, 200.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
@@ -142,7 +143,7 @@ TEST(projectile_manager_expires_lifetime) {
     SpatialGrid grid(100.0f);
     ComponentManager cm;
     
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.1f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(25.0f), 10.0f, 0.1f, FactionId::ELITE_PRECISION);
     
     pm.update(grid, cm);
     
@@ -275,7 +276,7 @@ TEST(projectile_manager_health_death) {
     cm.add_component<Health>(entity.id, Health{20.0f, 100.0f, false});
     grid.insert(entity.id, 100.0f, 100.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 0.0f, 0.0f, 0.0f, to_amount(25.0f), 15.0f, 2.0f, FactionId::ELITE_PRECISION);
     pm.update(grid, cm);
     
     auto* health = cm.get_component<Health>(entity.id);
@@ -338,7 +339,7 @@ TEST(projectile_manager_source_filtering) {
     grid.insert(target.id, 150.0f, 100.0f);
     
     printf("Before update: shooter at (100,100), target at (150,100)\n");
-    pm.spawn(100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(50.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, to_amount(50.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     
     printf("After spawn: projectile count = %zu\n", pm.active_count());
     
@@ -397,7 +398,7 @@ TEST(projectile_manager_faction_filtering) {
     cm.add_component<Faction>(e3.id, Faction{FactionId::MASS_WARFARE});
     grid.insert(e3.id, 135.0f, 135.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* h1 = cm.get_component<Health>(e1.id);
@@ -509,7 +510,7 @@ TEST(projectile_manager_friendly_fire_disabled) {
     cm.add_component<Faction>(ally.id, Faction{FactionId::ELITE_PRECISION});
     grid.insert(ally.id, 110.0f, 110.0f);
     
-    pm.spawn(100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
+    fire_shell(pm, 100.0f, 100.0f, 0.7071f, 0.7071f, 50.0f, to_amount(25.0f), 20.0f, 2.0f, FactionId::ELITE_PRECISION);
     for_ms(1000, [&] { pm.update(grid, cm); });
     
     auto* shooter_health = cm.get_component<Health>(shooter.id);

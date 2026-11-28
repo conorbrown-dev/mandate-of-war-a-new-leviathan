@@ -1,4 +1,5 @@
 #include <cmath>
+#include "shells.hpp"
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
 
@@ -379,8 +380,8 @@ TEST(a_ground_shot_passes_under_an_aircraft_in_flight) {
     theater.simulation.stop_unit(behind);
     auto& shots = theater.simulation.combat_manager().projectile_manager();
     // A shell fired straight through the aircraft's position, ahead of it.
-    shots.spawn(x + 400.0f, y, -1.0f, 0.0f, 300.0f, to_amount(500.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
-    shots.spawn(x + 400.0f, y + 0.5f, -1.0f, 0.0f, 300.0f, to_amount(1.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, false, true);
+    fire_shell(shots, x + 400.0f, y, -1.0f, 0.0f, 300.0f, to_amount(500.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
+    fire_shell(shots, x + 400.0f, y + 0.5f, -1.0f, 0.0f, 300.0f, to_amount(1.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, false, true);
     // 650 m at 300 m/s, inside the shells' three-second lifetime.
     theater.run(20 * 3);
     verify(before - health_of(theater.simulation, cargo) <= 1.0f, "the ground shell does nothing to it; only the air shot hits");
@@ -401,8 +402,7 @@ TEST(a_ground_burst_does_not_harm_an_aircraft_overhead) {
     theater.simulation.stop_unit(tank);
     const float cargo_before = health_of(theater.simulation, cargo);
     const float tank_before = health_of(theater.simulation, tank);
-    theater.simulation.combat_manager().projectile_manager().spawn(
-        x + 6.0f, y, -1.0f, 0.0f, 300.0f, Amount::from_int(40), 30.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
+    fire_shell(theater.simulation.combat_manager().projectile_manager(), x + 6.0f, y, -1.0f, 0.0f, 300.0f, Amount::from_int(40), 30.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
     theater.run(2);
     verify(health_of(theater.simulation, tank) < tank_before, "the burst hits the tank");
     verify(health_of(theater.simulation, cargo) == cargo_before, "but not the aircraft flying over it");

@@ -1,6 +1,7 @@
 #include <cmath>
 #include "simulation/coord.hpp"
 #include "ecs/components/factions.hpp"
+#include "combat/legacy_timing.hpp"
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -157,7 +158,9 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         return static_cast<Coord>(value->as_number());
     };
     weapon_number("damage");   // checked here; kept as the exact decimal below
-    prototype.weapon = {Amount::zero(), to_fixed(weapon_number("range")), weapon_number("fire_rate"),
+    weapon_number("fire_rate");   // checked here; counted from the exact decimal
+    prototype.weapon = {Amount::zero(), to_fixed(weapon_number("range")),
+                        combat::data_seconds(amount_from_data(weapon->get("fire_rate")->as_number())),
                         to_fixed(weapon_number("projectile_speed")), to_fixed(weapon_number("aoe_radius")),
                         to_fixed(weapon_number("lead_bias"))};
     prototype.weapon.damage = amount_from_data(weapon->get("damage")->as_number());

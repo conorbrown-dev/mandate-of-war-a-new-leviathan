@@ -529,3 +529,14 @@ TEST(without_fog_a_side_sees_exactly_as_far_as_its_units_look) {
         check(!sees(typed, at + 150.0078125f, at) && !sees(typed, at + 90.0f, at + 120.0078125f), "beyond it is not");
     }
 }
+
+TEST(defending_a_spot_that_is_not_a_number_only_stops_the_unit) {
+    // A converted not-a-number reads as zero: an enemy by (0, 0) must not draw the unit there.
+    Simulation s;
+    s.start();
+    const EntityId defender = s.create_unit(-100.0f, 0.0f).id;
+    check(s.create_unit_with_type(30.0f, 0.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    s.defend_area(defender, nan, nan);
+    check(s.get_unit_waypoints(defender).empty(), "no destination is made out of nonsense");
+}

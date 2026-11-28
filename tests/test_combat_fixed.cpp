@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "shells.hpp"
 #include "combat/combat_manager.hpp"
 #include "combat/legacy_timing.hpp"
 #include "ecs/component_manager.hpp"
@@ -21,6 +22,19 @@ namespace {
 
 void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
 
+// A time as the unit data writes it, taken the way the data loader takes it.
+legacy::Single written(float seconds) { return combat::data_seconds(amount_from_data(static_cast<double>(seconds))); }
+
+// The ticks the floating-point countdown took.
+uint32_t old_countdown(float left) {
+    uint32_t ticks = 0;
+    while (left > 0.0f) {
+        left = std::max(0.0f, left - 50.0f / 1000.0f);
+        ++ticks;
+    }
+    return ticks;
+}
+
 struct Field {
     ComponentManager components;
     SpatialGrid grid{100.0f};
@@ -33,7 +47,7 @@ struct Field {
         grid.insert(id, x, y);
     }
     void arm(EntityId id, float range, float reload_seconds, float damage = 1.0f, float speed = 200.0f) {
-        Weapon weapon{to_amount(damage), to_fixed(range), combat::reload_ticks(reload_seconds), to_fixed(speed),
+        Weapon weapon{to_amount(damage), to_fixed(range), combat::reload_ticks(written(reload_seconds)), to_fixed(speed),
                       Fixed::from_ratio(1, 2), Fixed::one(), 0};
         components.add_component(id, weapon);
     }
@@ -48,25 +62,27 @@ TEST(reloads_and_shell_flights_last_as_long_as_the_float_countdown_made_them) {
         {0.1f, 2},  {0.25f, 6},  {0.5f, 10}, {0.8f, 16}, {1.0f, 20},  {1.2f, 25},  {1.3f, 27},
         {1.5f, 31}, {1.8f, 37},  {2.0f, 41}, {2.2f, 45}, {5.0f, 100}, {6.0f, 120}};
     for (const auto& [seconds, ticks] : played) {
-        check(combat::reload_ticks(seconds) == ticks, ("reload of " + std::to_string(seconds) + " s").c_str());
+        check(combat::reload_ticks(written(seconds)) == ticks, ("reload of " + std::to_string(seconds) + " s").c_str());
     }
-    check(combat::lifetime_ticks(3.0f) == 61, "a 3 s shell expires on its 61st tick");
-    // Any value, including the odd first-shot delays, counts exactly as the old loop did.
+    check(combat::kShellLifetimeTicks == 61 && flight_ticks(3.0f) == combat::kShellLifetimeTicks,
+          "a 3 s shell expires on its 61st tick");
+    // Any value the data can write counts exactly as the old loop did, and so does any unit's
+    // first-shot delay from it.
     mow::sim::Pcg32 rng(18, 1);
     for (int i = 0; i < 5000; ++i) {
-        const float seconds = static_cast<float>(rng.bounded(8000001)) / 1000000.0f;
-        float left = seconds;
-        uint32_t old_ticks = 0;
-        while (left > 0.0f) {
-            left = std::max(0.0f, left - 50.0f / 1000.0f);
-            ++old_ticks;
-        }
-        check(combat::reload_ticks(seconds) == old_ticks, "the same count as the old countdown");
+        const uint32_t millionths = rng.bounded(8000001);
+        const float seconds = static_cast<float>(millionths) / 1000000.0f;
+        const legacy::Single taken = combat::data_seconds(Amount::from_raw(millionths));
+        check(combat::reload_ticks(taken) == old_countdown(seconds), "the same count as the old countdown");
+        const uint32_t id = rng.bounded(100000);
+        const float delay = seconds * (0.25f + 0.75f * static_cast<float>(id % 97u) / 96.0f);
+        check(combat::first_shot_ticks(taken, id) == old_countdown(delay), "the same first-shot delay as the old code's");
     }
-    check(combat::reload_ticks(0.0f) == 0 && combat::reload_ticks(-1.0f) == 0 &&
-              combat::reload_ticks(std::numeric_limits<float>::quiet_NaN()) == 0,
+    check(combat::reload_ticks(written(0.0f)) == 0 && combat::reload_ticks(written(-1.0f)) == 0 &&
+              combat::reload_ticks(written(std::numeric_limits<float>::quiet_NaN())) == 0,
           "nothing, negative or not a number is ready at once");
-    check(combat::reload_ticks(std::numeric_limits<float>::infinity()) == combat::kMostTimerTicks, "nonsense cannot loop for ever");
+    check(combat::reload_ticks(written(std::numeric_limits<float>::infinity())) == combat::kMostTimerTicks,
+          "nonsense cannot loop for ever");
 }
 
 TEST(a_weapon_fires_on_the_same_ticks_it_always_did) {
@@ -89,12 +105,12 @@ TEST(a_shell_flies_sixty_ticks_of_ten_metres_and_expires_on_the_next) {
     ComponentManager components;
     SpatialGrid grid{100.0f};
     ProjectileManager shells;
-    shells.spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
+    fire_shell(shells, 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
     for (int tick = 1; tick <= 60; ++tick) {
         shells.update(grid, components);
         check(shells.active_count() == 1, "still flying");
     }
-    check(shells.projectiles()[0].x == 600.0f, "200 m/s for 60 ticks is exactly 600 m");
+    check(shells.projectiles()[0].x == Fixed::from_int(600), "200 m/s for 60 ticks is exactly 600 m");
     shells.update(grid, components);
     check(shells.active_count() == 0, "gone on the 61st");
 }
@@ -105,7 +121,7 @@ TEST(a_shell_hits_what_its_path_passes_within_reach_of_and_nothing_else) {
     for (const float offset : {0.0f, 0.5f, 0.999f, 1.0f, -0.999f, 1.002f, -1.002f, 3.0f}) {
         Field field;
         field.unit(7, 5.0f, offset, FactionId::MASS_WARFARE, 50.0f);
-        field.combat.projectile_manager().spawn(0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(10.0f), 1.0f, 3.0f,
+        fire_shell(field.combat.projectile_manager(), 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, to_amount(10.0f), 1.0f, 3.0f,
                                                 FactionId::ELITE_PRECISION, true, false, 15000.0f);
         field.combat.projectile_manager().update(field.grid, field.components);
         const float left = to_coord(field.components.get_component<Health>(7)->current);
@@ -141,7 +157,8 @@ TEST(fire_control_picks_the_nearest_enemy_it_may_shoot_with_ties_to_the_lower_id
         if (target->x == 0.0f && target->y == 0.0f) continue;
         // The shell may already have hit; when it is still flying, it points at the chosen enemy.
         if (!shots.empty()) {
-            const double aim = std::atan2(target->y, target->x), flying = std::atan2(shots[0].vel_y, shots[0].vel_x);
+            const double aim = std::atan2(target->y, target->x),
+                         flying = std::atan2(to_coord(shots[0].vel_y), to_coord(shots[0].vel_x));
             check(std::abs(std::remainder(aim - flying, 6.283185307179586)) < 2e-4, "fired at the nearest");
         } else {
             check(to_coord(field.components.get_component<Health>(expected)->current) < 100.0f ||

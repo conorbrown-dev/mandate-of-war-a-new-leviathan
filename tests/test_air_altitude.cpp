@@ -1,6 +1,7 @@
 // High-altitude strategic recon: ordinary fighters and ground guns cannot reach
 // it, advanced anti-air can. All checks run the real combat and projectile code
 // on unit data from data/unit_faction_stats.json.
+#include "shells.hpp"
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
 #include "combat/engagement_altitude.hpp"
@@ -129,11 +130,11 @@ TEST(stray_ground_fire_passes_under_strategic_recon) {
     const EntityId recon = spawn(s, STRATEGIC_RECON, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     auto& cm = s.component_manager();
     auto& projectiles = s.combat_manager().projectile_manager();
-    projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, to_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
+    fire_shell(projectiles, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, to_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
     projectiles.update(s.spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current == cm.get_component<Health>(recon)->max,
             "an anti-air burst with the default ceiling does not hit strategic recon overhead");
-    projectiles.spawn(0.0f, 0.0f, 1.0f, 0.0f, 0.0f, to_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true, 30000.0f);
+    fire_shell(projectiles, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, to_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true, 30000.0f);
     projectiles.update(s.spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current < cm.get_component<Health>(recon)->max,
             "a burst from advanced anti-air does hit it");

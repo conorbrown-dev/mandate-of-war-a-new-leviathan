@@ -17,11 +17,11 @@ ProjectileManager::ProjectileManager(size_t max_projectiles) {
     state_.max_projectiles = max_projectiles;
 }
 
-void ProjectileManager::spawn(Coord x, Coord y, Coord vel_x, Coord vel_y,
-                              Coord speed, Amount damage, Coord aoe_radius,
-                              Coord max_lifetime, FactionId faction_id,
+void ProjectileManager::spawn(Fixed x, Fixed y, Fixed vel_x, Fixed vel_y,
+                              Fixed speed, Amount damage, Fixed aoe_radius,
+                              std::uint32_t lifetime_ticks, FactionId faction_id,
                               bool hits_ground, bool hits_air,
-                              Coord max_target_altitude) {
+                              Fixed max_target_altitude) {
     if (state_.projectiles.size() >= state_.max_projectiles) {
         return;
     }
@@ -36,21 +36,20 @@ void ProjectileManager::spawn(Coord x, Coord y, Coord vel_x, Coord vel_y,
     p.hits_air = hits_air;
     p.max_target_altitude = max_target_altitude;
     
-    const Fixed along_x = to_fixed(vel_x), along_y = to_fixed(vel_y), pace = to_fixed(speed);
-    const Fixed mag = motion::length(along_x, along_y);
+    const Fixed mag = motion::length(vel_x, vel_y);
     if (mag > Fixed::zero()) {
-        p.vel_x = to_coord(along_x * pace / mag);
-        p.vel_y = to_coord(along_y * pace / mag);
+        p.vel_x = combat::held_single(vel_x * speed / mag);
+        p.vel_y = combat::held_single(vel_y * speed / mag);
     } else {
         p.vel_x = speed;
-        p.vel_y = 0;
+        p.vel_y = Fixed::zero();
     }
 
     p.speed = speed;
     p.damage = damage;
     p.aoe_radius = aoe_radius;
     p.age_ticks = 0;
-    p.lifetime_ticks = combat::lifetime_ticks(max_lifetime);
+    p.lifetime_ticks = lifetime_ticks;
     p.active = true;
 
     state_.projectiles.push_back(p);
@@ -58,7 +57,7 @@ void ProjectileManager::spawn(Coord x, Coord y, Coord vel_x, Coord vel_y,
 }
 
 void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager) {
-    const Fixed tick_ms = to_fixed(kTickMs);
+    const Fixed tick_ms = Fixed::from_int(mow::sim::kTickMilliseconds);
     const Fixed zero = Fixed::zero(), one = Fixed::one(), two = Fixed::from_int(2);
     const Fixed smallest_radius = Fixed::from_ratio(1, 2);
 
@@ -72,12 +71,13 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
             continue;
         }
 
-        const Fixed old_x = to_fixed(p.x), old_y = to_fixed(p.y);
+        const Fixed old_x = p.x, old_y = p.y;
         // Worked from milliseconds: 200 m/s for 50 ms is exactly 10 m.
         const Fixed thousand = Fixed::from_int(1000);
-        const Fixed dx = to_fixed(p.vel_x) * tick_ms / thousand, dy = to_fixed(p.vel_y) * tick_ms / thousand;
+        const Fixed dx = p.vel_x * tick_ms / thousand, dy = p.vel_y * tick_ms / thousand;
         const Fixed length_sq = dx * dx + dy * dy;
-        const Fixed radius = mow::sim::max(smallest_radius, to_fixed(p.aoe_radius));
+        const Fixed radius = mow::sim::max(smallest_radius, p.aoe_radius);
+        // The spatial grid is still asked in single precision.
         const auto candidates = spatial_grid.query_in_region(
             to_coord(old_x + dx / two), to_coord(old_y + dy / two), to_coord(motion::length(dx, dy) / two + radius));
         const Fixed never = two;
@@ -90,7 +90,7 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
             // A shot only meets what is in its own domain: a shell passes under a jet,
             // and a gun that reaches 15 km passes under strategic recon at 24 km.
             if (!weapon_reaches(p.hits_ground, p.hits_air, is_air_target(component_manager, id)) ||
-                engagement_altitude(id, component_manager) > to_fixed(p.max_target_altitude)) continue;
+                engagement_altitude(id, component_manager) > p.max_target_altitude) continue;
             const Fixed ox = old_x - to_fixed(position->x), oy = old_y - to_fixed(position->y);
             if (motion::within(ox, oy, radius)) { impact = zero; break; }
             if (length_sq <= zero) continue;
@@ -102,25 +102,25 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
             if (t >= zero && t <= one) impact = mow::sim::min(impact, t);
         }
         const Fixed travel = mow::sim::min(impact, one);
-        p.x = to_coord(old_x + dx * travel);
-        p.y = to_coord(old_y + dy * travel);
+        p.x = combat::held_single(old_x + dx * travel);
+        p.y = combat::held_single(old_y + dy * travel);
         if (impact <= one) check_impact(p, spatial_grid, component_manager);
     }
     std::erase_if(state_.projectiles, [](const Projectile& p) { return !p.active; });
 }
 
 void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager) {
-    const Fixed radius = mow::sim::max(Fixed::from_ratio(1, 2), to_fixed(p.aoe_radius)) + Fixed::from_ratio(1, 1000);
-    auto entities = spatial_grid.query_in_region(p.x, p.y, to_coord(radius));
+    const Fixed radius = mow::sim::max(Fixed::from_ratio(1, 2), p.aoe_radius) + Fixed::from_ratio(1, 1000);
+    auto entities = spatial_grid.query_in_region(to_coord(p.x), to_coord(p.y), to_coord(radius));
 
     bool hit_enemy = false;
     for (auto entity_id : entities) {
         auto* pos = component_manager.get_component<Position>(entity_id);
         if (!pos) continue;
 
-        const bool inside = motion::within(to_fixed(p.x) - to_fixed(pos->x), to_fixed(p.y) - to_fixed(pos->y), radius);
+        const bool inside = motion::within(p.x - to_fixed(pos->x), p.y - to_fixed(pos->y), radius);
 
-        if (inside && engagement_altitude(entity_id, component_manager) <= to_fixed(p.max_target_altitude)) {
+        if (inside && engagement_altitude(entity_id, component_manager) <= p.max_target_altitude) {
             auto* entity_faction = component_manager.get_component<Faction>(entity_id);
             if ((!entity_faction || entity_faction->faction_id != p.faction_id) &&
                 weapon_reaches(p.hits_ground, p.hits_air, is_air_target(component_manager, entity_id))) {
@@ -139,7 +139,7 @@ void ProjectileManager::apply_damage(EntityId entity_id, Amount damage, Componen
     auto* health = component_manager.get_component<Health>(entity_id);
     if (health) {
         if (event_sink_ && !health->is_dead && damage > Amount::zero())
-            event_sink_(CombatEventKind::HIT, entity_id, 0.0f, 0.0f);
+            event_sink_(CombatEventKind::HIT, entity_id, Fixed::zero(), Fixed::zero());
         health->current -= damage;
         if (health->current <= Amount::zero()) {
             health->current = Amount::zero();

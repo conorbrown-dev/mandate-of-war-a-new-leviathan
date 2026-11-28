@@ -1,6 +1,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "shells.hpp"
 #include "combat/combat_manager.hpp"
 #include "combat/combat_state.hpp"
 #include "combat/projectile_state.hpp"
@@ -40,8 +41,9 @@ ProjectileState sample_projectiles() {
     state.max_projectiles = 64;
     state.total_spawned = 5;
     Projectile a{};
-    a.id = 0; a.x = 1.0f; a.y = 2.0f; a.vel_x = 3.0f; a.vel_y = 4.0f; a.speed = 5.0f; a.damage = to_amount(6.0f);
-    a.aoe_radius = 7.0f; a.age_ticks = 10; a.lifetime_ticks = 61; a.active = true;
+    a.id = 0; a.x = Fixed::from_int(1); a.y = Fixed::from_int(2); a.vel_x = Fixed::from_int(3); a.vel_y = Fixed::from_int(4);
+    a.speed = Fixed::from_int(5); a.damage = to_amount(6.0f);
+    a.aoe_radius = Fixed::from_int(7); a.age_ticks = 10; a.lifetime_ticks = 61; a.active = true;
     a.faction_id = FactionId::MASS_WARFARE; a.hits_air = true;
     Projectile b = a;
     b.id = 1; b.active = false; b.faction_id = FactionId::ELITE_PRECISION; b.hits_ground = false;
@@ -131,11 +133,11 @@ TEST(every_combat_field_is_covered_by_the_bytes) {
         mutate(state);
         return projectile_bytes(state) != shell_reference;
     };
-    check(shell_changed([](ProjectileState& s) { s.projectiles[0].x += 0.5f; }), "shell position");
+    check(shell_changed([](ProjectileState& s) { s.projectiles[0].x += Fixed::from_ratio(1, 2); }), "shell position");
     check(shell_changed([](ProjectileState& s) { s.projectiles[0].age_ticks += 10; }), "shell age");
     check(shell_changed([](ProjectileState& s) { s.projectiles[1].active = true; }), "shell active flag");
     check(shell_changed([](ProjectileState& s) { s.projectiles[0].hits_air = false; }), "shell targeting");
-    check(shell_changed([](ProjectileState& s) { s.projectiles[0].max_target_altitude += 1.0f; }), "shell ceiling");
+    check(shell_changed([](ProjectileState& s) { s.projectiles[0].max_target_altitude += Fixed::one(); }), "shell ceiling");
     check(shell_changed([](ProjectileState& s) { s.total_spawned += 1; }), "spawn counter");
     check(shell_changed([](ProjectileState& s) { std::swap(s.projectiles[0], s.projectiles[1]); }), "shell order");
 }
@@ -147,7 +149,7 @@ TEST(a_shell_in_flight_changes_the_full_simulation_hash) {
         simulation->enable_ai(false);
     }
     check(quiet.full_state_hash() == firing.full_state_hash(), "two fresh matches agree");
-    firing.combat_manager().projectile_manager().spawn(0.0f, 0.0f, 1.0f, 0.0f, 50.0f, to_amount(10.0f), 0.0f, 5.0f, FactionId::MASS_WARFARE);
+    fire_shell(firing.combat_manager().projectile_manager(), 0.0f, 0.0f, 1.0f, 0.0f, 50.0f, to_amount(10.0f), 0.0f, 5.0f, FactionId::MASS_WARFARE);
     check(quiet.full_state_hash() != firing.full_state_hash(), "a shell in flight is part of the state");
     firing.combat_manager().state().explicit_attack_targets.insert(1);
     const auto with_order = firing.full_state_hash();

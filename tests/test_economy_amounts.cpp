@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "shells.hpp"
 #include "combat/projectile_manager.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/components/faction.hpp"
@@ -145,7 +146,7 @@ TEST(the_shot_that_should_destroy_a_target_does) {
     ProjectileManager shells(1);
     for (int shot = 1; shot <= 750; ++shot) {
         check(!components.get_component<Health>(1)->is_dead, "still standing before its last shot");
-        shells.spawn(0.0f, 0.0f, 1.0f, 0.0f, 200.0f, amount_from_data(10.8), 0.0f, 3.0f, FactionId::ELITE_PRECISION);
+        fire_shell(shells, 0.0f, 0.0f, 1.0f, 0.0f, 200.0f, amount_from_data(10.8), 0.0f, 3.0f, FactionId::ELITE_PRECISION);
         shells.update(grid, components);
     }
     check(components.get_component<Health>(1)->is_dead && components.get_component<Health>(1)->current == Amount::zero(),

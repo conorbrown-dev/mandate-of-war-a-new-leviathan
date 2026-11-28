@@ -35,7 +35,7 @@ Simulation* runtime_simulation() {
 }
 
 Simulation::Simulation() {
-    combat_manager_.set_event_sink([this](CombatEventKind kind, EntityId entity, Coord vx, Coord vy) {
+    combat_manager_.set_event_sink([this](CombatEventKind kind, EntityId entity, Fixed vx, Fixed vy) {
         record_combat_event(kind, entity, vx, vy);
     });
     logistics_manager_.set_component_manager(&component_manager_);
@@ -1507,21 +1507,25 @@ bool Simulation::destroy_resource_site(EntityId entity, Coord x, Coord y) {
 
 void Simulation::defend_area(EntityId entity, Coord x, Coord y) {
     stop_unit(entity);
+    // The spot is the order's own, and orders are still single precision. A spot that is not a
+    // number would read as (0, 0) below, so it only stops the unit.
+    if (!is_finite(x) || !is_finite(y)) return;
+    const Fixed spot_x = to_fixed(x), spot_y = to_fixed(y);
     FactionId faction = FactionId::ELITE_PRECISION;
     auto* faction_comp = component_manager_.get_component<Faction>(entity);
     if (faction_comp) faction = faction_comp->faction_id;
-    EntityId nearest_enemy = find_nearest_visible_enemy(faction, x, y, 80.0f);
+    const EntityId nearest_enemy = find_nearest_visible_enemy(faction, spot_x, spot_y, Fixed::from_int(80));
     if (nearest_enemy == 0) {
         move_unit(entity, x, y);
     } else {
         const auto* enemy_pos = component_manager_.get_component<Position>(nearest_enemy);
         if (enemy_pos) {
-            const Fixed dx = to_fixed(enemy_pos->x) - to_fixed(x), dy = to_fixed(enemy_pos->y) - to_fixed(y);
+            const Fixed dx = to_fixed(enemy_pos->x) - spot_x, dy = to_fixed(enemy_pos->y) - spot_y;
             const Fixed dist = motion::length(dx, dy);
             if (dist > Fixed::zero()) {
                 // 30 m from the spot, toward the enemy.
                 const Fixed stand = Fixed::from_int(30);
-                move_unit(entity, to_coord(to_fixed(x) + dx * stand / dist), to_coord(to_fixed(y) + dy * stand / dist));
+                move_unit(entity, to_coord(spot_x + dx * stand / dist), to_coord(spot_y + dy * stand / dist));
             }
         }
     }
@@ -1536,14 +1540,13 @@ bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
     return is_position_visible_to(faction, position->x, position->y);
 }
 
-EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Coord x, Coord y, Coord max_range) const {
+EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x, Fixed from_y, Fixed max_range) const {
     EntityId nearest = 0;
-    const Fixed from_x = to_fixed(x), from_y = to_fixed(y);
     // The distance to beat: the range itself, then the nearest enemy found. Compared exactly.
-    Fixed best_x = mow::sim::min(mow::sim::max(to_fixed(max_range), Fixed::zero()), Fixed::from_int(40000));
+    Fixed best_x = mow::sim::min(mow::sim::max(max_range, Fixed::zero()), Fixed::from_int(40000));
     Fixed best_y;
     
-    for (auto enemy : spatial_grid().query_in_region(x, y, max_range)) {
+    for (auto enemy : spatial_grid().query_in_region(to_coord(from_x), to_coord(from_y), to_coord(max_range))) {
         const auto* enemy_faction = component_manager_.get_component<Faction>(enemy);
         const auto* health = component_manager_.get_component<Health>(enemy);
         if (!enemy_faction || !health || health->is_dead || health->current <= Amount::zero()) continue;
@@ -1573,31 +1576,28 @@ bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) con
     for (const auto& source : vision_sources_) {
         if (source.faction == faction && reaches(source.x, source.y, source.radius)) return true;
     }
+    // Whether a unit that is alive looks far enough to see the spot. Legacy untyped benchmark
+    // units have no sensor and look as far as their weapon reaches.
+    const auto looks_this_far = [&](EntityId observer) {
+        const auto* health = component_manager_.get_component<Health>(observer);
+        const auto* sensor = component_manager_.get_component<UnitData>(observer);
+        const auto* weapon = component_manager_.get_component<Weapon>(observer);
+        const auto* origin = component_manager_.get_component<Position>(observer);
+        if (!health || health->is_dead || health->current <= Amount::zero() || !origin) return false;
+        const auto range = sensor ? sensor->view_range : (weapon ? to_coord(weapon->range) : 0);
+        return is_finite(range) && range > 0 && reaches(origin->x, origin->y, range);
+    };
     if (combat_observers_active_) {
         const size_t index = static_cast<size_t>(faction);
         if (index >= combat_observers_.size()) return false;
         for (const auto observer : combat_observers_[index]) {
-            const auto* health = component_manager_.get_component<Health>(observer);
-            const auto* sensor = component_manager_.get_component<UnitData>(observer);
-            const auto* weapon = component_manager_.get_component<Weapon>(observer);
-            const auto* origin = component_manager_.get_component<Position>(observer);
-            if (!health || health->is_dead || health->current <= Amount::zero() || !origin) continue;
-            const auto range = sensor ? sensor->view_range : (weapon ? to_coord(weapon->range) : 0);
-            if (is_finite(range) && range > 0 && reaches(origin->x, origin->y, range)) return true;
+            if (looks_this_far(observer)) return true;
         }
         return false;
     }
     for (auto observer : entity_manager_.get_entities()) {
         const auto* owner = component_manager_.get_component<Faction>(observer);
-        const auto* health = component_manager_.get_component<Health>(observer);
-        const auto* sensor = component_manager_.get_component<UnitData>(observer);
-        const auto* weapon = component_manager_.get_component<Weapon>(observer);
-        const auto* origin = component_manager_.get_component<Position>(observer);
-        if (!owner || owner->faction_id != faction || !health || health->is_dead || health->current <= Amount::zero() || !origin) continue;
-        // Legacy untyped benchmark units use weapon range as their sensor.
-        const Coord range = sensor ? sensor->view_range : (weapon ? to_coord(weapon->range) : 0);
-        const Coord dx = origin->x - x, dy = origin->y - y;
-        if (std::isfinite(range) && range > 0 && dx*dx + dy*dy <= range*range) return true;
+        if (owner && owner->faction_id == faction && looks_this_far(observer)) return true;
     }
     return false;
 }
@@ -2924,7 +2924,7 @@ void Simulation::separate_ground_units() {
     }
 }
 
-void Simulation::record_combat_event(CombatEventKind kind, EntityId entity, Coord vx, Coord vy) {
+void Simulation::record_combat_event(CombatEventKind kind, EntityId entity, Fixed vx, Fixed vy) {
     const auto* position = component_manager_.get_component<Position>(entity);
     const auto* owner = component_manager_.get_component<Faction>(entity);
     const auto* data = component_manager_.get_component<UnitData>(entity);
@@ -2946,7 +2946,7 @@ void Simulation::record_combat_event(CombatEventKind kind, EntityId entity, Coor
     if (combat_events_.size() == MAX_COMBAT_EVENTS) combat_events_.pop_front();
     combat_events_.push_back({++combat_event_sequence_, tick_, kind, entity,
         data ? data->unit_type : -1, static_cast<int>(owner->faction_id),
-        position->x, position->y, vx, vy, is_airborne(entity), audience, sequences});
+        to_fixed(position->x), to_fixed(position->y), vx, vy, is_airborne(entity), audience, sequences});
 }
 
 std::vector<CombatPresentationEvent> Simulation::combat_events_after(uint64_t cursor, FactionId viewer) const {
@@ -4915,11 +4915,10 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
     Faction faction = {faction_id};
     
     const auto& weapon = proto.weapon;
-    // A deterministic per-unit offset keeps an army from firing as one volley,
-    // which would put every target search on the same tick.
-    const Coord first_shot_delay = weapon.fire_rate * (0.25f + 0.75f * static_cast<Coord>(entity.id % 97u) / 96.0f);
-    Weapon wep = {weapon.damage, weapon.range, combat::reload_ticks(weapon.fire_rate),
-                  weapon.projectile_speed, weapon.lead_bias, weapon.aoe_radius, combat::reload_ticks(first_shot_delay),
+    // The first shot waits a per-unit share of the reload (combat/legacy_timing.hpp).
+    Weapon wep = {weapon.damage, weapon.range, combat::reload_ticks(weapon.reload_seconds),
+                  weapon.projectile_speed, weapon.lead_bias, weapon.aoe_radius,
+                  combat::first_shot_ticks(weapon.reload_seconds, entity.id),
                   weapon.hits_ground, weapon.hits_air, weapon.max_target_altitude};
     
     component_manager_.add_component(entity.id, pos);

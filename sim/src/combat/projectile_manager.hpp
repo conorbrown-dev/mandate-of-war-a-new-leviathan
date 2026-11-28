@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <cstdint>
 #include "simulation/coord.hpp"
 #include "combat/presentation_event.hpp"
 
@@ -18,10 +19,12 @@ class ProjectileManager {
 public:
     explicit ProjectileManager(size_t max_projectiles = 1000);
 
-    void spawn(Coord x, Coord y, Coord vel_x, Coord vel_y, Coord speed,
-               Amount damage, Coord aoe_radius, Coord max_lifetime, FactionId faction_id,
+    // A shell leaving (x, y) toward (vel_x, vel_y) at `speed` metres a second, which expires on
+    // the `lifetime_ticks`-th tick of its flight.
+    void spawn(Fixed x, Fixed y, Fixed vel_x, Fixed vel_y, Fixed speed,
+               Amount damage, Fixed aoe_radius, std::uint32_t lifetime_ticks, FactionId faction_id,
                bool hits_ground = true, bool hits_air = false,
-               Coord max_target_altitude = to_coord(DEFAULT_WEAPON_CEILING_METERS));
+               Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS);
     
     void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
     

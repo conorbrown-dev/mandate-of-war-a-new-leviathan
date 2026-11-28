@@ -217,7 +217,9 @@ uint64_t Skirmish::checksum() {
         }
     }
     for(const auto& shot:simulation_.combat_manager().projectile_manager().projectiles()) {
-        real(shot.x); real(shot.y); real(shot.vel_x); real(shot.vel_y); add(static_cast<int>(shot.age_ticks)); add(static_cast<int>(shot.faction_id));
+        // Shells are held at single precision's resolution, so these are their exact figures.
+        real(to_coord(shot.x)); real(to_coord(shot.y)); real(to_coord(shot.vel_x)); real(to_coord(shot.vel_y));
+        add(static_cast<int>(shot.age_ticks)); add(static_cast<int>(shot.faction_id));
     }
     return hash;
 }

@@ -293,7 +293,7 @@ public:
     void process_command_internal(const InputCommand& cmd);
      bool is_position_visible_to(FactionId faction, Coord x, Coord y) const;
      bool is_visible_to(FactionId faction, EntityId target) const;
-     EntityId find_nearest_visible_enemy(FactionId faction, Coord x, Coord y, Coord max_range = 100.0f) const;
+     EntityId find_nearest_visible_enemy(FactionId faction, Fixed x, Fixed y, Fixed max_range = Fixed::from_int(100)) const;
      bool validate_command(const InputCommand& cmd, uint32_t execution_tick) const;
      size_t submit_commands(const std::vector<InputCommand>& commands);
      size_t issue_commands(const std::vector<EntityId>& entities, FactionId player,
@@ -631,7 +631,7 @@ public:
     const std::string& power_notice(FactionId faction) const { return power_notices_[static_cast<size_t>(faction)]; }
 
 private:
-    void record_combat_event(CombatEventKind kind, EntityId entity, Coord vx = 0, Coord vy = 0);
+    void record_combat_event(CombatEventKind kind, EntityId entity, Fixed vx = Fixed(), Fixed vy = Fixed());
     uint64_t combat_event_sequence_ = 0; // Monotonic even across match resets.
     std::array<uint64_t, 3> combat_event_viewer_sequences_{};
     std::deque<CombatPresentationEvent> combat_events_;

@@ -1,3 +1,4 @@
+#include "shells.hpp"
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
@@ -1236,9 +1237,9 @@ TEST(combat_presentation_reports_real_shots_hits_and_deaths_without_consuming_th
     auto events = sim.combat_events_after(0, FactionId::MASS_WARFARE);
     verify(events.size() == 3, "one shot, one hit and one destruction");
     verify(events[0].kind == CombatEventKind::SHOT && events[0].entity == fight.shooter, "shot belongs to actual shooter");
-    verify(events[0].velocity_x > 0 && events[0].velocity_y == 0, "shot carries native direction");
+    verify(events[0].velocity_x > Fixed::zero() && events[0].velocity_y == Fixed::zero(), "shot carries native direction");
     verify(events[1].kind == CombatEventKind::HIT && events[2].kind == CombatEventKind::DESTROYED, "damage precedes destruction");
-    verify(events[1].entity == fight.victim && events[2].x == 50, "hit and death at victim, retained after removal");
+    verify(events[1].entity == fight.victim && events[2].x == Fixed::from_int(50), "hit and death at victim, retained after removal");
     verify(sim.get_unit_is_dead(fight.victim), "victim really died");
     const auto hash = sim.state_hash();
     verify(sim.combat_events_after(0, FactionId::MASS_WARFARE).size() == 3, "readers do not consume events");
@@ -1284,7 +1285,7 @@ TEST(combat_presentation_history_is_bounded) {
     auto victim = sim.create_unit_with_type(0, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::MASS_WARFARE);
     auto& projectiles = sim.combat_manager().projectile_manager();
     for (size_t i = 0; i < Simulation::MAX_COMBAT_EVENTS + 20; ++i) {
-        projectiles.spawn(-4, 0, 100, 0, 100, to_amount(0.001f), 0, 3, FactionId::ELITE_PRECISION);
+        fire_shell(projectiles, -4, 0, 100, 0, 100, to_amount(0.001f), 0, 3, FactionId::ELITE_PRECISION);
         projectiles.update(sim.spatial_grid(), sim.component_manager());
     }
     const auto events = sim.combat_events_after(0, FactionId::MASS_WARFARE);

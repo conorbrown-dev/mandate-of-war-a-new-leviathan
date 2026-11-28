@@ -7,7 +7,8 @@
 
 namespace rts {
 enum class CombatEventKind : uint8_t { SHOT, HIT, DESTROYED };
-using CombatEventSink = std::function<void(CombatEventKind, EntityId, Coord, Coord)>;
+// The two numbers are a shot's velocity in metres a second; zero for the other kinds.
+using CombatEventSink = std::function<void(CombatEventKind, EntityId, Fixed, Fixed)>;
 
 // Transient presentation evidence, never part of replay/hash/gameplay state.
 struct CombatPresentationEvent {
@@ -17,7 +18,7 @@ struct CombatPresentationEvent {
     EntityId entity;
     int unit_type;
     int faction;
-    Coord x, y, velocity_x, velocity_y;
+    Fixed x, y, velocity_x, velocity_y;
     bool airborne;
     uint8_t audience;
     std::array<uint64_t, 3> viewer_sequences{};

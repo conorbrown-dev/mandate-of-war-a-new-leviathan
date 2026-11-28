@@ -1,3 +1,4 @@
+#include "shells.hpp"
 #include "drive.hpp"
 #include "test_framework.hpp"
 #include "network/network_manager.hpp"
@@ -649,7 +650,7 @@ TEST(commands_explicit_attack_prefers_ordered_enemy) {
     s.step();
     const auto& projectiles = s.combat_manager().projectile_manager().projectiles();
     check(!projectiles.empty(), "ordered attack fires projectile");
-    check(std::abs(projectiles.front().vel_x) < 0.001f && projectiles.front().vel_y > 0, "projectile follows explicit target instead of nearer enemy");
+    check(mow::sim::abs(projectiles.front().vel_x) < Fixed::from_ratio(1, 1000) && projectiles.front().vel_y > Fixed::zero(), "projectile follows explicit target instead of nearer enemy");
 }
 TEST(commands_stop_simulation_freezes_ticks) {
     Simulation s; s.start(); auto own = s.create_unit(0,0).id;
@@ -834,10 +835,10 @@ TEST(combat_projectile_pool_recycles_and_hits_between_ticks) {
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
     grid.insert(1,5,0);
     ProjectileManager projectiles(1);
-    projectiles.spawn(0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
+    fire_shell(projectiles, 0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
     projectiles.update(grid,components);
     check(to_coord(components.get_component<Health>(1)->current)==75,"fast projectile hits target between tick endpoints");
-    projectiles.spawn(0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
+    fire_shell(projectiles, 0,0,1,0,200,to_amount(25),0,3,FactionId::ELITE_PRECISION);
     projectiles.update(grid,components);
     check(to_coord(components.get_component<Health>(1)->current)==50,"expired slot can fire again beyond lifetime shot cap");
 }

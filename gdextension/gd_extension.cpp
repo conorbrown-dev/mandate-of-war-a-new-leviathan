@@ -403,8 +403,8 @@ protected:
             item["entity"] = event.entity;
             item["unit_type"] = event.unit_type;
             item["faction"] = event.faction;
-            item["x"] = event.x; item["y"] = event.y;
-            item["vx"] = event.velocity_x; item["vy"] = event.velocity_y;
+            item["x"] = rts::edge::to_float(event.x); item["y"] = rts::edge::to_float(event.y);
+            item["vx"] = rts::edge::to_float(event.velocity_x); item["vy"] = rts::edge::to_float(event.velocity_y);
             item["airborne"] = event.airborne;
             events.append(item);
         }
@@ -886,8 +886,10 @@ public:
         Array shots;
         for (const auto& projectile : simulation.combat_manager().projectile_manager().projectiles()) {
             if(!projectile.active || (projectile.faction_id != rts::FactionId::ELITE_PRECISION &&
-                !simulation.is_position_visible_to(rts::FactionId::ELITE_PRECISION, projectile.x, projectile.y))) continue;
-            Dictionary shot; shot["faction"]=static_cast<int>(projectile.faction_id); shot["x"]=projectile.x; shot["y"]=projectile.y; shots.append(shot);
+                !simulation.is_position_visible_to(rts::FactionId::ELITE_PRECISION, rts::to_coord(projectile.x),
+                                                   rts::to_coord(projectile.y)))) continue;
+            Dictionary shot; shot["faction"]=static_cast<int>(projectile.faction_id);
+            shot["x"]=rts::edge::to_float(projectile.x); shot["y"]=rts::edge::to_float(projectile.y); shots.append(shot);
         }
         state["projectiles"]=shots;
         auto& production=simulation.production_manager();

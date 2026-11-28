@@ -33,6 +33,7 @@
 // 20 logistics: facilities, aircraft speeds and return estimates and contacts' places are Fixed,
 // a contact's freshness is a count of ticks, and "no way home" is marked, not infinity.
 // 21 weapons and fire solutions are Fixed and each weapon's reload is a count of ticks.
+// 22 shells in flight are Fixed.
 //
 // What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
 // that goes in with the content-hash step (S25), which bumps the version.
@@ -46,7 +47,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 21;
+inline constexpr uint32_t kSaveFormatVersion = 22;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

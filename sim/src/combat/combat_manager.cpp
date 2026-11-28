@@ -1,4 +1,3 @@
-#include "simulation/coord.hpp"
 #include "combat/air_domain.hpp"
 #include "combat/combat_manager.hpp"
 #include <algorithm>
@@ -368,10 +367,9 @@ void CombatManager::resolve_fire(
                     const Fixed dy = fire.aim_y - at_y;
                     const Fixed mag = motion::length(dx, dy);
                     const Fixed muzzle = fire.projectile_speed;
-                    // Multiplied before dividing, which keeps the direction to the last bit. The
-                    // shells are still single precision.
-                    const Coord vel_x = to_coord(mag > Fixed::zero() ? dx * muzzle / mag : muzzle);
-                    const Coord vel_y = to_coord(mag > Fixed::zero() ? dy * muzzle / mag : Fixed::zero());
+                    // Multiplied before dividing, which keeps the direction to the last bit.
+                    const Fixed vel_x = combat::held_single(mag > Fixed::zero() ? dx * muzzle / mag : muzzle);
+                    const Fixed vel_y = combat::held_single(mag > Fixed::zero() ? dy * muzzle / mag : Fixed::zero());
                     
                     // An infantry formation fires with the soldiers it has left.
                     Amount strength = Amount::one();
@@ -385,9 +383,9 @@ void CombatManager::resolve_fire(
 
                     const auto spawned_before = projectile_manager_.total_spawned();
                     projectile_manager_.spawn(
-                        pos->x, pos->y, vel_x, vel_y, to_coord(fire.projectile_speed),
-                        fire.damage, to_coord(fire.aoe_radius), 3, faction->faction_id,
-                        weapon->hits_ground, weapon->hits_air, to_coord(weapon->max_target_altitude)
+                        at_x, at_y, vel_x, vel_y, fire.projectile_speed,
+                        fire.damage, fire.aoe_radius, combat::kShellLifetimeTicks, faction->faction_id,
+                        weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
                     );
                     
                     if (event_sink_ && projectile_manager_.total_spawned() != spawned_before)

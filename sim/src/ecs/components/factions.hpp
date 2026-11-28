@@ -2,6 +2,7 @@
 
 #include "simulation/coord.hpp"
 #include "ecs/components/weapon.hpp"
+#include "simulation/legacy_single.hpp"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -66,7 +67,9 @@ constexpr Coord DEFAULT_FLIGHT_ALTITUDE_METERS = 1500.0f;
 struct WeaponProfile {
     Amount damage;
     Fixed range;                              // metres
-    Coord fire_rate = 1.0f;                   // seconds between shots, as the data writes them
+    // Seconds between shots, as single precision holds the data's figure: the reload and the
+    // first-shot delay are counted from it (combat/legacy_timing.hpp).
+    legacy::Single reload_seconds = legacy::Single::from_int(1);
     Fixed projectile_speed = Fixed::one();    // metres a second
     Fixed aoe_radius;                         // metres
     Fixed lead_bias;

@@ -1,4 +1,5 @@
 #include <unordered_map>
+#include <bit>
 #include "mod_manifest.hpp"
 #include "data/json_parser.hpp"
 #include "simulation/simulation.hpp"
@@ -494,7 +495,12 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     if (!health || !weapon || !faction) return {};
     *health = {found->health, found->health};
     // Known fault, kept as it is by this change: damage and range are the wrong way round here.
-    *weapon = {to_amount(found->attack_range), to_fixed(found->attack_damage), combat::reload_ticks(found->attack_cooldown),
+    // The cooldown as the single it is. An endless one counts to the most a timer holds, and one
+    // too small for a normal single to a single tick.
+    const auto cooldown = legacy::Single::from_bits(std::bit_cast<std::uint32_t>(found->attack_cooldown));
+    const auto reload = combat::reload_ticks(
+        cooldown.value_or(found->attack_cooldown > 1.0f ? legacy::Single::from_int(3600) : legacy::Single::from_ratio(1, 20)));
+    *weapon = {to_amount(found->attack_range), to_fixed(found->attack_damage), reload,
                to_fixed(found->attack_range), Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     *faction = {faction_id};
     components.add_component(entity.id, UnitData{found->speed, found->view_range});
