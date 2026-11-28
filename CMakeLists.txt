@@ -296,6 +296,7 @@ add_executable(rts_integration_tests
     tests/test_unit_cap.cpp
     tests/test_infantry.cpp
     tests/test_unit_data.cpp
+    tests/test_unit_numbers.cpp
     tests/test_unit_separation.cpp
     tests/test_step.cpp
     tests/test_frame_clock.cpp
