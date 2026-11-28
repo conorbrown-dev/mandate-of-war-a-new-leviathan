@@ -106,7 +106,8 @@
     "defend_stand_distance_m": 30,
     "unit_build_standoff_m": 7,
     "structure_build_standoff_margin_m": 10,
-    "build_arrival_distance_m": 4
+    "build_arrival_distance_m": 4,
+    "maximum_road_length_m": 12000
   },
   "fuel": {
     "depot_capture_radius_m": 40,

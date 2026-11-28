@@ -469,8 +469,8 @@ TEST(the_content_hash_covers_the_units_that_loaded_mods_add) {
 }
 
 // The bytes behind the hash are the same from every compiler. This content is made here, so that
-// a change of balance does not move the figure; a change of what is hashed, or how, does, and
-// then kContentHashScheme goes up.
+// a change of balance does not move the figure. A new figure or field does: pin the new value.
+// A change in how the same fields are written also raises kContentHashScheme.
 TEST(the_content_hash_of_fixed_content_is_the_same_on_every_compiler) {
     content::GameDefinitions definitions;
     definitions.balance.fuel.shipment_load = Amount::from_int(2000);
@@ -495,7 +495,7 @@ TEST(the_content_hash_of_fixed_content_is_the_same_on_every_compiler) {
     HeightfieldDefinition terrain{2, 1, {Fixed::from_int(-3), Fixed::from_ratio(1, 3)}};
     scenario.terrain_path = "anywhere";
     const std::string hash = content::to_hex(content::content_hash(definitions, scenario, &terrain));
-    check(hash == "049d8f157868f4332648b35a4b42c3dc87b54f3d1fd2c49c2bb8dc49a0f1db1b", "the pinned hash, got " + hash);
+    check(hash == "998064251f51f34fd2aad20d93ff6edff968f15bd029d7150cb8b07773b83358", "the pinned hash, got " + hash);
     scenario.terrain_path = "somewhere else";
     check(content::to_hex(content::content_hash(definitions, scenario, &terrain)) == hash, "the path is not hashed");
 }

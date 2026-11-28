@@ -41,8 +41,10 @@
 // plans and the logistics caches are Fixed, headings are binary angles, and each ground unit keeps
 // its reversing angle both ways.
 //
-// What a save does not carry: the content (unit stats, scenarios) it was made with. A hash of
-// that goes in with the content-hash step (S25), which bumps the version.
+// What a save does not carry: the content (unit stats, balance figures, scenarios) it was made
+// with. There is a hash of it (src/content/content_hash.hpp), which peers compare when they
+// connect; a save does not record it yet. Recording it would bump the version and refuse older
+// saves, which is the user's to decide.
 
 #include <cstdint>
 #include <span>

@@ -4682,7 +4682,7 @@ std::int64_t half_cell_steps(Fixed length, Fixed cell) {
 
 bool Simulation::validate_road_placement(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) const {
     const Fixed length = motion::length(end_x - start_x, end_y - start_y);
-    if (length < pathfinding_.cell_extent() || length > Fixed::from_int(12000)) return false;
+    if (length < pathfinding_.cell_extent() || length > balance_rules().orders.maximum_road_length) return false;
 
     const std::int64_t samples = std::max<std::int64_t>(2, half_cell_steps(length, pathfinding_.cell_extent()));
     Fixed previous_height = terrain_.height_at(start_x, start_y);

@@ -124,6 +124,7 @@ struct OrderRules {
     Fixed unit_build_standoff = kUnsetLength;
     Fixed structure_build_standoff_margin = kUnsetLength;
     Fixed build_arrival_distance = kUnsetLength;
+    Fixed maximum_road_length = kUnsetLength;   // the longest road an engineer may be ordered to lay
 };
 
 struct FuelRules {
@@ -596,7 +597,7 @@ void visit_figures(Rules& rules, Visitor& v) {
     });
     v.group("orders", [&] {
         auto& [return_stop, takeoff_reach, defend_search, defend_stand, unit_standoff, structure_margin,
-               build_arrival] = orders;
+               build_arrival, road_length] = orders;
         v.length("return_stop_radius_m", return_stop, L::none(), L::whole(10000));
         v.length("takeoff_airfield_reach_m", takeoff_reach, L::none(), L::whole(10000));
         v.length("defend_search_radius_m", defend_search, L::none(), L::whole(10000));
@@ -604,6 +605,7 @@ void visit_figures(Rules& rules, Visitor& v) {
         v.length("unit_build_standoff_m", unit_standoff, L::none(), L::whole(1000));
         v.length("structure_build_standoff_margin_m", structure_margin, L::none(), L::whole(1000));
         v.length("build_arrival_distance_m", build_arrival, L::some(), L::whole(1000));
+        v.length("maximum_road_length_m", road_length, L::some(), L::whole(100000));
     });
     v.group("fuel", [&] {
         auto& [capture_radius, draw, load, cost, estimate, landing_radius] = fuel;
