@@ -159,11 +159,11 @@ bool Skirmish::load(const std::string& path) {
                 simulation_.stop_unit(id);
             }
         }
-        Airbase airbase{}; airbase.x=x[0]; airbase.y=y[0]; airbase.runway_capacity=2;
+        Airbase airbase{}; airbase.x=to_fixed(x[0]); airbase.y=to_fixed(y[0]); airbase.runway_capacity=2;
         airbase.refuel_rate=20; airbase.rearm_rate=10; airbase.max_fuel=airbase.current_fuel=Amount::from_int(10000);
         airbase.max_munitions=airbase.current_munitions=Amount::from_int(10000); airbase.runway_usable=true;
         simulation_.logistics_manager().add_airbase(bases_[0],airbase);
-        simulation_.logistics_manager().add_naval_base(bases_[0], x[0], y[0], 80.0f);
+        simulation_.logistics_manager().add_naval_base(bases_[0], to_fixed(x[0]), to_fixed(y[0]), Fixed::from_int(80));
         for(int i=0;i<planes;++i) {
             auto id=simulation_.create_unit_with_type(x[0],y[0]+2*i,UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
             auto* aircraft=simulation_.component_manager().get_component<Aircraft>(id);

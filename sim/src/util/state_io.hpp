@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,18 @@ inline float get_f32(mow::sim::ByteReader& in) {
 
 inline void put_fixed(mow::sim::ByteWriter& out, mow::sim::Fixed v) { out.i64(v.raw()); }
 inline mow::sim::Fixed get_fixed(mow::sim::ByteReader& in) { return mow::sim::Fixed::from_raw(in.i64()); }
+
+// A number that may not be there: whether it is, then the number (zero when it is not).
+inline void put_optional_fixed(mow::sim::ByteWriter& out, const std::optional<mow::sim::Fixed>& v) {
+    out.boolean(v.has_value());
+    put_fixed(out, v.value_or(mow::sim::Fixed()));
+}
+inline std::optional<mow::sim::Fixed> get_optional_fixed(mow::sim::ByteReader& in) {
+    const bool there = in.boolean();
+    const mow::sim::Fixed value = get_fixed(in);
+    if (!there) return std::nullopt;
+    return value;
+}
 
 inline void put_amount(mow::sim::ByteWriter& out, mow::sim::Amount v) { out.i64(v.raw()); }
 inline mow::sim::Amount get_amount(mow::sim::ByteReader& in) { return mow::sim::Amount::from_raw(in.i64()); }

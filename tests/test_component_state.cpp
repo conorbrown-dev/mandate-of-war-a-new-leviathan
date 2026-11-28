@@ -100,11 +100,11 @@ template<> bool same(const GroundSteering& a, const GroundSteering& b) {
 template<> void fill(Aircraft& c, int k) {
     c.x = n(k); c.y = n(k + 1); c.fuel = to_amount(n(k + 2)); c.max_fuel = to_amount(n(k + 3)); c.fuel_consumption_rate = to_amount(n(k + 4));
     c.material = to_amount(n(k + 5)); c.max_material = to_amount(n(k + 6)); c.material_consumption_rate = to_amount(n(k + 7));
-    c.ammunition = to_amount(n(k + 8)); c.max_ammunition = to_amount(n(k + 9)); c.cruise_speed = n(k + 10); c.airborne_ticks = static_cast<uint32_t>(n(k + 11));
-    c.max_airborne_ticks = static_cast<uint32_t>(n(k + 12)); c.range = n(k + 13);
+    c.ammunition = to_amount(n(k + 8)); c.max_ammunition = to_amount(n(k + 9)); c.cruise_speed = to_fixed(n(k + 10)); c.airborne_ticks = static_cast<uint32_t>(n(k + 11));
+    c.max_airborne_ticks = static_cast<uint32_t>(n(k + 12)); c.range = to_fixed(n(k + 13));
     c.status = Aircraft::Status::LANDING; c.mission = Aircraft::Mission::RECON; c.type = Aircraft::Type::VTOL;
     c.target_base = 41; c.closest_recovery_facility = 42;
-    c.predicted_return_energy = to_amount(n(k + 14)); c.predicted_return_material = to_amount(n(k + 15)); c.predicted_return_time_ms = n(k + 16);
+    c.predicted_return_energy = to_amount(n(k + 14)); c.predicted_return_material = to_amount(n(k + 15)); c.predicted_return_time_ms = to_fixed(n(k + 16));
     c.safe_return = true; c.queue_slot = -3;
 }
 template<> bool same(const Aircraft& a, const Aircraft& b) {
@@ -117,7 +117,7 @@ template<> bool same(const Aircraft& a, const Aircraft& b) {
 }
 
 void fill_airbase(Airbase& c, int k) {
-    c.x = n(k); c.y = n(k + 1); c.runway_capacity = 3 + k; c.refuel_rate = 4 + k; c.rearm_rate = 5 + k;
+    c.x = to_fixed(n(k)); c.y = to_fixed(n(k + 1)); c.runway_capacity = 3 + k; c.refuel_rate = 4 + k; c.rearm_rate = 5 + k;
     c.max_fuel = to_amount(n(k + 2)); c.current_fuel = to_amount(n(k + 3)); c.max_munitions = to_amount(n(k + 4)); c.current_munitions = to_amount(n(k + 5));
     c.runway_usable = true;
 }
@@ -130,7 +130,7 @@ template<> bool same(const Airbase& a, const Airbase& b) { return same_airbase(a
 
 template<> void fill(Carrier& c, int k) {
     fill_airbase(c, k);
-    c.tier = Carrier::Tier::T3_SUPER; c.speed = n(k + 6); c.max_speed = n(k + 7);
+    c.tier = Carrier::Tier::T3_SUPER; c.speed = to_fixed(n(k + 6)); c.max_speed = to_fixed(n(k + 7));
     c.deck_capacity = 11; c.deck_occupancy = 12; c.launch_queue_size = 13;
 }
 template<> bool same(const Carrier& a, const Carrier& b) {
@@ -144,22 +144,22 @@ template<> bool same(const NavalVessel& a, const NavalVessel& b) {
 }
 
 template<> void fill(RecoveryFacility& c, int k) {
-    c.x = n(k); c.y = n(k + 1); c.max_recovery_distance = n(k + 2);
+    c.x = to_fixed(n(k)); c.y = to_fixed(n(k + 1)); c.max_recovery_distance = to_fixed(n(k + 2));
     c.type = RecoveryFacility::Type::NAVAL_BASE; c.capabilities = 3;
 }
 template<> bool same(const RecoveryFacility& a, const RecoveryFacility& b) {
     return SAME(x) && SAME(y) && SAME(max_recovery_distance) && SAME(type) && SAME(capabilities);
 }
 
-template<> void fill(Recovered& c, int k) { c = {n(k), n(k + 1), n(k + 2)}; }
+template<> void fill(Recovered& c, int k) { c = {to_fixed(n(k)), to_fixed(n(k + 1)), to_amount(n(k + 2))}; }
 template<> bool same(const Recovered& a, const Recovered& b) { return SAME(x) && SAME(y) && SAME(recovery_rate); }
 
 template<> void fill(Intelligence& c, int k) {
-    c.entity_id = 77; c.last_x = n(k); c.last_y = n(k + 1); c.last_seen_tick = 900 + k; c.freshness = n(k + 2);
+    c.entity_id = 77; c.last_x = to_fixed(n(k)); c.last_y = to_fixed(n(k + 1)); c.last_seen_tick = 900 + k; c.fresh_ticks_left = 100u + static_cast<uint32_t>(k);
     c.confidence = Intelligence::Confidence::LOW; c.currently_observed = true;
 }
 template<> bool same(const Intelligence& a, const Intelligence& b) {
-    return SAME(entity_id) && SAME(last_x) && SAME(last_y) && SAME(last_seen_tick) && SAME(freshness) &&
+    return SAME(entity_id) && SAME(last_x) && SAME(last_y) && SAME(last_seen_tick) && SAME(fresh_ticks_left) &&
            SAME(confidence) && SAME(currently_observed);
 }
 
@@ -273,8 +273,11 @@ TEST(a_component_buffer_that_is_short_or_hostile_is_refused_and_leaves_nothing) 
     fill(plane, 1);
     c.add_component<Aircraft>(1, plane);
     auto bad_enum = bytes_of(c);
-    // Status follows six 4-byte values and the eight 8-byte supplies, after id(4) mask(4) count(4).
-    bad_enum[12 + 6 * 4 + 8 * 8] = 200;
+    // Status follows four 4-byte values and ten 8-byte ones (the supplies, cruise speed and range),
+    // after id(4) mask(4) count(4).
+    constexpr size_t kStatusAt = 12 + 4 * 4 + 10 * 8;
+    check(bad_enum.size() > kStatusAt && bad_enum[kStatusAt] == static_cast<uint8_t>(plane.status), "the byte changed is the status");
+    bad_enum[kStatusAt] = 200;
     ComponentManager d;
     check(!read_back(bad_enum, d), "an enum value that names nothing is refused");
     ComponentManager e;

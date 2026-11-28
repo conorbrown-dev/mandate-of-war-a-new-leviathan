@@ -21,8 +21,8 @@ TEST(logistics_visibility_carrier_occupancy) {
     {
         Carrier carrier{};
         carrier.tier = Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
+        carrier.x = to_fixed(x);
+        carrier.y = to_fixed(y);
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
@@ -32,8 +32,8 @@ TEST(logistics_visibility_carrier_occupancy) {
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
-        carrier.speed = 0.0f;
-        carrier.max_speed = 30.0f;
+        carrier.speed = to_fixed(0.0f);
+        carrier.max_speed = to_fixed(30.0f);
         manager.add_carrier(carrier_id, carrier);
     }
     
@@ -47,7 +47,7 @@ TEST(logistics_visibility_carrier_occupancy) {
         aircraft.y = y;
         aircraft.fuel = to_amount(100.0f);
         aircraft.status = Aircraft::Status::AIRBORNE;
-        manager.add_aircraft(1, x, y, 100.0f);
+        manager.add_aircraft(1, x, y, to_amount(100.0f));
     }
     
     Simulation simulation;
@@ -71,8 +71,8 @@ TEST(logistics_visibility_is_safe_return) {
     {
         Carrier carrier{};
         carrier.tier = Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
+        carrier.x = to_fixed(x);
+        carrier.y = to_fixed(y);
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
@@ -82,12 +82,12 @@ TEST(logistics_visibility_is_safe_return) {
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
-        carrier.speed = 0.0f;
-        carrier.max_speed = 30.0f;
+        carrier.speed = to_fixed(0.0f);
+        carrier.max_speed = to_fixed(30.0f);
         manager.add_carrier(carrier_id, carrier);
     }
     
-    manager.add_aircraft(aircraft_id, x, y, 50.0f);
+    manager.add_aircraft(aircraft_id, x, y, to_amount(50.0f));
     
     Pathfinding pathfinding(32, 32, 10.0f);
     
@@ -102,7 +102,7 @@ TEST(logistics_visibility_safe_return_uses_detour_route) {
     manager.set_component_manager(&components);
     Carrier carrier{};
     carrier.tier = Carrier::Tier::T1_LIGHT;
-    carrier.x = 8.0f; carrier.y = 1.0f;
+    carrier.x = to_fixed(8.0f); carrier.y = to_fixed(1.0f);
     carrier.runway_capacity = 1; carrier.deck_capacity = 2;
     carrier.runway_usable = true; carrier.refuel_rate = 100.0f; carrier.rearm_rate = 20.0f;
     carrier.max_fuel = carrier.current_fuel = Amount::from_int(5000);
@@ -111,13 +111,13 @@ TEST(logistics_visibility_safe_return_uses_detour_route) {
     Aircraft aircraft{};
     aircraft.x = 1.0f; aircraft.y = 1.0f; aircraft.fuel = to_amount(100.0f); aircraft.max_fuel = to_amount(100.0f);
     aircraft.fuel_consumption_rate = to_amount(0.5f); aircraft.material = aircraft.max_material = Amount::from_int(20);
-    aircraft.material_consumption_rate = to_amount(0.02f); aircraft.cruise_speed = 100.0f;
+    aircraft.material_consumption_rate = to_amount(0.02f); aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.status = Aircraft::Status::AIRBORNE; aircraft.type = Aircraft::Type::CONVENTIONAL;
     components.add_component<Aircraft>(42, aircraft);
     Pathfinding pathfinding(16, 8, 1.0f, 0.0f, 0.0f);
     pathfinding.block_world_rectangle(4.0f, 1.0f, 0.5f, 0.5f);
     const auto estimate = manager.estimate_safe_return(42, pathfinding);
-    if (estimate.facility_id != 41 || estimate.distance <= std::sqrt(49.0f) + 25.0f)
+    if (estimate.facility_id != 41 || !estimate.distance || to_coord(*estimate.distance) <= std::sqrt(49.0f) + 25.0f)
         throw std::runtime_error("safe_return_did_not_use_longer_detour_route");
 }
 
@@ -130,9 +130,9 @@ TEST(logistics_visibility_intelligence_age) {
     float x = 100.0f;
     float y = 100.0f;
     
-    manager.update_intelligence(entity_id, x, y, 10);
+    manager.update_intelligence(entity_id, to_fixed(x), to_fixed(y), 10);
     
-    manager.update_intelligence(entity_id, x, y, 200);
+    manager.update_intelligence(entity_id, to_fixed(x), to_fixed(y), 200);
     
     Intelligence* intel = manager.get_intelligence(entity_id);
     
@@ -159,7 +159,7 @@ TEST(logistics_visibility_stale_intelligence) {
     float x = 100.0f;
     float y = 100.0f;
     
-    manager.update_intelligence(entity_id, x, y, simulation.simulation_tick());
+    manager.update_intelligence(entity_id, to_fixed(x), to_fixed(y), simulation.simulation_tick());
     
     for (int i = 0; i < 150; ++i) {
         simulation.step();
@@ -182,7 +182,7 @@ TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
     Simulation simulation;
     simulation.start();
     simulation.step();
-    simulation.logistics_manager().update_intelligence(7, 100.0f, 100.0f, simulation.simulation_tick());
+    simulation.logistics_manager().update_intelligence(7, to_fixed(100.0f), to_fixed(100.0f), simulation.simulation_tick());
     const auto expect = [&](int age, bool stale, const char* reason) {
         if (simulation.intelligence_age_ticks(7) != age || simulation.is_intelligence_stale(7) != stale) {
             throw std::runtime_error(reason);
@@ -193,7 +193,7 @@ TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
     expect(100, false, "100 ticks old is not yet stale");
     simulation.step();
     expect(101, true, "101 ticks old is stale");
-    simulation.logistics_manager().update_intelligence(7, 100.0f, 100.0f, simulation.simulation_tick());
+    simulation.logistics_manager().update_intelligence(7, to_fixed(100.0f), to_fixed(100.0f), simulation.simulation_tick());
     expect(0, false, "seeing it again makes it fresh");
 }
 
@@ -210,8 +210,8 @@ TEST(logistics_visibility_takeoff_queue) {
     {
         Carrier carrier{};
         carrier.tier = Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
+        carrier.x = to_fixed(x);
+        carrier.y = to_fixed(y);
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
@@ -221,8 +221,8 @@ TEST(logistics_visibility_takeoff_queue) {
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
-        carrier.speed = 0.0f;
-        carrier.max_speed = 30.0f;
+        carrier.speed = to_fixed(0.0f);
+        carrier.max_speed = to_fixed(30.0f);
         manager.add_carrier(carrier_id, carrier);
     }
     
@@ -244,8 +244,8 @@ TEST(logistics_visibility_landing_queue) {
     {
         Carrier carrier{};
         carrier.tier = Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
+        carrier.x = to_fixed(x);
+        carrier.y = to_fixed(y);
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
@@ -255,8 +255,8 @@ TEST(logistics_visibility_landing_queue) {
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
-        carrier.speed = 0.0f;
-        carrier.max_speed = 30.0f;
+        carrier.speed = to_fixed(0.0f);
+        carrier.max_speed = to_fixed(30.0f);
         manager.add_carrier(carrier_id, carrier);
     }
     
@@ -278,8 +278,8 @@ TEST(logistics_visibility_active_runway_operations) {
     {
         Carrier carrier{};
         carrier.tier = Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
+        carrier.x = to_fixed(x);
+        carrier.y = to_fixed(y);
         carrier.runway_capacity = 1;
         carrier.refuel_rate = 100;
         carrier.rearm_rate = 20;
@@ -289,8 +289,8 @@ TEST(logistics_visibility_active_runway_operations) {
         carrier.current_munitions = carrier.max_munitions;
         carrier.runway_usable = true;
         carrier.deck_capacity = deck_capacity;
-        carrier.speed = 0.0f;
-        carrier.max_speed = 30.0f;
+        carrier.speed = to_fixed(0.0f);
+        carrier.max_speed = to_fixed(30.0f);
         manager.add_carrier(carrier_id, carrier);
     }
     

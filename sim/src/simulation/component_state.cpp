@@ -25,6 +25,8 @@ namespace {
 using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
 using state_io::get_f32;
+using state_io::get_fixed;
+using state_io::put_fixed;
 using state_io::get_amount;
 using state_io::put_amount;
 using state_io::put_f32;
@@ -137,12 +139,12 @@ template<> struct Codec<Aircraft> {
         put_amount(out, c.fuel); put_amount(out, c.max_fuel); put_amount(out, c.fuel_consumption_rate);
         put_amount(out, c.material); put_amount(out, c.max_material); put_amount(out, c.material_consumption_rate);
         put_amount(out, c.ammunition); put_amount(out, c.max_ammunition);
-        put_f32(out, c.cruise_speed); out.u32(c.airborne_ticks); out.u32(c.max_airborne_ticks);
-        put_f32(out, c.range);
+        put_fixed(out, c.cruise_speed); out.u32(c.airborne_ticks); out.u32(c.max_airborne_ticks);
+        put_fixed(out, c.range);
         out.u8(static_cast<uint8_t>(c.status)); out.u8(static_cast<uint8_t>(c.mission)); out.u8(static_cast<uint8_t>(c.type));
         out.u32(c.target_base); out.u32(c.closest_recovery_facility);
         put_amount(out, c.predicted_return_energy); put_amount(out, c.predicted_return_material);
-        put_f32(out, c.predicted_return_time_ms);
+        state_io::put_optional_fixed(out, c.predicted_return_time_ms);
         out.boolean(c.safe_return);
         out.i32(c.queue_slot);
     }
@@ -151,12 +153,12 @@ template<> struct Codec<Aircraft> {
         c.fuel = get_amount(in); c.max_fuel = get_amount(in); c.fuel_consumption_rate = get_amount(in);
         c.material = get_amount(in); c.max_material = get_amount(in); c.material_consumption_rate = get_amount(in);
         c.ammunition = get_amount(in); c.max_ammunition = get_amount(in);
-        c.cruise_speed = get_f32(in); c.airborne_ticks = in.u32(); c.max_airborne_ticks = in.u32();
-        c.range = get_f32(in);
+        c.cruise_speed = get_fixed(in); c.airborne_ticks = in.u32(); c.max_airborne_ticks = in.u32();
+        c.range = get_fixed(in);
         if (!read_enum(in, c.status, 9) || !read_enum(in, c.mission, 4) || !read_enum(in, c.type, 2)) return false;
         c.target_base = in.u32(); c.closest_recovery_facility = in.u32();
         c.predicted_return_energy = get_amount(in); c.predicted_return_material = get_amount(in);
-        c.predicted_return_time_ms = get_f32(in);
+        c.predicted_return_time_ms = state_io::get_optional_fixed(in);
         c.safe_return = in.boolean();
         c.queue_slot = in.i32();
         return in.ok();
@@ -164,7 +166,7 @@ template<> struct Codec<Aircraft> {
 };
 
 void write_airbase(ByteWriter& out, const Airbase& c) {
-    put_f32(out, c.x); put_f32(out, c.y);
+    put_fixed(out, c.x); put_fixed(out, c.y);
     out.i32(c.runway_capacity); out.i32(c.refuel_rate); out.i32(c.rearm_rate);
     put_amount(out, c.max_fuel); put_amount(out, c.current_fuel);
     put_amount(out, c.max_munitions); put_amount(out, c.current_munitions);
@@ -172,7 +174,7 @@ void write_airbase(ByteWriter& out, const Airbase& c) {
 }
 
 void read_airbase(ByteReader& in, Airbase& c) {
-    c.x = get_f32(in); c.y = get_f32(in);
+    c.x = get_fixed(in); c.y = get_fixed(in);
     c.runway_capacity = in.i32(); c.refuel_rate = in.i32(); c.rearm_rate = in.i32();
     c.max_fuel = get_amount(in); c.current_fuel = get_amount(in);
     c.max_munitions = get_amount(in); c.current_munitions = get_amount(in);
@@ -188,13 +190,13 @@ template<> struct Codec<Carrier> {
     static void write(ByteWriter& out, const Carrier& c) {
         write_airbase(out, c);
         out.u8(static_cast<uint8_t>(c.tier));
-        put_f32(out, c.speed); put_f32(out, c.max_speed);
+        put_fixed(out, c.speed); put_fixed(out, c.max_speed);
         out.i32(c.deck_capacity); out.i32(c.deck_occupancy); out.i32(c.launch_queue_size);
     }
     static bool read(ByteReader& in, Carrier& c) {
         read_airbase(in, c);
         if (!read_enum(in, c.tier, 4)) return false;
-        c.speed = get_f32(in); c.max_speed = get_f32(in);
+        c.speed = get_fixed(in); c.max_speed = get_fixed(in);
         c.deck_capacity = in.i32(); c.deck_occupancy = in.i32(); c.launch_queue_size = in.i32();
         return in.ok();
     }
@@ -216,11 +218,11 @@ template<> struct Codec<NavalVessel> {
 
 template<> struct Codec<RecoveryFacility> {
     static void write(ByteWriter& out, const RecoveryFacility& c) {
-        put_f32(out, c.x); put_f32(out, c.y); put_f32(out, c.max_recovery_distance);
+        put_fixed(out, c.x); put_fixed(out, c.y); put_fixed(out, c.max_recovery_distance);
         out.u8(static_cast<uint8_t>(c.type)); out.u8(c.capabilities);
     }
     static bool read(ByteReader& in, RecoveryFacility& c) {
-        c.x = get_f32(in); c.y = get_f32(in); c.max_recovery_distance = get_f32(in);
+        c.x = get_fixed(in); c.y = get_fixed(in); c.max_recovery_distance = get_fixed(in);
         if (!read_enum(in, c.type, 3)) return false;
         c.capabilities = in.u8();
         return in.ok();
@@ -228,19 +230,20 @@ template<> struct Codec<RecoveryFacility> {
 };
 
 template<> struct Codec<Recovered> {
-    static void write(ByteWriter& out, const Recovered& c) { put_f32(out, c.x); put_f32(out, c.y); put_f32(out, c.recovery_rate); }
-    static bool read(ByteReader& in, Recovered& c) { c.x = get_f32(in); c.y = get_f32(in); c.recovery_rate = get_f32(in); return in.ok(); }
+    static void write(ByteWriter& out, const Recovered& c) { put_fixed(out, c.x); put_fixed(out, c.y); put_amount(out, c.recovery_rate); }
+    static bool read(ByteReader& in, Recovered& c) { c.x = get_fixed(in); c.y = get_fixed(in); c.recovery_rate = get_amount(in); return in.ok(); }
 };
 
 template<> struct Codec<Intelligence> {
     static void write(ByteWriter& out, const Intelligence& c) {
-        out.u32(c.entity_id); put_f32(out, c.last_x); put_f32(out, c.last_y);
-        out.u32(c.last_seen_tick); put_f32(out, c.freshness);
+        out.u32(c.entity_id); put_fixed(out, c.last_x); put_fixed(out, c.last_y);
+        out.u32(c.last_seen_tick); out.u32(c.fresh_ticks_left);
         out.u8(static_cast<uint8_t>(c.confidence)); out.boolean(c.currently_observed);
     }
     static bool read(ByteReader& in, Intelligence& c) {
-        c.entity_id = in.u32(); c.last_x = get_f32(in); c.last_y = get_f32(in);
-        c.last_seen_tick = in.u32(); c.freshness = get_f32(in);
+        c.entity_id = in.u32(); c.last_x = get_fixed(in); c.last_y = get_fixed(in);
+        c.last_seen_tick = in.u32(); c.fresh_ticks_left = in.u32();
+        if (c.fresh_ticks_left > Intelligence::kFreshTicks) return false;
         if (!read_enum(in, c.confidence, 3)) return false;
         c.currently_observed = in.boolean();
         return in.ok();

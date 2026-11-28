@@ -25,13 +25,13 @@ TEST(airbase_component_registration) {
     EntityId airbase_id = 1;
     
     Airbase airbase{};
-    airbase.x = 100.0f;
-    airbase.y = 200.0f;
+    airbase.x = to_fixed(100.0f);
+    airbase.y = to_fixed(200.0f);
     airbase.runway_capacity = 10;
     component_manager.add_component<Airbase>(airbase_id, airbase);
     
     auto* retrieved = component_manager.get_component<Airbase>(airbase_id);
-    if (!retrieved || retrieved->x != 100.0f || retrieved->runway_capacity != 10)
+    if (!retrieved || retrieved->x != to_fixed(100.0f) || retrieved->runway_capacity != 10)
         throw std::runtime_error("airbase_component_registration");
 }
 
@@ -62,8 +62,8 @@ TEST(carrier_component_registration) {
     EntityId carrier_id = 3;
     
     Carrier carrier{};
-    carrier.x = 300.0f;
-    carrier.y = 400.0f;
+    carrier.x = to_fixed(300.0f);
+    carrier.y = to_fixed(400.0f);
     carrier.deck_capacity = 20;
     component_manager.add_component<Carrier>(carrier_id, carrier);
     
@@ -99,10 +99,10 @@ TEST(intelligence_component_registration) {
     
     Intelligence intel;
     intel.entity_id = intelligence_id;
-    intel.last_x = 500.0f;
-    intel.last_y = 600.0f;
+    intel.last_x = to_fixed(500.0f);
+    intel.last_y = to_fixed(600.0f);
     intel.last_seen_tick = 100;
-    intel.freshness = 1.0f;
+    intel.fresh_ticks_left = Intelligence::kFreshTicks;
     intel.confidence = Intelligence::Confidence::HIGH;
     component_manager.add_component<Intelligence>(intelligence_id, intel);
     
@@ -123,9 +123,9 @@ TEST(recovery_facility_component_registration) {
     EntityId recovery_id = 6;
     
     RecoveryFacility facility;
-    facility.x = 700.0f;
-    facility.y = 800.0f;
-    facility.max_recovery_distance = 150.0f;
+    facility.x = to_fixed(700.0f);
+    facility.y = to_fixed(800.0f);
+    facility.max_recovery_distance = to_fixed(150.0f);
     facility.type = RecoveryFacility::Type::NAVAL_BASE;
     component_manager.add_component<RecoveryFacility>(recovery_id, facility);
     
@@ -259,7 +259,7 @@ TEST(intelligence_decay) {
     auto* intel = component_manager.get_component<Intelligence>(intelligence_id);
     intel->last_seen_tick = 100;
     
-    manager.update_intelligence(intelligence_id, 500.0f, 600.0f, 110);
+    manager.update_intelligence(intelligence_id, to_fixed(500.0f), to_fixed(600.0f), 110);
     
     intel = component_manager.get_component<Intelligence>(intelligence_id);
     if (intel->last_seen_tick != 110)
@@ -300,11 +300,11 @@ TEST(recovery_facility_supports_air_and_naval_capabilities) {
     manager.set_component_manager(&component_manager);
 
     Airbase airbase{};
-    airbase.x = 10.0f;
-    airbase.y = 20.0f;
+    airbase.x = to_fixed(10.0f);
+    airbase.y = to_fixed(20.0f);
     airbase.runway_usable = true;
     manager.add_airbase(90, airbase);
-    manager.add_naval_base(90, 10.0f, 20.0f, 75.0f);
+    manager.add_naval_base(90, to_fixed(10.0f), to_fixed(20.0f), to_fixed(75.0f));
 
     const auto* facility = component_manager.get_component<RecoveryFacility>(90);
     if (!facility || !facility->supports(RecoveryFacility::Type::AIRBASE) ||
@@ -358,8 +358,8 @@ TEST(fixed_wing_airbase_lifecycle) {
     constexpr EntityId aircraft_id = 21;
 
     Airbase airbase{};
-    airbase.x = 100.0f;
-    airbase.y = 200.0f;
+    airbase.x = to_fixed(100.0f);
+    airbase.y = to_fixed(200.0f);
     airbase.runway_capacity = 1;
     airbase.refuel_rate = 100;
     airbase.rearm_rate = 20;
@@ -371,8 +371,8 @@ TEST(fixed_wing_airbase_lifecycle) {
     manager.add_airbase(airbase_id, airbase);
 
     Aircraft aircraft{};
-    aircraft.x = airbase.x;
-    aircraft.y = airbase.y;
+    aircraft.x = to_coord(airbase.x);
+    aircraft.y = to_coord(airbase.y);
     aircraft.fuel = to_amount(100.0f);
     aircraft.max_fuel = to_amount(100.0f);
     aircraft.fuel_consumption_rate = to_amount(1.0f);
@@ -429,7 +429,7 @@ TEST(fixed_wing_airbase_lifecycle) {
         throw std::runtime_error("landing_did_not_start");
     for_ms(1000, [&] { manager.update_all(); });
     if (aircraft_ptr->status != Aircraft::Status::RECOVERING ||
-        aircraft_ptr->x != airbase.x || aircraft_ptr->y != airbase.y)
+        aircraft_ptr->x != to_coord(airbase.x) || aircraft_ptr->y != to_coord(airbase.y))
         throw std::runtime_error("landing_did_not_enter_recovery");
 
     const Amount fuel_before_service = aircraft_ptr->fuel;
@@ -490,12 +490,12 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     Pathfinding pathfinding(32, 32, 10.0f);
 
     Airbase airbase{};
-    airbase.x = 300.0f;
+    airbase.x = to_fixed(300.0f);
     airbase.runway_usable = true;
     manager.add_airbase(40, airbase);
 
     Carrier carrier{};
-    carrier.x = 100.0f;
+    carrier.x = to_fixed(100.0f);
     carrier.runway_capacity = 1;
     carrier.runway_usable = true;
     carrier.deck_capacity = 1;
@@ -510,7 +510,7 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     aircraft.material = to_amount(2.0f);
     aircraft.max_material = to_amount(2.0f);
     aircraft.material_consumption_rate = to_amount(0.5f);
-    aircraft.cruise_speed = 100.0f;
+    aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.max_airborne_ticks = 100;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
@@ -520,10 +520,10 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     const SafeReturnEstimate initial = manager.estimate_safe_return(42, pathfinding);
     auto* aircraft_ptr = component_manager.get_component<Aircraft>(42);
     if (initial.facility_id != 41 || !initial.safe ||
-        std::abs(initial.distance - 125.0f) > 0.001f ||
+        !initial.distance || std::abs(to_coord(*initial.distance) - 125.0f) > 0.001f ||
         std::abs(to_coord(initial.energy_cost) - 2.5f) > 0.001f ||
         std::abs(to_coord(initial.material_cost) - 0.625f) > 0.001f ||
-        std::abs(initial.flight_time_ms - 1250.0f) > 0.001f ||
+        !initial.flight_time_ms || std::abs(to_coord(*initial.flight_time_ms) - 1250.0f) > 0.001f ||
         aircraft_ptr->closest_recovery_facility != 41 || !aircraft_ptr->safe_return ||
         pathfinding.flow_field_generation_count() != 0 || manager.safe_return_cache_misses() != 1)
         throw std::runtime_error("initial_safe_return_estimate_incorrect");
@@ -539,7 +539,7 @@ TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     if (!nearby_cached.safe || manager.safe_return_cache_hits() != 2)
         throw std::runtime_error("nearby_safe_return_cache_missed");
 
-    if (!manager.update_recovery_facility_position(41, 500.0f, 0.0f))
+    if (!manager.update_recovery_facility_position(41, to_fixed(500.0f), to_fixed(0.0f)))
         throw std::runtime_error("moving_recovery_facility_update_failed");
     const SafeReturnEstimate after_move = manager.estimate_safe_return(42, pathfinding);
     if (after_move.facility_id != 40 || manager.safe_return_cache_misses() != 2)
@@ -556,8 +556,8 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     simulation.start();
 
     Airbase airbase{};
-    airbase.x = 100.0f;
-    airbase.y = 0.0f;
+    airbase.x = to_fixed(100.0f);
+    airbase.y = to_fixed(0.0f);
     airbase.runway_usable = true;
     simulation.logistics_manager().add_airbase(50, airbase);
 
@@ -571,7 +571,7 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     aircraft.material = to_amount(10.0f);
     aircraft.max_material = to_amount(10.0f);
     aircraft.material_consumption_rate = to_amount(1.0f);
-    aircraft.cruise_speed = 100.0f;
+    aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.max_airborne_ticks = 200;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
@@ -602,8 +602,8 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
 
     const Entity carrier_entity = simulation.create_unit(0.0f, 0.0f);
     Carrier carrier{};
-    carrier.x = 0.0f;
-    carrier.y = 0.0f;
+    carrier.x = to_fixed(0.0f);
+    carrier.y = to_fixed(0.0f);
     carrier.runway_capacity = 1;
     carrier.runway_usable = true;
     carrier.deck_capacity = 2;
@@ -615,8 +615,8 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
     const auto* position = simulation.component_manager().get_component<Position>(carrier_entity.id);
     const auto* facility = simulation.component_manager().get_component<RecoveryFacility>(carrier_entity.id);
     if (!position || !facility || position->x <= 0.0f ||
-        std::abs(position->x - facility->x) > 0.0001f ||
-        std::abs(position->y - facility->y) > 0.0001f) {
+        std::abs(position->x - to_coord(facility->x)) > 0.0001f ||
+        std::abs(position->y - to_coord(facility->y)) > 0.0001f) {
         throw std::runtime_error("moving_carrier_recovery_position_desynchronized");
     }
 }
@@ -626,7 +626,7 @@ TEST(intelligence_memory_does_not_leak_across_entity_id_reuse) {
     LogisticsManager manager;
     manager.set_component_manager(&component_manager);
     constexpr EntityId reused_id = 7;
-    manager.update_intelligence(reused_id, 10.0f, 20.0f, 7);
+    manager.update_intelligence(reused_id, to_fixed(10.0f), to_fixed(20.0f), 7);
     manager.archive_intelligence(reused_id);
     component_manager.remove_component<Intelligence>(reused_id);
 
@@ -647,8 +647,8 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
 
     constexpr EntityId airbase_id = 60;
     Airbase airbase{};
-    airbase.x = 0.0f;
-    airbase.y = 0.0f;
+    airbase.x = to_fixed(0.0f);
+    airbase.y = to_fixed(0.0f);
     airbase.runway_capacity = 1;
     airbase.runway_usable = true;
     simulation.logistics_manager().add_airbase(airbase_id, airbase);
@@ -662,7 +662,7 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
     aircraft.fuel_consumption_rate = to_amount(2.0f);
     aircraft.material = to_amount(1.0f);
     aircraft.max_material = to_amount(1.0f);
-    aircraft.cruise_speed = 100.0f;
+    aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     aircraft.target_base = INVALID_ENTITY;
@@ -695,7 +695,7 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
     aircraft.max_fuel = to_amount(100.0f);
     aircraft.material = to_amount(100.0f);
     aircraft.max_material = to_amount(100.0f);
-    aircraft.cruise_speed = 100.0f;
+    aircraft.cruise_speed = to_fixed(100.0f);
     aircraft.max_airborne_ticks = 2;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
@@ -754,7 +754,7 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
     if (!fighter_aircraft || !vtol_aircraft ||
         fighter_aircraft->type != Aircraft::Type::CONVENTIONAL ||
         vtol_aircraft->type != Aircraft::Type::VTOL ||
-        vtol_aircraft->range != vtol.operational_range ||
+        vtol_aircraft->range != to_fixed(vtol.operational_range) ||
         to_coord(vtol_aircraft->max_ammunition) != vtol.payload)
         throw std::runtime_error("air_prototype_spawn_mapping_failed");
 
@@ -783,8 +783,8 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
 
     Carrier carrier{};
     carrier.tier = Carrier::Tier::T1_LIGHT;
-    carrier.x = 100.0f;
-    carrier.y = 200.0f;
+    carrier.x = to_fixed(100.0f);
+    carrier.y = to_fixed(200.0f);
     carrier.runway_capacity = 1;
     carrier.refuel_rate = 100;
     carrier.rearm_rate = 20;
@@ -794,12 +794,12 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     carrier.current_munitions = to_amount(50.0f);
     carrier.runway_usable = true;
     carrier.deck_capacity = 1;
-    carrier.max_speed = 30.0f;
+    carrier.max_speed = to_fixed(30.0f);
     manager.add_carrier(carrier_id, carrier);
 
     Aircraft first{};
-    first.x = carrier.x;
-    first.y = carrier.y;
+    first.x = to_coord(carrier.x);
+    first.y = to_coord(carrier.y);
     first.fuel = to_amount(100.0f);
     first.max_fuel = to_amount(100.0f);
     first.fuel_consumption_rate = to_amount(1.0f);
@@ -807,7 +807,7 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     first.max_material = to_amount(10.0f);
     first.ammunition = to_amount(10.0f);
     first.max_ammunition = to_amount(10.0f);
-    first.cruise_speed = 100.0f;
+    first.cruise_speed = to_fixed(100.0f);
     first.max_airborne_ticks = 200;
     first.status = Aircraft::Status::ON_GROUND;
     first.mission = Aircraft::Mission::REFUEL;
@@ -835,7 +835,7 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     if (manager.embark_aircraft(second_aircraft_id, carrier_id))
         throw std::runtime_error("carrier_storage_capacity_exceeded");
 
-    if (!manager.update_recovery_facility_position(carrier_id, 120.0f, 220.0f))
+    if (!manager.update_recovery_facility_position(carrier_id, to_fixed(120.0f), to_fixed(220.0f)))
         throw std::runtime_error("carrier_move_failed");
     auto* first_ptr = component_manager.get_component<Aircraft>(first_aircraft_id);
     auto* first_position = component_manager.get_component<Position>(first_aircraft_id);
@@ -858,12 +858,12 @@ TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     first_ptr->fuel = to_amount(20.0f);
     first_ptr->material = to_amount(0.0f);
     first_ptr->ammunition = to_amount(0.0f);
-    first_ptr->x = carrier_ptr->x;
-    first_ptr->y = carrier_ptr->y;
+    first_ptr->x = to_coord(carrier_ptr->x);
+    first_ptr->y = to_coord(carrier_ptr->y);
     auto* second_ptr = component_manager.get_component<Aircraft>(second_aircraft_id);
     second_ptr->status = Aircraft::Status::AIRBORNE;
-    second_ptr->x = carrier_ptr->x;
-    second_ptr->y = carrier_ptr->y;
+    second_ptr->x = to_coord(carrier_ptr->x);
+    second_ptr->y = to_coord(carrier_ptr->y);
 
     if (!manager.order_aircraft_return(first_aircraft_id, carrier_id) ||
         !manager.queue_aircraft_for_landing(first_aircraft_id, carrier_id) ||

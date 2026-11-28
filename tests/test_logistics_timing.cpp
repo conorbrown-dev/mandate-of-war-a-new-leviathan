@@ -18,6 +18,7 @@
 
 #include "ecs/component_manager.hpp"
 #include "logistics/logistics.hpp"
+#include "mow/sim/bytes.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
@@ -32,15 +33,20 @@ void verify(bool condition, const std::string& what) {
 
 // ---- The only places that speak the logistics types ----------------------------------------
 
-void set_cruise(Aircraft& aircraft, float metres_per_second) { aircraft.cruise_speed = metres_per_second; }
+void set_cruise(Aircraft& aircraft, float metres_per_second) { aircraft.cruise_speed = to_fixed(metres_per_second); }
 // The return time as a view shows it: milliseconds, infinite when there is no way home.
-float return_ms(const Aircraft& aircraft) { return aircraft.predicted_return_time_ms; }
-float freshness_of(const Intelligence& record) { return record.freshness; }
-void see(LogisticsManager& logistics, EntityId id, std::uint32_t tick) { logistics.update_intelligence(id, 12.0f, -7.0f, tick); }
+float return_ms(const Aircraft& aircraft) {
+    return aircraft.predicted_return_time_ms ? to_coord(*aircraft.predicted_return_time_ms)
+                                             : std::numeric_limits<float>::infinity();
+}
+float freshness_of(const Intelligence& record) { return to_coord(record.freshness()); }
+void see(LogisticsManager& logistics, EntityId id, std::uint32_t tick) {
+    logistics.update_intelligence(id, Fixed::from_int(12), Fixed::from_int(-7), tick);
+}
 void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
     Airbase base{};
-    base.x = x;
-    base.y = y;
+    base.x = to_fixed(x);
+    base.y = to_fixed(y);
     base.runway_capacity = 1;
     base.refuel_rate = 20;
     base.rearm_rate = 7;
@@ -51,8 +57,8 @@ void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
 }
 void add_deck(LogisticsManager& logistics, EntityId id, float x, float y) {
     Carrier deck{};
-    deck.x = x;
-    deck.y = y;
+    deck.x = to_fixed(x);
+    deck.y = to_fixed(y);
     deck.runway_capacity = 1;
     deck.deck_capacity = 4;
     deck.runway_usable = true;
@@ -142,6 +148,34 @@ TEST(with_no_facility_a_conventional_aircraft_has_no_way_home) {
     verify(vtol.estimate().safe, "which it does not then need");
     vtol.plane().fuel = Amount::zero();
     verify(!vtol.estimate().safe, "out of fuel");
+}
+
+// "No way home" and "this answer holds anywhere" are saved as such: the caches read back answer as
+// the ones written did, and the bytes are the same again.
+TEST(the_saved_caches_keep_an_answer_that_is_missing) {
+    for (const bool with_base : {false, true}) {
+        Yard written(100.0f, 20.0f, 140.0f, with_base);
+        written.estimate();
+        mow::sim::ByteWriter out;
+        written.logistics.write(out);
+        Yard read(100.0f, 20.0f, 140.0f, with_base);
+        mow::sim::ByteReader in(out.data());
+        verify(read.logistics.read(in) && in.remaining() == 0, "the state reads back");
+        mow::sim::ByteWriter again;
+        read.logistics.write(again);
+        verify(again.data() == out.data(), "to the same bytes");
+        const SafeReturnEstimate estimate = read.estimate();
+        // (With nowhere to go home to there is nothing to check a kept answer against, so it is worked
+        // out again.)
+        verify(read.logistics.safe_return_cache_hits() == (with_base ? 1u : 0u), "the cache answers as the one written would");
+        verify(estimate.distance.has_value() == with_base && estimate.flight_time_ms.has_value() == with_base &&
+               estimate.safe == with_base, "and is as it was");
+        // A lookup with one candidate, or none, holds however far the next question is asked from.
+        read.logistics.find_nearest_recovery_facility(1.0f, 1.0f, RecoveryFacility::Type::AIRBASE);
+        const std::size_t hits = read.logistics.facility_lookup_cache_hits();
+        read.logistics.find_nearest_recovery_facility(120.0f, 100.0f, RecoveryFacility::Type::AIRBASE);
+        verify(read.logistics.facility_lookup_cache_hits() == hits + 1, "anywhere in the same cell");
+    }
 }
 
 TEST(with_one_facility_the_return_is_safe_up_to_the_same_millionth_of_fuel_and_materials) {
@@ -421,6 +455,6 @@ TEST(of_two_facilities_as_near_the_lower_id_is_taken_and_a_base_before_a_deck) {
     verify(logistics.find_nearest_aircraft_recovery_facility(0.0f, 0.0f) == 11, "a base before a deck as near");
     verify(logistics.find_nearest_aircraft_recovery_facility(0.0f, 1.0f) == 2, "but not before a nearer deck");
     verify(logistics.find_nearest_recovery_facility(0.0f, 0.0f, RecoveryFacility::Type::NAVAL_BASE) == INVALID_ENTITY, "no harbour");
-    logistics.add_naval_base(11, -100.0f, 0.0f, 80.0f);
+    logistics.add_naval_base(11, Fixed::from_int(-100), Fixed::zero(), Fixed::from_int(80));
     verify(logistics.find_nearest_recovery_facility(5000.0f, 0.0f, RecoveryFacility::Type::NAVAL_BASE) == 11, "now one");
 }

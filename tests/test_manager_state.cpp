@@ -141,12 +141,12 @@ TEST(logistics_pathfinding_spatial_and_vision_state_are_fully_written) {
     blank.set_component_manager(&components_a);
     archived.set_component_manager(&components_b);
     check(bytes_of(blank) == bytes_of(archived), "two blank managers match");
-    archived.update_intelligence(9, 1.0f, 2.0f, 50);
+    archived.update_intelligence(9, to_fixed(1.0f), to_fixed(2.0f), 50);
     check(bytes_of(blank) == bytes_of(archived), "a live sighting is a component, not manager state");
     archived.archive_intelligence(9);
     const auto first = bytes_of(archived);
     check(bytes_of(blank) != first, "an archived sighting");
-    archived.update_intelligence(9, 3.0f, 2.0f, 60);
+    archived.update_intelligence(9, to_fixed(3.0f), to_fixed(2.0f), 60);
     archived.archive_intelligence(9);
     check(bytes_of(archived) != first, "a newer archived sighting");
 
@@ -194,7 +194,7 @@ TEST(sub_manager_state_is_in_the_full_simulation_hash) {
     check(hash_after([](Simulation& s) { s.pathfinding().set_cell(5, 5, false); }) != reference, "ground pathfinding grid");
     check(hash_after([](Simulation& s) { s.naval_pathfinding().set_cell(5, 5, false); }) != reference, "naval pathfinding grid");
     check(hash_after([](Simulation& s) { s.territorial_control().assign_zone(to_fixed(0.0f), to_fixed(0.0f), to_fixed(40.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
-    check(hash_after([](Simulation& s) { s.logistics_manager().update_intelligence(8, 1.0f, 1.0f, 1); s.logistics_manager().archive_intelligence(8); }) != reference, "logistics");
+    check(hash_after([](Simulation& s) { s.logistics_manager().update_intelligence(8, to_fixed(1.0f), to_fixed(1.0f), 1); s.logistics_manager().archive_intelligence(8); }) != reference, "logistics");
     check(hash_after([](Simulation& s) { s.requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, rts::to_fixed(1.0f), rts::to_fixed(1.0f), INVALID_ENTITY); }) != reference, "requisition");
     check(hash_after([](Simulation& s) { s.spatial_grid().insert(777, 1.0f, 1.0f); }) != reference, "spatial index");
 }

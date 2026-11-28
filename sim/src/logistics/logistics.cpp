@@ -30,12 +30,14 @@ bool LogisticsManager::is_in_powered_flight(Aircraft::Status status) {
 bool LogisticsManager::has_safe_return_reserves(
     const Aircraft& aircraft,
     const SafeReturnEstimate& estimate) {
-    if (estimate.facility_id == INVALID_ENTITY || !is_finite(estimate.flight_time_ms)) {
+    if (estimate.facility_id == INVALID_ENTITY || !estimate.flight_time_ms) {
         return false;
     }
 
+    // Summed in single precision, whose rounding decides some of these to the tick.
     const bool has_time = aircraft.max_airborne_ticks == 0 ||
-        ms_of_ticks(aircraft.airborne_ticks) + estimate.flight_time_ms <= ms_of_ticks(aircraft.max_airborne_ticks);
+        single_ms_of_ticks(aircraft.airborne_ticks) + legacy::Single::from_fixed(*estimate.flight_time_ms) <=
+            single_ms_of_ticks(aircraft.max_airborne_ticks);
     return aircraft.fuel >= estimate.energy_cost &&
            aircraft.material >= estimate.material_cost &&
            has_time;
@@ -62,7 +64,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id);
     if (!aircraft || !is_in_powered_flight(aircraft->status) ||
         !is_finite(aircraft->x) || !is_finite(aircraft->y) ||
-        !is_finite(aircraft->cruise_speed) || aircraft->cruise_speed <= 0.0f ||
+        aircraft->cruise_speed <= Fixed::zero() ||
         aircraft->fuel_consumption_rate < Amount::zero() || aircraft->material_consumption_rate < Amount::zero()) {
         if (aircraft) {
             apply_safe_return_diagnostics(*aircraft, unavailable);
@@ -72,10 +74,10 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
 
     if (aircraft->type == Aircraft::Type::VTOL) {
         SafeReturnEstimate estimate;
-        estimate.distance = 0.0f;
+        estimate.distance = Fixed::zero();
         estimate.energy_cost = Amount::zero();
         estimate.material_cost = Amount::zero();
-        estimate.flight_time_ms = 0.0f;
+        estimate.flight_time_ms = Fixed::zero();
         estimate.safe = aircraft->fuel > Amount::zero() &&
             (aircraft->material_consumption_rate <= Amount::zero() || aircraft->material > Amount::zero()) &&
             (aircraft->max_airborne_ticks == 0 ||
@@ -88,16 +90,14 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
     if (cached != safe_return_cache_.end()) {
         const Coord dx = aircraft->x - cached->second.x;
         const Coord dy = aircraft->y - cached->second.y;
-        const bool position_is_cached = dx * dx + dy * dy <=
-            SAFE_RETURN_CACHE_DISTANCE * SAFE_RETURN_CACHE_DISTANCE;
+        const Coord reach = to_coord(SAFE_RETURN_CACHE_DISTANCE);
+        const bool position_is_cached = dx * dx + dy * dy <= reach * reach;
         const auto* cached_facility = component_manager_->get_component<RecoveryFacility>(
             cached->second.estimate.facility_id
         );
         const bool facility_is_cached = cached_facility &&
-            cached_facility->x - cached->second.facility_x <= SAFE_RETURN_CACHE_DISTANCE &&
-            cached_facility->x - cached->second.facility_x >= -SAFE_RETURN_CACHE_DISTANCE &&
-            cached_facility->y - cached->second.facility_y <= SAFE_RETURN_CACHE_DISTANCE &&
-            cached_facility->y - cached->second.facility_y >= -SAFE_RETURN_CACHE_DISTANCE;
+            mow::sim::abs(cached_facility->x - cached->second.facility_x) <= SAFE_RETURN_CACHE_DISTANCE &&
+            mow::sim::abs(cached_facility->y - cached->second.facility_y) <= SAFE_RETURN_CACHE_DISTANCE;
         const bool facility_available = cached_facility &&
             (cached_facility->type != RecoveryFacility::Type::CARRIER ||
              carrier_has_available_recovery_slot(cached->second.estimate.facility_id) ||
@@ -125,8 +125,8 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
         safe_return_cache_[aircraft_id] = {
             aircraft->x,
             aircraft->y,
-            0.0f,
-            0.0f,
+            Fixed::zero(),
+            Fixed::zero(),
             aircraft->cruise_speed,
             aircraft->fuel_consumption_rate,
             aircraft->material_consumption_rate,
@@ -136,19 +136,22 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
         return estimate;
     }
 
-    const auto straight_line_distance = motion::distance_between(aircraft->x, aircraft->y, facility->x, facility->y);
+    const Fixed straight_line_distance = motion::length(facility->x - to_fixed(aircraft->x),
+                                                        facility->y - to_fixed(aircraft->y));
     // Use the authoritative route when the theater has a traversable path.
     // Aircraft may legitimately cross water or leave the configured grid, so
     // retain a deterministic straight-line fallback when A* has no route.
+    // (The route search is still asked in Coord.)
+    const Coord facility_x = to_coord(facility->x), facility_y = to_coord(facility->y);
     const int start_x = pathfinding.to_grid_x(aircraft->x);
     const int start_y = pathfinding.to_grid_y(aircraft->y);
-    const int goal_x = pathfinding.to_grid_x(facility->x);
-    const int goal_y = pathfinding.to_grid_y(facility->y);
+    const int goal_x = pathfinding.to_grid_x(facility_x);
+    const int goal_y = pathfinding.to_grid_y(facility_y);
     const bool route_query_valid = pathfinding.is_walkable(start_x, start_y) && pathfinding.is_walkable(goal_x, goal_y);
     const bool direct_route_clear = route_query_valid && pathfinding.has_line_of_sight(
-        aircraft->x, aircraft->y, facility->x, facility->y);
+        aircraft->x, aircraft->y, facility_x, facility_y);
     const auto route = route_query_valid && !direct_route_clear
-        ? pathfinding.find_path(aircraft->x, aircraft->y, facility->x, facility->y)
+        ? pathfinding.find_path(aircraft->x, aircraft->y, facility_x, facility_y)
         : std::vector<std::pair<Coord, Coord>>{};
     // The legs are added up in Fixed, where a long sum loses nothing.
     Fixed route_total;
@@ -156,11 +159,15 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
         route_total += motion::length(to_fixed(route[i].first) - to_fixed(route[i - 1].first),
                                       to_fixed(route[i].second) - to_fixed(route[i - 1].second));
     }
-    const auto travel_distance = route_total > Fixed::zero() ? to_coord(route_total) : straight_line_distance;
-    estimate.distance = travel_distance + SAFE_RETURN_DISTANCE_RESERVE;
-    const Coord flight_time_seconds = estimate.distance / aircraft->cruise_speed;
-    estimate.flight_time_ms = flight_time_seconds * 1000.0f;
-    const Fixed flight_seconds = to_fixed(flight_time_seconds);
+    const Fixed travel_distance = route_total > Fixed::zero() ? route_total : straight_line_distance;
+    // Reserve, speed and time are single-precision sums: the flight time decides the airborne-time
+    // test above to the tick, and the costs are the rates over the same figure.
+    const legacy::Single distance = legacy::Single::from_fixed(travel_distance) +
+                                    legacy::Single::from_fixed(SAFE_RETURN_DISTANCE_RESERVE);
+    const legacy::Single seconds = distance / legacy::Single::from_fixed(aircraft->cruise_speed);
+    estimate.distance = distance.to_fixed();
+    estimate.flight_time_ms = (seconds * legacy::Single::from_int(1000)).to_fixed();
+    const Fixed flight_seconds = seconds.to_fixed();
     estimate.energy_cost = mow::sim::times(aircraft->fuel_consumption_rate, flight_seconds);
     estimate.material_cost = mow::sim::times(aircraft->material_consumption_rate, flight_seconds);
     estimate.safe = has_safe_return_reserves(*aircraft, estimate);
@@ -197,8 +204,8 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
 
     const auto* owner = component_manager_->get_component<Faction>(observer);
     const FacilityLookupKey key{
-        static_cast<int>(motion::grid_cell(x, static_cast<int>(FACILITY_LOOKUP_CELL_SIZE))),
-        static_cast<int>(motion::grid_cell(y, static_cast<int>(FACILITY_LOOKUP_CELL_SIZE))),
+        static_cast<int>(motion::grid_cell(x, FACILITY_LOOKUP_CELL_METRES)),
+        static_cast<int>(motion::grid_cell(y, FACILITY_LOOKUP_CELL_METRES)),
         type,
         owner ? static_cast<int>(owner->faction_id) : -1
     };
@@ -208,7 +215,8 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
         compatible_facility(observer, cached->second.facility_id)) {
         const Coord dx = x - cached->second.origin_x;
         const Coord dy = y - cached->second.origin_y;
-        if (dx * dx + dy * dy <= cached->second.stable_radius * cached->second.stable_radius) {
+        const auto& radius = cached->second.stable_radius;
+        if (!radius || dx * dx + dy * dy <= to_coord(*radius) * to_coord(*radius)) {
             ++facility_lookup_cache_hits_;
             return cached->second.facility_id;
         }
@@ -216,8 +224,10 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
 
     ++facility_lookup_cache_misses_;
     EntityId nearest = INVALID_ENTITY;
-    Coord nearest_distance = std::numeric_limits<Coord>::infinity();
-    Coord second_distance = std::numeric_limits<Coord>::infinity();
+    Fixed nearest_dx, nearest_dy;
+    // The lengths of the nearest and of the next nearest, once there are such.
+    Fixed nearest_distance;
+    std::optional<Fixed> second_distance;
     const auto facilities = recovery_facilities_by_type_.find(type);
     if (facilities == recovery_facilities_by_type_.end()) {
         facility_lookup_cache_[key] = {
@@ -225,12 +235,13 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
             facility_revision_,
             x,
             y,
-            std::numeric_limits<Coord>::infinity()
+            std::nullopt
         };
         return INVALID_ENTITY;
     }
 
-    for (EntityId entity_id : facilities->second) {
+    const Fixed from_x = to_fixed(x), from_y = to_fixed(y);
+    for (EntityId entity_id : facilities->second) {   // ascending ids, so of two as near the lower is kept
         auto* facility = component_manager_->get_component<RecoveryFacility>(entity_id);
         if (!facility || !facility->supports(type) || !compatible_facility(observer, entity_id)) {
             continue;
@@ -245,20 +256,24 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Coord x, Coord y, Reco
             continue;
         }
 
-        const auto distance = motion::distance_between(x, y, facility->x, facility->y);
-        if (distance < nearest_distance ||
-            (distance == nearest_distance && entity_id < nearest)) {
-            second_distance = nearest_distance;
+        const Fixed dx = facility->x - from_x, dy = facility->y - from_y;
+        const Fixed distance = motion::length(dx, dy);
+        if (nearest == INVALID_ENTITY || motion::squared_less(dx, dy, nearest_dx, nearest_dy)) {
+            if (nearest != INVALID_ENTITY) second_distance = nearest_distance;
             nearest_distance = distance;
+            nearest_dx = dx;
+            nearest_dy = dy;
             nearest = entity_id;
-        } else if (distance < second_distance) {
+        } else if (!second_distance || distance < *second_distance) {
             second_distance = distance;
         }
     }
 
-    const Coord stable_radius = is_finite(second_distance)
-        ? std::max(0.0f, (second_distance - nearest_distance) * 0.5f)
-        : std::numeric_limits<Coord>::infinity();
+    // Half the lead over the next nearest: within that of here the answer cannot change.
+    std::optional<Fixed> stable_radius;
+    if (second_distance) {
+        stable_radius = Fixed::from_raw(mow::sim::max(Fixed::zero(), *second_distance - nearest_distance).raw() / 2);
+    }
     facility_lookup_cache_[key] = {
         nearest,
         facility_revision_,
@@ -288,13 +303,9 @@ EntityId LogisticsManager::find_nearest_aircraft_recovery_facility(Coord x, Coor
         return airbase;
     }
 
-    const Coord airbase_dx = airbase_facility->x - x;
-    const Coord airbase_dy = airbase_facility->y - y;
-    const Coord carrier_dx = carrier_facility->x - x;
-    const Coord carrier_dy = carrier_facility->y - y;
-    const Coord airbase_distance = airbase_dx * airbase_dx + airbase_dy * airbase_dy;
-    const Coord carrier_distance = carrier_dx * carrier_dx + carrier_dy * carrier_dy;
-    return carrier_distance < airbase_distance ? carrier : airbase;
+    const Fixed from_x = to_fixed(x), from_y = to_fixed(y);
+    return motion::squared_less(carrier_facility->x - from_x, carrier_facility->y - from_y,
+                                airbase_facility->x - from_x, airbase_facility->y - from_y) ? carrier : airbase;
 }
 
 void LogisticsManager::index_recovery_facility(EntityId facility_id, RecoveryFacility::Type type) {
@@ -311,8 +322,8 @@ void LogisticsManager::invalidate_facility_caches() {
     safe_return_cache_.clear();
 }
 
-bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, Coord x, Coord y) {
-    if (!component_manager_ || !is_finite(x) || !is_finite(y)) {
+bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, Fixed x, Fixed y) {
+    if (!component_manager_) {
         return false;
     }
     auto* facility = component_manager_->get_component<RecoveryFacility>(facility_id);
@@ -334,12 +345,12 @@ bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, C
         if (operations != flight_deck_operations_.end()) {
             for (EntityId aircraft_id : operations->second.stored_aircraft) {
                 if (auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id)) {
-                    aircraft->x = x;
-                    aircraft->y = y;
+                    aircraft->x = to_coord(x);
+                    aircraft->y = to_coord(y);
                 }
                 if (auto* position = component_manager_->get_component<Position>(aircraft_id)) {
-                    position->x = x;
-                    position->y = y;
+                    position->x = to_coord(x);
+                    position->y = to_coord(y);
                 }
             }
         }
@@ -371,7 +382,7 @@ bool LogisticsManager::set_airbase_runway_usable(EntityId airbase_id, bool usabl
 }
 
 // Intelligence management
-void LogisticsManager::update_intelligence(EntityId entity_id, Coord x, Coord y, uint32_t tick) {
+void LogisticsManager::update_intelligence(EntityId entity_id, Fixed x, Fixed y, uint32_t tick) {
     if (!component_manager_) {
         return;
     }
@@ -381,7 +392,7 @@ void LogisticsManager::update_intelligence(EntityId entity_id, Coord x, Coord y,
     intel.last_x = x;
     intel.last_y = y;
     intel.last_seen_tick = tick;
-    intel.freshness = 1.0f;
+    intel.fresh_ticks_left = Intelligence::kFreshTicks;
     intel.currently_observed = true;
     intelligence_memory_.erase(entity_id);
     component_manager_->add_component<Intelligence>(entity_id, intel);
@@ -522,7 +533,7 @@ void LogisticsManager::add_airbase(EntityId airbase_id, const Airbase& airbase) 
     RecoveryFacility facility;
     facility.x = airbase.x;
     facility.y = airbase.y;
-    facility.max_recovery_distance = 500.0f;
+    facility.max_recovery_distance = Fixed::from_int(500);
     facility.type = RecoveryFacility::Type::AIRBASE;
     facility.capabilities = RecoveryFacility::AIR_RECOVERY;
     component_manager_->add_component<RecoveryFacility>(airbase_id, facility);
@@ -645,12 +656,12 @@ bool LogisticsManager::embark_aircraft(EntityId aircraft_id, EntityId carrier_id
     }
 
     operations->second.stored_aircraft.push_back(aircraft_id);
-    aircraft->x = carrier->x;
-    aircraft->y = carrier->y;
+    aircraft->x = to_coord(carrier->x);
+    aircraft->y = to_coord(carrier->y);
     aircraft->target_base = carrier_id;
     if (auto* position = component_manager_->get_component<Position>(aircraft_id)) {
-        position->x = carrier->x;
-        position->y = carrier->y;
+        position->x = aircraft->x;
+        position->y = aircraft->y;
     }
     sync_carrier_diagnostics(carrier_id, operations->second);
     invalidate_facility_caches();
@@ -823,9 +834,12 @@ bool LogisticsManager::is_aircraft_near_facility(const Aircraft& aircraft, Entit
     if (!facility) {
         return false;
     }
-    const Coord dx = aircraft.x - facility->x;
-    const Coord dy = aircraft.y - facility->y;
-    return dx * dx + dy * dy <= facility->max_recovery_distance * facility->max_recovery_distance;
+    // Measured where the aircraft's own place is still measured, in Coord: a returning plane
+    // comes to the edge of this circle step by step, and the tick it is inside is decided here.
+    const Coord dx = aircraft.x - to_coord(facility->x);
+    const Coord dy = aircraft.y - to_coord(facility->y);
+    const Coord reach = to_coord(facility->max_recovery_distance);
+    return dx * dx + dy * dy <= reach * reach;
 }
 
 void LogisticsManager::update_queue_slots(FlightDeckOperations& operations) {
@@ -931,11 +945,11 @@ void LogisticsManager::update_flight_deck_operations() {
                      }
                   } else {
                       aircraft->status = Aircraft::Status::RECOVERING;
-                      aircraft->x = flight_deck->x;
-                      aircraft->y = flight_deck->y;
+                      aircraft->x = to_coord(flight_deck->x);
+                      aircraft->y = to_coord(flight_deck->y);
                      if (auto* position = component_manager_->get_component<Position>(operation.aircraft_id)) {
-                         position->x = flight_deck->x;
-                         position->y = flight_deck->y;
+                         position->x = aircraft->x;
+                         position->y = aircraft->y;
                      }
                      operations.recovering.push_back(operation.aircraft_id);
           if (is_carrier && std::find(
@@ -999,7 +1013,7 @@ void LogisticsManager::add_carrier(EntityId carrier_id, const Carrier& carrier) 
     RecoveryFacility facility;
     facility.x = carrier.x;
     facility.y = carrier.y;
-    facility.max_recovery_distance = 300.0f;
+    facility.max_recovery_distance = Fixed::from_int(300);
     facility.type = RecoveryFacility::Type::CARRIER;
     facility.capabilities = RecoveryFacility::AIR_RECOVERY;
     component_manager_->add_component<RecoveryFacility>(carrier_id, facility);
@@ -1008,14 +1022,14 @@ void LogisticsManager::add_carrier(EntityId carrier_id, const Carrier& carrier) 
     invalidate_facility_caches();
 }
 
-void LogisticsManager::add_naval_base(EntityId base_id, Coord x, Coord y, Coord max_recovery_distance) {
+void LogisticsManager::add_naval_base(EntityId base_id, Fixed x, Fixed y, Fixed max_recovery_distance) {
     if (!component_manager_) {
         return;
     }
     
     if (auto* facility = component_manager_->get_component<RecoveryFacility>(base_id)) {
         facility->capabilities |= RecoveryFacility::NAVAL_RESUPPLY;
-        facility->max_recovery_distance = std::max(facility->max_recovery_distance, max_recovery_distance);
+        facility->max_recovery_distance = mow::sim::max(facility->max_recovery_distance, max_recovery_distance);
     } else {
         RecoveryFacility naval_facility;
         naval_facility.x = x;
@@ -1029,7 +1043,7 @@ void LogisticsManager::add_naval_base(EntityId base_id, Coord x, Coord y, Coord 
     invalidate_facility_caches();
 }
 
-void LogisticsManager::add_aircraft(EntityId aircraft_id, Coord x, Coord y, Coord fuel) {
+void LogisticsManager::add_aircraft(EntityId aircraft_id, Coord x, Coord y, Amount fuel) {
     if (!component_manager_) {
         return;
     }
@@ -1037,7 +1051,7 @@ void LogisticsManager::add_aircraft(EntityId aircraft_id, Coord x, Coord y, Coor
     Aircraft aircraft{};
     aircraft.x = x;
     aircraft.y = y;
-    aircraft.fuel = to_amount(fuel);
+    aircraft.fuel = fuel;
     aircraft.max_fuel = Amount::from_int(100);
     aircraft.fuel_consumption_rate = Amount::from_ratio(1, 2);
     aircraft.material = Amount::from_int(20);
@@ -1045,24 +1059,24 @@ void LogisticsManager::add_aircraft(EntityId aircraft_id, Coord x, Coord y, Coor
     aircraft.material_consumption_rate = Amount::from_ratio(2, 100);
     aircraft.ammunition = Amount::from_int(10);
     aircraft.max_ammunition = Amount::from_int(10);
-    aircraft.cruise_speed = 100.0f;
+    aircraft.cruise_speed = Fixed::from_int(100);
     aircraft.airborne_ticks = 0;
     aircraft.max_airborne_ticks = 240 * mow::sim::kTicksPerSecond;
-    aircraft.range = 200.0f;
+    aircraft.range = Fixed::from_int(200);
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.mission = Aircraft::Mission::PATROL;
     aircraft.target_base = INVALID_ENTITY;
     aircraft.closest_recovery_facility = INVALID_ENTITY;
     aircraft.predicted_return_energy = Amount::max();
     aircraft.predicted_return_material = Amount::max();
-    aircraft.predicted_return_time_ms = std::numeric_limits<Coord>::infinity();
+    aircraft.predicted_return_time_ms.reset();
     aircraft.safe_return = false;
     aircraft.queue_slot = -1;
     
     component_manager_->add_component<Aircraft>(aircraft_id, aircraft);
 }
 
-void LogisticsManager::add_naval_vessel(EntityId vessel_id, Coord x, Coord y, Coord fuel) {
+void LogisticsManager::add_naval_vessel(EntityId vessel_id, Coord x, Coord y, Amount fuel) {
     if (!component_manager_) {
         return;
     }
@@ -1070,7 +1084,7 @@ void LogisticsManager::add_naval_vessel(EntityId vessel_id, Coord x, Coord y, Co
     NavalVessel vessel{};
     vessel.x = x;
     vessel.y = y;
-    vessel.fuel = to_amount(fuel);
+    vessel.fuel = fuel;
     vessel.max_fuel = Amount::from_int(500);
     vessel.fuel_consumption_rate = Amount::from_int(2);
     vessel.is_stranded = false;
@@ -1120,25 +1134,20 @@ void LogisticsManager::update_all() {
         update_naval_endurance(entity_id);
     }
     
-    // Update intelligence staleness (10% decay per tick)
-    const auto staleness_rate = 0.1f * kTickSeconds;
+    // A contact out of sight fades, one tick of its freshness each tick.
     auto intel_entities = component_manager_->entities_with<Intelligence>();
     for (auto entity_id : intel_entities) {
         auto* intel = component_manager_->get_component<Intelligence>(entity_id);
-        if (intel && !intel->currently_observed && intel->freshness > 0.0f) {
-            intel->freshness = std::max(0.0f, intel->freshness - staleness_rate);
-        }
+        if (intel && !intel->currently_observed && intel->fresh_ticks_left > 0) --intel->fresh_ticks_left;
     }
     for (auto& [entity_id, intel] : intelligence_memory_) {
         (void)entity_id;
-        if (!intel.currently_observed && intel.freshness > 0.0f) {
-            intel.freshness = std::max(0.0f, intel.freshness - staleness_rate);
-        }
+        if (!intel.currently_observed && intel.fresh_ticks_left > 0) --intel.fresh_ticks_left;
     }
 }
 
 // Verification methods for testing
-bool LogisticsManager::verify_safe_return_calculation(EntityId aircraft_id, const Pathfinding& pathfinding, Coord tolerance) {
+bool LogisticsManager::verify_safe_return_calculation(EntityId aircraft_id, const Pathfinding& pathfinding, Fixed tolerance) {
     if (!component_manager_) {
         return false;
     }
@@ -1159,11 +1168,11 @@ bool LogisticsManager::verify_safe_return_calculation(EntityId aircraft_id, cons
         return est_cost == Amount::max();
     }
 
-    bool safe = current_fuel >= mow::sim::times(est_cost, to_fixed(1.0f - tolerance));
+    bool safe = current_fuel >= mow::sim::times(est_cost, Fixed::one() - tolerance);
     return safe;
 }
 
-bool LogisticsManager::verify_crashed_state(EntityId aircraft_id, Coord expected_fuel_threshold) {
+bool LogisticsManager::verify_crashed_state(EntityId aircraft_id, Amount expected_fuel_threshold) {
     if (!component_manager_) {
         return false;
     }
@@ -1174,12 +1183,12 @@ bool LogisticsManager::verify_crashed_state(EntityId aircraft_id, Coord expected
     }
 
     bool crashed = aircraft->status == Aircraft::Status::CRASHED;
-    bool fuel_check = aircraft->fuel <= to_amount(expected_fuel_threshold);
+    bool fuel_check = aircraft->fuel <= expected_fuel_threshold;
 
     return crashed && fuel_check;
 }
 
-bool LogisticsManager::verify_stranded_state(EntityId vessel_id, Coord expected_fuel_threshold) {
+bool LogisticsManager::verify_stranded_state(EntityId vessel_id, Amount expected_fuel_threshold) {
     if (!component_manager_) {
         return false;
     }
@@ -1190,13 +1199,13 @@ bool LogisticsManager::verify_stranded_state(EntityId vessel_id, Coord expected_
     }
 
     bool stranded = vessel->is_stranded;
-    bool fuel_check = vessel->fuel <= to_amount(expected_fuel_threshold);
+    bool fuel_check = vessel->fuel <= expected_fuel_threshold;
 
     return stranded && fuel_check;
 }
 
 bool LogisticsManager::verify_intelligence_staleness(EntityId intel_id, uint32_t current_tick, 
-                                                      uint32_t ticks_since_update, Coord expected_decay_rate) {
+                                                      uint32_t ticks_since_update, Amount expected_decay_per_tick) {
     if (!component_manager_) {
         return false;
     }
@@ -1215,11 +1224,11 @@ bool LogisticsManager::verify_intelligence_staleness(EntityId intel_id, uint32_t
         return false;
     }
 
-    Coord expected_freshness = std::max(0.0f, 1.0f - (actual_ticks_since * expected_decay_rate));
-    Coord actual_freshness = intel->freshness;
-
-    const auto error = actual_freshness - expected_freshness;
-    return error < 0.01f && error > -0.01f;
+    const Amount expected_freshness = mow::sim::max(
+        Amount::zero(), Amount::one() - expected_decay_per_tick * static_cast<std::int64_t>(actual_ticks_since));
+    const Amount error = intel->freshness() - expected_freshness;
+    const Amount allowed = Amount::from_ratio(1, 100);
+    return error < allowed && error > -allowed;
 }
 
 int LogisticsManager::count_crashed_aircraft() {

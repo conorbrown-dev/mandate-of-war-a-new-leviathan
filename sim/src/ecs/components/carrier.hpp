@@ -15,8 +15,8 @@ struct Carrier : public Airbase {
     };
 
     Tier tier = Tier::T1_LIGHT;
-    Coord speed = 0.0f;
-    Coord max_speed = 0.0f;
+    Fixed speed;
+    Fixed max_speed;
     int deck_capacity = 0;
     int deck_occupancy = 0;
     int launch_queue_size = 0;

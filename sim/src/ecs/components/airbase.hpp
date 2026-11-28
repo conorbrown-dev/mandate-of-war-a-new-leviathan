@@ -6,7 +6,7 @@
 namespace rts {
 
 struct Airbase {
-    Coord x, y;
+    Fixed x, y;
     int runway_capacity;
     int refuel_rate;
     int rearm_rate;

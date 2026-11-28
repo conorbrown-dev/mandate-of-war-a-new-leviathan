@@ -499,8 +499,8 @@ void Simulation::return_unit(EntityId entity) {
         );
         const auto* facility = component_manager_.get_component<RecoveryFacility>(naval_base);
         if (!facility) return;
-        if (!motion::within(to_fixed(vessel->x) - to_fixed(facility->x), to_fixed(vessel->y) - to_fixed(facility->y),
-                            to_fixed(facility->max_recovery_distance))) return;
+        if (!motion::within(to_fixed(vessel->x) - facility->x, to_fixed(vessel->y) - facility->y,
+                            facility->max_recovery_distance)) return;
         auto funds = production_manager_.storages().find(base);
         const Amount fuel_cost = mow::sim::max(Amount::zero(), vessel->max_fuel - vessel->fuel);
         const Amount material_cost = mow::sim::product(fuel_cost, Amount::from_raw(100000));   // a tenth
@@ -1704,13 +1704,14 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
                 vessel->x, vessel->y, RecoveryFacility::Type::NAVAL_BASE, cmd.entity_id
             );
             const auto* facility=component_manager_.get_component<RecoveryFacility>(naval_base);
-            const Coord dx=facility ? vessel->x-facility->x : std::numeric_limits<Coord>::infinity();
-            const Coord dy=facility ? vessel->y-facility->y : std::numeric_limits<Coord>::infinity();
+            // The same reach test the order makes when it runs (return_unit).
+            const Fixed dx=facility ? to_fixed(vessel->x)-facility->x : Fixed::zero();
+            const Fixed dy=facility ? to_fixed(vessel->y)-facility->y : Fixed::zero();
             const Amount fuel_cost = mow::sim::max(Amount::zero(), vessel->max_fuel - vessel->fuel);
             const Amount material_cost = mow::sim::product(fuel_cost, Amount::from_raw(100000));
-            bool ok = facility && dx*dx+dy*dy<=facility->max_recovery_distance*facility->max_recovery_distance &&
+            bool ok = facility && motion::within(dx, dy, facility->max_recovery_distance) &&
                 funds->second.energy_storage>=fuel_cost && funds->second.metal_storage>=material_cost;
-            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, sqrt(dx*dx+dy*dy), to_coord(funds->second.energy_storage - vessel->max_fuel + vessel->fuel));
+            if (!ok) log_message("VALIDATE_FAIL: RETURN naval position/fuel check failed (entity=%u dist=%.2f fuel=%.2f)\n", cmd.entity_id, facility ? to_coord(motion::length(dx, dy)) : -1.0f, to_coord(funds->second.energy_storage - vessel->max_fuel + vessel->fuel));
             return ok;
         }
 
@@ -2204,7 +2205,7 @@ void Simulation::update_player_intelligence() {
         FactionId faction;
         if (get_unit_is_dead(id) || !get_unit_faction_id(id, faction) || faction == intelligence_observer_) continue;
         if (is_visible_to(intelligence_observer_, id)) {
-            logistics_manager_.update_intelligence(id, get_unit_x(id), get_unit_y(id), tick_);
+            logistics_manager_.update_intelligence(id, to_fixed(get_unit_x(id)), to_fixed(get_unit_y(id)), tick_);
         } else if (logistics_manager_.get_intelligence(id) && logistics_manager_.get_intelligence(id)->currently_observed) {
             logistics_manager_.archive_intelligence(id);
         }
@@ -2400,7 +2401,7 @@ void Simulation::prediction_phase() {
 
         if (aircraft && orders_.move_targets.find(entity_id) == orders_.move_targets.end() && orbit_eligible(entity_id)) {
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
-            const Fixed speed = mow::sim::max(to_fixed(data ? data->speed : aircraft->cruise_speed), Fixed::one());
+            const Fixed speed = mow::sim::max(data ? to_fixed(data->speed) : aircraft->cruise_speed, Fixed::one());
             auto orbit = orders_.air_orbits.find(entity_id);
             if (orbit == orders_.air_orbits.end()) {
                 Fixed hx = to_fixed(heading_x), hy = to_fixed(heading_y);
@@ -2485,8 +2486,8 @@ void Simulation::prediction_phase() {
         }
         spatial_grid_.update(entity_id, pos->x, pos->y);
         if (vessel) { vessel->x = pos->x; vessel->y = pos->y; }
-        if (component_manager_.get_component<Carrier>(entity_id)) {
-            logistics_manager_.update_recovery_facility_position(entity_id, pos->x, pos->y);
+        if (component_manager_.get_component<Carrier>(entity_id) && is_finite(pos->x) && is_finite(pos->y)) {
+            logistics_manager_.update_recovery_facility_position(entity_id, to_fixed(pos->x), to_fixed(pos->y));
         }
         auto patrol = orders_.patrol_orders.find(entity_id);
         if (patrol != orders_.patrol_orders.end() && orders_.move_targets.find(entity_id) == orders_.move_targets.end()) {
@@ -3056,9 +3057,11 @@ void Simulation::logistics_phase() {
         if (!plane || plane->status != Aircraft::Status::RETURNING) continue;
         const auto* facility=component_manager_.get_component<RecoveryFacility>(plane->target_base);
         if (!facility || get_unit_is_dead(plane->target_base)) continue;
-        const Coord dx=facility->x-plane->x, dy=facility->y-plane->y;
-        const auto distance=motion::distance_between(plane->x,plane->y,facility->x,facility->y);
-        const auto step=std::min(distance,plane->cruise_speed*kTickMs/1000.0f);
+        // The plane's place is still moved in Coord, so the facility and the speed come to it.
+        const Coord home_x=to_coord(facility->x), home_y=to_coord(facility->y);
+        const Coord dx=home_x-plane->x, dy=home_y-plane->y;
+        const auto distance=motion::distance_between(plane->x,plane->y,home_x,home_y);
+        const auto step=std::min(distance,to_coord(plane->cruise_speed)*kTickMs/1000.0f);
         if (distance>0 && step>0) { plane->x+=dx/distance*step; plane->y+=dy/distance*step; }
         logistics_manager_.queue_aircraft_for_landing(id,plane->target_base);
     }
@@ -3433,28 +3436,36 @@ bool Simulation::begin_airfield_return(EntityId entity) {
 void Simulation::update_air_discipline() {
     // Send a plane home while it still has the fuel (and airframe hours) to
     // get there, with a margin for the leg it flies before the order lands.
-    constexpr Coord kReserveDistance = 300.0f;
-    constexpr Coord kReserveSeconds = 5.0f;
-    constexpr Coord kReserveFraction = 1.1f;
+    constexpr Fixed kReserveDistance = Fixed::from_int(300);
+    constexpr int kPatternSeconds = 65, kReserveSeconds = 5, kMostApproachSpeed = 120;
+    // The sums are single precision, as they have always been: they decide the tick a plane turns.
+    const auto whole = [](int value) { return legacy::Single::from_int(value); };
+    const legacy::Single reserve_fraction = legacy::Single::from_ratio(11, 10);
     for (const auto plane : component_manager_.entities_with<Aircraft>(entity_manager_.get_entities())) {
         const auto* aircraft = component_manager_.get_component<Aircraft>(plane);
         const auto* position = component_manager_.get_component<Position>(plane);
         const auto* owner = component_manager_.get_component<Faction>(plane);
         if (!aircraft || !position || !owner || aircraft->status != Aircraft::Status::AIRBORNE ||
             aircraft->type != Aircraft::Type::CONVENTIONAL || aircraft->mission == Aircraft::Mission::RECON ||
-            orders_.ferry_flights.contains(plane) || aircraft->cruise_speed <= 0.0f) continue;
+            orders_.ferry_flights.contains(plane) || aircraft->cruise_speed <= Fixed::zero()) continue;
         Fixed ax, ay;
         if (!nearest_friendly_airfield(owner->faction_id, to_fixed(position->x), to_fixed(position->y), ax, ay)) continue;
         // Reserve for the curved approach, straight final and rollout too.
         // A straight-line estimate sent fighters home too late to fly a circuit.
-        const auto seconds = (motion::distance_between(position->x, position->y, to_coord(ax), to_coord(ay)) + kReserveDistance) /
-            std::min(aircraft->cruise_speed, 120.0f) + 65.0f;
-        const Fixed reserve = to_fixed(seconds * kReserveFraction + kReserveSeconds);
+        const auto distance = legacy::Single::from_fixed(motion::length(
+            transport::single_rounded(ax) - to_fixed(position->x), transport::single_rounded(ay) - to_fixed(position->y)));
+        const legacy::Single cruise = legacy::Single::from_fixed(aircraft->cruise_speed);
+        const legacy::Single approach = whole(kMostApproachSpeed) < cruise ? whole(kMostApproachSpeed) : cruise;
+        const legacy::Single seconds = (distance + legacy::Single::from_fixed(kReserveDistance)) / approach +
+                                       whole(kPatternSeconds);
+        const legacy::Single with_margin = seconds * reserve_fraction + whole(kReserveSeconds);
+        const Fixed reserve = with_margin.to_fixed();
         const bool low_fuel = aircraft->fuel <= mow::sim::times(aircraft->fuel_consumption_rate, reserve);
         const bool low_material = aircraft->material_consumption_rate > Amount::zero() &&
             aircraft->material <= mow::sim::times(aircraft->material_consumption_rate, reserve);
         const bool low_time = aircraft->max_airborne_ticks > 0 &&
-            ms_of_ticks(aircraft->max_airborne_ticks) - ms_of_ticks(aircraft->airborne_ticks) <= (seconds * kReserveFraction + kReserveSeconds) * 1000.0f;
+            single_ms_of_ticks(aircraft->max_airborne_ticks) - single_ms_of_ticks(aircraft->airborne_ticks) <=
+                with_margin * whole(1000);
         if (low_fuel || low_material || low_time) begin_airfield_return(plane);
     }
 }
@@ -3548,7 +3559,7 @@ void Simulation::update_ferry_flights() {
             Coord heading = get_unit_heading(plane);
             if (!flight.sortie) heading = std::numbers::pi_v<Coord> * 0.5f;
             flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
-                                    data ? data->speed : aircraft->cruise_speed);
+                                    data ? data->speed : to_coord(aircraft->cruise_speed));
             flight.airfield_x = airfield_x;
             flight.airfield_y = airfield_y;
             orders_.air_orbits.erase(plane);
@@ -4956,10 +4967,10 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
         aircraft.material = aircraft.max_material = to_amount(proto.operational_material);
         aircraft.material_consumption_rate = to_amount(proto.material_consumption_rate);
         aircraft.ammunition = aircraft.max_ammunition = to_amount(proto.payload);
-        aircraft.cruise_speed = proto.speed;
+        aircraft.cruise_speed = to_fixed(proto.speed);
         aircraft.airborne_ticks = 0;
         aircraft.max_airborne_ticks = ticks_covering(proto.max_airborne_time_seconds * 1000.0f);
-        aircraft.range = proto.operational_range;
+        aircraft.range = to_fixed(proto.operational_range);
         aircraft.status = Aircraft::Status::ON_GROUND;
         aircraft.mission = Aircraft::Mission::REFUEL;
         aircraft.type = proto.requires_runway
@@ -4969,7 +4980,7 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
         aircraft.closest_recovery_facility = INVALID_ENTITY;
         aircraft.predicted_return_energy = Amount::max();
         aircraft.predicted_return_material = Amount::max();
-        aircraft.predicted_return_time_ms = std::numeric_limits<Coord>::infinity();
+        aircraft.predicted_return_time_ms.reset();
         aircraft.safe_return = !proto.requires_runway;
         aircraft.queue_slot = -1;
         component_manager_.add_component(entity.id, aircraft);

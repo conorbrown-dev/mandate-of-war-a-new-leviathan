@@ -6,8 +6,8 @@
 namespace rts {
 
 struct Recovered {
-    Coord x, y;
-    Coord recovery_rate;
+    Fixed x, y;
+    Amount recovery_rate;
 };
 
 } // namespace rts

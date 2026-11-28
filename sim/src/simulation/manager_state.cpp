@@ -241,9 +241,9 @@ void LogisticsManager::write(ByteWriter& out) const {
     for (const auto& [id, intel] : intelligence_memory_) {
         out.u32(id);
         out.u32(intel.entity_id);
-        put_f32(out, intel.last_x); put_f32(out, intel.last_y);
+        put_fixed(out, intel.last_x); put_fixed(out, intel.last_y);
         out.u32(intel.last_seen_tick);
-        put_f32(out, intel.freshness);
+        out.u32(intel.fresh_ticks_left);
         out.i32(static_cast<int32_t>(intel.confidence));
         out.boolean(intel.currently_observed);
     }
@@ -262,21 +262,21 @@ void LogisticsManager::write(ByteWriter& out) const {
         out.u32(entry.facility_id);
         out.u64(entry.facility_revision);
         put_f32(out, entry.origin_x); put_f32(out, entry.origin_y);
-        put_f32(out, entry.stable_radius);
+        state_io::put_optional_fixed(out, entry.stable_radius);
     }
     out.u32(static_cast<uint32_t>(safe_return_cache_.size()));
     for (const auto& [id, entry] : safe_return_cache_) {
         out.u32(id);
         put_f32(out, entry.x); put_f32(out, entry.y);
-        put_f32(out, entry.facility_x); put_f32(out, entry.facility_y);
-        put_f32(out, entry.cruise_speed);
+        put_fixed(out, entry.facility_x); put_fixed(out, entry.facility_y);
+        put_fixed(out, entry.cruise_speed);
         put_amount(out, entry.energy_rate); put_amount(out, entry.material_rate);
         out.u64(entry.facility_revision);
         out.u32(entry.estimate.facility_id);
-        put_f32(out, entry.estimate.distance);
+        state_io::put_optional_fixed(out, entry.estimate.distance);
         put_amount(out, entry.estimate.energy_cost);
         put_amount(out, entry.estimate.material_cost);
-        put_f32(out, entry.estimate.flight_time_ms);
+        state_io::put_optional_fixed(out, entry.estimate.flight_time_ms);
         out.boolean(entry.estimate.safe);
     }
 }
@@ -592,14 +592,15 @@ bool LogisticsManager::read(ByteReader& in) {
         if (!recovery_facilities_by_type_.emplace(static_cast<RecoveryFacility::Type>(raw), std::move(facilities)).second) return false;
     }
     const uint32_t memories = in.u32();
-    if (!plausible(in, memories, 29)) return false;
+    if (!plausible(in, memories, 37)) return false;
     for (uint32_t i = 0; i < memories; ++i) {
         const EntityId key = in.u32();
         Intelligence intel{};
         intel.entity_id = in.u32();
-        intel.last_x = get_f32(in); intel.last_y = get_f32(in);
+        intel.last_x = get_fixed(in); intel.last_y = get_fixed(in);
         intel.last_seen_tick = in.u32();
-        intel.freshness = get_f32(in);
+        intel.fresh_ticks_left = in.u32();
+        if (intel.fresh_ticks_left > Intelligence::kFreshTicks) return false;
         const int32_t confidence = in.i32();
         if (confidence < 0 || confidence > 2) return false;
         intel.confidence = static_cast<Intelligence::Confidence>(confidence);
@@ -610,7 +611,7 @@ bool LogisticsManager::read(ByteReader& in) {
     crashed_aircraft_count_ = static_cast<size_t>(in.u64());
     stranded_naval_count_ = static_cast<size_t>(in.u64());
     const uint32_t lookups = in.u32();
-    if (!plausible(in, lookups, 44)) return false;
+    if (!plausible(in, lookups, 45)) return false;
     for (uint32_t i = 0; i < lookups; ++i) {
         FacilityLookupKey key;
         key.x = in.i32(); key.y = in.i32();
@@ -622,24 +623,24 @@ bool LogisticsManager::read(ByteReader& in) {
         entry.facility_id = in.u32();
         entry.facility_revision = in.u64();
         entry.origin_x = get_f32(in); entry.origin_y = get_f32(in);
-        entry.stable_radius = get_f32(in);
+        entry.stable_radius = state_io::get_optional_fixed(in);
         if (!in.ok() || !facility_lookup_cache_.emplace(key, entry).second) return false;
     }
     const uint32_t returns = in.u32();
-    if (!plausible(in, returns, 65)) return false;
+    if (!plausible(in, returns, 99)) return false;
     for (uint32_t i = 0; i < returns; ++i) {
         const EntityId id = in.u32();
         SafeReturnCacheEntry entry;
         entry.x = get_f32(in); entry.y = get_f32(in);
-        entry.facility_x = get_f32(in); entry.facility_y = get_f32(in);
-        entry.cruise_speed = get_f32(in);
+        entry.facility_x = get_fixed(in); entry.facility_y = get_fixed(in);
+        entry.cruise_speed = get_fixed(in);
         entry.energy_rate = get_amount(in); entry.material_rate = get_amount(in);
         entry.facility_revision = in.u64();
         entry.estimate.facility_id = in.u32();
-        entry.estimate.distance = get_f32(in);
+        entry.estimate.distance = state_io::get_optional_fixed(in);
         entry.estimate.energy_cost = get_amount(in);
         entry.estimate.material_cost = get_amount(in);
-        entry.estimate.flight_time_ms = get_f32(in);
+        entry.estimate.flight_time_ms = state_io::get_optional_fixed(in);
         entry.estimate.safe = in.boolean();
         if (!in.ok() || !safe_return_cache_.emplace(id, entry).second) return false;
     }

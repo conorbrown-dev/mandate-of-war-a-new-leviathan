@@ -107,7 +107,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         const float offset_y = static_cast<float>((i * 11) % 50) - 25.0f;
         const rts::Entity aircraft = simulation.create_unit(offset_x, offset_y);
         simulation.component_manager().remove_component<rts::Weapon>(aircraft.id);
-        simulation.logistics_manager().add_aircraft(aircraft.id, offset_x, offset_y, 100.0f);
+        simulation.logistics_manager().add_aircraft(aircraft.id, offset_x, offset_y, rts::to_amount(100.0f));
         aircraft_ids.push_back(aircraft.id);
     }
 
@@ -116,8 +116,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
     const rts::Entity airbase_entity = simulation.create_unit(-250.0f, 0.0f);
     simulation.component_manager().remove_component<rts::Weapon>(airbase_entity.id);
     rts::Airbase airbase{};
-    airbase.x = -250.0f;
-    airbase.y = 0.0f;
+    airbase.x = rts::to_fixed(-250.0f);
+    airbase.y = rts::to_fixed(0.0f);
     airbase.runway_capacity = 2;
     airbase.runway_usable = true;
     simulation.logistics_manager().add_airbase(airbase_entity.id, airbase);
@@ -137,8 +137,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         // Add carrier component to the entity
         rts::Carrier carrier{};
         carrier.tier = rts::Carrier::Tier::T1_LIGHT;
-        carrier.x = x;
-        carrier.y = y;
+        carrier.x = rts::to_fixed(x);
+        carrier.y = rts::to_fixed(y);
         carrier.runway_capacity = 2;
         carrier.runway_usable = true;
         carrier.deck_capacity = 10;
@@ -148,7 +148,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         carrier.current_fuel = rts::Amount::from_int(1000);
         carrier.max_munitions = rts::Amount::from_int(100);
         carrier.current_munitions = rts::Amount::from_int(100);
-        carrier.max_speed = 50.0f;
+        carrier.max_speed = rts::to_fixed(50.0f);
         
         simulation.logistics_manager().add_carrier(carrier_id, carrier);
         carrier_ids.push_back(carrier_id);
@@ -174,7 +174,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
                     const float new_x = std::cos(move_angle + static_cast<float>(i) * 0.5f) * base_radius;
                     const float new_y = std::sin(move_angle + static_cast<float>(i) * 0.5f) * base_radius;
                     simulation.logistics_manager().update_recovery_facility_position(
-                        carrier_ids[i], new_x, new_y
+                        carrier_ids[i], rts::to_fixed(new_x), rts::to_fixed(new_y)
                     );
                     if (auto* position = simulation.component_manager().get_component<rts::Position>(carrier_ids[i])) {
                         position->x = new_x;
@@ -189,7 +189,8 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
             const rts::EntityId unit_id = aircraft_ids.front();
             auto* unit_pos = simulation.component_manager().get_component<rts::Position>(unit_id);
             if (unit_pos) {
-                simulation.logistics_manager().update_intelligence(unit_id, unit_pos->x, unit_pos->y,
+                simulation.logistics_manager().update_intelligence(unit_id, rts::to_fixed(unit_pos->x),
+                    rts::to_fixed(unit_pos->y),
                     static_cast<uint32_t>(tick));
             }
         }

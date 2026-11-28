@@ -839,11 +839,11 @@ public:
         for (const auto& intel : logistics.intelligence_snapshot()) {
             Dictionary record;
             record["id"] = intel.entity_id;
-            record["x"] = intel.last_x;
-            record["y"] = intel.last_y;
+            record["x"] = rts::edge::to_float(intel.last_x);
+            record["y"] = rts::edge::to_float(intel.last_y);
             record["last_seen_tick"] = static_cast<int64_t>(intel.last_seen_tick);
             record["age"] = static_cast<int64_t>(simulation.simulation_tick() - intel.last_seen_tick);
-            record["freshness"] = intel.freshness;
+            record["freshness"] = rts::edge::to_float(intel.freshness());
             record["currently_observed"] = intel.currently_observed;
             record["stale"] = !intel.currently_observed && (simulation.simulation_tick() - intel.last_seen_tick) > 120;
             intelligence.append(record);
@@ -873,7 +873,8 @@ public:
                 };
                 unit["return_energy"] = cost_shown(aircraft->predicted_return_energy);
                 unit["return_material"] = cost_shown(aircraft->predicted_return_material);
-                unit["return_time_ms"] = aircraft->predicted_return_time_ms;
+                unit["return_time_ms"] = aircraft->predicted_return_time_ms
+                    ? rts::edge::to_float(*aircraft->predicted_return_time_ms) : std::numeric_limits<float>::infinity();
             }
             if(auto* vessel=simulation.component_manager().get_component<rts::NavalVessel>(id)) {
                 unit["kind"]="sea"; unit["fuel"]=rts::to_coord(vessel->fuel); unit["max_fuel"]=rts::to_coord(vessel->max_fuel);

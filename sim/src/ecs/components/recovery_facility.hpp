@@ -8,8 +8,8 @@
 namespace rts {
 
 struct RecoveryFacility {
-    Coord x, y;
-    Coord max_recovery_distance;
+    Fixed x, y;
+    Fixed max_recovery_distance;
     enum class Type {
         AIRBASE,
         CARRIER,
