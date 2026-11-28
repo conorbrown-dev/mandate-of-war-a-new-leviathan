@@ -422,6 +422,63 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
     verify(got == "6@18 7@38 0@50 ; 6@29 7@49 0@62 ; 6@39 7@59 0@72 ; 6@1 7@21 0@33 ; 6@143 7@163 0@179 ; 6@1 7@21 0@33 ; 6@1 7@21 0@33 ; 6@2 7@22 0@34 ; 6@3 7@23 0@35 ; 6@4 7@24 0@36 ; 6@5 7@25 0@37 ; 6@6 7@26 0@38 ; 6@7 7@27 0@39 ; 6@8 7@28 0@40 ; 6@9 7@29 0@41 ; 6@10 7@30 0@42 ; 6@11 7@31 0@43 ; 6@12 7@32 0@44 ; ", got);
 }
 
+// A ferried or returning aircraft is serviced when it has rolled to rest, and is parked when it
+// has taxied to its apron slot; both end on a tick. Two airfields far from the middle of a 40 km
+// map, one either side of it, take eight new fighters each; then two parked ones are sent out and
+// turn for home when they run low. For every landing: "plane:rest-tick/parked-tick/slot".
+TEST(ferried_and_returning_aircraft_come_to_rest_and_park_on_the_same_ticks) {
+    const auto at = [](double metres) { return Fixed::from_raw(static_cast<std::int64_t>(metres * 65536.0)); };
+    struct Field { double base_x, base_y, field_x, field_y; };
+    std::string got;
+    for (const Field& place : {Field{-9000.37, 12000.81, -8345.67, 13210.43}, Field{-11000.55, -9000.12, -9876.54, -8765.43}}) {
+        Simulation simulation;
+        simulation.enable_ai(false);
+        simulation.configure_world_size(at(40000), at(40000));
+        simulation.start();
+        verify(simulation.create_faction_base(FactionId::ELITE_PRECISION, at(place.base_x), at(place.base_y)) != INVALID_ENTITY, "a base");
+        simulation.territorial_control().add_installation(at(place.field_x), at(place.field_y), InstallationType::AIRFIELD,
+                                                          FactionId::ELITE_PRECISION);
+        const Amount plenty = Amount::from_int(1000000);
+        std::map<EntityId, std::pair<int, bool>> rest;   // the tick it came to rest, and whether it is parked
+        std::vector<EntityId> parked;
+        int sent = 0;
+        for (int tick = 1; tick <= 14000; ++tick) {
+            simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, plenty, plenty);
+            if (tick % 650 == 3 && tick < 650 * 8) {
+                simulation.issue_queue_unit_command(FactionId::ELITE_PRECISION, UnitType::ELITE_T1_FIGHTER,
+                                                    at(place.field_x + 211.3), at(place.field_y - 97.9));
+            }
+            if ((tick == 9000 || tick == 9040) && parked.size() > 4) {
+                const EntityId plane = parked[sent == 0 ? 1 : 4];
+                ++sent;
+                simulation.move_unit(plane, at(place.field_x + 3100.4 * sent), at(place.field_y - 2250.7));
+            }
+            if (tick == 9600) {
+                for (const std::size_t index : {std::size_t{1}, std::size_t{4}}) {
+                    if (index >= parked.size()) continue;
+                    if (Aircraft* plane = simulation.component_manager().get_component<Aircraft>(parked[index])) {
+                        plane->fuel = Amount::from_int(60);
+                    }
+                }
+            }
+            simulation.step();
+            for (const auto& [id, flight] : simulation.order_state().ferry_flights) {
+                auto found = rest.find(id);
+                if (flight.taxiing && (found == rest.end() || found->second.second)) rest[id] = {tick, false};
+                found = rest.find(id);
+                if (flight.landed && found != rest.end() && !found->second.second) {
+                    found->second.second = true;
+                    got += std::to_string(id) + ":" + std::to_string(found->second.first) + "/" + std::to_string(tick) + "/" +
+                           std::to_string(flight.parking_slot) + " ";
+                    parked.push_back(id);
+                }
+            }
+        }
+        got += "; ";
+    }
+    verify(got == "2:2986/4450/0 3:3636/5170/1 4:4286/5890/2 5:4936/6610/3 6:5586/7330/4 7:6236/8050/5 8:6886/8770/6 9:7536/9068/7 3:11039/13870/1 ; 2:2741/5502/0 3:3391/6222/1 4:4041/6942/2 5:4691/7662/3 6:5341/8382/4 7:5991/9102/5 8:6641/9822/6 9:7291/10120/7 3:11039/13870/1 ; ", got);
+}
+
 TEST(the_saved_return_and_lookup_caches_answer_on_the_same_ticks) {
     // A plane flying past two airfields, straight, aslant and in short hops: which looks the caches
     // answered and which were worked out again.
