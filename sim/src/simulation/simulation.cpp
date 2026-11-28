@@ -32,8 +32,10 @@
 #include "movement/separation_system.hpp"
 #include "production/construction_system.hpp"
 #include "production/engineer_build_system.hpp"
+#include "production/production_system.hpp"
 #include "simulation/playback_system.hpp"
 #include "territory/control_point_system.hpp"
+#include "territory/forward_base_system.hpp"
 #include "transport/reinforcement_system.hpp"
 
 namespace rts {
@@ -166,7 +168,7 @@ void Simulation::run_system(SystemId id) {
             break;
         case SystemId::Casualties: combat::casualty_system(removal_world()); break;
         case SystemId::Roads: environment::road_system(world_.roads, world_.grids.ground); break;
-        case SystemId::Territory: world_.territory.update(); break;
+        case SystemId::Territory: territory::forward_base_system(world_.territory.installation_records()); break;
         case SystemId::ControlPoints: territory::control_point_system(world_.control_points, world_.components, world_.entities); break;
         case SystemId::Reinforcements:
             transport::reinforcement_system({world_.delivery_rule, world_.reinforcement_delivery, world_.territory, world_.grids, spawn_world()});
@@ -221,7 +223,7 @@ void Simulation::run_system(SystemId id) {
             economy::unit_slot_system({world_.roster, world_.components, world_.entities, world_.reinforcement_delivery, world_.transport,
                                        production_manager_});
             break;
-        case SystemId::Production: production_manager_.update_all(); break;
+        case SystemId::Production: construction::production_system(world_.production); break;
         case SystemId::Requisition: requisition_manager_.update(production_manager_, world_.territory, world_.run.tick); break;
         case SystemId::Harvest: economy::harvest_system(production_manager_, world_.components, world_.entities); break;
         case SystemId::Construction:

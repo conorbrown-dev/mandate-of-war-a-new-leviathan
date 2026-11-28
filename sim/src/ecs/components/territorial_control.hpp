@@ -110,6 +110,21 @@ public:
     // caller discards it) when the buffer is short or names something that cannot exist.
     bool read(mow::sim::ByteReader& in, CapabilityTable& capabilities);
 
+    // An installation as the match holds it.
+    struct InstallationData {
+        Fixed x, y;
+        InstallationType type;
+        FactionId faction;
+        uint32_t built_tick = 0;
+        bool constructing = false;
+        uint32_t construction_ticks = 0;   // ticks of assembly done, while constructing
+        Amount construction_cost;
+        uint32_t construction_started_tick = 0;
+    };
+    // Every installation, finished or not, in the order they were added: what system "territory"
+    // assembles (territory/forward_base_system.hpp).
+    std::vector<InstallationData>& installation_records() { return installations_; }
+
     // Zone management
     void assign_zone(Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction);
     void update_zone_state(Fixed x, Fixed y, Fixed radius, TerritorialControlState state);
@@ -166,16 +181,6 @@ public:
     void update();   // one tick
     
 private:
-    struct InstallationData {
-        Fixed x, y;
-        InstallationType type;
-        FactionId faction;
-        uint32_t built_tick = 0;
-        bool constructing = false;
-        uint32_t construction_ticks = 0;   // ticks of assembly done, while constructing
-        Amount construction_cost;
-        uint32_t construction_started_tick = 0;
-    };
     
     std::vector<InstallationData> installations_;
     std::vector<ZoneData> zones_;

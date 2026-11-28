@@ -118,6 +118,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/combat/combat_system.cpp
     src/combat/casualty_system.cpp
     src/territory/control_point_system.cpp
+    src/territory/forward_base_system.cpp
     src/transport/reinforcement_system.cpp
     src/environment/power_orders.cpp
     src/environment/power_work_system.cpp
@@ -156,6 +157,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/command_validation.cpp
     src/logistics/return_order.cpp
     src/movement/unit_orders.cpp
+    src/production/production_system.cpp
     src/production/requisition_order.cpp
     src/territory/forward_base_order.cpp
     src/simulation/command_issue.cpp

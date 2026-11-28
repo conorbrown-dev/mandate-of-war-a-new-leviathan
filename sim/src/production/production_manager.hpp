@@ -121,9 +121,6 @@ private:
     // by itself (as tests do) holds one for itself.
     std::unique_ptr<ProductionState> own_;
     ProductionState& state_;
-
-    void update_extractors();
-    void update_construction_queues();
 };
 
 } // namespace rts

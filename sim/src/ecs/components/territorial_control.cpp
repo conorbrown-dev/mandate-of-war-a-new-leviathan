@@ -5,6 +5,7 @@
 #include "territorial_control.hpp"
 #include "simulation/number_types.hpp"
 #include "simulation/motion_math.hpp"
+#include "territory/forward_base_system.hpp"
 
 namespace rts {
 
@@ -445,19 +446,6 @@ void TerritorialControlManager::reset() {
     installations_.clear();
 }
 
-void TerritorialControlManager::update() {
-    // FOB assembly is deliberately manager-owned and deterministic: it counts whole ticks (see
-    // forward_base_ready_ticks) to complete a paid construction. The installation remains queryable while
-    // constructing, but contributes no active installation bonuses until completion.
-    for (auto& installation : installations_) {
-        if (!installation.constructing) {
-            continue;
-        }
-        if (++installation.construction_ticks >= forward_base_ready_ticks()) {
-            installation.constructing = false;
-            installation.built_tick = 1;
-        }
-    }
-}
+void TerritorialControlManager::update() { territory::forward_base_system(installations_); }
 
 } // namespace rts
