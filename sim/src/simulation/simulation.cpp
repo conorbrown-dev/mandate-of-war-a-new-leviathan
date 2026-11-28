@@ -1039,7 +1039,7 @@ void Simulation::sync_port_facilities() {
             const Entity facility = entity_manager_.create_entity();
             const Fixed quay_x = port->x, quay_y = port->y;
             component_manager_.add_component(facility.id, Position{quay_x, quay_y,
-                                                                    legacy::held(terrain_.height_at(quay_x, quay_y))});
+                                                                    terrain_.height_at(quay_x, quay_y)});
             component_manager_.add_component(facility.id, Health{port->hp, kPortMaxHealth});
             component_manager_.add_component(facility.id, Faction{static_cast<FactionId>(port->owner)});
             component_manager_.add_component(facility.id, PortFacility{id});
@@ -2417,11 +2417,11 @@ void Simulation::prediction_phase() {
                 }
             }
         }
-        pos->z = legacy::held(pos->z + motion::per_tick(vel->z));
+        pos->z += motion::per_tick(vel->z);
         // Ground units follow the authoritative heightfield; aircraft and
         // vessels retain their own altitude/draft semantics.
         if (!aircraft && !vessel) {
-            pos->z = legacy::held(terrain_.height_at(pos->x, pos->y));
+            pos->z = terrain_.height_at(pos->x, pos->y);
         }
         if (auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id)) {
             const Fixed driven = motion::length(pos->x - previous_x, pos->y - previous_y);
@@ -2881,7 +2881,7 @@ void Simulation::separate_ground_units() {
         }
         body.pos->x = nx;
         body.pos->y = ny;
-        body.pos->z = legacy::held(terrain_.height_at(nx, ny));
+        body.pos->z = terrain_.height_at(nx, ny);
         spatial_grid_.update(body.id, nx, ny);
     }
 }
@@ -3504,7 +3504,7 @@ void Simulation::update_ferry_flights() {
                 }
                 flight.approach->pose.heading = legacy::held_angle(mow::sim::atan2(dx, dy));
             }
-            position->z = legacy::held(terrain_.height_at(position->x, position->y));
+            position->z = terrain_.height_at(position->x, position->y);
             aircraft->x = position->x;
             aircraft->y = position->y;
             flight.approach->pose.x = position->x;
@@ -3566,7 +3566,7 @@ void Simulation::update_ferry_flights() {
         const auto& pose = flight.approach->pose;
         position->x = pose.x;
         position->y = pose.y;
-        position->z = legacy::held(legacy::held(terrain_.height_at(pose.x, pose.y)) + pose.altitude);
+        position->z = terrain_.height_at(pose.x, pose.y) + pose.altitude;
         aircraft->x = pose.x;
         aircraft->y = pose.y;
         if (auto* velocity = component_manager_.get_component<Velocity>(plane)) {
@@ -4894,8 +4894,7 @@ int rts::Simulation::create_unit_with_type(Fixed x, Fixed y, rts::UnitType unit_
     Entity entity = entity_manager_.create_entity();
     if (static_cast<size_t>(faction_id) < FACTION_COUNT) ++unit_counts_[static_cast<size_t>(faction_id)];
     
-    const Fixed terrain_height = legacy::held(terrain_.height_at(x, y));
-    Position pos = {x, y, terrain_height};
+    Position pos = {x, y, terrain_.height_at(x, y)};
     // Newly spawned units must remain at their authored spawn point until an
     // authoritative command or autonomous system assigns a destination.
     Velocity vel{};
