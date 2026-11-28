@@ -11,7 +11,7 @@
 #include "logistics/logistics.hpp"
 #include "mow/sim/trig.hpp"
 #include "pathfinding/pathfinding.hpp"
-#include "simulation/order_state.hpp"
+#include "ecs/components/orders.hpp"
 #include "simulation/world_state.hpp"
 
 namespace rts::movement {
@@ -23,7 +23,6 @@ inline constexpr std::size_t kMaxMoveWaypoints = 32;
 // logistics, and takes off from a strategic airfield of the territory.
 struct MovementWorld {
     ComponentManager& components;
-    OrderState& orders;
     NavigationGrids& grids;
     LogisticsManager& logistics;
     const TerritorialControlManager& territory;
@@ -43,7 +42,7 @@ bool queue_unit_move_with_route(const MovementWorld& w, EntityId entity, Fixed x
 void move_units_formation(const MovementWorld& w, const std::vector<EntityId>& entities, Fixed center_x, Fixed center_y,
                           Fixed spacing, bool queued);
 void complete_move(const MovementWorld& w, EntityId entity);
-void stop_unit(OrderState& orders, CombatManager& combat, ComponentManager& components, EntityId entity);
-mow::sim::Angle unit_heading(const OrderState& orders, const ComponentManager& components, EntityId entity);
+void stop_unit(CombatManager& combat, ComponentManager& components, EntityId entity);
+mow::sim::Angle unit_heading(const ComponentManager& components, EntityId entity);
 
 }  // namespace rts::movement

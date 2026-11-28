@@ -5,7 +5,7 @@
 
 #include "movement/movement_orders.hpp"
 #include "network/types.hpp"
-#include "simulation/order_state.hpp"
+#include "ecs/components/orders.hpp"
 
 namespace rts::construction {
 
@@ -19,6 +19,6 @@ bool overlaps_builds(const Pathfinding& ground, const std::deque<PendingBuild>& 
                      Fixed x, Fixed y, Fixed slack);
 void order_engineer_build(const EngineerOrderWorld& w, EntityId engineer, uint16_t build_type, Fixed x, Fixed y,
                           bool queued, Fixed command_step);
-void drop_builds_on_new_order(OrderState& orders, const InputCommand& cmd);
+void drop_builds_on_new_order(ComponentManager& components, const InputCommand& cmd);
 
 }  // namespace rts::construction

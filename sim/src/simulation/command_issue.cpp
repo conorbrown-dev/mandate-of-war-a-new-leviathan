@@ -265,8 +265,8 @@ size_t Simulation::issue_engineer_build_command(EntityId engineer, FactionId fac
 
 std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
     std::deque<PendingBuild> waiting;
-    const auto found = orders_.pending_builds.find(engineer);
-    if (found != orders_.pending_builds.end()) waiting = found->second;
+    if (const auto* builds = component_manager_.get_component<EngineerBuilds>(engineer))
+        waiting.assign(builds->list.begin(), builds->list.end());
     for (const InputCommand& cmd : command_manager_.get_local_commands()) {
         if (static_cast<EntityId>(cmd.entity_id) != engineer ||
             cmd.cmd_type != static_cast<uint8_t>(CommandType::ENGINEER_BUILD)) continue;

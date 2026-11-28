@@ -18,7 +18,7 @@ void Simulation::patrol_unit(EntityId entity, Fixed x, Fixed y) {
     auto* position = component_manager_.get_component<Position>(entity);
     if (!position) return;
     stop_unit(entity);
-    orders_.patrol_orders[entity] = {*position, {x, y, position->z}, false};
+    component_manager_.add_component(entity, PatrolOrder{*position, {x, y, position->z}, false});
     move_unit(entity, x, y);
 }
 

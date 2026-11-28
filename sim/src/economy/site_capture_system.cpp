@@ -22,10 +22,10 @@ void site_capture_system(const SiteCaptureWorld& w) {
             w.components.add_component(capture.unit, Harvester{capture.node, 0u, Amount::zero()});
             return true;
         }
-        const auto target = w.orders.move_targets.find(capture.unit);
-        return target == w.orders.move_targets.end() ||
-            !motion::within(node->second.x - target->second.arrival.x,
-                            node->second.y - target->second.arrival.y, balance_rules().economy.site_capture_radius);
+        const auto* target = w.components.get_component<MoveTarget>(capture.unit);
+        return !target ||
+            !motion::within(node->second.x - target->arrival.x,
+                            node->second.y - target->arrival.y, balance_rules().economy.site_capture_radius);
     });
 }
 

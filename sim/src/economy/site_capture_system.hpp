@@ -12,7 +12,6 @@ struct SiteCaptureWorld {
     SiteState& sites;
     ProductionManager& production;
     ComponentManager& components;
-    const OrderState& orders;
 };
 
 void site_capture_system(const SiteCaptureWorld& w);

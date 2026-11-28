@@ -145,8 +145,8 @@ TEST(standing_orders_are_part_of_the_full_simulation_hash) {
     a.issue_commands({unit_a}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(120.0f), fx(80.0f));
     b.issue_commands({unit_b}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(120.0f), fx(80.0f));
     for (int tick = 0; tick < 3; ++tick) { a.step(); b.step(); }
-    check(!a.order_state().move_targets.empty(), "the move order is standing state");
+    check(a.component_manager().get_component<MoveTarget>(unit_a) != nullptr, "the move order is standing state");
     check(a.full_state_hash() == b.full_state_hash(), "the same orders give the same hash");
-    b.order_state().move_targets.clear();
+    b.component_manager().remove_component<MoveTarget>(unit_b);
     check(a.full_state_hash() != b.full_state_hash(), "dropping a standing order changes the hash");
 }

@@ -13,6 +13,7 @@ struct EngineerBuildWorld {
     SiteState& sites;
     SiteView site;
     transport::TransportOrderWorld orders;   // a unit order may arrive by transport
+    BuildLog& log;   // what was handed to the production line
 };
 
 void engineer_build_system(const EngineerBuildWorld& w);

@@ -46,9 +46,9 @@ void power_work_system(const PowerWorkSystemWorld& w) {
             return true;
         }
         // A unit sent elsewhere, or one that has stopped short, gives up.
-        const auto target = w.orders.move_targets.find(task.unit);
-        return target == w.orders.move_targets.end() ||
-            !motion::within(task.x - target->second.arrival.x, task.y - target->second.arrival.y,
+        const auto* target = w.components.get_component<MoveTarget>(task.unit);
+        return !target ||
+            !motion::within(task.x - target->arrival.x, task.y - target->arrival.y,
                             balance_rules().power.work_radius);
     });
 }

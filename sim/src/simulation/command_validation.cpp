@@ -214,9 +214,9 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
     }
     if (type == CommandType::MOVE) {
         if ((cmd.extra & MOVE_QUEUE_FLAG) != 0) {
-            const auto queue = orders_.queued_moves.find(cmd.entity_id);
-            const std::size_t held = (orders_.move_targets.count(cmd.entity_id) ? 1u : 0u) +
-                (queue == orders_.queued_moves.end() ? 0u : queue->second.size());
+            const auto* queue = component_manager_.get_component<MoveQueue>(cmd.entity_id);
+            const std::size_t held = (component_manager_.get_component<MoveTarget>(cmd.entity_id) ? 1u : 0u) +
+                (queue ? queue->legs.size() : 0u);
             if (held >= MAX_MOVE_WAYPOINTS) {
                 log_message("VALIDATE_FAIL: MOVE queue full (entity=%u)\n", cmd.entity_id);
                 return false;

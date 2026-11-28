@@ -33,9 +33,9 @@ void fuel_depot_capture_system(const FuelDepotCaptureWorld& w) {
             w.production.assign_fuel_depot(capture.depot, w.production.faction_storage(faction->faction_id), true);
             return true;
         }
-        const auto target = w.orders.move_targets.find(capture.unit);
-        return target == w.orders.move_targets.end() ||
-            !motion::within(depot_x - target->second.arrival.x, depot_y - target->second.arrival.y,
+        const auto* target = w.components.get_component<MoveTarget>(capture.unit);
+        return !target ||
+            !motion::within(depot_x - target->arrival.x, depot_y - target->arrival.y,
                             balance_rules().fuel.depot_capture_radius);
     });
 

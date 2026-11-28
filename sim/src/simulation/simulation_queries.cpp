@@ -97,18 +97,18 @@ SimulationState Simulation::get_state() const {
 
 std::vector<std::pair<Fixed, Fixed>> Simulation::get_unit_waypoints(EntityId entity) const {
     std::vector<std::pair<Fixed, Fixed>> waypoints;
-    const auto target = orders_.move_targets.find(entity);
-    if (target == orders_.move_targets.end()) return waypoints;
-    waypoints.emplace_back(target->second.arrival.x, target->second.arrival.y);
-    if (const auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
-        for (const auto& waypoint : queue->second) waypoints.emplace_back(waypoint.arrival.x, waypoint.arrival.y);
+    const auto* target = component_manager_.get_component<MoveTarget>(entity);
+    if (!target) return waypoints;
+    waypoints.emplace_back(target->arrival.x, target->arrival.y);
+    if (const auto* queue = component_manager_.get_component<MoveQueue>(entity)) {
+        for (const auto& waypoint : queue->legs) waypoints.emplace_back(waypoint.arrival.x, waypoint.arrival.y);
     }
     return waypoints;
 }
 
 std::size_t Simulation::queued_waypoint_count(EntityId entity) const {
-    const auto queue = orders_.queued_moves.find(entity);
-    return queue == orders_.queued_moves.end() ? 0 : queue->second.size();
+    const auto* queue = component_manager_.get_component<MoveQueue>(entity);
+    return queue ? queue->legs.size() : 0;
 }
 
 std::vector<EntityId> Simulation::get_entity_list() const {
@@ -132,8 +132,7 @@ bool Simulation::structure_queued(FactionId faction, uint8_t structure_type) con
 
 int Simulation::recon_flights_in_air(FactionId faction) const {
     int flights = 0;
-    for (const auto& [plane, flight] : orders_.recon_flights) {
-        (void)flight;
+    for (const EntityId plane : component_manager_.view<ReconFlight>()) {
         const auto* owner = component_manager_.get_component<Faction>(plane);
         if (owner && owner->faction_id == faction) ++flights;
     }
@@ -155,24 +154,24 @@ Fixed Simulation::get_unit_y(EntityId entity) const {
 }
 
 bool Simulation::has_move_target(EntityId entity) const {
-    return orders_.move_targets.find(entity) != orders_.move_targets.end();
+    return component_manager_.get_component<MoveTarget>(entity) != nullptr;
 }
 
 bool Simulation::is_making_room(EntityId entity) const {
     const auto* steering = component_manager_.get_component<GroundSteering>(entity);
-    return steering && steering->yielding && orders_.move_targets.find(entity) != orders_.move_targets.end();
+    return steering && steering->yielding && component_manager_.get_component<MoveTarget>(entity);
 }
 
 bool Simulation::get_unit_route(EntityId entity, std::vector<std::pair<Fixed, Fixed>>& out) const {
     out.clear();
-    const auto target = orders_.move_targets.find(entity);
+    const auto* target = component_manager_.get_component<MoveTarget>(entity);
     const auto* position = component_manager_.get_component<Position>(entity);
-    if (target == orders_.move_targets.end() || !position) return false;
+    if (!target || !position) return false;
     out.emplace_back(position->x, position->y);
-    if (!trace_route_leg(entity, position->x, position->y, target->second, out)) return true;
+    if (!trace_route_leg(entity, position->x, position->y, *target, out)) return true;
     // Each queued leg starts where the previous one arrives.
-    if (const auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
-        for (const auto& waypoint : queue->second) {
+    if (const auto* queue = component_manager_.get_component<MoveQueue>(entity)) {
+        for (const auto& waypoint : queue->legs) {
             const auto [from_x, from_y] = out.back();
             if (!trace_route_leg(entity, from_x, from_y, waypoint, out)) break;
         }
@@ -231,9 +230,9 @@ bool Simulation::trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, co
 
 bool Simulation::get_aircraft_approach_pose(EntityId entity, Fixed& altitude, mow::sim::Angle& pitch,
                                             mow::sim::Angle& bank) const {
-    const auto it = orders_.ferry_flights.find(entity);
-    if (it == orders_.ferry_flights.end() || !it->second.approach || it->second.leaving) return false;
-    const auto& pose = it->second.approach->pose;
+    const auto* ferry = component_manager_.get_component<FerryFlight>(entity);
+    if (!ferry || !ferry->approach || ferry->leaving) return false;
+    const auto& pose = ferry->approach->pose;
     altitude = pose.altitude;
     pitch = pose.pitch;
     bank = pose.bank;

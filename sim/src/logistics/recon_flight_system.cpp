@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "data/balance_rules.hpp"
+#include "ecs/command_buffer.hpp"
 #include "simulation/motion_math.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "units/unit_roster.hpp"
@@ -13,17 +14,19 @@ namespace rts::air {
 void recon_flight_system(const ReconFlightWorld& w) {
     const AirRules& air = balance_rules().air;
     const Fixed map_edge = w.movement.grids.ground.west_centre();
-    std::vector<EntityId> finished;
-    for (auto& [plane, flight] : w.movement.orders.recon_flights) {
+    CommandBuffer finished;   // flight plans over, taken off after the walk
+    // Ascending id. A plane ended since the last run still has its flight plan, until here.
+    for (const EntityId plane : w.movement.components.view<ReconFlight>()) {
+        ReconFlight& flight = *w.movement.components.get_component<ReconFlight>(plane);
         const auto* position = w.movement.components.get_component<Position>(plane);
         if (!position || units::is_dead(w.movement.components, plane)) {
-            finished.push_back(plane);
+            finished.remove<ReconFlight>(plane);
             continue;
         }
         if (flight.leaving) {
             if (position->x <= map_edge + w.movement.grids.ground.cell_extent()) {
                 units::destroy_unit(w.removal, plane);
-                finished.push_back(plane);
+                finished.remove<ReconFlight>(plane);
             }
             continue;
         }
@@ -44,7 +47,7 @@ void recon_flight_system(const ReconFlightWorld& w) {
             flight.next_leg_tick = w.tick + air.recon_leg_ticks;
         }
     }
-    for (const auto plane : finished) w.movement.orders.recon_flights.erase(plane);
+    finished.apply(w.movement.components);
 }
 
 }  // namespace rts::air

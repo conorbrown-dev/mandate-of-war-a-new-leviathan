@@ -115,7 +115,6 @@ void Simulation::start() {
     sight_.active = false;
     sight_.intel.clear();
     for (auto& contacts : sight_.radar_contacts) contacts.clear();
-    orders_.recon_flights.clear();
     for (auto& log : sight_.sightings) log.clear();
     grids_.ground.clear_traversal_costs();
     grids_.naval.clear_traversal_costs();
@@ -134,17 +133,11 @@ void Simulation::reset() {
 }
 
 void Simulation::clear_entities() {
-    orders_.move_targets.clear();
-    orders_.queued_moves.clear();
-    orders_.patrol_orders.clear();
-    orders_.ferry_flights.clear();
-    orders_.air_orbits.clear();
-    orders_.pending_builds.clear();
     layout_ = LayoutState{};
     world_summary_ = WorldSummary{};
     delivery_rule_ = DeliveryRule{};
-    orders_.placed_builds.clear();
-    component_manager_.cleanup_all();
+    build_log_.placed.clear();
+    component_manager_.cleanup_all();   // every component, orders and all
     spatial_grid_.clear();
     entity_manager_.clear();
     roster_.counts.fill(0);
@@ -181,7 +174,7 @@ void Simulation::run_system(SystemId id) {
             break;
         case SystemId::EngineerBuilds:
             construction::engineer_build_system({{movement_world()}, production_manager_, sites_, site_view(),
-                                                 transport_order_world()});
+                                                 transport_order_world(), build_log_});
             break;
         case SystemId::Combat:
             combat::combat_system({combat_manager_, spatial_grid_, component_manager_, entity_manager_, sight_, observers_});
@@ -194,17 +187,17 @@ void Simulation::run_system(SystemId id) {
             transport::reinforcement_system({delivery_rule_, reinforcement_delivery_, territorial_control_, grids_, spawn_world()});
             break;
         case SystemId::SiteCaptures:
-            economy::site_capture_system({sites_, production_manager_, component_manager_, orders_});
+            economy::site_capture_system({sites_, production_manager_, component_manager_});
             break;
         case SystemId::FuelDepotCaptures:
-            economy::fuel_depot_capture_system({fuel_, production_manager_, component_manager_, orders_, radio_event_world()});
+            economy::fuel_depot_capture_system({fuel_, production_manager_, component_manager_, radio_event_world()});
             break;
         case SystemId::FuelShipments:
             economy::fuel_shipment_system({fuel_, transport_, port_network_, territorial_control_, production_manager_,
                                            removal_world()});
             break;
         case SystemId::PowerWork:
-            environment::power_work_system({power_grid_, power_work_, component_manager_, production_manager_, orders_});
+            environment::power_work_system({power_grid_, power_work_, component_manager_, production_manager_});
             break;
         case SystemId::PowerGrid: environment::power_grid_system(power_grid_, production_manager_); break;
         case SystemId::PortControl: environment::port_control_system(port_network_, component_manager_, entity_manager_); break;

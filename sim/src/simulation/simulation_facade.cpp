@@ -51,13 +51,13 @@ void Simulation::move_units_formation(const std::vector<EntityId>& entities, Fix
     movement::move_units_formation(movement_world(), entities, center_x, center_y, spacing, queued);
 }
 
-void Simulation::stop_unit(EntityId entity) { movement::stop_unit(orders_, combat_manager_, component_manager_, entity); }
+void Simulation::stop_unit(EntityId entity) { movement::stop_unit(combat_manager_, component_manager_, entity); }
 
 mow::sim::Angle Simulation::get_unit_heading(EntityId entity) const {
-    return movement::unit_heading(orders_, component_manager_, entity);
+    return movement::unit_heading(component_manager_, entity);
 }
 
-void Simulation::release_recon_flight(EntityId entity) { air::release_recon_flight(orders_, component_manager_, entity); }
+void Simulation::release_recon_flight(EntityId entity) { air::release_recon_flight(component_manager_, entity); }
 
 bool Simulation::begin_airfield_return(EntityId entity) { return air::begin_airfield_return(movement_world(), entity); }
 

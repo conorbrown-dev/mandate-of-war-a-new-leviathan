@@ -13,7 +13,6 @@ struct FuelDepotCaptureWorld {
     FuelState& fuel;
     ProductionManager& production;
     const ComponentManager& components;
-    const OrderState& orders;
     presentation::RadioEventWorld radio;
 };
 

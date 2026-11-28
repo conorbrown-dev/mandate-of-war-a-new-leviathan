@@ -1177,10 +1177,11 @@ public:
     // The engineer's builds, in the order it will do them; the first is under way.
     Array get_pending_builds(int64_t engineer_id) const {
         Array builds;
-        const auto& all = rts::runtime_simulation()->order_state().pending_builds;
-        const auto found = all.find(static_cast<rts::EntityId>(engineer_id));
-        if (engineer_id <= 0 || found == all.end()) return builds;
-        for (const auto& build : found->second) {
+        if (engineer_id <= 0) return builds;
+        const auto* waiting = rts::runtime_simulation()->component_manager().get_component<rts::EngineerBuilds>(
+            static_cast<rts::EntityId>(engineer_id));
+        if (!waiting) return builds;
+        for (const auto& build : waiting->list) {
             Dictionary entry;
             entry["type"] = static_cast<int64_t>(build.build_type);
             entry["x"] = rts::edge::to_float(build.target.x); entry["y"] = rts::edge::to_float(build.target.y);
@@ -1196,7 +1197,7 @@ public:
     Dictionary get_placed_builds(int64_t after_index) const {
         Dictionary result;
         Array items;
-        const auto& log = rts::runtime_simulation()->order_state().placed_builds;
+        const auto& log = rts::runtime_simulation()->placed_builds();
         for (size_t index = static_cast<size_t>(std::max<int64_t>(after_index, 0)); index < log.size(); ++index) {
             Dictionary entry;
             entry["engineer"] = static_cast<int64_t>(log[index].engineer);

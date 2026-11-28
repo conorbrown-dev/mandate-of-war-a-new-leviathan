@@ -8,18 +8,19 @@
 namespace rts::air {
 
 // Whether an aircraft with nothing to do circles where it is.
-bool orbit_eligible(const ComponentManager& components, const OrderState& orders, EntityId entity) {
+bool orbit_eligible(const ComponentManager& components, EntityId entity) {
     const auto* aircraft = components.get_component<Aircraft>(entity);
     return aircraft && aircraft->status == Aircraft::Status::AIRBORNE &&
            aircraft->type == Aircraft::Type::CONVENTIONAL &&
            aircraft->mission != Aircraft::Mission::RECON &&
-           !orders.ferry_flights.contains(entity) && !orders.queued_moves.contains(entity);
+           !components.get_component<FerryFlight>(entity) && !components.get_component<MoveQueue>(entity);
 }
 
 // A player order takes a recon plane off its flight plan and under normal
 // aircraft rules (endurance, return to an airfield, orbiting when idle).
-void release_recon_flight(OrderState& orders, ComponentManager& components, EntityId entity) {
-    if (orders.recon_flights.erase(entity) == 0) return;
+void release_recon_flight(ComponentManager& components, EntityId entity) {
+    if (!components.get_component<ReconFlight>(entity)) return;
+    components.remove_component<ReconFlight>(entity);
     const auto* data = components.get_component<UnitData>(entity);
     auto* aircraft = components.get_component<Aircraft>(entity);
     if (!data || !aircraft) return;
@@ -42,9 +43,9 @@ bool begin_airfield_return(const movement::MovementWorld& w, EntityId entity) {
     if (!aircraft || !owner || !position || aircraft->status != Aircraft::Status::AIRBORNE ||
         aircraft->type != Aircraft::Type::CONVENTIONAL ||
         !movement::nearest_friendly_airfield(w.territory, owner->faction_id, position->x, position->y, ax, ay)) return false;
-    w.orders.patrol_orders.erase(entity);
-    w.orders.queued_moves.erase(entity);
-    w.orders.ferry_flights[entity] = {false, true};
+    w.components.remove_component<PatrolOrder>(entity);
+    w.components.remove_component<MoveQueue>(entity);
+    w.components.add_component(entity, FerryFlight{false, true});
     movement::move_unit(w, entity, ax, ay);
     return true;
 }

@@ -144,9 +144,7 @@ public:
     template<typename T>
         requires is_component<T>
     void add_component(EntityId entity, const T& value) {
-        auto& values = storage_for<T>().values;
-        values.ensure(entity) = value;
-        values.mark(entity, true);
+        storage_for<T>().put(entity, value);
         masks_.ensure(entity) |= mask_of<T>();
     }
 
@@ -159,13 +157,15 @@ public:
         *mask &= ~mask_of<T>();
     }
 
+    // Takes away everything the entity has, except what outlives its entity (component_types.hpp).
     void remove_entity(EntityId entity) {
         auto* mask = masks_.find(entity);
         if (!mask || *mask == 0) return;
+        const ComponentMask going = *mask & ~outliving_mask(static_cast<List*>(nullptr));
         for (size_t type = 0; type < storages_.size(); ++type) {
-            if ((*mask >> type) & 1u && storages_[type]) storages_[type]->erase(entity);
+            if ((going >> type) & 1u && storages_[type]) storages_[type]->erase(entity);
         }
-        *mask = 0;
+        *mask &= ~going;
     }
 
     void cleanup_dead_entities(const std::vector<EntityId>& active_entities) {
@@ -188,7 +188,7 @@ public:
     T* get_component(EntityId entity) {
         if (!has<T>(entity)) return nullptr;
         auto* storage = find_storage<T>();
-        return storage ? storage->values.find(entity) : nullptr;
+        return storage ? storage->find(entity) : nullptr;
     }
 
     template<typename T>
@@ -196,7 +196,7 @@ public:
     const T* get_component(EntityId entity) const {
         if (!has<T>(entity)) return nullptr;
         const auto* storage = find_storage<T>();
-        return storage ? storage->values.find(entity) : nullptr;
+        return storage ? storage->find(entity) : nullptr;
     }
 
     ComponentMask get_mask(EntityId entity) const {
@@ -328,14 +328,45 @@ private:
         virtual void erase(EntityId entity) = 0;
     };
 
+    // A page holds 256 slots. A large component (a flight's approach table is 2 KB) is kept in a
+    // block of its own instead, so that a page costs 256 pointers and not half a megabyte.
+    static constexpr size_t kLargestInPlace = 512;
+
     template<typename T>
     struct TypedStorage final : StorageBase {
-        detail::PagedArray<T> values;
+        static constexpr bool boxed = sizeof(T) > kLargestInPlace;
+        detail::PagedArray<std::conditional_t<boxed, std::unique_ptr<T>, T>> values;
+        void put(EntityId entity, const T& value) {
+            auto& slot = values.ensure(entity);
+            if constexpr (boxed) {
+                if (slot) *slot = value;
+                else slot = std::make_unique<T>(value);
+            } else {
+                slot = value;
+            }
+            values.mark(entity, true);
+        }
+        T* find(EntityId entity) {
+            auto* slot = values.find(entity);
+            if constexpr (boxed) return slot ? slot->get() : nullptr;
+            else return slot;
+        }
+        const T* find(EntityId entity) const { return const_cast<TypedStorage*>(this)->find(entity); }
         void erase(EntityId entity) override {
-            if (auto* slot = values.find(entity)) *slot = T{};
+            if (auto* slot = values.find(entity)) {
+                if constexpr (boxed) slot->reset();
+                else *slot = T{};
+            }
             values.mark(entity, false);
         }
     };
+
+    template<typename... Ts>
+    static constexpr ComponentMask outliving_mask(ComponentList<Ts...>*) {
+        ComponentMask mask = 0;
+        ((mask |= outlives_entity<Ts> ? ComponentMask{1} << List::template index<Ts>() : ComponentMask{0}), ...);
+        return mask;
+    }
 
     template<typename T>
     bool has(EntityId entity) const {

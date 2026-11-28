@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "data/balance_rules.hpp"
+#include "ecs/command_buffer.hpp"
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
 #include "mow/sim/trig.hpp"
@@ -20,8 +21,9 @@ namespace rts::air {
 void ferry_flight_system(const FerryFlightWorld& w) {
     std::vector<EntityId> departed;
     const Fixed map_edge = w.movement.grids.ground.west_centre();
-    std::vector<EntityId> finished;
-    for (auto& [plane, flight] : w.movement.orders.ferry_flights) {
+    CommandBuffer finished;   // flights over, taken off after the walk
+    for (const EntityId plane : w.movement.components.view<FerryFlight>()) {   // ascending id
+        FerryFlight& flight = *w.movement.components.get_component<FerryFlight>(plane);
         auto* position = w.movement.components.get_component<Position>(plane);
         auto* aircraft = w.movement.components.get_component<Aircraft>(plane);
         const auto* owner = w.movement.components.get_component<Faction>(plane);
@@ -87,7 +89,7 @@ void ferry_flight_system(const FerryFlightWorld& w) {
         }
         if (!position || !aircraft || !owner || units::is_dead(w.movement.components, plane) ||
             aircraft->status != Aircraft::Status::AIRBORNE) {
-            finished.push_back(plane);
+            finished.remove<FerryFlight>(plane);
             continue;
         }
         Fixed field_x, field_y;
@@ -95,7 +97,7 @@ void ferry_flight_system(const FerryFlightWorld& w) {
             movement::nearest_friendly_airfield(w.movement.territory, owner->faction_id, position->x, position->y, field_x, field_y);
         const Fixed airfield_x = field_x, airfield_y = field_y;
         if (!have_airfield && flight.sortie) {
-            finished.push_back(plane);  // nowhere to land: back to orbiting
+            finished.remove<FerryFlight>(plane);  // nowhere to land: back to orbiting
             continue;
         }
         if (!have_airfield) {
@@ -103,8 +105,8 @@ void ferry_flight_system(const FerryFlightWorld& w) {
             flight.leaving = true;
             if (position->x <= map_edge + w.movement.grids.ground.cell_extent()) {
                 departed.push_back(plane);
-                finished.push_back(plane);
-            } else if (w.movement.orders.move_targets.find(plane) == w.movement.orders.move_targets.end()) {
+                finished.remove<FerryFlight>(plane);
+            } else if (!w.movement.components.get_component<MoveTarget>(plane)) {
                 movement::move_unit(w.movement, plane, map_edge, position->y);
             }
             continue;
@@ -112,14 +114,14 @@ void ferry_flight_system(const FerryFlightWorld& w) {
         if (!flight.approach || flight.airfield_x != airfield_x || flight.airfield_y != airfield_y) {
             const auto* data = w.movement.components.get_component<UnitData>(plane);
             // A plane ferried in enters due east.
-            const motion::Angle heading = flight.sortie ? movement::unit_heading(w.movement.orders, w.movement.components, plane) : motion::Angle::from_raw(0x40000000u);
+            const motion::Angle heading = flight.sortie ? movement::unit_heading(w.movement.components, plane) : motion::Angle::from_raw(0x40000000u);
             flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
                                     data ? data->speed : aircraft->cruise_speed);
             flight.airfield_x = airfield_x;
             flight.airfield_y = airfield_y;
-            w.movement.orders.air_orbits.erase(plane);
-            w.movement.orders.move_targets.erase(plane);
-            w.movement.orders.queued_moves.erase(plane);
+            w.movement.components.remove_component<AirOrbit>(plane);
+            w.movement.components.remove_component<MoveTarget>(plane);
+            w.movement.components.remove_component<MoveQueue>(plane);
         }
         flight.approach->advance();
         const auto& pose = flight.approach->pose;
@@ -137,12 +139,16 @@ void ferry_flight_system(const FerryFlightWorld& w) {
         if (pose.finished) {
             int slot = 0;
             // Reuse a slot vacated by a sortie, but never one still occupied.
-            while (std::any_of(w.movement.orders.ferry_flights.begin(), w.movement.orders.ferry_flights.end(), [&](const auto& entry) {
-                const auto& other = entry.second;
-                return entry.first != plane && other.parking_slot == slot &&
-                    other.airfield_x == flight.airfield_x && other.airfield_y == flight.airfield_y &&
-                    (other.landed || other.taxiing);
-            })) ++slot;
+            const auto slot_taken = [&](int wanted) {
+                for (const EntityId parked : w.movement.components.view<FerryFlight>()) {
+                    const FerryFlight& other = *w.movement.components.get_component<FerryFlight>(parked);
+                    if (parked != plane && other.parking_slot == wanted &&
+                        other.airfield_x == flight.airfield_x && other.airfield_y == flight.airfield_y &&
+                        (other.landed || other.taxiing)) return true;
+                }
+                return false;
+            };
+            while (slot_taken(slot)) ++slot;
             flight.parking_slot = slot;
             flight.taxiing = true;
             aircraft->status = Aircraft::Status::LANDING;
@@ -154,7 +160,7 @@ void ferry_flight_system(const FerryFlightWorld& w) {
             aircraft->airborne_ticks = 0;
         }
     }
-    for (const auto plane : finished) w.movement.orders.ferry_flights.erase(plane);
+    finished.apply(w.movement.components);
     for (const auto plane : departed) units::destroy_unit(w.removal, plane);
 }
 

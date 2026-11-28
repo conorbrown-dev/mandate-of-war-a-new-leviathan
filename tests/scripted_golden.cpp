@@ -218,7 +218,7 @@ private:
             sites_[site.id] = site.owner;
         }
 
-        const auto& placed = s.order_state().placed_builds;
+        const auto& placed = s.placed_builds();
         if (placed.size() > placed_builds_) tally("engineer.build_placed", placed.size() - placed_builds_);
         placed_builds_ = placed.size();
         for (const RoadSegment& road : s.road_network().segments()) {
@@ -233,10 +233,11 @@ private:
             }
         }
 
-        for (const auto& [id, flight] : s.order_state().recon_flights) {
+        for (const EntityId id : s.component_manager().view<ReconFlight>()) {
             if (recon_flights_.insert(id).second) tally("recon.flight");
         }
-        for (const auto& [id, flight] : s.order_state().ferry_flights) {
+        for (const EntityId id : s.component_manager().view<FerryFlight>()) {
+            const FerryFlight& flight = *s.component_manager().get_component<FerryFlight>(id);
             if (flight.landed && landed_ferries_.insert(id).second) tally("air.ferry_landed");
             if (flight.sortie && sorties_home_.insert(id).second) tally("air.sortie_home");
         }

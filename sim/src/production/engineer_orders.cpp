@@ -85,30 +85,32 @@ void order_engineer_build(const EngineerOrderWorld& w, EntityId engineer, uint16
     // already waiting to build. The command carries the place rounded to its step, which may
     // bring a site that was accepted up to half a step closer, so a step is allowed for.
     if (build_type >= 100) {
-        const auto waiting = w.movement.orders.pending_builds.find(engineer);
-        if (waiting != w.movement.orders.pending_builds.end() &&
-            overlaps_builds(w.movement.grids.ground, waiting->second, static_cast<uint8_t>(build_type - 100), x, y, command_step)) {
+        const auto* waiting = w.movement.components.get_component<EngineerBuilds>(engineer);
+        if (waiting && overlaps_builds(w.movement.grids.ground, {waiting->list.begin(), waiting->list.end()},
+                                       static_cast<uint8_t>(build_type - 100), x, y, command_step)) {
             log_message("VALIDATE_FAIL: build site overlaps a waiting build (entity=%u type=%u)\n", engineer, build_type);
             return;
         }
     }
-    auto& builds = w.movement.orders.pending_builds[engineer];
+    if (!w.movement.components.get_component<EngineerBuilds>(engineer))
+        w.movement.components.add_component(engineer, EngineerBuilds{});
+    auto& builds = w.movement.components.get_component<EngineerBuilds>(engineer)->list;
     if (!queued) builds.clear();
     PendingBuild build;
     build.build_type = build_type;
     build.target = Position{x, y, Fixed::zero()};
     const bool first = builds.empty();
     builds.push_back(build);
-    if (first && !start_engineer_build(w, engineer, builds.front())) builds.pop_front();
-    if (builds.empty()) w.movement.orders.pending_builds.erase(engineer);
+    if (first && !start_engineer_build(w, engineer, builds.front())) builds.erase(builds.begin());
+    if (builds.empty()) w.movement.components.remove_component<EngineerBuilds>(engineer);
 }
 
 // An engineer given a move, stop, attack or similar order gives up its builds.
-void drop_builds_on_new_order(OrderState& orders, const InputCommand& cmd) {
+void drop_builds_on_new_order(ComponentManager& components, const InputCommand& cmd) {
     switch (static_cast<CommandType>(cmd.cmd_type)) {
         case CommandType::MOVE: case CommandType::STOP: case CommandType::ATTACK: case CommandType::PATROL:
         case CommandType::DEFEND: case CommandType::HARVEST: case CommandType::RETURN: case CommandType::INSTALL:
-            orders.pending_builds.erase(static_cast<EntityId>(cmd.entity_id));
+            components.remove_component<EngineerBuilds>(static_cast<EntityId>(cmd.entity_id));
             break;
         default: break;
     }

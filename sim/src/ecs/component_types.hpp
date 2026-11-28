@@ -31,6 +31,13 @@ struct Intelligence;
 struct Harvester;
 struct OffRoadWear;
 struct PortFacility;
+struct MoveTarget;
+struct MoveQueue;
+struct PatrolOrder;
+struct ReconFlight;
+struct FerryFlight;
+struct AirOrbit;
+struct EngineerBuilds;
 
 using ComponentType = uint16_t;
 using ComponentMask = uint64_t;
@@ -68,6 +75,18 @@ using SavedComponents = ComponentList<Position, Velocity, Health, Material, Fact
                                       RecoveryFacility, Recovered, Intelligence, Harvester, OffRoadWear,
                                       PortFacility>;
 
-using GameComponents = SavedComponents;
+// Standing movement orders and flight plans. A save writes these as tables of their own, before the
+// world (simulation/order_state.cpp), not in the component section.
+using OrderComponents = ComponentList<MoveTarget, MoveQueue, PatrolOrder, ReconFlight, FerryFlight,
+                                      AirOrbit, EngineerBuilds>;
+
+using GameComponents = JoinedComponents<SavedComponents, OrderComponents>::type;
+
+// A component that ending its entity does not take away: the system that acts on it takes it off
+// itself on its next run, when it finds the entity gone. Until then it is still saved and hashed.
+// (This is how long these two orders have always lasted.)
+template<typename T> inline constexpr bool outlives_entity = false;
+template<> inline constexpr bool outlives_entity<ReconFlight> = true;
+template<> inline constexpr bool outlives_entity<EngineerBuilds> = true;
 
 }  // namespace rts

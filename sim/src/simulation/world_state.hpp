@@ -22,6 +22,7 @@
 #include "simulation/control_point_battle.hpp"
 #include "simulation/fuel_supply.hpp"
 #include "simulation/number_types.hpp"
+#include "simulation/order_state.hpp"
 #include "simulation/radio_events.hpp"
 #include "simulation/sighting_log.hpp"
 #include "simulation/vision_map.hpp"
@@ -187,6 +188,11 @@ struct PresentationEvents {
     std::array<uint64_t, kSideCount> radio_sequences{};   // Monotonic across resets.
     std::array<std::deque<RadioEvent>, kSideCount> radio;
     std::array<AirThreat, kSideCount> air_threats{};
+};
+
+// What engineers have handed to the production line, in the order it happened.
+struct BuildLog {
+    std::vector<PlacedBuild> placed;
 };
 
 // Recorded orders being fed back (play_back_commands). How orders are supplied, not state.

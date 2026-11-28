@@ -12,7 +12,7 @@ presentation::CombatEventWorld Simulation::combat_event_world() { return {events
 presentation::RadioEventWorld Simulation::radio_event_world() { return {events_, component_manager_, match_, tick_}; }
 
 movement::MovementWorld Simulation::movement_world() {
-    return {component_manager_, orders_, grids_, logistics_manager_, territorial_control_};
+    return {component_manager_, grids_, logistics_manager_, territorial_control_};
 }
 
 construction::MapView Simulation::map_view() const { return {grids_, terrain_, theater_}; }
@@ -30,7 +30,7 @@ units::SpawnWorld Simulation::spawn_world() {
 }
 
 units::UnitRemovalWorld Simulation::removal_world() {
-    return {entity_manager_, component_manager_, spatial_grid_, orders_, production_manager_, combat_manager_,
+    return {entity_manager_, component_manager_, spatial_grid_, production_manager_, combat_manager_,
             logistics_manager_, combat_event_world()};
 }
 

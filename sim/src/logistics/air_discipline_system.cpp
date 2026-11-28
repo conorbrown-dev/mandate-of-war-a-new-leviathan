@@ -24,7 +24,7 @@ void air_discipline_system(const AirDisciplineWorld& w) {
         const auto* owner = w.movement.components.get_component<Faction>(plane);
         if (!aircraft || !position || !owner || aircraft->status != Aircraft::Status::AIRBORNE ||
             aircraft->type != Aircraft::Type::CONVENTIONAL || aircraft->mission == Aircraft::Mission::RECON ||
-            w.movement.orders.ferry_flights.contains(plane) || aircraft->cruise_speed <= Fixed::zero()) continue;
+            w.movement.components.get_component<FerryFlight>(plane) || aircraft->cruise_speed <= Fixed::zero()) continue;
         Fixed ax, ay;
         if (!movement::nearest_friendly_airfield(w.movement.territory, owner->faction_id, position->x, position->y, ax, ay)) continue;
         // Reserve for the curved approach, straight final and rollout too.

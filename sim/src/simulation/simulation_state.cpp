@@ -175,7 +175,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     write_combat_state(out, combat_manager_.state());
     write_projectile_state(out, combat_manager_.projectile_manager().state());
     write_ai_state(out, ai_manager_->state());
-    write_order_state(out, orders_);
+    write_orders(out, component_manager_, build_log_.placed);
 
     // World and infrastructure.
     terrain_.write(out);
@@ -511,11 +511,12 @@ bool Simulation::read_state_fields(ByteReader& in) {
 
     // Managers whose state lives in their own resources.
     stage = "production, combat, ai and orders";
+    OrderState orders;   // given to the components once those are read
     if (!read_production_state(in, production_manager_.state()) ||
         !read_combat_state(in, combat_manager_.state()) ||
         !read_projectile_state(in, combat_manager_.projectile_manager().state()) ||
         !read_ai_state(in, ai_manager_->state()) ||
-        !read_order_state(in, orders_)) return fail();
+        !read_order_state(in, orders)) return fail();
 
     // World and infrastructure.
     stage = "world and infrastructure";
@@ -601,6 +602,9 @@ bool Simulation::read_state_fields(ByteReader& in) {
         if (!entity_manager_.is_alive(id)) return fail();
     }
     if (!in.ok()) return fail();
+    // (After the check above: a flight or a list of builds may be kept for an entity that has just
+    // ended.)
+    place_orders(std::move(orders), component_manager_, build_log_.placed);
 
     // What is not state is put back the way the code that made it would have: the hooks the
     // simulation installs on its sub-managers, and the match record, which starts again here.

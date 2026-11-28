@@ -436,8 +436,9 @@ public:
     bool read_full_state(std::span<const uint8_t> bytes, std::optional<uint64_t> expected_hash = std::nullopt);
     // Which part of the last read_full_state stopped it, or empty if it succeeded. Diagnostic only.
     const std::string& load_error() const { return load_error_; }
-    const OrderState& order_state() const { return orders_; }
-    OrderState& order_state() { return orders_; }
+    // What engineers have handed to the production line, oldest first. (Standing orders are
+    // components: component_manager().)
+    const std::vector<PlacedBuild>& placed_builds() const { return build_log_.placed; }
     uint64_t full_state_hash() const;
     // Feeds recorded orders back in at the tick each one originally ran.
     // Turn the AI off first: its orders are already in the recording.
@@ -597,7 +598,7 @@ public:
     bool vision_active() const { return sight_.active; }
     const SightingLog& last_known(FactionId faction) const { return sight_.sightings[static_cast<size_t>(faction)]; }
     int recon_flights_in_air(FactionId faction) const;
-    bool on_recon_flight(EntityId entity) const { return orders_.recon_flights.contains(entity); }
+    bool on_recon_flight(EntityId entity) const { return component_manager_.get_component<ReconFlight>(entity) != nullptr; }
     std::vector<EntityId> seen_enemies(FactionId faction) const;
 
     bool request_fuel_shipment(FactionId player);
@@ -689,8 +690,7 @@ private:
     NetworkPort* network_ = nullptr;
     CommandManager command_manager_;
     std::function<void(Simulation&)> tick_observer_;
-    // Every standing movement order and flight plan: a world resource, not private memory.
-    OrderState orders_;
+    BuildLog build_log_;
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
     Terrain terrain_;

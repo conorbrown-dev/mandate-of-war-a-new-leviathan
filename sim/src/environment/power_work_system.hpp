@@ -14,7 +14,6 @@ struct PowerWorkSystemWorld {
     PowerWorkState& work;
     const ComponentManager& components;
     ProductionManager& production;   // a repair is paid for as it starts
-    const OrderState& orders;
 };
 
 void power_work_system(const PowerWorkSystemWorld& w);

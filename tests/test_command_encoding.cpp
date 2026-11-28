@@ -169,8 +169,9 @@ TEST(a_command_is_read_back_as_its_steps_over_the_scale) {
         const Fixed x = Fixed::from_ratio(row.steps_x, row.scale);
         const Fixed y = Fixed::from_ratio(row.steps_y, row.scale);
         // The order as movement holds it, to the last raw count, and as it is shown.
-        const auto& targets = orderer.simulation.order_state().move_targets;
-        check(targets.size() == 1 && targets.at(orderer.tank).arrival.x == x && targets.at(orderer.tank).arrival.y == y,
+        const auto targets = orderer.simulation.component_manager().entities_with<MoveTarget>();
+        const auto* sent = orderer.simulation.component_manager().get_component<MoveTarget>(orderer.tank);
+        check(targets.size() == 1 && sent && sent->arrival.x == x && sent->arrival.y == y,
               "where the unit is sent");
         const auto waypoints = orderer.simulation.get_unit_waypoints(orderer.tank);
         check(waypoints.size() == 1 && waypoints[0].first == x && waypoints[0].second == y, "as shown");

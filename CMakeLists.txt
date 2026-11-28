@@ -341,6 +341,7 @@ add_executable(rts_integration_tests
     tests/test_host_io.cpp
     tests/test_ecs_storage.cpp
     tests/test_ecs_views.cpp
+    tests/test_order_components.cpp
     tests/test_production_state.cpp
     tests/test_combat_state.cpp
     tests/test_ai_state.cpp

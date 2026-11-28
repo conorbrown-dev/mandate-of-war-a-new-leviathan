@@ -9,6 +9,7 @@
 
 #include "map/heightfield_file.hpp"
 #include "simulation/simulation.hpp"
+#include "engineer_builds.hpp"
 #include "bridge/orders.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
@@ -108,7 +109,7 @@ TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_fro
     const auto approach_to = [&](std::uint16_t build, float x, float y) {
         verify(simulation.issue_engineer_build_command(engineer, kSide, build, fx(x), fx(y)) == 1, "the build is ordered");
         simulation.step();
-        const auto& builds = simulation.order_state().pending_builds.at(engineer);
+        const auto& builds = waiting_of(simulation, engineer);
         verify(!builds.empty() && builds.front().started, "the engineer sets off");
         return builds.front().approach;
     };

@@ -54,13 +54,13 @@ bool assign_move_target(const MovementWorld& w, EntityId entity, Fixed x, Fixed 
             aircraft->mission = Aircraft::Mission::PATROL;
         }
     }
-    if (const auto ferry = w.orders.ferry_flights.find(entity); ferry != w.orders.ferry_flights.end() && ferry->second.landed)
-        w.orders.ferry_flights.erase(ferry);
-    w.orders.air_orbits.erase(entity);
-    w.orders.move_targets[entity] = {
+    if (const auto* ferry = w.components.get_component<FerryFlight>(entity); ferry && ferry->landed)
+        w.components.remove_component<FerryFlight>(entity);
+    w.components.remove_component<AirOrbit>(entity);
+    w.components.add_component(entity, MoveTarget{
         {x, y, position->z},
         {route_x, route_y, position->z}
-    };
+    });
     // Any ordinary order ends a yield; the yield itself sets the flag after.
     if (auto* steering = w.components.get_component<GroundSteering>(entity)) steering->yielding = false;
     return true;
@@ -71,23 +71,24 @@ void move_unit(const MovementWorld& w, EntityId entity, Fixed x, Fixed y) {
 }
 
 void move_unit_with_route(const MovementWorld& w, EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y) {
-    w.orders.queued_moves.erase(entity);
+    w.components.remove_component<MoveQueue>(entity);
     assign_move_target(w, entity, x, y, route_x, route_y);
 }
 
 bool queue_unit_move_with_route(const MovementWorld& w, EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y) {
-    if (w.orders.move_targets.find(entity) == w.orders.move_targets.end()) {
-        w.orders.queued_moves.erase(entity);
+    if (!w.components.get_component<MoveTarget>(entity)) {
+        w.components.remove_component<MoveQueue>(entity);
         return assign_move_target(w, entity, x, y, route_x, route_y);
     }
     const auto& navigation = navigation_for(w.components, w.grids, entity);
     const auto* position = w.components.get_component<Position>(entity);
-    auto& queue = w.orders.queued_moves[entity];
+    if (!w.components.get_component<MoveQueue>(entity)) w.components.add_component(entity, MoveQueue{});
+    auto& queue = w.components.get_component<MoveQueue>(entity)->legs;
     if (!position ||
         queue.size() + 1 >= kMaxMoveWaypoints ||
         !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y)) ||
         !navigation.is_walkable(navigation.to_grid_x(route_x), navigation.to_grid_y(route_y))) {
-        if (queue.empty()) w.orders.queued_moves.erase(entity);
+        if (queue.empty()) w.components.remove_component<MoveQueue>(entity);
         return false;
     }
     queue.push_back({{x, y, position->z}, {route_x, route_y, position->z}});
@@ -153,42 +154,42 @@ void complete_move(const MovementWorld& w, EntityId entity) {
             steering->yielding = false;
             steering->yield_ticks_left = 0;
             steering->yield_cooldown = static_cast<uint16_t>(movement::tuning().yield_cooldown_ticks);
-        } else if (const auto target = w.orders.move_targets.find(entity); target != w.orders.move_targets.end()) {
+        } else if (const auto* target = w.components.get_component<MoveTarget>(entity)) {
             steering->has_settled_goal = true;
-            steering->settled_goal_x = target->second.arrival.x;
-            steering->settled_goal_y = target->second.arrival.y;
+            steering->settled_goal_x = target->arrival.x;
+            steering->settled_goal_y = target->arrival.y;
         }
     }
-    w.orders.move_targets.erase(entity);
+    w.components.remove_component<MoveTarget>(entity);
     // Drive the next queued leg. A waypoint that is no longer
     // walkable is skipped rather than ending the queue.
-    if (auto queue = w.orders.queued_moves.find(entity); queue != w.orders.queued_moves.end()) {
-        while (!queue->second.empty()) {
-            const MoveTarget next = queue->second.front();
-            queue->second.pop_front();
+    if (auto* queue = w.components.get_component<MoveQueue>(entity)) {
+        while (!queue->legs.empty()) {
+            const MoveTarget next = queue->legs.front();
+            queue->legs.erase(queue->legs.begin());
             if (assign_move_target(w, entity, next.arrival.x, next.arrival.y,
                                    next.strategic_route.x, next.strategic_route.y)) break;
         }
-        if (queue->second.empty()) w.orders.queued_moves.erase(queue);
+        if (queue->legs.empty()) w.components.remove_component<MoveQueue>(entity);
     }
 }
 
-void stop_unit(OrderState& orders, CombatManager& combat, ComponentManager& components, EntityId entity) {
-    orders.patrol_orders.erase(entity);
-    orders.queued_moves.erase(entity);
+void stop_unit(CombatManager& combat, ComponentManager& components, EntityId entity) {
+    components.remove_component<PatrolOrder>(entity);
+    components.remove_component<MoveQueue>(entity);
     combat.unregister_entity(entity);
     auto* vel = components.get_component<Velocity>(entity);
     if (vel) {
         *vel = Velocity{};
     }
-    orders.move_targets.erase(entity);
+    components.remove_component<MoveTarget>(entity);
 }
 
 // The way a unit faces: an aircraft on its approach as the approach has it, a ground unit as it
 // is steered, anything else the way it is moving, and zero (east) if it is not.
-mow::sim::Angle unit_heading(const OrderState& orders, const ComponentManager& components, EntityId entity) {
-    if (const auto it = orders.ferry_flights.find(entity); it != orders.ferry_flights.end() && it->second.approach && !it->second.leaving)
-        return it->second.approach->pose.heading;
+mow::sim::Angle unit_heading(const ComponentManager& components, EntityId entity) {
+    if (const auto* ferry = components.get_component<FerryFlight>(entity); ferry && ferry->approach && !ferry->leaving)
+        return ferry->approach->pose.heading;
     if (const auto* steering = components.get_component<GroundSteering>(entity)) {
         return steering->heading;
     }

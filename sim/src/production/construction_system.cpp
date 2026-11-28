@@ -158,16 +158,17 @@ void construction_system(const ConstructionWorld& w) {
                     destination_x = field_x;
                     destination_y = field_y;
                 }
-                auto& flight = w.movement.orders.ferry_flights[static_cast<EntityId>(spawned_id)];
-                flight = {};
+                FerryFlight flight;
                 flight.airfield_x = destination_x;
                 flight.airfield_y = destination_y;
                 // Entering due east.
                 flight.approach.emplace(rally_x, spawn_y, motion::Angle::from_raw(0x40000000u),
                                         destination_x, destination_y, proto->second.speed);
+                w.movement.components.add_component(static_cast<EntityId>(spawned_id), flight);
             }
             if (flight_plan) {
-                w.movement.orders.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_ticks};
+                w.movement.components.add_component(static_cast<EntityId>(spawned_id),
+                    ReconFlight{destination_x, destination_y, proto->second.recon_loiter_ticks});
             }
             movement::move_unit(w.movement, static_cast<EntityId>(spawned_id), destination_x, destination_y);
         }

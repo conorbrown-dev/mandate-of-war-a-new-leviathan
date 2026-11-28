@@ -54,17 +54,17 @@ void movement_system(const MovementSystemWorld& w) {
 
         // Runway approaches own movement through rollout; generic point
         // steering must not move the plane a second time or stop it in mid-air.
-        if (const auto ferry = w.moves.orders.ferry_flights.find(entity_id); ferry != w.moves.orders.ferry_flights.end() &&
-            !ferry->second.leaving && !ferry->second.landed) continue;
+        if (const auto* ferry = w.moves.components.get_component<FerryFlight>(entity_id);
+            ferry && !ferry->leaving && !ferry->landed) continue;
 
         auto& navigation = navigation_for(w.moves.components, w.moves.grids, entity_id);
         bool road_marching = false;
         const Fixed heading_x = vel->x;
         const Fixed heading_y = vel->y;
-        auto target = w.moves.orders.move_targets.find(entity_id);
-        if (target != w.moves.orders.move_targets.end()) {
-            const Fixed dx = target->second.arrival.x - pos->x;
-            const Fixed dy = target->second.arrival.y - pos->y;
+        auto* target = w.moves.components.get_component<MoveTarget>(entity_id);
+        if (target) {
+            const Fixed dx = target->arrival.x - pos->x;
+            const Fixed dy = target->arrival.y - pos->y;
             const Fixed distance = motion::length(dx, dy);
             const auto* data = w.moves.components.get_component<UnitData>(entity_id);
             const Fixed base_move_speed = data ? data->speed : Fixed::from_int(12);
@@ -186,15 +186,15 @@ void movement_system(const MovementSystemWorld& w) {
                 if (navigation.has_line_of_sight(
                         pos->x,
                         pos->y,
-                        target->second.arrival.x,
-                        target->second.arrival.y)) {
+                        target->arrival.x,
+                        target->arrival.y)) {
                     steer_toward(dx / distance, dy / distance);
                 } else {
                     const GridStep direction = navigation.flow_direction(
                         pos->x,
                         pos->y,
-                        target->second.strategic_route.x,
-                        target->second.strategic_route.y
+                        target->strategic_route.x,
+                        target->strategic_route.y
                     );
                     if (direction.first == 0 && direction.second == 0) {
                         vel->x = vel->y = Fixed::zero();
@@ -205,11 +205,11 @@ void movement_system(const MovementSystemWorld& w) {
             }
         }
 
-        if (aircraft && w.moves.orders.move_targets.find(entity_id) == w.moves.orders.move_targets.end() && air::orbit_eligible(w.moves.components, w.moves.orders, entity_id)) {
+        if (aircraft && !w.moves.components.get_component<MoveTarget>(entity_id) && air::orbit_eligible(w.moves.components, entity_id)) {
             const auto* data = w.moves.components.get_component<UnitData>(entity_id);
             const Fixed speed = mow::sim::max(data ? data->speed : aircraft->cruise_speed, Fixed::one());
-            auto orbit = w.moves.orders.air_orbits.find(entity_id);
-            if (orbit == w.moves.orders.air_orbits.end()) {
+            auto* orbit = w.moves.components.get_component<AirOrbit>(entity_id);
+            if (!orbit) {
                 Fixed hx = heading_x, hy = heading_y;
                 const Fixed pace = motion::length(hx, hy);
                 if (pace < Fixed::from_ratio(1, 1000)) { hx = Fixed::one(); hy = Fixed::zero(); } else { hx /= pace; hy /= pace; }
@@ -222,9 +222,10 @@ void movement_system(const MovementSystemWorld& w) {
                 created.cy = pos->y + hx * radius;
                 // The orbit's own angle is the mathematical one, from +x toward +y.
                 created.angle = mow::sim::atan2(pos->y - created.cy, pos->x - created.cx);
-                orbit = w.moves.orders.air_orbits.emplace(entity_id, created).first;
+                w.moves.components.add_component(entity_id, created);
+                orbit = w.moves.components.get_component<AirOrbit>(entity_id);
             }
-            auto& circle = orbit->second;
+            auto& circle = *orbit;
             const Fixed radius = circle.radius;
             const motion::Angle angle = circle.angle + motion::orbit_step(speed, radius);
             circle.angle = angle;
@@ -300,10 +301,10 @@ void movement_system(const MovementSystemWorld& w) {
         if (w.moves.components.get_component<Carrier>(entity_id)) {
             w.moves.logistics.update_recovery_facility_position(entity_id, pos->x, pos->y);
         }
-        auto patrol = w.moves.orders.patrol_orders.find(entity_id);
-        if (patrol != w.moves.orders.patrol_orders.end() && w.moves.orders.move_targets.find(entity_id) == w.moves.orders.move_targets.end()) {
-            patrol->second.returning = !patrol->second.returning;
-            const auto target_position = patrol->second.returning ? patrol->second.origin : patrol->second.destination;
+        auto* patrol = w.moves.components.get_component<PatrolOrder>(entity_id);
+        if (patrol && !w.moves.components.get_component<MoveTarget>(entity_id)) {
+            patrol->returning = !patrol->returning;
+            const auto target_position = patrol->returning ? patrol->origin : patrol->destination;
             move_unit(w.moves, entity_id, target_position.x, target_position.y);
         }
     }

@@ -5,8 +5,8 @@
 namespace rts::units {
 
 void destroy_unit(const UnitRemovalWorld& w, EntityId entity) {
-    w.orders.ferry_flights.erase(entity);
-    w.orders.air_orbits.erase(entity);
+    w.components.remove_component<FerryFlight>(entity);
+    w.components.remove_component<AirOrbit>(entity);
     if (!w.entities.destroy_entity(Entity(entity))) {
         return;
     }
@@ -18,9 +18,9 @@ void destroy_unit(const UnitRemovalWorld& w, EntityId entity) {
     for (auto& [id, extractor] : production.extractors())
         if (extractor.storage_id == entity) extractor.active = false;
     w.combat.unregister_entity(entity);
-    w.orders.move_targets.erase(entity);
-    w.orders.queued_moves.erase(entity);
-    w.orders.patrol_orders.erase(entity);
+    w.components.remove_component<MoveTarget>(entity);
+    w.components.remove_component<MoveQueue>(entity);
+    w.components.remove_component<PatrolOrder>(entity);
     w.logistics.archive_intelligence(entity);
     w.logistics.remove_aircraft(entity);
     w.components.remove_entity(entity);

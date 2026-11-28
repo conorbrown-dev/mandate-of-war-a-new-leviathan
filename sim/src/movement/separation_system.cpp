@@ -38,12 +38,12 @@ void separation_system(const SeparationWorld& w) {
         auto* pos = w.moves.components.get_component<Position>(id);
         auto* steering = w.moves.components.get_component<GroundSteering>(id);
         if (!pos || !steering) continue;
-        const auto target = w.moves.orders.move_targets.find(id);
+        const MoveTarget* target = w.moves.components.get_component<MoveTarget>(id);
         // A yield ends when its move does: it arrived, was stopped, or timed out.
         if (steering->yield_cooldown > 0) --steering->yield_cooldown;
         if (steering->yield_retry > 0) --steering->yield_retry;
         if (steering->yielding) {
-            if (target == w.moves.orders.move_targets.end()) {
+            if (!target) {
                 steering->yielding = false;
                 steering->yield_ticks_left = 0;
                 steering->yield_cooldown = static_cast<uint16_t>(tuning().yield_cooldown_ticks);
@@ -53,7 +53,7 @@ void separation_system(const SeparationWorld& w) {
             }
         }
         bodies.push_back({id, pos, pos->x, pos->y, steering->footprint_radius,
-                          target == w.moves.orders.move_targets.end() ? nullptr : &target->second, steering});
+                          target, steering});
         max_radius = mow::sim::max(max_radius, bodies.back().radius);
     }
     if (bodies.size() < 2 || max_radius <= Fixed::zero()) return;
@@ -158,7 +158,7 @@ void separation_system(const SeparationWorld& w) {
         if (assign_move_target(w.moves, body.id, gs.yield_home_x, gs.yield_home_y, gs.yield_home_x, gs.yield_home_y)) {
             gs.yielding = true;
             gs.yield_ticks_left = static_cast<uint16_t>(tuning().yield_max_ticks);
-            body.target = &w.moves.orders.move_targets.find(body.id)->second;
+            body.target = w.moves.components.get_component<MoveTarget>(body.id);
             reserve(hx, hy, body.radius);
         }
     }
@@ -354,7 +354,7 @@ void separation_system(const SeparationWorld& w) {
                         gs.yield_home_y = home_y;
                         gs.yield_home_wait = static_cast<uint16_t>(tuning().yield_return_wait_ticks);
                     }
-                    mover.target = &w.moves.orders.move_targets.find(mover.id)->second;
+                    mover.target = w.moves.components.get_component<MoveTarget>(mover.id);
                     reserve(best_x, best_y, mover.radius);
                     ++started;
                 }

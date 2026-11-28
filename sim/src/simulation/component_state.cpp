@@ -309,7 +309,11 @@ ComponentMask known_mask(ComponentList<Ts...>) { return (component_mask<Ts>() | 
 }  // namespace
 
 void write_components(ByteWriter& out, const ComponentManager& components) {
-    const std::vector<EntityId> entities = components.all_entities();
+    // Those with a component of this section: an entity with only orders (one that has ended and
+    // whose flight or builds are not yet taken off) is in the order section alone.
+    const ComponentMask here = known_mask(Components{});
+    std::vector<EntityId> entities = components.all_entities();
+    std::erase_if(entities, [&](EntityId id) { return (components.get_mask(id) & here) == 0; });
     out.u32(static_cast<uint32_t>(entities.size()));
     for (const EntityId id : entities) write_entity(out, components, id, Components{});
 }
@@ -336,7 +340,10 @@ bool read_components(ByteReader& in, ComponentManager& components) {
 }
 
 ComponentMask unserialized_component_mask(const ComponentManager& components) {
-    const ComponentMask known = known_mask(Components{});
+    // This section, and the order section (order_state.cpp).
+    static_assert(SavedComponents::size + OrderComponents::size == GameComponents::size,
+                  "every component is written by one of the two sections");
+    const ComponentMask known = known_mask(Components{}) | known_mask(OrderComponents{});
     ComponentMask unknown = 0;
     for (const EntityId id : components.all_entities()) unknown |= components.get_mask(id) & ~known;
     return unknown;

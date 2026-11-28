@@ -363,7 +363,7 @@ TEST(a_plane_turns_for_home_on_the_same_tick) {
         plane.airborne_ticks = 0;
         plane.max_airborne_ticks = start.airborne_left;
         int ticks = 0;
-        while (!simulation.order_state().ferry_flights.contains(static_cast<EntityId>(id)) && ticks < 20 * 600 &&
+        while (!simulation.component_manager().get_component<FerryFlight>(static_cast<EntityId>(id)) && ticks < 20 * 600 &&
                simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id))) {
             simulation.step();
             ++ticks;
@@ -466,7 +466,8 @@ TEST(ferried_and_returning_aircraft_come_to_rest_and_park_on_the_same_ticks) {
                 }
             }
             simulation.step();
-            for (const auto& [id, flight] : simulation.order_state().ferry_flights) {
+            for (const EntityId id : simulation.component_manager().view<FerryFlight>()) {
+                const FerryFlight& flight = *simulation.component_manager().get_component<FerryFlight>(id);
                 auto found = rest.find(id);
                 if (flight.taxiing && (found == rest.end() || found->second.second)) rest[id] = {tick, false};
                 found = rest.find(id);
