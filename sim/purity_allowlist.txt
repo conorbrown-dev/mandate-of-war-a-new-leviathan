@@ -6,35 +6,98 @@
 # This is a ratchet. max_count is the number of occurrences allowed in the
 # matching files, and it may only go down: the check fails if a file has more,
 # and also fails if it has fewer, so the entry must be lowered in the same change.
-# A banned token in a file with no entry fails. Every entry names the migration
-# step (docs/architecture/migration-plan.md) that deletes it.
+# A banned token in a file with no entry fails.
 #
-# Token names are the ones printed by the checker, e.g. float, double, unordered_,
-# include:<cmath>, include:<filesystem>.
+# The last field names the step of docs/architecture/migration-plan.md that
+# deletes the entry, or says "kept until the user decides": no planned step does.
 #
-# Legacy code moved into sim/src in S11. Each module's entries were produced by
-# `python tools/check_sim_purity.py --suggest`, so the counts are what the code had
-# the day it moved, and the removal step is the Stage D slice that converts it.
+# Token names are the ones printed by the checker, e.g. float, float-literal,
+# legacy::Single, unordered_, include:<cmath>.
 # Lines starting with # and blank lines are ignored.
-src/data/json_parser.cpp | double | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
-src/data/json_parser.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
-src/data/json_parser.cpp | unordered_ | 6 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/data/json_parser.hpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
-src/data/json_parser.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
-src/data/json_parser.hpp | unordered_ | 3 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/ecs/components/factions.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S25
-src/ecs/components/factions.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
-src/ecs/components/factions.cpp | include:<unordered_set> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
-src/ecs/components/factions.cpp | unordered_ | 15 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/ecs/components/factions.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
-src/ecs/components/factions.hpp | unordered_ | 4 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/network/portable_snapshot.cpp | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
-src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
-src/network/types.hpp | float | 9 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
-src/network/types.hpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S24
-src/util/host_io.cpp | include:<cstdio> | 1 | legacy, not yet converted (no file or console I/O in the simulation) | S25
 
-# The parser's numbers as the simulation's types: moved here from the rules' own files and the old
-# rts::Coord header in S24b-5.
+# The data file parser, which reads numbers as floating point and objects into
+# unordered maps. S25 replaces it with a whole-number parser in mow_content.
+src/data/json_parser.hpp | double | 3 | the parser's number type | S25
+src/data/json_parser.cpp | double | 4 | the parser's number type and the reading of it | S25
+src/data/json_parser.hpp | include:<unordered_map> | 1 | a parsed object's members | S25
+src/data/json_parser.hpp | unordered_ | 3 | a parsed object's members; a loop over them must not depend on their order | S25
+src/data/json_parser.cpp | include:<unordered_map> | 1 | a parsed object's members | S25
+src/data/json_parser.cpp | unordered_ | 6 | a parsed object's members while they are read | S25
 src/data/parsed_numbers.hpp | float | 3 | the single-precision step that decides the last place of the data's lengths, speeds and angles | S25
-src/data/parsed_numbers.hpp | double | 7 | the floating-point parser's number on its way to a whole count | S25
+src/data/parsed_numbers.hpp | double | 7 | the parser's number on its way to a whole count | S25
+src/data/parsed_numbers.hpp | float-literal | 10 | the scales, limits and halves of the conversions from the parser's number | S25
+
+# Who may use those conversions: the readers of data files and of match records.
+# A new includer is a new use of floating point.
+src/ai/ai_doctrine.cpp | include:data/parsed_numbers.hpp | 1 | reads ai_doctrines.json | S25
+src/ecs/components/factions.cpp | include:data/parsed_numbers.hpp | 1 | reads the unit, research and faction data | S25
+src/simulation/match_record.cpp | include:data/parsed_numbers.hpp | 1 | reads a match record's whole numbers, which the parser hands over as floating point | S25
+src/simulation/off_road.cpp | include:data/parsed_numbers.hpp | 1 | reads off_road.json | S25
+src/simulation/road_network.cpp | include:data/parsed_numbers.hpp | 1 | reads road_network.json | S25
+src/simulation/terrain.cpp | include:data/parsed_numbers.hpp | 1 | reads heightfield samples | S25
+
+# The unit and faction catalogs, still built from the data inside the simulation.
+src/ecs/components/factions.cpp | float-literal | 15 | range checks on the parser's numbers as the unit data is read | S25
+src/ecs/components/factions.cpp | include:<cmath> | 1 | std::isfinite and std::floor in those checks only | S25
+src/ecs/components/factions.hpp | include:<unordered_map> | 1 | the unit, faction and research catalogs | S25
+src/ecs/components/factions.hpp | unordered_ | 4 | the catalogs; rules loop over the unit catalog, whose order differs between standard libraries, so no loop may depend on it | S25
+src/ecs/components/factions.cpp | include:<unordered_map> | 1 | building the catalogs | S25
+src/ecs/components/factions.cpp | include:<unordered_set> | 1 | finding a unit key listed twice | S25
+src/ecs/components/factions.cpp | unordered_ | 15 | building and handing out the catalogs | S25
+
+# The old network snapshot and command layout, in floating point on the wire. The
+# simulation's state is not held in these types. They go when the bridge drives
+# mow_net, which already carries no floating point.
+src/network/types.hpp | float | 9 | the old snapshot and input-command layout the bridge still sends | S26
+src/network/types.hpp | float-literal | 1 | the old input command's position scale | S26
+src/network/types.hpp | include:<cmath> | 1 | refusing an input-command position that is not a number | S26
+src/network/portable_snapshot.hpp | float | 23 | the old portable snapshot's interface and wire layout | S26
+src/network/portable_snapshot.cpp | float | 36 | writing, checking and reading the old portable snapshot | S26
+src/network/portable_snapshot.cpp | float-literal | 10 | the old portable snapshot's range checks and zeroes | S26
+
+# Formatting of log messages.
+src/util/host_io.cpp | include:<cstdio> | 1 | std::vsnprintf into a buffer for log_message; no file or console is touched (the host does that), and the rules log too, so no planned step removes it | kept until the user decides
+
+# Single precision kept on purpose. Each of these decides a finishing tick, a
+# generated layout, what an order puts on the wire or a pinned combat outcome, and
+# the user chose to keep those. Removing one is a rule change to be made and
+# approved as one. Do not tidy them away: rounding only some of the approach and
+# taxi sums leaves aircraft taxiing for ever (a test pins this). New rules use
+# whole ticks, Fixed and Amount.
+src/simulation/legacy_single.hpp | legacy::Single | 31 | single-precision arithmetic done in whole numbers: the definition the kept sums use | kept until the user decides
+src/simulation/legacy_float.hpp | legacy::Single | 1 | the definition of held() | kept until the user decides
+src/simulation/legacy_float.hpp | legacy::held | 1 | the definition of held() | kept until the user decides
+src/simulation/transport_timing.hpp | legacy::Single | 36 | launch and arrival ticks by air, road, rail, sea and parachute: single precision ends many of them a tick from the exact figure | kept until the user decides
+src/simulation/transport_timing.hpp | single-helper | 11 | the definitions of those sums' whole numbers, rounded places and least speed | kept until the user decides
+src/simulation/simulation.cpp | legacy::Single | 61 | route, port, voyage, drop, fuel-shipment and fuel-reserve ticks, the leg home, the taxi and the command encoding | kept until the user decides
+src/simulation/simulation.cpp | legacy::held | 10 | where a movement step ends (2 mm grid at 28 km), the leg home and the taxi: without them deliveries, landings and parking end on other ticks | kept until the user decides
+src/simulation/simulation.cpp | single-helper | 32 | the transport and fuel-reserve sums' numbers, the port, berth and airfield places their ticks are measured to, and the sight grids' heights (lit cells are pinned) | kept until the user decides
+src/simulation/simulation.hpp | legacy::Single | 1 | where transports enter, as the drop and fuel-shipment tick sums take it | kept until the user decides
+src/simulation/airfield_approach.hpp | legacy::held | 2 | the approach pose's place: without it aircraft park a tick or two later | kept until the user decides
+src/simulation/control_point_battle.hpp | legacy::Single | 1 | a point's capture progress: one to six units take it in 101, 51, 34, 25, 20 and 17 ticks | kept until the user decides
+src/simulation/control_point_battle.cpp | legacy::Single | 13 | the capture sum that gives those ticks, mixed forces and reversals included | kept until the user decides
+src/simulation/manager_state.cpp | legacy::Single | 1 | reading a saved capture progress back from its bit pattern | kept until the user decides
+src/simulation/power_grid.hpp | legacy::Single | 1 | a line's repair time: 360 m of steel line takes 325 ticks, not 324 | kept until the user decides
+src/simulation/power_grid.cpp | legacy::Single | 7 | a line's length and the repair-time sum that gives those ticks | kept until the user decides
+src/simulation/road_network.cpp | legacy::Single | 4 | a road's build time, which its finishing tick is counted from | kept until the user decides
+src/simulation/structure_sites.hpp | legacy::Single | 17 | the earthworks estimate, which its finishing tick is counted from | kept until the user decides
+src/production/production_manager.hpp | legacy::Single | 2 | a job's build time as build_ticks takes it | kept until the user decides
+src/production/production_manager.cpp | legacy::Single | 15 | build_ticks runs the old progress sum, which decides every finishing tick | kept until the user decides
+src/logistics/logistics.hpp | legacy::Single | 3 | airborne time as the safe-return sums take it | kept until the user decides
+src/logistics/logistics.hpp | single-helper | 1 | the definition of single_ms_of_ticks | kept until the user decides
+src/logistics/logistics.cpp | legacy::Single | 7 | the safe-return time and its comparison with the airborne limit, which decide some ticks | kept until the user decides
+src/logistics/logistics.cpp | single-helper | 2 | that comparison's airborne times | kept until the user decides
+src/combat/legacy_timing.hpp | legacy::Single | 15 | weapon reloads and first-shot delays counted the old way (the user's decision in S18) | kept until the user decides
+src/combat/legacy_timing.hpp | single-helper | 2 | the definitions of data_seconds and held_single | kept until the user decides
+src/combat/combat_manager.cpp | single-helper | 4 | aim points and muzzle velocities: which tick a shell strikes on can turn on the last millimetre (pinned) | kept until the user decides
+src/combat/projectile_manager.cpp | single-helper | 8 | shell velocities, places and the circle a step is searched in (pinned strikes) | kept until the user decides
+src/ai/ai_manager.cpp | legacy::Single | 2 | the distance the AI closes to before firing: four fifths of reach, rounded as it always was | kept until the user decides
+src/ai/ai_manager.cpp | single-helper | 4 | drop and rally places, rounded as the command that orders them rounds | kept until the user decides
+src/ai/ai_doctrine.cpp | legacy::Single | 1 | the AI's decision, reaction and flight times as whole ticks, rounded as the old sum did | kept until the user decides
+src/ai/ai_doctrine.cpp | single-helper | 1 | the data's seconds as that sum takes them | kept until the user decides
+src/ecs/components/factions.hpp | legacy::Single | 3 | reload and build times kept as the single their tick counts are worked from; S25 may write tick counts into the data instead | kept until the user decides
+src/ecs/components/factions.cpp | legacy::Single | 1 | a data time in seconds as the ticks the old countdown took | kept until the user decides
+src/ecs/components/factions.cpp | single-helper | 3 | the data's seconds for reload, build and countdown times | kept until the user decides
+src/simulation/layout_definition.hpp | legacy::Single | 2 | the scenario's map-size option, which the layout sums take | kept until the user decides
+src/simulation/world_layout.cpp | legacy::Single | 35 | generated village and building places and what a random stream draws next: changing it moves the generated world | kept until the user decides
+src/simulation/world_layout.cpp | single-helper | 32 | the layout sums' figures as single precision holds them | kept until the user decides
