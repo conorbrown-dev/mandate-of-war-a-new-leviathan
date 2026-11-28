@@ -1,4 +1,5 @@
 #include "network/serializer.hpp"
+#include <cstddef>
 #include <cstring>
 
 namespace rts {
@@ -101,6 +102,13 @@ size_t deserialize_snapshot(const uint8_t* buffer, size_t buffer_size, Snapshot&
     size_t required_size = sizeof(SnapshotHeader) + header.entity_count * sizeof(EntitySnapshot);
     if (buffer_size < required_size) {
         return 0;
+    }
+    // The records are copied whole, so a yes-or-no byte must be one of the two values a bool has.
+    constexpr size_t kDead = offsetof(EntitySnapshot, health) + offsetof(SnapshotHealth, is_dead);
+    for (uint32_t i = 0; i < header.entity_count; ++i) {
+        if (buffer[sizeof(SnapshotHeader) + i * sizeof(EntitySnapshot) + kDead] > 1) {
+            return 0;
+        }
     }
     
     snapshot.tick = header.tick;
@@ -447,7 +455,7 @@ size_t deserialize_connection_handshake(const uint8_t* buffer, size_t buffer_siz
 }
 
 size_t serialize_frame_command_batch(const FrameCommandBatch& batch, uint8_t* buffer, size_t buffer_size) {
-    if (!buffer || buffer_size < sizeof(FrameCommandBatch)) {
+    if (!buffer || buffer_size < sizeof(FrameCommandBatch) || batch.command_count > MAX_COMMANDS_PER_TICK) {
         return 0;
     }
 
@@ -479,6 +487,12 @@ size_t deserialize_frame_command_batch(const uint8_t* buffer, size_t buffer_size
     
     batch.command_count = read_u16_le(ptr);
     ptr += sizeof(uint16_t);
+    // The count comes off the wire, and a transport packet can be far larger than the batch: past
+    // the batch's own size, reading what it claims would write past the end of it.
+    if (batch.command_count > MAX_COMMANDS_PER_TICK) {
+        batch.command_count = 0;
+        return 0;
+    }
     
     batch.padding = read_u16_le(ptr);
     ptr += sizeof(uint16_t);

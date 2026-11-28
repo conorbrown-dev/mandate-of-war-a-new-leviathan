@@ -1,4 +1,5 @@
 #include "network/discovery.hpp"
+#include <algorithm>
 #include <cstring>
 #include <chrono>
 #include "network/socket_compat.hpp"
@@ -131,7 +132,9 @@ bool DiscoveryServer::handle_packet(const uint8_t* data, size_t size) {
     response.header.timestamp_ms = header.timestamp_ms;
     response.header.sequence_id = header.sequence_id + 1;
     response.slot_id = 0;
-    std::memcpy(response.accepted_map_hash, server_info_.map_hash.data(), MAP_HASH_LENGTH);
+    // The server's hash may be shorter than its field, or none at all (the field is left zero).
+    std::copy_n(server_info_.map_hash.begin(), std::min(server_info_.map_hash.size(), MAP_HASH_LENGTH),
+                response.accepted_map_hash);
     response.tick = 0;
     response.snapshot_hash = 0;
 
@@ -246,7 +249,9 @@ bool DiscoveryClient::handle_packet(const uint8_t* data, size_t size, ServerInfo
         return false;
     }
 
-    info.server_name = std::string(packet.server_name);
+    // The name is whatever stands in its field: a packet off the network need not end it.
+    info.server_name = std::string(packet.server_name,
+                                   std::find(packet.server_name, packet.server_name + MAX_SERVER_NAME_LENGTH, '\0'));
     info.map_hash.resize(MAP_HASH_LENGTH);
     std::memcpy(info.map_hash.data(), packet.map_hash, MAP_HASH_LENGTH);
     info.player_count = packet.player_count;
