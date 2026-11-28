@@ -1,6 +1,7 @@
 extends Node
 
 func _ready():
+	OS.set_environment("RTS_DATA_ROOT", ProjectSettings.globalize_path("res://../../data").simplify_path())
 	var extension: Object = ClassDB.instantiate("RtsExtension")
 	if extension == null:
 		push_error("RtsExtension is registered but could not be instantiated.")

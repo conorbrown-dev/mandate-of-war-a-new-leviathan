@@ -123,6 +123,19 @@ endif()
 add_test(NAME mow_sim_tests COMMAND mow_sim_tests)
 set_tests_properties(mow_sim_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
 
+# The rules with no definition source, as a host without files starts: making a Simulation reads
+# no data, and what needs a figure is refused. Its own program, because the figures, once read,
+# are kept for the life of a process.
+add_executable(mow_sim_no_data_tests tests/test_no_data.cpp)
+target_link_libraries(mow_sim_no_data_tests PRIVATE mow_sim_legacy mow_sim)
+set_target_properties(mow_sim_no_data_tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    target_compile_definitions(mow_sim_no_data_tests PRIVATE NOMINMAX _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(mow_sim_no_data_tests PRIVATE /utf-8 /bigobj)
+endif()
+add_test(NAME mow_sim_no_data_tests COMMAND mow_sim_no_data_tests)
+set_tests_properties(mow_sim_no_data_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: no-data host checks passed")
+
 # --- Build-level enforcement ---------------------------------------------------
 # A positive control and a negative test. The control compiles with exactly the
 # flags and include paths of mow_sim and must succeed; the negative test is the
