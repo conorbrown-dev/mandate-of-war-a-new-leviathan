@@ -9,6 +9,10 @@
 #include "simulation/simulation.hpp"
 #include "ecs/entity.hpp"
 
+namespace {
+rts::Fixed whole(int metres) { return rts::Fixed::from_int(metres); }
+}  // namespace
+
 TEST(projectile_manager_spawns_projectiles) {
     using namespace rts;
     
@@ -286,8 +290,8 @@ TEST(intercept_calculator_target_faster_than_projectile) {
     InterceptCalculator calc;
     
     InterceptSolution solution = calc.calculate_intercept(
-        0.0f, 0.0f, 10.0f,
-        100.0f, 0.0f, 12.0f, 0.0f
+        whole(0), whole(0), whole(10),
+        whole(100), whole(0), whole(12), whole(0)
     );
     
     if (solution.valid) {
@@ -301,8 +305,8 @@ TEST(intercept_calculator_same_speed_as_projectile) {
     InterceptCalculator calc;
     
     InterceptSolution solution = calc.calculate_intercept(
-        0.0f, 0.0f, 10.0f,
-        100.0f, 0.0f, 10.0f, 0.0f
+        whole(0), whole(0), whole(10),
+        whole(100), whole(0), whole(10), whole(0)
     );
     
     if (solution.valid) {
@@ -440,16 +444,16 @@ TEST(intercept_calculator_zero_quadratic_coefficient) {
     InterceptCalculator calc;
     
     InterceptSolution solution = calc.calculate_intercept(
-        0.0f, 0.0f, 25.0f,
-        100.0f, 0.0f, 0.0f, 10.0f
+        whole(0), whole(0), whole(25),
+        whole(100), whole(0), whole(0), whole(10)
     );
     
     if (!solution.valid) {
         throw std::runtime_error("Should be valid when target is stationary and projectile is faster");
     }
     
-    if (solution.aim_x < 100.0f || solution.aim_x > 200.0f) {
-        std::string msg = "Aim x should be between 100 and 200, got " + std::to_string(solution.aim_x);
+    if (solution.aim_x < whole(100) || solution.aim_x > whole(200)) {
+        std::string msg = "Aim x should be between 100 and 200, got " + std::to_string(to_coord(solution.aim_x));
         throw std::runtime_error(msg);
     }
 }
@@ -460,8 +464,8 @@ TEST(intercept_calculator_zero_projectile_speed) {
     InterceptCalculator calc;
     
     InterceptSolution solution = calc.calculate_intercept(
-        0.0f, 0.0f, 0.0f,
-        100.0f, 0.0f, 10.0f, 25.0f
+        whole(0), whole(0), whole(0),
+        whole(100), whole(0), whole(10), whole(25)
     );
     
     if (solution.valid) {
@@ -475,8 +479,8 @@ TEST(intercept_calculator_zero_initial_distance) {
     InterceptCalculator calc;
     
     InterceptSolution solution = calc.calculate_intercept(
-        0.0f, 0.0f, 10.0f,
-        0.0f, 0.0f, 10.0f, 25.0f
+        whole(0), whole(0), whole(10),
+        whole(0), whole(0), whole(10), whole(25)
     );
     
     if (!solution.valid) {

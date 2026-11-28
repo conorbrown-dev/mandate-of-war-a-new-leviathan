@@ -16,29 +16,24 @@
 namespace rts {
 
 InterceptSolution InterceptCalculator::calculate_intercept(
-    Coord shooter_x, Coord shooter_y, Coord projectile_speed,
-    Coord target_x, Coord target_y, Coord target_vel_x, Coord target_vel_y
+    Fixed shooter_x, Fixed shooter_y, Fixed speed,
+    Fixed target_x, Fixed target_y, Fixed vx, Fixed vy
 ) {
     InterceptSolution solution{};
     solution.valid = false;
-    for (const Coord value : {shooter_x, shooter_y, projectile_speed, target_x, target_y, target_vel_x, target_vel_y}) {
-        if (!is_finite(value)) return solution;
-    }
 
     const Fixed zero = Fixed::zero(), two = Fixed::from_int(2);
-    const Fixed dx = to_fixed(target_x) - to_fixed(shooter_x);
-    const Fixed dy = to_fixed(target_y) - to_fixed(shooter_y);
-    const Fixed vx = to_fixed(target_vel_x), vy = to_fixed(target_vel_y);
-    const Fixed speed = to_fixed(projectile_speed);
+    const Fixed dx = target_x - shooter_x;
+    const Fixed dy = target_y - shooter_y;
 
     // The shell meets the target when |d + v t| = s t: a t^2 + b t + c = 0.
     const Fixed a = vx * vx + vy * vy - speed * speed;
     const Fixed b = two * (vx * dx + vy * dy);
     const Fixed c = dx * dx + dy * dy;
     const auto meet = [&](Fixed t) {
-        solution.time_to_impact = to_coord(t);
-        solution.aim_x = to_coord(to_fixed(target_x) + vx * t);
-        solution.aim_y = to_coord(to_fixed(target_y) + vy * t);
+        solution.time_to_impact = t;
+        solution.aim_x = combat::held_single(target_x + vx * t);
+        solution.aim_y = combat::held_single(target_y + vy * t);
         solution.valid = true;
     };
 
@@ -110,18 +105,15 @@ void CombatManager::reset() {
 }
 
 FireSolution CombatManager::find_target(
-    Coord shooter_x, Coord shooter_y, Coord view_range, FactionId faction,
+    Fixed from_x, Fixed from_y, Fixed sight, FactionId faction,
     ComponentManager& component_manager,
     EntityId explicit_target,
     bool hits_ground,
     bool hits_air,
-    Coord max_target_altitude
+    Fixed max_target_altitude
 ) {
     FireSolution solution{};
     solution.valid = false;
-    
-    const Fixed sight = to_fixed(view_range);
-    const Fixed from_x = to_fixed(shooter_x), from_y = to_fixed(shooter_y);
 
     if (explicit_target > 0) {
         auto* target_pos = component_manager.get_component<Position>(explicit_target);
@@ -136,13 +128,15 @@ FireSolution CombatManager::find_target(
             const Fixed dy = to_fixed(target_pos->y) - from_y;
 
             if (motion::within(dx, dy, sight) && (!sight_check_ || sight_check_(faction, explicit_target))) {
+                // A target whose place is not a number is not shot at, nor is anything else instead.
+                if (!is_finite(target_pos->x) || !is_finite(target_pos->y)) return solution;
                 solution.target_id = explicit_target;
-                solution.aim_x = target_pos->x;
-                solution.aim_y = target_pos->y;
-                solution.projectile_speed = 0;
+                solution.aim_x = to_fixed(target_pos->x);
+                solution.aim_y = to_fixed(target_pos->y);
+                solution.projectile_speed = Fixed::zero();
                 solution.damage = Amount::zero();
-                solution.aoe_radius = 0;
-                solution.lead_bias = to_coord(motion::length(dx, dy));
+                solution.aoe_radius = Fixed::zero();
+                solution.lead_bias = motion::length(dx, dy);
                 solution.valid = true;
                 return solution;
             }
@@ -179,11 +173,11 @@ FireSolution CombatManager::find_target(
                  (squared == best_squared && candidate.id < solution.target_id)) &&
                 (!sight_check_ || sight_check_(faction, candidate.id))) {
                 solution.target_id = candidate.id;
-                solution.aim_x = candidate.at_x;
-                solution.aim_y = candidate.at_y;
-                solution.projectile_speed = 0;
+                solution.aim_x = candidate.x;
+                solution.aim_y = candidate.y;
+                solution.projectile_speed = Fixed::zero();
                 solution.damage = Amount::zero();
-                solution.aoe_radius = 0;
+                solution.aoe_radius = Fixed::zero();
                 solution.valid = true;
                 best_squared = squared;
                 best_x = dx;
@@ -191,7 +185,7 @@ FireSolution CombatManager::find_target(
             }
         }
     }
-    if (solution.valid) solution.lead_bias = to_coord(motion::length(best_x, best_y));
+    if (solution.valid) solution.lead_bias = motion::length(best_x, best_y);
 
     return solution;
 }
@@ -215,7 +209,7 @@ void CombatManager::build_target_index(const std::vector<EntityId>& entities, Co
         if (!position || !faction || !health || health->is_dead ||
             !is_finite(position->x) || !is_finite(position->y)) continue;
         const Fixed x = to_fixed(position->x), y = to_fixed(position->y);
-        target_candidates_.push_back({entity_id, x, y, position->x, position->y, faction->faction_id,
+        target_candidates_.push_back({entity_id, x, y, faction->faction_id,
                                       is_air_target(component_manager, entity_id),
                                       engagement_altitude(entity_id, component_manager)});
         min_x = mow::sim::min(min_x, x);
@@ -251,8 +245,8 @@ void CombatManager::build_target_index(const std::vector<EntityId>& entities, Co
 }
 
 FireSolution CombatManager::calculate_fire_solution(
-    Coord shooter_x, Coord shooter_y, Coord target_x, Coord target_y,
-    Coord target_vel_x, Coord target_vel_y, const Weapon& weapon
+    Fixed shooter_x, Fixed shooter_y, Fixed target_x, Fixed target_y,
+    Fixed target_vel_x, Fixed target_vel_y, const Weapon& weapon
 ) {
     FireSolution solution{};
     solution.valid = false;
@@ -335,10 +329,13 @@ void CombatManager::resolve_fire(
         const auto* aircraft=component_manager.get_component<Aircraft>(entity_id);
         if(aircraft && aircraft->status!=Aircraft::Status::AIRBORNE) continue;
         if (weapon->cooldown_ticks == 0) {
+            // The unit's place, from the positions that are still single precision.
+            const Fixed at_x = to_fixed(pos->x), at_y = to_fixed(pos->y);
+            const auto* own_data = component_manager.get_component<UnitData>(entity_id);
             FireSolution target = find_target(
-                pos->x, pos->y, component_manager.get_component<UnitData>(entity_id)
-                    ? std::min(weapon->range, component_manager.get_component<UnitData>(entity_id)->view_range)
-                    : weapon->range, faction->faction_id,
+                at_x, at_y,
+                own_data ? mow::sim::min(weapon->range, to_fixed(own_data->view_range)) : weapon->range,
+                faction->faction_id,
                 component_manager,
                 state_.explicit_attack_targets.count(entity_id) > 0 ? state_.pending_fire.at(entity_id).target_id : 0,
                 weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
@@ -348,29 +345,33 @@ void CombatManager::resolve_fire(
                 // Ground targets are fired on where they stand, as balanced.
                 // An aircraft in flight is too fast for that, so fire control
                 // leads it: the shot goes where it will be.
-                Coord lead_x = 0;
-                Coord lead_y = 0;
+                Fixed lead_x, lead_y;
+                bool placed = is_finite(pos->x) && is_finite(pos->y);
                 const auto* target_aircraft = component_manager.get_component<Aircraft>(target.target_id);
                 if (target_aircraft && target_aircraft->status == Aircraft::Status::AIRBORNE) {
                     if (const auto* target_velocity = component_manager.get_component<Velocity>(target.target_id)) {
-                        lead_x = target_velocity->x;
-                        lead_y = target_velocity->y;
+                        lead_x = to_fixed(target_velocity->x);
+                        lead_y = to_fixed(target_velocity->y);
+                        placed = placed && is_finite(target_velocity->x) && is_finite(target_velocity->y);
                     }
                 }
+                // Nothing is fired from, or led by, a number that is not one.
+                if (!placed) continue;
                 FireSolution fire = calculate_fire_solution(
-                    pos->x, pos->y,
+                    at_x, at_y,
                     target.aim_x, target.aim_y,
                     lead_x, lead_y, *weapon
                 );
-                
+
                 if (fire.valid) {
-                    const Fixed dx = to_fixed(fire.aim_x) - to_fixed(pos->x);
-                    const Fixed dy = to_fixed(fire.aim_y) - to_fixed(pos->y);
+                    const Fixed dx = fire.aim_x - at_x;
+                    const Fixed dy = fire.aim_y - at_y;
                     const Fixed mag = motion::length(dx, dy);
-                    const Fixed muzzle = to_fixed(fire.projectile_speed);
-                    // Multiplied before dividing, which keeps the direction to the last bit.
-                    const Coord vel_x = mag > Fixed::zero() ? to_coord(dx * muzzle / mag) : fire.projectile_speed;
-                    const Coord vel_y = mag > Fixed::zero() ? to_coord(dy * muzzle / mag) : 0;
+                    const Fixed muzzle = fire.projectile_speed;
+                    // Multiplied before dividing, which keeps the direction to the last bit. The
+                    // shells are still single precision.
+                    const Coord vel_x = to_coord(mag > Fixed::zero() ? dx * muzzle / mag : muzzle);
+                    const Coord vel_y = to_coord(mag > Fixed::zero() ? dy * muzzle / mag : Fixed::zero());
                     
                     // An infantry formation fires with the soldiers it has left.
                     Amount strength = Amount::one();
@@ -384,14 +385,14 @@ void CombatManager::resolve_fire(
 
                     const auto spawned_before = projectile_manager_.total_spawned();
                     projectile_manager_.spawn(
-                        pos->x, pos->y, vel_x, vel_y, fire.projectile_speed,
-                        fire.damage, fire.aoe_radius, 3, faction->faction_id,
-                        weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
+                        pos->x, pos->y, vel_x, vel_y, to_coord(fire.projectile_speed),
+                        fire.damage, to_coord(fire.aoe_radius), 3, faction->faction_id,
+                        weapon->hits_ground, weapon->hits_air, to_coord(weapon->max_target_altitude)
                     );
                     
                     if (event_sink_ && projectile_manager_.total_spawned() != spawned_before)
                         event_sink_(CombatEventKind::SHOT, entity_id, vel_x, vel_y);
-                    weapon->cooldown_ticks = combat::reload_ticks(weapon->fire_rate);
+                    weapon->cooldown_ticks = weapon->reload_ticks;
                 }
             }
         }

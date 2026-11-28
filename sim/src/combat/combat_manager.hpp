@@ -19,17 +19,17 @@ class SpatialGrid;
 class ComponentManager;
 
 struct InterceptSolution {
-    Coord aim_x;
-    Coord aim_y;
-    Coord time_to_impact;
+    Fixed aim_x;
+    Fixed aim_y;
+    Fixed time_to_impact;   // seconds
     bool valid;
 };
 
 class InterceptCalculator {
 public:
     InterceptSolution calculate_intercept(
-        Coord shooter_x, Coord shooter_y, Coord projectile_speed,
-        Coord target_x, Coord target_y, Coord target_vel_x, Coord target_vel_y
+        Fixed shooter_x, Fixed shooter_y, Fixed projectile_speed,
+        Fixed target_x, Fixed target_y, Fixed target_vel_x, Fixed target_vel_y
     );
 };
 
@@ -65,10 +65,9 @@ private:
     struct TargetCandidate {
         EntityId id;
         Fixed x, y;
-        Coord at_x, at_y;   // the position itself, for the aim point
         FactionId faction;
         bool in_air = false;
-        Coord altitude = 0;
+        Fixed altitude;
     };
     // How many whole target cells `offset` spans, rounded down.
     int64_t floor_cells(Fixed offset) const;
@@ -93,17 +92,17 @@ public:
     const std::map<EntityId, FireSolution>& pending_fire() const { return state_.pending_fire; }
     
     FireSolution find_target(
-        Coord shooter_x, Coord shooter_y, Coord view_range, FactionId faction,
+        Fixed shooter_x, Fixed shooter_y, Fixed view_range, FactionId faction,
         ComponentManager& component_manager,
         EntityId explicit_target = 0,
         bool hits_ground = true,
         bool hits_air = false,
-        Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS
+        Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS
     );
     
     FireSolution calculate_fire_solution(
-        Coord shooter_x, Coord shooter_y, Coord target_x, Coord target_y,
-        Coord target_vel_x, Coord target_vel_y, const Weapon& weapon
+        Fixed shooter_x, Fixed shooter_y, Fixed target_x, Fixed target_y,
+        Fixed target_vel_x, Fixed target_vel_y, const Weapon& weapon
     );
     
     void resolve_fire(

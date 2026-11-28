@@ -26,8 +26,10 @@ std::vector<uint8_t> projectile_bytes(const ProjectileState& state) {
 
 CombatState sample_combat() {
     CombatState state;
-    state.pending_fire[40] = FireSolution{7, 1.5f, -2.5f, 300.0f, to_amount(55.0f), 4.0f, 0.25f, true};
-    state.pending_fire[3] = FireSolution{9, 0.0f, 8.0f, 120.0f, to_amount(10.0f), 0.0f, 0.0f, false};
+    state.pending_fire[40] = FireSolution{7, to_fixed(1.5f), to_fixed(-2.5f), to_fixed(300.0f), to_amount(55.0f),
+                                          to_fixed(4.0f), to_fixed(0.25f), true};
+    state.pending_fire[3] = FireSolution{9, Fixed(), Fixed::from_int(8), Fixed::from_int(120), to_amount(10.0f),
+                                         Fixed(), Fixed(), false};
     state.explicit_attack_targets = {40, 12};
     state.damaged_entities = {7, 9};
     return state;
@@ -95,11 +97,11 @@ TEST(combat_and_projectile_state_refuse_short_and_hostile_buffers) {
 TEST(combat_state_does_not_depend_on_insertion_order_and_iterates_ascending) {
     CombatState forward, backward;
     for (const EntityId id : {1u, 2u, 3u, 4u}) {
-        forward.pending_fire[id * 100] = FireSolution{id, 0, 0, 0, to_amount(0), 0, 0, true};
+        forward.pending_fire[id * 100] = FireSolution{id, {}, {}, {}, to_amount(0), {}, {}, true};
         forward.explicit_attack_targets.insert(id);
     }
     for (const EntityId id : {4u, 3u, 2u, 1u}) {
-        backward.pending_fire[id * 100] = FireSolution{id, 0, 0, 0, to_amount(0), 0, 0, true};
+        backward.pending_fire[id * 100] = FireSolution{id, {}, {}, {}, to_amount(0), {}, {}, true};
         backward.explicit_attack_targets.insert(id);
     }
     check(combat_bytes(forward) == combat_bytes(backward), "insertion order is not part of the state");

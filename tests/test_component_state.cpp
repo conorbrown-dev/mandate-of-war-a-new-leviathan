@@ -65,12 +65,13 @@ template<> void fill(Faction& c, int k) { c.faction_id = k == 3 ? FactionId::IND
 template<> bool same(const Faction& a, const Faction& b) { return SAME(faction_id); }
 
 template<> void fill(Weapon& c, int k) {
-    c.damage = to_amount(n(k)); c.range = n(k + 1); c.fire_rate = n(k + 2); c.last_fired = n(k + 3);
-    c.projectile_speed = n(k + 4); c.lead_bias = n(k + 5); c.aoe_radius = n(k + 6); c.cooldown_ticks = static_cast<uint32_t>(k + 700);
-    c.hits_ground = false; c.hits_air = true; c.max_target_altitude = n(k + 8);
+    c.damage = to_amount(n(k)); c.range = to_fixed(n(k + 1)); c.reload_ticks = static_cast<uint32_t>(k + 600);
+    c.projectile_speed = to_fixed(n(k + 4)); c.lead_bias = to_fixed(n(k + 5)); c.aoe_radius = to_fixed(n(k + 6));
+    c.cooldown_ticks = static_cast<uint32_t>(k + 700);
+    c.hits_ground = false; c.hits_air = true; c.max_target_altitude = to_fixed(n(k + 8));
 }
 template<> bool same(const Weapon& a, const Weapon& b) {
-    return SAME(damage) && SAME(range) && SAME(fire_rate) && SAME(last_fired) && SAME(projectile_speed) && SAME(lead_bias) &&
+    return SAME(damage) && SAME(range) && SAME(reload_ticks) && SAME(projectile_speed) && SAME(lead_bias) &&
            SAME(aoe_radius) && SAME(cooldown_ticks) && SAME(hits_ground) && SAME(hits_air) && SAME(max_target_altitude);
 }
 

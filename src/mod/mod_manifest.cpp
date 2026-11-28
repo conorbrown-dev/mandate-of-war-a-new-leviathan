@@ -3,6 +3,7 @@
 #include "data/json_parser.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/components/faction.hpp"
+#include "combat/legacy_timing.hpp"
 #include <fstream>
 #include <sstream>
 #include <regex>
@@ -493,8 +494,8 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     if (!health || !weapon || !faction) return {};
     *health = {found->health, found->health};
     // Known fault, kept as it is by this change: damage and range are the wrong way round here.
-    *weapon = {to_amount(found->attack_range), found->attack_damage, found->attack_cooldown, 0.0f,
-               found->attack_range, 0.5f, 0.0f, 0};
+    *weapon = {to_amount(found->attack_range), to_fixed(found->attack_damage), combat::reload_ticks(found->attack_cooldown),
+               to_fixed(found->attack_range), Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     *faction = {faction_id};
     components.add_component(entity.id, UnitData{found->speed, found->view_range});
     return entity;

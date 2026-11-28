@@ -1321,7 +1321,7 @@ TEST(radar_detects_anonymous_contacts_without_granting_sight_or_a_weapon_lock) {
     auto* sensor = sim.component_manager().get_component<UnitData>(observer);
     sensor->view_range = 100; sensor->intel_range = 900;
     sim.component_manager().get_component<UnitData>(enemy)->intel_range = 0;
-    sim.component_manager().get_component<Weapon>(observer)->range = 800;
+    sim.component_manager().get_component<Weapon>(observer)->range = Fixed::from_int(800);
     const auto hp = unit_hit_points(sim, enemy);
     field.run(20);
     const auto contacts = sim.radar_contacts(FactionId::ELITE_PRECISION);

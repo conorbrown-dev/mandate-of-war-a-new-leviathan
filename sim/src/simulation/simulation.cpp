@@ -303,7 +303,8 @@ Entity Simulation::create_unit(Coord x, Coord y) {
     
     Faction faction = {FactionId::ELITE_PRECISION};
     
-    Weapon wep = {Amount::from_int(10), 100.0f, 1.0f, 0.0f, 200.0f, 0.5f, 0.0f, 0};
+    Weapon wep = {Amount::from_int(10), Fixed::from_int(100), mow::sim::kTicksPerSecond, Fixed::from_int(200),
+                  Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     
     component_manager_.add_component(entity.id, pos);
     component_manager_.add_component(entity.id, vel);
@@ -1581,7 +1582,7 @@ bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) con
             const auto* weapon = component_manager_.get_component<Weapon>(observer);
             const auto* origin = component_manager_.get_component<Position>(observer);
             if (!health || health->is_dead || health->current <= Amount::zero() || !origin) continue;
-            const auto range = sensor ? sensor->view_range : (weapon ? weapon->range : 0);
+            const auto range = sensor ? sensor->view_range : (weapon ? to_coord(weapon->range) : 0);
             if (is_finite(range) && range > 0 && reaches(origin->x, origin->y, range)) return true;
         }
         return false;
@@ -1594,7 +1595,7 @@ bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) con
         const auto* origin = component_manager_.get_component<Position>(observer);
         if (!owner || owner->faction_id != faction || !health || health->is_dead || health->current <= Amount::zero() || !origin) continue;
         // Legacy untyped benchmark units use weapon range as their sensor.
-        const Coord range = sensor ? sensor->view_range : (weapon ? weapon->range : 0);
+        const Coord range = sensor ? sensor->view_range : (weapon ? to_coord(weapon->range) : 0);
         const Coord dx = origin->x - x, dy = origin->y - y;
         if (std::isfinite(range) && range > 0 && dx*dx + dy*dy <= range*range) return true;
     }
@@ -4917,7 +4918,7 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
     // A deterministic per-unit offset keeps an army from firing as one volley,
     // which would put every target search on the same tick.
     const Coord first_shot_delay = weapon.fire_rate * (0.25f + 0.75f * static_cast<Coord>(entity.id % 97u) / 96.0f);
-    Weapon wep = {weapon.damage, weapon.range, weapon.fire_rate, 0.0f,
+    Weapon wep = {weapon.damage, weapon.range, combat::reload_ticks(weapon.fire_rate),
                   weapon.projectile_speed, weapon.lead_bias, weapon.aoe_radius, combat::reload_ticks(first_shot_delay),
                   weapon.hits_ground, weapon.hits_air, weapon.max_target_altitude};
     

@@ -981,7 +981,7 @@ void AIManager::attack_enemy() {
             const Coord dx = simulation_->get_unit_x(state_.focus_target) - position->x;
             const Coord dy = simulation_->get_unit_y(state_.focus_target) - position->y;
             const Coord distance = dx * dx + dy * dy;
-            const Coord range = std::min(weapon->range, sensor->view_range) * 0.8f;
+            const Coord range = std::min(to_coord(weapon->range), sensor->view_range) * 0.8f;
             if (distance > range * range) {
                 simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                                             simulation_->get_unit_x(state_.focus_target), simulation_->get_unit_y(state_.focus_target));
@@ -1006,7 +1006,7 @@ void AIManager::attack_enemy() {
             }
         }
         if (target != INVALID_ENTITY) {
-            const Coord range = std::min(weapon->range, sensor->view_range) * 0.8f;
+            const Coord range = std::min(to_coord(weapon->range), sensor->view_range) * 0.8f;
             if (best > range*range) simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                 simulation_->get_unit_x(target), simulation_->get_unit_y(target));
             else {

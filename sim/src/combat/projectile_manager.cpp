@@ -90,7 +90,7 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
             // A shot only meets what is in its own domain: a shell passes under a jet,
             // and a gun that reaches 15 km passes under strategic recon at 24 km.
             if (!weapon_reaches(p.hits_ground, p.hits_air, is_air_target(component_manager, id)) ||
-                engagement_altitude(id, component_manager) > p.max_target_altitude) continue;
+                engagement_altitude(id, component_manager) > to_fixed(p.max_target_altitude)) continue;
             const Fixed ox = old_x - to_fixed(position->x), oy = old_y - to_fixed(position->y);
             if (motion::within(ox, oy, radius)) { impact = zero; break; }
             if (length_sq <= zero) continue;
@@ -120,7 +120,7 @@ void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, C
 
         const bool inside = motion::within(to_fixed(p.x) - to_fixed(pos->x), to_fixed(p.y) - to_fixed(pos->y), radius);
 
-        if (inside && engagement_altitude(entity_id, component_manager) <= p.max_target_altitude) {
+        if (inside && engagement_altitude(entity_id, component_manager) <= to_fixed(p.max_target_altitude)) {
             auto* entity_faction = component_manager.get_component<Faction>(entity_id);
             if ((!entity_faction || entity_faction->faction_id != p.faction_id) &&
                 weapon_reaches(p.hits_ground, p.hits_air, is_air_target(component_manager, entity_id))) {

@@ -56,14 +56,14 @@ TEST(strategic_recon_unit_data_flies_above_the_default_ceiling) {
     const auto& recon = prototypes.at(STRATEGIC_RECON);
     require(recon.is_aircraft && recon.recon_loiter_seconds > 0.0f, "strategic recon is a flight-plan recon plane");
     require(recon.flight_altitude == 24000.0f, "strategic recon cruises at 24,000 m");
-    require(recon.flight_altitude > DEFAULT_WEAPON_CEILING_METERS, "strategic recon flies above the default weapon ceiling");
+    require(to_fixed(recon.flight_altitude) > DEFAULT_WEAPON_CEILING_METERS, "strategic recon flies above the default weapon ceiling");
     require(prototypes.at(LONGSIGHT_RECON).flight_altitude == DEFAULT_FLIGHT_ALTITUDE_METERS,
             "ordinary recon keeps the default altitude");
     require(prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.hits_air &&
-                prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.max_target_altitude < recon.flight_altitude,
+                prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.max_target_altitude < to_fixed(recon.flight_altitude),
             "the T1 fighter's weapon hits air but cannot reach strategic recon");
     for (const auto aa : {UnitType::ELITE_ANTI_AIR, UnitType::MASS_ANTI_AIR})
-        require(prototypes.at(aa).weapon.hits_air && prototypes.at(aa).weapon.max_target_altitude >= recon.flight_altitude,
+        require(prototypes.at(aa).weapon.hits_air && prototypes.at(aa).weapon.max_target_altitude >= to_fixed(recon.flight_altitude),
                 "advanced anti-air reaches strategic recon");
 }
 
@@ -73,9 +73,9 @@ TEST(strategic_recon_altitude_applies_only_in_flight) {
     require(id >= 0, "strategic recon spawns");
     auto& cm = s.component_manager();
     const auto entity = static_cast<EntityId>(id);
-    require(engagement_altitude(entity, cm) == 0.0f, "a plane on the ground is at zero altitude");
+    require(engagement_altitude(entity, cm) == Fixed::zero(), "a plane on the ground is at zero altitude");
     cm.get_component<Aircraft>(entity)->status = Aircraft::Status::AIRBORNE;
-    require(engagement_altitude(entity, cm) == 24000.0f, "a plane in flight is at its cruise altitude");
+    require(engagement_altitude(entity, cm) == Fixed::from_int(24000), "a plane in flight is at its cruise altitude");
 }
 
 TEST(tier_one_fighter_cannot_engage_strategic_recon) {
@@ -115,11 +115,12 @@ TEST(explicit_attack_order_on_strategic_recon_is_out_of_reach) {
     const EntityId fighter = spawn(s, UnitType::ELITE_T1_FIGHTER, FactionId::MASS_WARFARE, 60.0f, 0.0f);
     auto& cm = s.component_manager();
     auto& combat = s.combat_manager();
-    const float fighter_ceiling = cm.get_component<Weapon>(fighter)->max_target_altitude;
+    const Fixed fighter_ceiling = cm.get_component<Weapon>(fighter)->max_target_altitude;
+    const Fixed from = Fixed::from_int(60), sight = Fixed::from_int(120);
     combat.start_attack(fighter, recon, cm);
-    const auto solution = combat.find_target(60.0f, 0.0f, 120.0f, FactionId::MASS_WARFARE, cm, recon, true, true, fighter_ceiling);
+    const auto solution = combat.find_target(from, Fixed::zero(), sight, FactionId::MASS_WARFARE, cm, recon, true, true, fighter_ceiling);
     require(!solution.valid, "an attack order does not let a fighter reach strategic recon");
-    const auto aa = combat.find_target(60.0f, 0.0f, 120.0f, FactionId::MASS_WARFARE, cm, recon, true, true, 30000.0f);
+    const auto aa = combat.find_target(from, Fixed::zero(), sight, FactionId::MASS_WARFARE, cm, recon, true, true, Fixed::from_int(30000));
     require(aa.valid && aa.target_id == recon, "the same order is valid for a weapon that reaches 30,000 m");
 }
 

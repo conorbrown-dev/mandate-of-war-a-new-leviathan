@@ -37,7 +37,7 @@ TEST(unit_data_new_unit_needs_only_a_data_entry) {
     const auto found = catalog.find(static_cast<UnitType>(200));
     require(found != catalog.end(), "an id with no C++ name is a valid unit");
     require(found->second.key == "BRAND_NEW_UNIT", "the unit keeps its data key");
-    require(to_coord(found->second.weapon.damage) == 3.0f && found->second.weapon.range == 40.0f, "weapon stats come from data");
+    require(to_coord(found->second.weapon.damage) == 3.0f && found->second.weapon.range == Fixed::from_int(40), "weapon stats come from data");
 }
 
 TEST(unit_data_rejects_invalid_entries) {

@@ -21,7 +21,7 @@ public:
     void spawn(Coord x, Coord y, Coord vel_x, Coord vel_y, Coord speed,
                Amount damage, Coord aoe_radius, Coord max_lifetime, FactionId faction_id,
                bool hits_ground = true, bool hits_air = false,
-               Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS);
+               Coord max_target_altitude = to_coord(DEFAULT_WEAPON_CEILING_METERS));
     
     void update(SpatialGrid& spatial_grid, ComponentManager& component_manager);   // one tick
     

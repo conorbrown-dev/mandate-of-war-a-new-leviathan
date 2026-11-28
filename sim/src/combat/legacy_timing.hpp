@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "simulation/coord.hpp"
+#include "simulation/legacy_single.hpp"
 
 namespace rts::combat {
 
@@ -49,5 +50,12 @@ inline std::uint32_t lifetime_ticks(Coord seconds) {
     } while (alive < seconds && ticks < kMostTimerTicks);
     return ticks;
 }
+
+// A place as single precision holds it, in whole numbers: 2 mm steps at 28 km, 4 mm at 40 km.
+// The floating-point combat kept aim points and shells at this resolution, and which tick a shell
+// strikes on can turn on the last millimetre (two of the pinned led shots at 28 km struck a tick
+// early without it). Remove it together with the single-precision positions it matches, as a rule
+// change.
+inline mow::sim::Fixed held_single(mow::sim::Fixed value) { return legacy::Single::from_fixed(value).to_fixed(); }
 
 }  // namespace rts::combat

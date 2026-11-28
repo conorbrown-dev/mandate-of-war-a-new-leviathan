@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simulation/coord.hpp"
+#include "ecs/components/weapon.hpp"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -64,15 +65,15 @@ constexpr Coord DEFAULT_FLIGHT_ALTITUDE_METERS = 1500.0f;
 
 struct WeaponProfile {
     Amount damage;
-    Coord range = 0.0f;
-    Coord fire_rate = 1.0f;
-    Coord projectile_speed = 1.0f;
-    Coord aoe_radius = 0.0f;
-    Coord lead_bias = 0.0f;
+    Fixed range;                              // metres
+    Coord fire_rate = 1.0f;                   // seconds between shots, as the data writes them
+    Fixed projectile_speed = Fixed::one();    // metres a second
+    Fixed aoe_radius;                         // metres
+    Fixed lead_bias;
     bool hits_ground = true;
     bool hits_air = false;
     // Highest target altitude, in metres, this weapon can engage.
-    Coord max_target_altitude = 15000.0f;
+    Fixed max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
 };
 
 struct UnitPrototype {

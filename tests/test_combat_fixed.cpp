@@ -33,7 +33,8 @@ struct Field {
         grid.insert(id, x, y);
     }
     void arm(EntityId id, float range, float reload_seconds, float damage = 1.0f, float speed = 200.0f) {
-        Weapon weapon{to_amount(damage), range, reload_seconds, 0.0f, speed, 0.5f, 1.0f, 0};
+        Weapon weapon{to_amount(damage), to_fixed(range), combat::reload_ticks(reload_seconds), to_fixed(speed),
+                      Fixed::from_ratio(1, 2), Fixed::one(), 0};
         components.add_component(id, weapon);
     }
 };
@@ -158,7 +159,8 @@ TEST(a_lead_shot_meets_the_target_where_floating_point_says_it_will) {
         const auto quarter = [&rng](int span) { return static_cast<float>(static_cast<int>(rng.bounded(2 * span + 1)) - span) * 0.25f; };
         const float tx = quarter(8000), ty = quarter(8000), vx = quarter(1000), vy = quarter(1000);
         const float speed = 60.0f + quarter(0) + static_cast<float>(rng.bounded(300));
-        const InterceptSolution got = calculator.calculate_intercept(0.0f, 0.0f, speed, tx, ty, vx, vy);
+        const InterceptSolution got = calculator.calculate_intercept(Fixed(), Fixed(), to_fixed(speed), to_fixed(tx), to_fixed(ty),
+                                                                     to_fixed(vx), to_fixed(vy));
         const double a = static_cast<double>(vx) * vx + static_cast<double>(vy) * vy - static_cast<double>(speed) * speed;
         const double b = 2.0 * (static_cast<double>(vx) * tx + static_cast<double>(vy) * ty);
         const double c = static_cast<double>(tx) * tx + static_cast<double>(ty) * ty;
@@ -174,13 +176,15 @@ TEST(a_lead_shot_meets_the_target_where_floating_point_says_it_will) {
         if (!got.valid) { ++missed; continue; }
         if (t > 60.0) continue;   // far beyond any shell's three seconds
         ++met;
-        check(std::abs(got.time_to_impact - t) < 0.002 + 1e-4 * t, "the same time to impact");
+        check(std::abs(to_coord(got.time_to_impact) - t) < 0.002 + 1e-4 * t, "the same time to impact");
         const double ax = tx + vx * t, ay = ty + vy * t;
-        check(std::hypot(got.aim_x - ax, got.aim_y - ay) < 1.0, "the same aim point");
+        check(std::hypot(to_coord(got.aim_x) - ax, to_coord(got.aim_y) - ay) < 1.0, "the same aim point");
     }
     check(met > 8000 && missed > 200, "both kinds of case were covered");
-    const InterceptSolution bad = calculator.calculate_intercept(0.0f, 0.0f, 100.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f, 0.0f);
-    check(!bad.valid, "no answer for a position that is not a number");
-    const InterceptSolution far_fast = calculator.calculate_intercept(0.0f, 0.0f, 400.0f, 30000.0f, 30000.0f, -390.0f, 0.0f);
-    check(far_fast.valid && far_fast.time_to_impact > 0.0f, "a distant fast target does not overflow the arithmetic");
+    // A place that is not a number cannot be passed in any more: test_combat_timing.cpp checks
+    // that such a unit fires nothing.
+    const auto whole = [](int value) { return Fixed::from_int(value); };
+    const InterceptSolution far_fast =
+        calculator.calculate_intercept(whole(0), whole(0), whole(400), whole(30000), whole(30000), whole(-390), whole(0));
+    check(far_fast.valid && far_fast.time_to_impact > Fixed::zero(), "a distant fast target does not overflow the arithmetic");
 }

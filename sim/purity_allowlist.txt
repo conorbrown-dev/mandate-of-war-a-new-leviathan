@@ -29,11 +29,10 @@ src/ecs/components/factions.cpp | include:<cmath> | 1 | legacy, not yet converte
 src/ecs/components/factions.cpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.cpp | include:<unordered_set> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.cpp | unordered_ | 15 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
-src/ecs/components/factions.hpp | float | 37 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
+src/ecs/components/factions.hpp | float | 32 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S25
 src/ecs/components/factions.hpp | include:<unordered_map> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S25
 src/ecs/components/factions.hpp | unordered_ | 4 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S25
 src/ecs/components/naval_vessel.hpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/ecs/components/weapon.hpp | float | 8 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/network/portable_snapshot.cpp | float | 36 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/portable_snapshot.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/network/types.hpp | float | 9 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
@@ -87,10 +86,7 @@ src/simulation/coord.hpp | float | 25 | the one alias for the legacy scalar in t
 
 # Files whose floating point was already written as rts::Coord, which the check did not count
 # until S24b-2. They are edges of converted modules.
-src/combat/combat_manager.cpp | float | 22 | Coord, the float edge of a converted module | S24b
-src/combat/combat_manager.hpp | float | 22 | Coord, the float edge of a converted module | S24b
-src/combat/combat_state.hpp | float | 5 | Coord, the float edge of a converted module | S24b
-src/combat/engagement_altitude.hpp | float | 1 | Coord, the float edge of a converted module | S24b
+src/combat/combat_manager.cpp | float | 2 | Coord, the float edge of a converted module | S24b
 src/combat/legacy_timing.hpp | float | 8 | Coord, the float edge of a converted module | S24b
 src/combat/presentation_event.hpp | float | 3 | Coord, the float edge of a converted module | S24b
 src/combat/projectile_manager.cpp | float | 8 | Coord, the float edge of a converted module | S24b

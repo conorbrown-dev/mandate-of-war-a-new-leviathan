@@ -13,12 +13,12 @@ namespace rts {
 
 struct FireSolution {
     EntityId target_id;
-    Coord aim_x;
-    Coord aim_y;
-    Coord projectile_speed;
+    Fixed aim_x;
+    Fixed aim_y;
+    Fixed projectile_speed;
     Amount damage;
-    Coord aoe_radius;
-    Coord lead_bias;
+    Fixed aoe_radius;
+    Fixed lead_bias;
     bool valid;
 };
 

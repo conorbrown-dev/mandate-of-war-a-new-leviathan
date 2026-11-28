@@ -24,6 +24,8 @@ float get_f32(ByteReader& in) {
     return v;
 }
 
+void put_fixed(ByteWriter& out, Fixed value) { out.i64(value.raw()); }
+Fixed get_fixed(ByteReader& in) { return Fixed::from_raw(in.i64()); }
 void put_amount(ByteWriter& out, Amount value) { out.i64(value.raw()); }
 Amount get_amount(ByteReader& in) { return Amount::from_raw(in.i64()); }
 
@@ -39,12 +41,12 @@ void write_combat_state(ByteWriter& out, const CombatState& s) {
     for (const auto& [shooter, shot] : s.pending_fire) {
         out.u32(shooter);
         out.u32(shot.target_id);
-        put_f32(out, shot.aim_x);
-        put_f32(out, shot.aim_y);
-        put_f32(out, shot.projectile_speed);
+        put_fixed(out, shot.aim_x);
+        put_fixed(out, shot.aim_y);
+        put_fixed(out, shot.projectile_speed);
         put_amount(out, shot.damage);
-        put_f32(out, shot.aoe_radius);
-        put_f32(out, shot.lead_bias);
+        put_fixed(out, shot.aoe_radius);
+        put_fixed(out, shot.lead_bias);
         out.boolean(shot.valid);
     }
     out.u32(static_cast<uint32_t>(s.explicit_attack_targets.size()));
@@ -56,17 +58,17 @@ void write_combat_state(ByteWriter& out, const CombatState& s) {
 bool read_combat_state(ByteReader& in, CombatState& s) {
     s = CombatState{};
     const uint32_t shots = in.u32();
-    if (!plausible_count(in, shots, 33)) return false;
+    if (!plausible_count(in, shots, 57)) return false;
     for (uint32_t i = 0; i < shots; ++i) {
         const EntityId shooter = in.u32();
         FireSolution shot{};
         shot.target_id = in.u32();
-        shot.aim_x = get_f32(in);
-        shot.aim_y = get_f32(in);
-        shot.projectile_speed = get_f32(in);
+        shot.aim_x = get_fixed(in);
+        shot.aim_y = get_fixed(in);
+        shot.projectile_speed = get_fixed(in);
         shot.damage = get_amount(in);
-        shot.aoe_radius = get_f32(in);
-        shot.lead_bias = get_f32(in);
+        shot.aoe_radius = get_fixed(in);
+        shot.lead_bias = get_fixed(in);
         shot.valid = in.boolean();
         s.pending_fire[shooter] = shot;
     }

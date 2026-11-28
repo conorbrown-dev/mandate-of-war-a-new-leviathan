@@ -29,7 +29,7 @@ struct Projectile {
     bool hits_ground = true;
     bool hits_air = false;
     // Targets flying above this altitude, in metres, are out of reach.
-    Coord max_target_altitude = DEFAULT_WEAPON_CEILING_METERS;
+    Coord max_target_altitude = to_coord(DEFAULT_WEAPON_CEILING_METERS);
 };
 
 // Shells in flight, as plain data. A world resource: ProjectileManager is the

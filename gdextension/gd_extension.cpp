@@ -1597,7 +1597,7 @@ public:
         auto& sim = *rts::runtime_simulation();
         const auto* data = sim.component_manager().get_component<rts::UnitData>(static_cast<rts::EntityId>(entity_id));
         const auto* weapon = sim.component_manager().get_component<rts::Weapon>(static_cast<rts::EntityId>(entity_id));
-        ranges.set(0, weapon && weapon->damage > rts::Amount::zero() ? weapon->range : 0.0f);
+        ranges.set(0, weapon && weapon->damage > rts::Amount::zero() ? rts::edge::to_float(weapon->range) : 0.0f);
         ranges.set(1, data ? data->view_range : 0.0f);
         ranges.set(2, data ? data->intel_range : 0.0f);
         return ranges;

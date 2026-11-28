@@ -11,11 +11,11 @@ namespace rts {
 // aircraft on the ground are at zero; an aircraft in flight (see in_flight) is at
 // the cruise altitude its unit data gives. A weapon engages an air target only
 // when it hits air at all (weapon_reaches) and its ceiling reaches this high.
-inline Coord engagement_altitude(EntityId id, ComponentManager& component_manager) {
+inline Fixed engagement_altitude(EntityId id, ComponentManager& component_manager) {
     const auto* aircraft = component_manager.get_component<Aircraft>(id);
-    if (!aircraft || !in_flight(aircraft->status)) return 0;
+    if (!aircraft || !in_flight(aircraft->status)) return Fixed::zero();
     const auto* data = component_manager.get_component<UnitData>(id);
-    return data ? data->flight_altitude : 0;
+    return data ? to_fixed(data->flight_altitude) : Fixed::zero();
 }
 
 } // namespace rts
