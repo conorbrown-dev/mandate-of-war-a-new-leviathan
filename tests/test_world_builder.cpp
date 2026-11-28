@@ -250,6 +250,7 @@ TEST(a_scenario_with_a_number_that_is_no_place_on_any_map_is_refused) {
         {"layout.json", "\"spread_x\": [220, 650]", "\"spread_x\": [220, 1e39]"},
         {"settlements.json", "\"spread\": [", "\"spread\": [1e39, 1], \"was\": ["},
         {"power_grid.json", "\"position\": [", "\"position\": [0, 1e39], \"was\": ["},
+        {"power_grid.json", "\"via\": [[-12125, 650]]", "\"via\": [[-12125, 1e39]]"},
         // (A number too large even to be parsed leaves the file unread.)
         {"scenario.json", "\"spawn\": [-12500, 0]", "\"spawn\": [-12500, 1e999]"},
     };
