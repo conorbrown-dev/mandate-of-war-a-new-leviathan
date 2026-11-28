@@ -9,6 +9,11 @@
 
 namespace rts {
 
+// The widest theatre a saved game or a replay may ask for. The sight grids have 100 m cells, so
+// their memory grows with the square of the side: about 60 MB a map at this size, and a terabyte
+// at the 100,000 km a hand-made file could name. The game's menu goes to 80 km.
+inline constexpr uint32_t kLargestTheaterKm = 200;
+
 // What a match starts from, as plain data. mow_content reads the scenario files into
 // these (src/content/scenario_loader.*) and Simulation::build_world turns them into the
 // initial world in one fixed order. Nothing here is presentation: no names to display,

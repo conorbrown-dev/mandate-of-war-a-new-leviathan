@@ -14,6 +14,10 @@ namespace rts::content {
 
 std::string load_match_scenario(const ReplaySetup& setup, ScenarioDefinition& definition) {
     if (setup.scenario_id.empty() || setup.map_size_km == 0) return "a replay setup needs a scenario and a map size";
+    if (!is_scenario_id(setup.scenario_id)) return "'" + setup.scenario_id + "' is not the name of a scenario";
+    if (setup.map_size_km > kLargestTheaterKm) {
+        return "a map is at most " + std::to_string(kLargestTheaterKm) + " km wide, not " + std::to_string(setup.map_size_km);
+    }
     const std::string path = host_io().data_path("scenarios/" + setup.scenario_id + "/scenario.json");
     std::string problem = load_scenario(path, definition, static_cast<double>(setup.map_size_km) / 40.0);
     if (!problem.empty()) return problem;

@@ -24,6 +24,15 @@ bool get_text(mow::sim::ByteReader& in, std::string& text) {
 
 }  // namespace
 
+bool is_scenario_id(const std::string& id) {
+    if (id.empty() || id.size() > kMaxText) return false;
+    for (const char c : id) {
+        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!plain) return false;
+    }
+    return true;
+}
+
 std::vector<uint8_t> replay_to_bytes(const Replay& replay) {
     mow::sim::ByteWriter out;
     for (const uint8_t letter : kMagic) out.u8(letter);
@@ -82,6 +91,13 @@ std::string replay_from_bytes(std::span<const uint8_t> bytes, Replay& replay) {
     if (!get_text(in, parsed.setup.ai_doctrine) || !get_text(in, parsed.setup.ai_difficulty)) {
         return "the replay is damaged: its AI settings are unreadable";
     }
+    // The checksum only says the file arrived as it was made. What the setup asks a player to
+    // build is checked for itself.
+    if (!is_scenario_id(parsed.setup.scenario_id)) return "the replay is damaged: its scenario name is no scenario's";
+    if (parsed.setup.map_size_km == 0 || parsed.setup.map_size_km > kMaxReplayMapKm) {
+        return "this replay asks for a map " + std::to_string(parsed.setup.map_size_km) + " km wide; a match has one of 1 to " +
+               std::to_string(kMaxReplayMapKm) + " km";
+    }
     const uint32_t commands = in.u32();
     if (!state_io::plausible(in, commands, kCommandBytes)) return "the replay is damaged: it claims more orders than it holds";
     uint32_t previous_tick = 0;
@@ -100,6 +116,10 @@ std::string replay_from_bytes(std::span<const uint8_t> bytes, Replay& replay) {
     }
     parsed.end_tick = in.u32();
     parsed.end_hash = in.u64();
+    if (parsed.end_tick > kMaxReplayTicks) {
+        return "this replay says it runs to tick " + std::to_string(parsed.end_tick) + "; the longest that is played ends at tick " +
+               std::to_string(kMaxReplayTicks);
+    }
     const uint32_t checkpoints = in.u32();
     if (!state_io::plausible(in, checkpoints, 12)) return "the replay is damaged: it claims more checkpoints than it holds";
     uint32_t last = 0;

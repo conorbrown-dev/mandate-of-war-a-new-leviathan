@@ -37,11 +37,21 @@
 #include <vector>
 
 #include "network/types.hpp"
+#include "simulation/scenario_definition.hpp"
 
 namespace rts {
 
 inline constexpr uint32_t kReplayFormatVersion = 29;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
+// What a replay may ask a player for. A file's checksum says nothing about who made it, so the
+// setup is held to what a match could be: a map no larger than this, and no more than a day of
+// play (a longer file would simply never finish playing).
+inline constexpr uint32_t kMaxReplayMapKm = kLargestTheaterKm;
+inline constexpr uint32_t kMaxReplayTicks = 24u * 60u * 60u * 20u;
+
+// A scenario's id is the name of its folder under data/scenarios, so it is letters, digits, '_' and
+// '-' and nothing that could lead anywhere else.
+bool is_scenario_id(const std::string& id);
 
 struct ReplaySetup {
     std::string scenario_id;
