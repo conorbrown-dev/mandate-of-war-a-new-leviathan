@@ -116,3 +116,29 @@ TEST(a_match_replayed_from_the_same_commands_has_the_same_full_hash_every_tick) 
     for (size_t i = 1; i < first.size(); ++i) moved = moved || first[i] != first[i - 1];
     check(moved, "and the hash is actually changing as the match runs");
 }
+
+// The digest of the parts that decide a match: FNV-1a over each figure as a 64-bit whole number,
+// low byte first, with Fixed and Amount figures as their raw counts. Written out here for a world
+// small enough to list, so that it can never again depend on how a build lays a number out.
+TEST(the_match_digest_mixes_figures_not_the_bytes_that_hold_them) {
+    Simulation simulation;
+    simulation.start();
+    simulation.enable_ai(false);
+    const EntityId unit = simulation.create_unit(Fixed::from_ratio(3, 2), Fixed::from_ratio(-9, 4)).id;
+    const std::int64_t figures[] = {
+        0,                                   // the tick
+        static_cast<std::int64_t>(unit), 0,  // the one entity and its side
+        98304, -147456,                      // its place: 1.5 and -2.25 in 65536ths
+        100000000, 0,                        // 100 hit points in millionths, alive
+        -1, 0,                               // no result, no reason
+        0, 0, 0, 0, 0, 0,                    // key sites held and ticks held, for three sides
+    };
+    std::uint64_t expected = 1469598103934665603ull;
+    for (const std::int64_t figure : figures) {
+        for (int byte = 0; byte < 8; ++byte) {
+            expected ^= (static_cast<std::uint64_t>(figure) >> (byte * 8)) & 255u;
+            expected *= 1099511628211ull;
+        }
+    }
+    check(simulation.state_hash() == expected, "the digest of one unit");
+}

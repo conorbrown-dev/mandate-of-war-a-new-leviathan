@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
             const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
             samples.push_back(elapsed);
             const auto state=simulation.get_state();
-            if(std::any_of(state.velocities_x.begin(),state.velocities_x.end(),[](float v){return v!=0;})) ++moving_samples;
+            if(std::any_of(state.velocities_x.begin(),state.velocities_x.end(),[](Fixed v){return v!=Fixed::zero();})) ++moving_samples;
             if(simulation.combat_manager().projectile_manager().active_count()>0) ++projectile_samples;
         }
         const auto final=simulation.get_state();

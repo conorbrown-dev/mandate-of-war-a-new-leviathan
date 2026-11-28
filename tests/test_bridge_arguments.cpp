@@ -64,7 +64,7 @@ TEST(a_player_sees_the_route_and_waypoints_of_its_own_units_only) {
     simulation.move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(0.0f), fx(5.0f));
     simulation.move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(40.0f), fx(5.0f), true);
 
-    std::vector<std::pair<Coord, Coord>> whole;
+    Points whole;
     check(simulation.get_unit_route(static_cast<EntityId>(unit), whole) && whole.size() >= 2, "the unit has a route");
     check(visible_route(simulation, unit, 0, 128) == whole, "its side is shown the whole route");
     check(visible_route(simulation, unit, 0, 1) == Points{whole.front()}, "cut to the room asked for");

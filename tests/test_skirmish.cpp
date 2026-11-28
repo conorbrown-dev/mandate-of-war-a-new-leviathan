@@ -26,7 +26,7 @@ TEST(skirmish_validated_setup_and_repeatable_legal_terminal) {
     if(first.result()==-1) {
         std::cout << "G08 stalled entities=" << a.entity_count() << " builds=" << a.production_manager().get_construction_count() << '\n';
         int shown=0;
-        for(auto id:a.get_entity_list()) if(shown++<70) std::cout << id << ": " << a.get_unit_x(id) << "," << a.get_unit_y(id) << '\n';
+        for(auto id:a.get_entity_list()) if(shown++<70) std::cout << id << ": " << fl(a.get_unit_x(id)) << "," << fl(a.get_unit_y(id)) << '\n';
     }
     verify(first.result()!=-1, "legal AI and combat reach terminal state within 1000 simulation seconds");
     verify(first.result()==second.result(), "identical matches agree on result");

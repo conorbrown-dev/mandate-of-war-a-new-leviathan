@@ -27,12 +27,12 @@ struct RadioEvent {
     RadioEventKind kind = RadioEventKind::FUEL_DEPOT_SECURED;
     FactionId listener = FactionId::ELITE_PRECISION;
     // Where it happened, as the listener legitimately knows it.
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    Fixed x;
+    Fixed y;
     // The listener's command post, for a bearing. Absent outside a match.
     bool has_reference = false;
-    Coord reference_x = 0.0f;
-    Coord reference_y = 0.0f;
+    Fixed reference_x;
+    Fixed reference_y;
     // How many things the report covers (aircraft in sight); 1 otherwise.
     int count = 1;
     EntityId subject = INVALID_ENTITY;

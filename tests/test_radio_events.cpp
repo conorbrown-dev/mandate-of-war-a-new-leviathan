@@ -58,7 +58,7 @@ struct RadioTheater {
         const EntityId tank = simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         simulation.component_manager().remove_component<Weapon>(tank);
         run(10);
-        verify(simulation.can_see_sky(FactionId::ELITE_PRECISION, 10.0f, 10.0f), "the listener watches the sky overhead");
+        verify(simulation.can_see_sky(FactionId::ELITE_PRECISION, fx(10.0f), fx(10.0f)), "the listener watches the sky overhead");
     }
     std::vector<RadioEvent> heard(FactionId listener) { return simulation.radio_events_after(0, listener); }
 };
@@ -78,9 +78,9 @@ TEST(radio_taking_an_enemy_fuel_depot_tells_each_side_once) {
     verify(player.size() == 1 && player[0].kind == RadioEventKind::FUEL_DEPOT_SECURED, "the captor hears one secured report, not one a tick");
     verify(enemy.size() == 1 && enemy[0].kind == RadioEventKind::FUEL_DEPOT_LOST, "the previous holder hears one lost report");
     verify(theater.heard(FactionId::INDUSTRIAL_EXPERIMENTAL).empty(), "an uninvolved side hears nothing");
-    verify(player[0].x == kRadioDepotX && player[0].y == 0.0f && player[0].subject == kRadioDepot, "the report is about that depot");
-    verify(player[0].has_reference && player[0].reference_x == -2000.0f, "bearings are taken from the listener's own command post");
-    verify(enemy[0].has_reference && enemy[0].reference_x == 2000.0f, "each listener has its own reference point");
+    verify(fl(player[0].x) == kRadioDepotX && fl(player[0].y) == 0.0f && player[0].subject == kRadioDepot, "the report is about that depot");
+    verify(player[0].has_reference && fl(player[0].reference_x) == -2000.0f, "bearings are taken from the listener's own command post");
+    verify(enemy[0].has_reference && fl(enemy[0].reference_x) == 2000.0f, "each listener has its own reference point");
     verify(player[0].sequence == 1 && enemy[0].sequence == 1, "each side has its own sequence");
 }
 
@@ -126,7 +126,7 @@ TEST(radio_hostile_aircraft_are_reported_only_when_the_listener_sees_them) {
     theater.fighter(50.0f, 0.0f, FactionId::MASS_WARFARE, false);
     theater.fighter(60.0f, 0.0f, FactionId::ELITE_PRECISION);
     theater.run(40);
-    verify(!sim.can_see_sky(FactionId::ELITE_PRECISION, sim.get_unit_x(hidden), sim.get_unit_y(hidden)), "the distant fighter is out of sight");
+    verify(!sim.can_see_sky(FactionId::ELITE_PRECISION, fx(fl(sim.get_unit_x(hidden))), fx(fl(sim.get_unit_y(hidden)))), "the distant fighter is out of sight");
     verify(count_kind(theater.heard(FactionId::ELITE_PRECISION), RadioEventKind::AIR_HOSTILE_INBOUND) == 0,
            "unseen, parked and friendly aircraft raise no bandit call");
     verify(sim.radio_event_cursor(FactionId::ELITE_PRECISION) == 0, "the cursor does not hint at hidden aircraft either");
@@ -151,7 +151,7 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
     auto heard = theater.heard(FactionId::ELITE_PRECISION);
     verify(count_kind(heard, RadioEventKind::AIR_HOSTILE_INBOUND) == 1, "1,500 visible aircraft over 10 seconds are one report");
     verify(heard[0].count >= 1 && heard[0].count <= 1500, "the report carries how many were in sight");
-    verify(std::hypot(heard[0].x, heard[0].y) < 2000.0f, "and where the listener saw them");
+    verify(std::hypot(fl(heard[0].x), fl(heard[0].y)) < 2000.0f, "and where the listener saw them");
     verify(count_kind(theater.heard(FactionId::MASS_WARFARE), RadioEventKind::AIR_HOSTILE_INBOUND) == 0, "their owner is not warned about its own aircraft");
 
     for (const EntityId plane : wave) sim.destroy_unit(plane);

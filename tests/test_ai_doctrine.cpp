@@ -357,7 +357,7 @@ TEST(the_ai_orders_a_paid_paradrop_only_onto_ground_it_currently_watches) {
     verify(order != commands.end(), "the AI uses the recorded player paradrop command");
     // Copied now: the log grows as the simulation runs on, which invalidates `order`.
     const uint32_t order_extra = order->extra;
-    verify(front.simulation.can_see(FactionId::MASS_WARFARE, order->target_x, order->target_y),
+    verify(front.simulation.can_see(FactionId::MASS_WARFARE, fx(order->target_x), fx(order->target_y)),
            "the selected flank point is currently watched");
     verify(front.simulation.inbound_count(FactionId::MASS_WARFARE) == 1 &&
            std::any_of(front.simulation.inbound_forces().begin(), front.simulation.inbound_forces().end(),
@@ -541,8 +541,8 @@ TEST(a_match_record_writes_the_sides_figures_and_the_hosts_actions) {
     verify(near_to(side[1], 6.0, 0.0), "six fighting units");
     float x = 0.0f, y = 0.0f;
     for (const EntityId tank : battle.player_tanks) {
-        x += battle.simulation.get_unit_x(tank);
-        y += battle.simulation.get_unit_y(tank);
+        x += fl(battle.simulation.get_unit_x(tank));
+        y += fl(battle.simulation.get_unit_y(tank));
     }
     verify(near_to(side[3], x / 6.0f, 0.002) && near_to(side[4], y / 6.0f, 0.002), "the centre of the army");
     verify(near_to(side[2], 4321.5, 0.001), "the materials in store");

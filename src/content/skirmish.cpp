@@ -4,7 +4,7 @@
 #include <fstream>
 #include <sstream>
 #include <cmath>
-#include <bit>
+
 #include <iomanip>
 #include <filesystem>
 #include "util/sha256.hpp"
@@ -193,7 +193,7 @@ void Skirmish::update(float milliseconds) {
 uint64_t Skirmish::checksum() {
     uint64_t hash=1469598103934665603ULL;
     auto add=[&](uint64_t value) { for(int i=0;i<8;++i) { hash^=(value>>(i*8))&255; hash*=1099511628211ULL; } };
-    auto real=[&](float value) { add(std::bit_cast<uint32_t>(value)); };
+    auto real=[&](auto value) { add(static_cast<uint64_t>(value.raw())); };   // a Fixed or Amount, as it is
     const auto state=simulation_.get_state(); add(state.tick_number);
     for(size_t i=0;i<state.entity_ids.size();++i) {
         add(state.entity_ids[i]); real(state.positions_x[i]); real(state.positions_y[i]);
@@ -206,9 +206,9 @@ uint64_t Skirmish::checksum() {
             // Tactical resource determinism is based on the Phase-1 canonical
             // state. Research is strategic metadata and intentionally absent.
             const auto& resources = funds->second.tactical;
-            real(to_coord(resources.materials.current)); real(to_coord(resources.materials.max));
-            real(to_coord(resources.fuel.current)); real(to_coord(resources.fuel.capacity));
-            real(to_coord(resources.power.generation_mw)); real(to_coord(resources.power.demand_mw));
+            real(resources.materials.current); real(resources.materials.max);
+            real(resources.fuel.current); real(resources.fuel.capacity);
+            real(resources.power.generation_mw); real(resources.power.demand_mw);
         }
         auto line=production.production_lines().find(bases_[f]);
         if(line!=production.production_lines().end()) {
@@ -217,8 +217,7 @@ uint64_t Skirmish::checksum() {
         }
     }
     for(const auto& shot:simulation_.combat_manager().projectile_manager().projectiles()) {
-        // Shells are held at single precision's resolution, so these are their exact figures.
-        real(to_coord(shot.x)); real(to_coord(shot.y)); real(to_coord(shot.vel_x)); real(to_coord(shot.vel_y));
+        real(shot.x); real(shot.y); real(shot.vel_x); real(shot.vel_y);
         add(static_cast<int>(shot.age_ticks)); add(static_cast<int>(shot.faction_id));
     }
     return hash;
@@ -226,7 +225,7 @@ uint64_t Skirmish::checksum() {
 bool Skirmish::save_replay(const std::string& path) {
     if(result_<0) { error_="Only completed matches can be saved"; return false; }
     std::ostringstream body;
-    body << "G08R1\n" << std::quoted(scenario_path_) << '\n' << content_hash_ << '\n';
+    body << "G08R2\n" << std::quoted(scenario_path_) << '\n' << content_hash_ << '\n';
     body << result_ << ' ' << checksums_.size() << ' ' << simulation_.command_log().size() << '\n';
     for(auto hash:checksums_) body << hash << '\n';
     for(const auto& cmd:simulation_.command_log()) body << cmd.tick_id << ' ' << cmd.entity_id << ' ' << static_cast<int>(cmd.player_id) << ' ' << static_cast<int>(cmd.cmd_type) << ' ' << cmd.target_x << ' ' << cmd.target_y << ' ' << cmd.extra << '\n';
@@ -243,7 +242,7 @@ bool Skirmish::replay(const std::string& path) {
         if(bytes.size()<65 || bytes[64]!='\n' || digest(bytes.substr(65))!=bytes.substr(0,64)) throw std::runtime_error("Replay integrity check failed");
         std::istringstream input(bytes.substr(65));
         std::string magic,scenario,content; size_t ticks, count; int result;
-        if(!(input>>magic>>std::quoted(scenario)>>content>>result>>ticks>>count) || magic!="G08R1" || result<0 || result>2 || ticks==0 || ticks>MAX_MATCH_TICKS || count>ticks*MAX_COMMANDS_PER_TICK) throw std::runtime_error("Invalid replay header");
+        if(!(input>>magic>>std::quoted(scenario)>>content>>result>>ticks>>count) || magic!="G08R2" || result<0 || result>2 || ticks==0 || ticks>MAX_MATCH_TICKS || count>ticks*MAX_COMMANDS_PER_TICK) throw std::runtime_error("Invalid replay header");
         std::vector<uint64_t> hashes(ticks);
         for(auto& hash:hashes) if(!(input>>hash)) throw std::runtime_error("Truncated replay checksums");
         std::vector<InputCommand> commands(count);

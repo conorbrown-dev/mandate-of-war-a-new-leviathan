@@ -49,16 +49,17 @@
 
 namespace rts {
 
+// Every entity with a place, in ascending id order. Places and velocities (metres, and metres a
+// second) are movement's own to the nearest 1/65536.
 struct SimulationState {
-    uint32_t tick_number;
-    Coord timestamp_ms;
+    uint32_t tick_number = 0;
     std::vector<EntityId> entity_ids;
-    std::vector<Coord> positions_x;
-    std::vector<Coord> positions_y;
-    std::vector<Coord> velocities_x;
-    std::vector<Coord> velocities_y;
-    std::vector<Coord> health_current;
-    std::vector<Coord> health_max;
+    std::vector<Fixed> positions_x;
+    std::vector<Fixed> positions_y;
+    std::vector<Fixed> velocities_x;
+    std::vector<Fixed> velocities_y;
+    std::vector<Amount> health_current;
+    std::vector<Amount> health_max;
     std::vector<uint8_t> is_dead;
 };
 
@@ -158,7 +159,7 @@ public:
     bool structure_queued(FactionId faction, uint8_t structure_type) const;
     // The unit's current destination followed by its queued waypoints, in
     // the order it will drive them. Empty when the unit has no move order.
-    std::vector<std::pair<Coord, Coord>> get_unit_waypoints(EntityId entity) const;
+    std::vector<std::pair<Fixed, Fixed>> get_unit_waypoints(EntityId entity) const;
     std::size_t queued_waypoint_count(EntityId entity) const;
     void stop_unit(EntityId entity);
     void attack_unit(EntityId entity, EntityId target_id);
@@ -230,7 +231,6 @@ public:
     // only so weapons can shoot at a held port.
     std::vector<EntityId> get_entity_list() const;
 
-    bool get_unit_position(EntityId entity, Coord& x, Coord& y);
     bool has_move_target(EntityId entity) const;
     // True while a ground unit is driving aside (or back) to give a neighbour
     // room. That is not an order: it ends by itself and any real order replaces it.
@@ -245,7 +245,7 @@ public:
     // arrival point. Returns false when the unit has no move order. Never
     // changes simulation state.
     static constexpr std::size_t MAX_ROUTE_POINTS = 128;
-    bool get_unit_route(EntityId entity, std::vector<std::pair<Coord, Coord>>& route) const;
+    bool get_unit_route(EntityId entity, std::vector<std::pair<Fixed, Fixed>>& route) const;
     // Whether this side may be shown the unit's orders (its route and waypoints): only a unit of
     // its own. An entity that is unknown or belongs to no side is nobody's.
     bool may_see_orders(FactionId viewer, EntityId entity) const;
@@ -254,14 +254,19 @@ public:
     // A record more than this many ticks old is stale. No record is not stale.
     static constexpr uint32_t STALE_INTELLIGENCE_TICKS = 100;
     bool is_intelligence_stale(EntityId entity);
-    Coord get_unit_x(EntityId entity) const;
-    Coord get_unit_y(EntityId entity) const;
-    Coord get_unit_heading(EntityId entity) const;
-    bool get_unit_off_road_state(EntityId entity, Coord& wear, Coord& distance, Coord& speed_multiplier) const;
-    bool get_unit_steering_state(EntityId entity, Coord& heading, Coord& desired_heading, Coord& speed) const;
-    bool get_aircraft_approach_pose(EntityId entity, Coord& altitude, Coord& pitch, Coord& bank) const;
-    
-    bool get_unit_health(EntityId entity, Coord& current, Coord& max);
+    // Zero for an entity with no place.
+    Fixed get_unit_x(EntityId entity) const;
+    Fixed get_unit_y(EntityId entity) const;
+    // The way a unit faces: an aircraft on its approach as the approach has it, a ground unit as it
+    // is steered, anything else the way it is moving, and zero (east) if it is not.
+    mow::sim::Angle get_unit_heading(EntityId entity) const;
+    bool get_unit_off_road_state(EntityId entity, Amount& wear, Fixed& distance, Fixed& speed_multiplier) const;
+    bool get_unit_steering_state(EntityId entity, mow::sim::Angle& heading, mow::sim::Angle& desired_heading,
+                                 Fixed& speed) const;
+    // Pitch and bank are angles either side of zero.
+    bool get_aircraft_approach_pose(EntityId entity, Fixed& altitude, mow::sim::Angle& pitch, mow::sim::Angle& bank) const;
+
+    bool get_unit_health(EntityId entity, Amount& current, Amount& max) const;
     bool get_unit_is_dead(EntityId entity);
     bool apply_damage(EntityId entity, Amount damage);
     bool get_unit_faction_id(EntityId entity, FactionId& faction_id);
@@ -293,7 +298,8 @@ public:
     void process_commands();
     void process_network_commands();
     void process_command_internal(const InputCommand& cmd);
-     bool is_position_visible_to(FactionId faction, Coord x, Coord y) const;
+     // A caller with a finer position than this rounds it down, so it never crosses into another cell.
+     bool is_position_visible_to(FactionId faction, Fixed x, Fixed y) const;
      bool is_visible_to(FactionId faction, EntityId target) const;
      EntityId find_nearest_visible_enemy(FactionId faction, Fixed x, Fixed y, Fixed max_range = Fixed::from_int(100)) const;
      bool validate_command(const InputCommand& cmd, uint32_t execution_tick) const;
@@ -580,16 +586,15 @@ public:
     uint32_t match_ticks() const { return tick_ - match_start_tick_; }
 
     const VisionMap& vision_map() const { return vision_map_; }
-    const std::vector<std::array<Coord, 2>>& radar_contacts(FactionId faction) const {
-        static const std::vector<std::array<Coord, 2>> empty;
+    const std::vector<std::array<Fixed, 2>>& radar_contacts(FactionId faction) const {
+        static const std::vector<std::array<Fixed, 2>> empty;
         const auto index = static_cast<size_t>(faction);
         return index < radar_contacts_.size() ? radar_contacts_[index] : empty;
     }
     uint32_t vision_revision() const { return vision_revision_; }
-    bool can_see(FactionId faction, Coord x, Coord y) const { return vision_map_.visible(faction, grid_query(x), grid_query(y)); }
-    bool can_see_sky(FactionId faction, Coord x, Coord y) const {
-        return vision_map_.visible_in_sky(faction, grid_query(x), grid_query(y));
-    }
+    // Positions are rounded down by a caller that holds them finer, as for is_position_visible_to.
+    bool can_see(FactionId faction, Fixed x, Fixed y) const { return vision_map_.visible(faction, x, y); }
+    bool can_see_sky(FactionId faction, Fixed x, Fixed y) const { return vision_map_.visible_in_sky(faction, x, y); }
     bool vision_active() const { return vision_active_; }
     const SightingLog& last_known(FactionId faction) const { return sightings_[static_cast<size_t>(faction)]; }
     int recon_flights_in_air(FactionId faction) const;
@@ -641,7 +646,7 @@ private:
     uint64_t combat_event_sequence_ = 0; // Monotonic even across match resets.
     std::array<uint64_t, 3> combat_event_viewer_sequences_{};
     std::deque<CombatPresentationEvent> combat_events_;
-    void record_radio_event(RadioEventKind kind, FactionId listener, Coord x, Coord y,
+    void record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y,
                             int count = 1, EntityId subject = INVALID_ENTITY);
     void update_air_threat_reports();
     std::array<uint64_t, 3> radio_event_sequences_{}; // Monotonic across resets.
@@ -703,6 +708,8 @@ private:
     void harvest_at(EntityId entity, Coord x, Coord y);
     void defend_at(EntityId entity, Coord x, Coord y);
     int spawn_unit_at(Coord x, Coord y, UnitType unit_type, FactionId faction_id);
+    // A heading in radians as the movement code holds and turns it; get_unit_heading is its view.
+    Coord heading_of(EntityId entity) const;
     bool trace_route_leg(EntityId entity, Coord from_x, Coord from_y, const MoveTarget& target,
                          std::vector<std::pair<Coord, Coord>>& route) const;
     Terrain terrain_;
@@ -723,8 +730,8 @@ private:
     void refresh_vision();
     void update_sightings(FactionId faction);
     bool is_airborne(EntityId entity) const;
-    bool is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const;
-    bool has_unit_near(FactionId faction, Coord x, Coord y, Fixed radius) const;
+    bool is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const;   // at a unit's own place
+    bool has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const;
     // Sizes both sight grids to the world, and takes their ground heights from the terrain.
     void configure_sight_grids();
     void sample_sight_terrain();
@@ -750,7 +757,7 @@ private:
     bool combat_observers_active_ = false;
     VisionMap vision_map_;
     VisionMap intel_map_;
-    std::array<std::vector<std::array<Coord, 2>>, 3> radar_contacts_;
+    std::array<std::vector<std::array<Fixed, 2>>, 3> radar_contacts_;
     bool vision_active_ = false;
     uint32_t vision_revision_ = 0;
     Fixed world_width_;

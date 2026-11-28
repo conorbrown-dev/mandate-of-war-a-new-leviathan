@@ -19,7 +19,7 @@ TEST(scenario_two_landmasses_separated_by_ocean) {
     const Entity land1 = simulation.create_unit(fx(0.0f), fx(land_y));
     const Entity land2 = simulation.create_unit(fx(landmass_width + ocean_width), fx(land_y));
 
-    if (std::abs(simulation.get_unit_x(land2.id) - simulation.get_unit_x(land1.id) - landmass_width - ocean_width) > 10.0f)
+    if (std::abs(fl(simulation.get_unit_x(land2.id)) - fl(simulation.get_unit_x(land1.id)) - landmass_width - ocean_width) > 10.0f)
         throw std::runtime_error("scenario_two_landmasses_separated_by_ocean");
 }
 

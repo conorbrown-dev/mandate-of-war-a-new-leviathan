@@ -71,7 +71,7 @@ void RequisitionManager::update(ProductionManager& production_manager, Simulatio
                 continue;
             }
             
-            order.tick_ordered = order.tick_ordered ? order.tick_ordered : simulation.get_state().tick_number;
+            order.tick_ordered = order.tick_ordered ? order.tick_ordered : simulation.simulation_tick();
             order.in_progress = true;
             order.tick_estimated_completion = order.tick_ordered + production_manager.get_build_ticks(order.unit_type);
         }

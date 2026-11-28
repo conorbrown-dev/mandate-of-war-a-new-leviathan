@@ -19,8 +19,9 @@ inline constexpr uint32_t kSightingMemoryTicks = 20 * 180;
 inline constexpr Fixed kSightingCheckedMeters = Fixed::from_int(200);
 
 struct Sighting {
-    Coord x = 0.0f;
-    Coord y = 0.0f;
+    // Where it was, to the nearest 1/65536 of the place it was then.
+    Fixed x;
+    Fixed y;
     int unit_type = -1;
     uint32_t tick = 0;
     bool mobile = true;

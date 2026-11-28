@@ -163,7 +163,7 @@ TEST(recon_plane_move_order_replots_its_flight) {
     for (int tick = 0; tick < 1200; ++tick) {
         s.step();
         if (!s.on_recon_flight(plane)) break;
-        closest = std::min(closest, std::hypot(s.get_unit_x(plane) + 2000.0f, s.get_unit_y(plane) - 2500.0f));
+        closest = std::min(closest, std::hypot(fl(s.get_unit_x(plane)) + 2000.0f, fl(s.get_unit_y(plane)) - 2500.0f));
     }
     require(closest < 600.0f, "the plane flies to the new point (closest " + std::to_string(closest) + " m)");
     // On station it circles the new point, then leaves the map when its time is up.
@@ -173,8 +173,8 @@ TEST(recon_plane_move_order_replots_its_flight) {
         s.step();
         const auto entities = s.get_entity_list();
         left = std::find(entities.begin(), entities.end(), plane) == entities.end();
-        if (!left && s.on_recon_flight(plane) && s.get_unit_x(plane) > -2700.0f)
-            farthest_on_station = std::max(farthest_on_station, std::hypot(s.get_unit_x(plane) + 2000.0f, s.get_unit_y(plane) - 2500.0f));
+        if (!left && s.on_recon_flight(plane) && fl(s.get_unit_x(plane)) > -2700.0f)
+            farthest_on_station = std::max(farthest_on_station, std::hypot(fl(s.get_unit_x(plane)) + 2000.0f, fl(s.get_unit_y(plane)) - 2500.0f));
     }
     require(farthest_on_station < 900.0f, "it circles the new point, not the first one (farthest " + std::to_string(farthest_on_station) + " m)");
     require(left, "and leaves the map when its time on station ends");

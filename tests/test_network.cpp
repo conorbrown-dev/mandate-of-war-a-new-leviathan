@@ -12,6 +12,7 @@
 #include <memory>
 #include <thread>
 #include <filesystem>
+#include "fx.hpp"
 
 TEST(input_command_serialization) {
     using namespace rts;
@@ -200,7 +201,7 @@ TEST(network_loopback_batch_drives_identical_local_match_tick) {
     connector.join();
     if (!connected) throw std::runtime_error("Match client failed to connect");
     InputCommand command{1, 2, 0, static_cast<uint8_t>(CommandType::MOVE), -10000, 0, 0};
-    const float initial_x = client_simulation.get_unit_x(command.entity_id);
+    const float initial_x = fl(client_simulation.get_unit_x(command.entity_id));
     if (!client_simulation.command_manager().inject_local_command(command)) throw std::runtime_error("Client could not queue command");
     client_match.update(50); server_match.update(50);
     if (client_simulation.command_log().size() != 1 || server_simulation.command_log().size() != 1 ||
@@ -213,8 +214,8 @@ TEST(network_loopback_batch_drives_identical_local_match_tick) {
         a.health_current != b.health_current || client_match.checksums() != server_match.checksums()) {
         throw std::runtime_error("Networked local matches diverged after the exchanged command");
     }
-    if (std::abs(client_simulation.get_unit_x(command.entity_id) - initial_x) < 0.0001f ||
-        std::abs(server_simulation.get_unit_x(command.entity_id) - initial_x) < 0.0001f) {
+    if (std::abs(fl(client_simulation.get_unit_x(command.entity_id)) - initial_x) < 0.0001f ||
+        std::abs(fl(server_simulation.get_unit_x(command.entity_id)) - initial_x) < 0.0001f) {
         throw std::runtime_error("Networked MOVE command did not alter both authoritative matches");
     }
     client.reset();

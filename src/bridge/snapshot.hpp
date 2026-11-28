@@ -57,6 +57,13 @@ float blend_angle(float from, float to, float t);
 // The pose `t` (0 to 1) of the way from `from` to `to`; `to` itself if the unit jumped.
 Pose blend_pose(const Pose& from, const Pose& to, float t);
 
+// A landing aircraft's pose for drawing: height above ground in metres, then pitch and bank in
+// radians either side of zero. An altitude of -1 means the unit has no approach pose.
+struct ApproachPose {
+    float altitude = -1.0f, pitch = 0.0f, bank = 0.0f;
+};
+ApproachPose approach_of(const Simulation& simulation, EntityId entity);
+
 // Fills `out` (reusing its storage) with every unit that has a faction, ascending by id.
 void capture(Simulation& simulation, WorldSnapshot& out);
 

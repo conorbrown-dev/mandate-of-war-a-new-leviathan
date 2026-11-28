@@ -73,7 +73,8 @@ PackedVector2Array to_vector2s(const rts::bridge::Points& points) {
     PackedVector2Array packed;
     packed.resize(static_cast<int64_t>(points.size()));
     for (size_t index = 0; index < points.size(); ++index) {
-        packed.set(static_cast<int64_t>(index), Vector2(points[index].first, points[index].second));
+        packed.set(static_cast<int64_t>(index),
+                   Vector2(rts::edge::to_float(points[index].first), rts::edge::to_float(points[index].second)));
     }
     return packed;
 }
@@ -384,8 +385,7 @@ protected:
     bool can_see(int64_t faction_id, double x, double y, bool airborne = false) const {
         if (faction_id < 0 || faction_id > 2) return false;
         const auto* simulation = rts::runtime_simulation();
-        return airborne ? simulation->can_see_sky(static_cast<rts::FactionId>(faction_id), x, y)
-                        : simulation->can_see(static_cast<rts::FactionId>(faction_id), x, y);
+        return rts::bridge::can_see(*simulation, static_cast<rts::FactionId>(faction_id), x, y, airborne);
     }
 
     Dictionary get_combat_events(int64_t after_sequence, int64_t faction_id) const {
@@ -424,9 +424,10 @@ protected:
             item["sequence"] = static_cast<int64_t>(event.sequence);
             item["tick"] = event.tick;
             item["kind"] = static_cast<int>(event.kind);
-            item["x"] = event.x; item["y"] = event.y;
+            item["x"] = rts::edge::to_float(event.x); item["y"] = rts::edge::to_float(event.y);
             item["has_reference"] = event.has_reference;
-            item["reference_x"] = event.reference_x; item["reference_y"] = event.reference_y;
+            item["reference_x"] = rts::edge::to_float(event.reference_x);
+            item["reference_y"] = rts::edge::to_float(event.reference_y);
             item["count"] = event.count;
             item["subject"] = event.subject;
             events.append(item);
@@ -460,15 +461,15 @@ protected:
         for (const auto& [id, sighting] : simulation->last_known(faction)) {
             (void)id;
             if (sighting.in_view || !sighting.mobile) continue;
-            last_known.append(sighting.x);
-            last_known.append(sighting.y);
+            last_known.append(rts::edge::to_float(sighting.x));
+            last_known.append(rts::edge::to_float(sighting.y));
             last_known.append(static_cast<float>(tick - sighting.tick) / 20.0f);
             last_known.append(static_cast<float>(sighting.unit_type));
         }
         state["last_known"] = last_known;
         PackedFloat32Array radar;
         for (const auto& contact : simulation->radar_contacts(faction)) {
-            radar.append(contact[0]); radar.append(contact[1]);
+            radar.append(rts::edge::to_float(contact[0])); radar.append(rts::edge::to_float(contact[1]));
         }
         state["radar_contacts"] = radar;
         return state;
@@ -640,8 +641,8 @@ protected:
         const auto* simulation = rts::runtime_simulation();
         const auto faction = static_cast<rts::FactionId>(faction_id);
         state["reason"] = String(simulation->fuel_supply_reason(faction).c_str());
-        state["shipment_load"] = rts::to_coord(rts::kFuelShipmentLoad);
-        state["shipment_material_cost"] = rts::to_coord(rts::kFuelShipmentMaterialCost);
+        state["shipment_load"] = rts::edge::to_float(rts::kFuelShipmentLoad);
+        state["shipment_material_cost"] = rts::edge::to_float(rts::kFuelShipmentMaterialCost);
         state["shipment_duration_ms"] = static_cast<double>(simulation->fuel_shipment(faction)
             ? simulation->fuel_shipment(faction)->total_ticks : rts::kFuelShipmentDurationTicks) * mow::sim::kTickMilliseconds;
         state["ground_fuel_burn"] = simulation->ground_fuel_burn();
@@ -681,7 +682,7 @@ protected:
         state["delivery_y"] = rts::edge::to_float(delivery.selected_y());
         state["elapsed_ms"] = static_cast<double>(delivery.elapsed_ticks()) * mow::sim::kTickMilliseconds;
         state["duration_ms"] = static_cast<double>(delivery.package().delivery_ticks) * mow::sim::kTickMilliseconds;
-        state["material_cost"] = rts::to_coord(delivery.package().material_cost);
+        state["material_cost"] = rts::edge::to_float(delivery.package().material_cost);
         state["unit_type"] = static_cast<int>(delivery.package().unit_type);
         return state;
     }
@@ -857,9 +858,9 @@ public:
             if (faction != rts::FactionId::ELITE_PRECISION && !simulation.is_visible_to(rts::FactionId::ELITE_PRECISION,id)) continue;
             Dictionary unit;
             unit["id"]=id; unit["faction"]=static_cast<int>(faction);
-            unit["x"]=simulation.get_unit_x(id); unit["y"]=simulation.get_unit_y(id);
-            float hp=0,max_hp=0; simulation.get_unit_health(id,hp,max_hp);
-            unit["health"]=hp; unit["max_health"]=max_hp;
+            unit["x"]=rts::edge::to_float(simulation.get_unit_x(id)); unit["y"]=rts::edge::to_float(simulation.get_unit_y(id));
+            rts::Amount hp,max_hp; simulation.get_unit_health(id,hp,max_hp);
+            unit["health"]=rts::edge::to_float(hp); unit["max_health"]=rts::edge::to_float(max_hp);
             unit["base"]=id==skirmish_->base(static_cast<int>(faction));
             if (faction != rts::FactionId::ELITE_PRECISION) {
                 unit["intel_age"] = simulation.intelligence_age_ticks(id);
@@ -867,10 +868,10 @@ public:
             }
             unit["kind"]="ground";
             if(auto* aircraft=simulation.component_manager().get_component<rts::Aircraft>(id)) {
-                unit["kind"]="air"; unit["fuel"]=rts::to_coord(aircraft->fuel); unit["max_fuel"]=rts::to_coord(aircraft->max_fuel);
+                unit["kind"]="air"; unit["fuel"]=rts::edge::to_float(aircraft->fuel); unit["max_fuel"]=rts::edge::to_float(aircraft->max_fuel);
                 unit["safe_return"]=aircraft->safe_return; unit["status"]=static_cast<int>(aircraft->status);
                 const auto cost_shown = [](rts::Amount cost) {
-                    return cost == rts::Amount::max() ? std::numeric_limits<float>::infinity() : rts::to_coord(cost);
+                    return cost == rts::Amount::max() ? std::numeric_limits<float>::infinity() : rts::edge::to_float(cost);
                 };
                 unit["return_energy"] = cost_shown(aircraft->predicted_return_energy);
                 unit["return_material"] = cost_shown(aircraft->predicted_return_material);
@@ -878,7 +879,7 @@ public:
                     ? rts::edge::to_float(*aircraft->predicted_return_time_ms) : std::numeric_limits<float>::infinity();
             }
             if(auto* vessel=simulation.component_manager().get_component<rts::NavalVessel>(id)) {
-                unit["kind"]="sea"; unit["fuel"]=rts::to_coord(vessel->fuel); unit["max_fuel"]=rts::to_coord(vessel->max_fuel);
+                unit["kind"]="sea"; unit["fuel"]=rts::edge::to_float(vessel->fuel); unit["max_fuel"]=rts::edge::to_float(vessel->max_fuel);
                 unit["stranded"]=vessel->is_stranded;
             }
             units.append(unit);
@@ -887,8 +888,7 @@ public:
         Array shots;
         for (const auto& projectile : simulation.combat_manager().projectile_manager().projectiles()) {
             if(!projectile.active || (projectile.faction_id != rts::FactionId::ELITE_PRECISION &&
-                !simulation.is_position_visible_to(rts::FactionId::ELITE_PRECISION, rts::to_coord(projectile.x),
-                                                   rts::to_coord(projectile.y)))) continue;
+                !simulation.is_position_visible_to(rts::FactionId::ELITE_PRECISION, projectile.x, projectile.y))) continue;
             Dictionary shot; shot["faction"]=static_cast<int>(projectile.faction_id);
             shot["x"]=rts::edge::to_float(projectile.x); shot["y"]=rts::edge::to_float(projectile.y); shots.append(shot);
         }
@@ -898,10 +898,10 @@ public:
         const auto funds=production.storages().find(base);
         if(funds!=production.storages().end()) {
             const auto& tactical = funds->second.tactical;
-            state["materials"] = rts::to_coord(tactical.materials.current);
-            state["materials_capacity"] = rts::to_coord(tactical.materials.max);
-            state["fuel"] = rts::to_coord(tactical.fuel.current);
-            state["fuel_capacity"] = rts::to_coord(tactical.fuel.capacity);
+            state["materials"] = rts::edge::to_float(tactical.materials.current);
+            state["materials_capacity"] = rts::edge::to_float(tactical.materials.max);
+            state["fuel"] = rts::edge::to_float(tactical.fuel.current);
+            state["fuel_capacity"] = rts::edge::to_float(tactical.fuel.capacity);
             state["power_generation_mw"] = rts::edge::to_float(tactical.power.generation_mw);
             state["power_demand_mw"] = rts::edge::to_float(tactical.power.demand_mw);
             state["power_reserve_mw"] = rts::edge::to_float(tactical.power.reserve_mw());
@@ -910,7 +910,7 @@ public:
             for (const auto& [id, extractor] : production.extractors()) {
                 const auto node=production.resource_nodes().find(extractor.resource_node_id);
                 if(extractor.storage_id==base && extractor.active && node!=production.resource_nodes().end() && !node->second.depleted)
-                    rates[static_cast<int>(node->second.type)] += rts::to_coord(extractor.extraction_rate) * 20;
+                    rates[static_cast<int>(node->second.type)] += rts::edge::to_float(extractor.extraction_rate) * 20;
             }
             state["material_income"] = rates[0]; state["fuel_income"] = rates[1];
         }
@@ -930,7 +930,7 @@ public:
             resource["id"] = id;
             resource["x"] = rts::edge::to_float(node.x);
             resource["y"] = rts::edge::to_float(node.y);
-            resource["amount"] = rts::to_coord(node.amount);
+            resource["amount"] = rts::edge::to_float(node.amount);
             resource["type"] = static_cast<int>(node.type);
             resource["depleted"] = node.depleted;
             resources.append(resource);
@@ -1024,7 +1024,7 @@ public:
             Dictionary entry;
             entry["type"] = static_cast<int>(type);
             entry["name"] = String(prototype.name.c_str());
-            entry["material"] = rts::to_coord(production.get_unit_metal_cost(faction, type));
+            entry["material"] = rts::edge::to_float(production.get_unit_metal_cost(faction, type));
             entry["build_seconds"] = rts::edge::to_float(prototype.build_time_seconds.to_fixed());
             entry["is_aircraft"] = prototype.is_aircraft;
             // A flight-plan plane is ordered with a map click, not a plain order.
@@ -1111,7 +1111,7 @@ public:
         const auto& heights = rts::runtime_simulation()->terrain().data();
         PackedFloat32Array result;
         result.resize(static_cast<int64_t>(heights.size()));
-        for (size_t index = 0; index < heights.size(); ++index) result.set(static_cast<int64_t>(index), rts::to_coord(heights[index]));
+        for (size_t index = 0; index < heights.size(); ++index) result.set(static_cast<int64_t>(index), rts::edge::to_float(heights[index]));
         return result;
     }
 
@@ -1288,11 +1288,11 @@ public:
         for (const auto& segment : rts::runtime_simulation()->road_network().segments()) {
             if (!segment.completed) continue;
             segments.append(static_cast<float>(segment.id));
-            segments.append(rts::to_coord(segment.start_x));
-            segments.append(rts::to_coord(segment.start_y));
-            segments.append(rts::to_coord(segment.end_x));
-            segments.append(rts::to_coord(segment.end_y));
-            segments.append(rts::to_coord(segment.width));
+            segments.append(rts::edge::to_float(segment.start_x));
+            segments.append(rts::edge::to_float(segment.start_y));
+            segments.append(rts::edge::to_float(segment.end_x));
+            segments.append(rts::edge::to_float(segment.end_y));
+            segments.append(rts::edge::to_float(segment.width));
         }
         return segments;
     }
@@ -1319,8 +1319,8 @@ public:
             entry["name"] = item.display_name.empty() ? String(rts::get_unit_prototypes().at(item.unit_type).name.c_str()) : String(item.display_name.c_str());
             entry["progress"] = build_fraction(item);
             entry["remaining_seconds"] = static_cast<float>(item.total_ticks - item.done_ticks) * 0.05f;
-            entry["reserved_material"] = rts::to_coord(item.total_cost_metal);
-            entry["reserved_fuel"] = rts::to_coord(item.total_cost_fuel);
+            entry["reserved_material"] = rts::edge::to_float(item.total_cost_metal);
+            entry["reserved_fuel"] = rts::edge::to_float(item.total_cost_fuel);
             entry["target_x"] = rts::edge::to_float(item.target_x);
             entry["target_y"] = rts::edge::to_float(item.target_y);
             queue.append(entry);
@@ -1433,8 +1433,8 @@ public:
             entry["owner"] = port.owner;
             entry["claimant"] = port.claimant;
             entry["hold"] = std::clamp(static_cast<double>(port.hold_ticks) / rts::kPortHoldTicks, 0.0, 1.0);
-            entry["hp"] = rts::to_coord(port.hp);
-            entry["max_hp"] = rts::to_coord(rts::kPortMaxHealth);
+            entry["hp"] = rts::edge::to_float(port.hp);
+            entry["max_hp"] = rts::edge::to_float(rts::kPortMaxHealth);
             entry["destroyed"] = port.destroyed;
             ports.append(entry);
         }
@@ -1498,7 +1498,7 @@ public:
             const float x = rts::edge::to_float(installation.x), y = rts::edge::to_float(installation.y);
             bool seen = false;
             for (const float along : {0.0f, -half_length, half_length}) {
-                seen = seen || simulation.can_see(player, x, y + along);
+                seen = seen || rts::bridge::can_see(simulation, player, x, y + along, false);
             }
             if (!seen) continue;
             result.append(x);
@@ -1576,11 +1576,10 @@ public:
         poses.resize(entity_ids.size() * 3);
         const auto& simulation = *rts::runtime_simulation();
         for (int index = 0; index < entity_ids.size(); ++index) {
-            float altitude = -1.0f, pitch = 0.0f, bank = 0.0f;
-            simulation.get_aircraft_approach_pose(static_cast<rts::EntityId>(entity_ids[index]), altitude, pitch, bank);
-            poses.set(index*3, altitude);
-            poses.set(index*3+1, pitch);
-            poses.set(index*3+2, bank);
+            const auto pose = rts::bridge::approach_of(simulation, static_cast<rts::EntityId>(entity_ids[index]));
+            poses.set(index*3, pose.altitude);
+            poses.set(index*3+1, pose.pitch);
+            poses.set(index*3+2, pose.bank);
         }
         return poses;
     }
@@ -1643,8 +1642,8 @@ public:
             entity["faction_id"] = static_cast<int>(faction_id);
             const auto* data = simulation.component_manager().get_component<rts::UnitData>(entity_id);
             entity["unit_type"] = data ? data->unit_type : -1;
-            entity["x"] = simulation.get_unit_x(entity_id);
-            entity["y"] = simulation.get_unit_y(entity_id);
+            entity["x"] = rts::edge::to_float(simulation.get_unit_x(entity_id));
+            entity["y"] = rts::edge::to_float(simulation.get_unit_y(entity_id));
             entities.append(entity);
         }
         return entities;
@@ -1750,11 +1749,11 @@ public:
     }
 
     double get_unit_x(int64_t entity_id) const {
-        return rts::runtime_simulation()->get_unit_x(static_cast<rts::EntityId>(entity_id));
+        return rts::edge::to_float(rts::runtime_simulation()->get_unit_x(static_cast<rts::EntityId>(entity_id)));
     }
 
     double get_unit_y(int64_t entity_id) const {
-        return rts::runtime_simulation()->get_unit_y(static_cast<rts::EntityId>(entity_id));
+        return rts::edge::to_float(rts::runtime_simulation()->get_unit_y(static_cast<rts::EntityId>(entity_id)));
     }
 
     PackedFloat32Array get_unit_position(int64_t entity_id) const {
@@ -1772,8 +1771,8 @@ public:
         const auto* simulation = rts::runtime_simulation();
         for (int64_t index = 0; index < entity_ids.size(); ++index) {
             const auto entity = static_cast<rts::EntityId>(entity_ids[index]);
-            positions.set(index * 2, simulation->get_unit_x(entity));
-            positions.set(index * 2 + 1, simulation->get_unit_y(entity));
+            positions.set(index * 2, rts::edge::to_float(simulation->get_unit_x(entity)));
+            positions.set(index * 2 + 1, rts::edge::to_float(simulation->get_unit_y(entity)));
         }
         return positions;
     }
@@ -1784,7 +1783,7 @@ public:
         headings.resize(entity_ids.size());
         const auto* simulation = rts::runtime_simulation();
         for (int64_t index = 0; index < entity_ids.size(); ++index) {
-            headings.set(index, simulation->get_unit_heading(static_cast<rts::EntityId>(entity_ids[index])));
+            headings.set(index, rts::edge::radians(simulation->get_unit_heading(static_cast<rts::EntityId>(entity_ids[index]))));
         }
         return headings;
     }
@@ -1807,15 +1806,16 @@ public:
 
     PackedFloat32Array get_unit_steering_state(int64_t entity_id) const {
         PackedFloat32Array state;
-        rts::Coord heading{}, desired_heading{}, speed{};
+        mow::sim::Angle heading, desired_heading;
+        rts::Fixed speed;
         if (!rts::runtime_simulation()->get_unit_steering_state(
                 static_cast<rts::EntityId>(entity_id), heading, desired_heading, speed)) {
             return state;
         }
         state.resize(3);
-        state.set(0, heading);
-        state.set(1, desired_heading);
-        state.set(2, speed);
+        state.set(0, rts::edge::radians(heading));
+        state.set(1, rts::edge::radians(desired_heading));
+        state.set(2, rts::edge::to_float(speed));
         return state;
     }
 
@@ -1855,15 +1855,16 @@ public:
 
     PackedFloat32Array get_unit_off_road_state(int64_t entity_id) const {
         PackedFloat32Array state;
-        rts::Coord wear{}, distance{}, speed_multiplier{};
+        rts::Amount wear;
+        rts::Fixed distance, speed_multiplier;
         if (!rts::runtime_simulation()->get_unit_off_road_state(
                 static_cast<rts::EntityId>(entity_id), wear, distance, speed_multiplier)) {
             return state;
         }
         state.resize(3);
-        state.set(0, wear);
-        state.set(1, distance);
-        state.set(2, speed_multiplier);
+        state.set(0, rts::edge::to_float(wear));
+        state.set(1, rts::edge::to_float(distance));
+        state.set(2, rts::edge::to_float(speed_multiplier));
         return state;
     }
 
@@ -1980,10 +1981,10 @@ public:
             .tactical_resources(static_cast<rts::EntityId>(storage_id));
         if (!resources) return Array();
         Array info;
-        info.append(rts::to_coord(resources->materials.current));
-        info.append(rts::to_coord(resources->materials.max));
-        info.append(rts::to_coord(resources->fuel.current));
-        info.append(rts::to_coord(resources->fuel.capacity));
+        info.append(rts::edge::to_float(resources->materials.current));
+        info.append(rts::edge::to_float(resources->materials.max));
+        info.append(rts::edge::to_float(resources->fuel.current));
+        info.append(rts::edge::to_float(resources->fuel.capacity));
         info.append(rts::edge::to_float(resources->power.generation_mw));
         info.append(rts::edge::to_float(resources->power.demand_mw));
         info.append(rts::edge::to_float(resources->power.reserve_mw()));
@@ -1992,13 +1993,13 @@ public:
 
 
     Array get_unit_health(int64_t entity_id) const {
-        rts::Coord current{}, max{};
+        rts::Amount current, max;
         if (!rts::runtime_simulation()->get_unit_health(static_cast<rts::EntityId>(entity_id), current, max)) {
             return Array();
         }
         Array info;
-        info.append(current);
-        info.append(max);
+        info.append(rts::edge::to_float(current));
+        info.append(rts::edge::to_float(max));
         return info;
     }
 

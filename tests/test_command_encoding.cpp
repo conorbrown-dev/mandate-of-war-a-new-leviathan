@@ -164,9 +164,13 @@ TEST(a_command_is_read_back_as_its_steps_over_the_scale) {
         const InputCommand command = orderer.simulation.command_manager().get_local_commands().at(0);
         check(command.target_x == row.steps_x && command.target_y == row.steps_y, "its steps");
         orderer.simulation.step();
-        const auto waypoints = orderer.simulation.get_unit_waypoints(orderer.tank);
         const float x = static_cast<float>(row.steps_x) / static_cast<float>(row.scale);
         const float y = static_cast<float>(row.steps_y) / static_cast<float>(row.scale);
-        check(waypoints.size() == 1 && waypoints[0].first == x && waypoints[0].second == y, "where the unit is sent");
+        // The order as movement holds it, to the last bit, and as it is shown.
+        const auto& targets = orderer.simulation.order_state().move_targets;
+        check(targets.size() == 1 && targets.at(orderer.tank).arrival.x == x && targets.at(orderer.tank).arrival.y == y,
+              "where the unit is sent");
+        const auto waypoints = orderer.simulation.get_unit_waypoints(orderer.tank);
+        check(waypoints.size() == 1 && waypoints[0].first == to_fixed(x) && waypoints[0].second == to_fixed(y), "as shown");
     }
 }

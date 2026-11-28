@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "network/portable_snapshot.hpp"
+#include "edge/state_floats.hpp"
 #include "simulation/simulation.hpp"
 
 namespace rts {
@@ -19,20 +20,21 @@ ReplayRecorder::~ReplayRecorder() {
 void ReplayRecorder::write_portable_snapshot() {
     if (!writer_.is_open()) return;
     auto state = simulation_.get_state();
+    const edge::StateFloats floats(state);
     if (state.entity_ids.empty()) return;
 
     std::vector<uint8_t> buffer(4000032);
     size_t encoded_size = 0;
     const SnapshotError error = encode_portable_snapshot(
         state.entity_ids.data(),
-        state.positions_x.data(),
-        state.positions_y.data(),
+        floats.positions_x.data(),
+        floats.positions_y.data(),
         nullptr,
-        state.velocities_x.data(),
-        state.velocities_y.data(),
+        floats.velocities_x.data(),
+        floats.velocities_y.data(),
         nullptr,
-        state.health_current.data(),
-        state.health_max.data(),
+        floats.health_current.data(),
+        floats.health_max.data(),
         state.is_dead.data(),
         static_cast<uint32_t>(state.entity_ids.size()),
         simulation_.simulation_tick(),

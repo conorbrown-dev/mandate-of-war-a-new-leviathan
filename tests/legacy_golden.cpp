@@ -70,9 +70,9 @@ uint64_t state_fingerprint(Simulation& simulation) {
     f.add(state.tick_number);
     for (size_t i = 0; i < state.entity_ids.size(); ++i) {
         f.add(state.entity_ids[i]);
-        f.real(state.positions_x[i]); f.real(state.positions_y[i]);
-        f.real(state.velocities_x[i]); f.real(state.velocities_y[i]);
-        f.real(state.health_current[i]); f.real(state.health_max[i]);
+        f.real(to_coord(state.positions_x[i])); f.real(to_coord(state.positions_y[i]));
+        f.real(to_coord(state.velocities_x[i])); f.real(to_coord(state.velocities_y[i]));
+        f.real(to_coord(state.health_current[i])); f.real(to_coord(state.health_max[i]));
         f.add(state.is_dead[i]);
     }
     return f.h;
@@ -134,7 +134,7 @@ Record scenario_scripted_assault() {
     simulation.enable_ai(false);
     std::vector<EntityId> army;
     for (auto id : simulation.get_entity_list()) if (is_ground_combat_unit(simulation, id, match.base(0))) army.push_back(id);
-    const float tx = simulation.get_unit_x(match.base(1)), ty = simulation.get_unit_y(match.base(1));
+    const float tx = fl(simulation.get_unit_x(match.base(1))), ty = fl(simulation.get_unit_y(match.base(1)));
     Collector c;
     size_t seen = 0;
     for (uint32_t t = 1; t <= 1500 && match.result() == -1; ++t) {

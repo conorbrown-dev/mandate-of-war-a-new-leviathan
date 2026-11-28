@@ -43,6 +43,32 @@ std::string metrics_text(const MovementMetrics& metrics) {
         " reversals=" + std::to_string(metrics.reverse_transitions);
 }
 
+// The route, a landing pose and a vehicle's wear as the floats these tests reason in.
+bool float_route(const Simulation& simulation, EntityId unit, std::vector<std::pair<float, float>>& out) {
+    std::vector<std::pair<Fixed, Fixed>> places;
+    const bool moving = simulation.get_unit_route(unit, places);
+    out = fl(places);
+    return moving;
+}
+bool float_pose(const Simulation& simulation, EntityId unit, float& altitude, float& pitch, float& bank) {
+    Fixed height;
+    mow::sim::Angle nose, wing;
+    if (!simulation.get_aircraft_approach_pose(unit, height, nose, wing)) return false;
+    altitude = fl(height);
+    pitch = fl(nose);
+    bank = fl(wing);
+    return true;
+}
+bool float_wear(const Simulation& simulation, EntityId unit, float& wear, float& distance, float& speed) {
+    Amount worn;
+    Fixed driven, multiplier;
+    if (!simulation.get_unit_off_road_state(unit, worn, driven, multiplier)) return false;
+    wear = fl(worn);
+    distance = fl(driven);
+    speed = fl(multiplier);
+    return true;
+}
+
 MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float target_x,
                                     float target_y, int maximum_ticks, int retask_tick = -1,
                                     float retask_x = 0.0f, float retask_y = 0.0f,
@@ -50,8 +76,8 @@ MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float t
     MovementMetrics metrics;
     float active_target_x = target_x;
     float active_target_y = target_y;
-    float previous_x = simulation.get_unit_x(id);
-    float previous_y = simulation.get_unit_y(id);
+    float previous_x = fl(simulation.get_unit_x(id));
+    float previous_y = fl(simulation.get_unit_y(id));
     float previous_speed = 0.0f;
     bool had_signed_speed = false;
     if (simulation.issue_move_commands({id}, faction,
@@ -68,8 +94,8 @@ MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float t
             }
         }
         simulation.step();
-        const float x = simulation.get_unit_x(id);
-        const float y = simulation.get_unit_y(id);
+        const float x = fl(simulation.get_unit_x(id));
+        const float y = fl(simulation.get_unit_y(id));
         const float dx = active_target_x - x;
         const float dy = active_target_y - y;
         const float distance = std::hypot(dx, dy);
@@ -123,7 +149,7 @@ TEST(commands_reject_identity_type_tick_and_duplicates) {
     check(s.command_manager().local_command_count() == 0, "rejections do not mutate queue");
     check(s.submit_commands({c}) == 1, "next-tick owner command accepted");
     s.step();
-    check(s.get_unit_x(id) < 0, "signed target moves unit west");
+    check(fl(s.get_unit_x(id)) < 0, "signed target moves unit west");
 }
 TEST(commands_reject_invalid_positions_and_capacity) {
     Simulation s; s.start(); auto id = s.create_unit(fx(0), fx(0)).id;
@@ -145,17 +171,17 @@ TEST(commands_revalidate_at_execution_and_clear_on_reset) {
     check(s.submit_commands({move(id)}) == 1, "queue valid command");
     s.set_unit_faction(id, FactionId::MASS_WARFARE);
     s.step();
-    check(s.get_unit_x(id) == 0, "ownership changes invalidate queued command");
+    check(fl(s.get_unit_x(id)) == 0, "ownership changes invalidate queued command");
     auto injected = move(id, 99); injected.player_id = 1;
     s.command_manager().inject_local_command(injected);
     s.step();
-    check(s.get_unit_x(id) == 0, "raw injection cannot bypass execution tick check");
+    check(fl(s.get_unit_x(id)) == 0, "raw injection cannot bypass execution tick check");
     injected.tick_id = s.simulation_tick() + 1;
     s.command_manager().inject_local_command(injected);
     s.reset();
     auto replacement = s.create_unit(fx(0), fx(0)).id;
     s.step();
-    check(s.command_manager().local_command_count() == 0 && s.get_unit_x(replacement) == 0, "rematch discards old commands before ID reuse");
+    check(s.command_manager().local_command_count() == 0 && fl(s.get_unit_x(replacement)) == 0, "rematch discards old commands before ID reuse");
 }
 TEST(commands_formation_and_stop_behavior) {
     Simulation s; s.start();
@@ -164,15 +190,15 @@ TEST(commands_formation_and_stop_behavior) {
     auto a = s.create_unit(fx(0), fx(0)).id, b = s.create_unit(fx(0), fx(2)).id;
     check(s.issue_move_commands({a,b}, FactionId::ELITE_PRECISION, fx(10), fx(0), fx(4)) == 2, "formation accepted");
     for (int i = 0; i < 30; ++i) s.step();
-    if (!(std::abs(s.get_unit_x(a) - 8) <= movement::kArrivalRadiusMeters &&
-          std::abs(s.get_unit_x(b) - 12) <= movement::kArrivalRadiusMeters))
-        throw std::runtime_error("formation positions: " + std::to_string(s.get_unit_x(a)) + ", " + std::to_string(s.get_unit_x(b)));
+    if (!(std::abs(fl(s.get_unit_x(a)) - 8) <= movement::kArrivalRadiusMeters &&
+          std::abs(fl(s.get_unit_x(b)) - 12) <= movement::kArrivalRadiusMeters))
+        throw std::runtime_error("formation positions: " + std::to_string(fl(s.get_unit_x(a))) + ", " + std::to_string(fl(s.get_unit_x(b))));
     check(s.issue_move_commands({a}, FactionId::ELITE_PRECISION, fx(40), fx(0), fx(3)) == 1, "second order accepted");
     s.step();
     check(s.issue_stop_commands({a}, FactionId::ELITE_PRECISION) == 1, "stop accepted");
-    s.step(); const float x = s.get_unit_x(a);
+    s.step(); const float x = fl(s.get_unit_x(a));
     frame_ms(s, 200);
-    check(s.get_unit_x(a) == x, "stop cancels persistent movement");
+    check(fl(s.get_unit_x(a)) == x, "stop cancels persistent movement");
 }
 TEST(commands_queued_waypoints_visit_in_order) {
     Simulation s; s.start();
@@ -186,14 +212,14 @@ TEST(commands_queued_waypoints_visit_in_order) {
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(stops[2].first), fx(stops[2].second), fx(3), true) == 1,
           "third waypoint queued");
     s.step();
-    const auto waypoints = s.get_unit_waypoints(id);
+    const auto waypoints = fl(s.get_unit_waypoints(id));
     check(waypoints.size() == 3, "unit holds three waypoints");
     for (std::size_t index = 0; index < 3; ++index)
         check(std::abs(waypoints[index].first - stops[index].first) < 0.01f &&
               std::abs(waypoints[index].second - stops[index].second) < 0.01f, "waypoints kept in issue order");
     check(s.queued_waypoint_count(id) == 2, "two waypoints wait behind the current one");
     std::vector<std::pair<float, float>> route;
-    check(s.get_unit_route(id, route) && route.size() >= 4, "route covers every queued leg");
+    check(float_route(s, id, route) && route.size() >= 4, "route covers every queued leg");
     check(std::abs(route.back().first - stops[2].first) < 0.01f &&
           std::abs(route.back().second - stops[2].second) < 0.01f, "route ends at the last waypoint");
 
@@ -201,8 +227,8 @@ TEST(commands_queued_waypoints_visit_in_order) {
     for (int tick = 0; tick < 600 && s.has_move_target(id); ++tick) {
         s.step();
         for (int index = 0; index < 3; ++index) {
-            const float dx = s.get_unit_x(id) - stops[index].first;
-            const float dy = s.get_unit_y(id) - stops[index].second;
+            const float dx = fl(s.get_unit_x(id)) - stops[index].first;
+            const float dy = fl(s.get_unit_y(id)) - stops[index].second;
             if (visited[index] < 0 && std::sqrt(dx * dx + dy * dy) <= movement::kArrivalRadiusMeters + 0.05f)
                 visited[index] = tick;
         }
@@ -211,7 +237,7 @@ TEST(commands_queued_waypoints_visit_in_order) {
     if (!(visited[0] >= 0 && visited[0] < visited[1] && visited[1] < visited[2]))
         throw std::runtime_error("waypoint visit ticks out of order: " + std::to_string(visited[0]) + ", " +
                                  std::to_string(visited[1]) + ", " + std::to_string(visited[2]));
-    check(s.get_unit_waypoints(id).empty(), "an idle unit has no waypoints");
+    check(fl(s.get_unit_waypoints(id)).empty(), "an idle unit has no waypoints");
 }
 TEST(commands_plain_move_replaces_queue_and_stop_clears_it) {
     Simulation s; s.start();
@@ -223,27 +249,27 @@ TEST(commands_plain_move_replaces_queue_and_stop_clears_it) {
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(30), fx(30), fx(3), true) == 1 &&
           s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(0), fx(30), fx(3), true) == 1, "two more waypoints queued");
     s.step();
-    check(s.get_unit_waypoints(id).size() == 3, "three waypoints held");
+    check(fl(s.get_unit_waypoints(id)).size() == 3, "three waypoints held");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(-20), fx(0), fx(3)) == 1, "plain move accepted");
     s.step();
-    const auto replaced = s.get_unit_waypoints(id);
+    const auto replaced = fl(s.get_unit_waypoints(id));
     check(replaced.size() == 1 && std::abs(replaced[0].first + 20) < 0.01f, "plain move replaces the whole queue");
     check(s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(-20), fx(20), fx(3), true) == 1 &&
           s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(20), fx(20), fx(3), true) == 1, "queue rebuilt");
     s.step();
-    check(s.get_unit_waypoints(id).size() == 3, "three waypoints before stop");
+    check(fl(s.get_unit_waypoints(id)).size() == 3, "three waypoints before stop");
     check(s.issue_stop_commands({id}, FactionId::ELITE_PRECISION) == 1, "stop accepted");
     s.step();
-    check(!s.has_move_target(id) && s.queued_waypoint_count(id) == 0 && s.get_unit_waypoints(id).empty(),
+    check(!s.has_move_target(id) && s.queued_waypoint_count(id) == 0 && fl(s.get_unit_waypoints(id)).empty(),
           "stop clears the current order and every queued waypoint");
-    const float x = s.get_unit_x(id), y = s.get_unit_y(id);
+    const float x = fl(s.get_unit_x(id)), y = fl(s.get_unit_y(id));
     for (int tick = 0; tick < 100; ++tick) s.step();
-    check(s.get_unit_x(id) == x && s.get_unit_y(id) == y, "a stopped unit does not resume a cleared waypoint");
+    check(fl(s.get_unit_x(id)) == x && fl(s.get_unit_y(id)) == y, "a stopped unit does not resume a cleared waypoint");
     for (int index = 0; index < static_cast<int>(Simulation::MAX_MOVE_WAYPOINTS) + 4; ++index) {
         s.issue_move_commands({id}, FactionId::ELITE_PRECISION, fx(static_cast<float>(index % 2 ? 20 : -20)),
                               fx(static_cast<float>(index % 3)), fx(3), true);
     }
-    check(s.get_unit_waypoints(id).size() <= Simulation::MAX_MOVE_WAYPOINTS, "queue length is capped");
+    check(fl(s.get_unit_waypoints(id)).size() <= Simulation::MAX_MOVE_WAYPOINTS, "queue length is capped");
 }
 TEST(commands_typed_units_remain_idle_until_ordered) {
     Simulation s; s.start();
@@ -251,13 +277,13 @@ TEST(commands_typed_units_remain_idle_until_ordered) {
                                            FactionId::ELITE_PRECISION);
     check(id >= 0, "typed unit spawns");
     frame_ms(s, 500);
-    check(s.get_unit_x(id) == 17 && s.get_unit_y(id) == -9,
+    check(fl(s.get_unit_x(id)) == 17 && fl(s.get_unit_y(id)) == -9,
           "newly spawned typed units do not drift without an order");
     check(s.issue_move_commands({static_cast<EntityId>(id)}, FactionId::ELITE_PRECISION,
                                 fx(27), fx(-9), fx(3)) == 1,
           "typed unit accepts move order");
     frame_ms(s, 500);
-    check(s.get_unit_x(id) > 17,
+    check(fl(s.get_unit_x(id)) > 17,
           "typed unit moves after a valid order");
 }
 
@@ -285,7 +311,7 @@ TEST(commands_wheeled_units_reverse_before_center_axis_spinning) {
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(steering && steering->current_speed < 0.0f && std::abs(steering->heading) < 0.01f,
           "wheeled unit chooses reverse travel instead of spinning in place toward a rear destination");
-    check(s.get_unit_y(id) < 0.0f,
+    check(fl(s.get_unit_y(id)) < 0.0f,
           "wheeled unit begins a reverse maneuver toward its rear destination");
 }
 
@@ -446,17 +472,17 @@ TEST(commands_ground_vehicles_brake_inside_arrival_radius_without_snapping) {
           "ground tank accepts a valid move order");
     s.step(); // Commands enter the deterministic queue for the next tick.
     s.step();
-    const float first_step = std::hypot(s.get_unit_x(id), s.get_unit_y(id));
+    const float first_step = std::hypot(fl(s.get_unit_x(id)), fl(s.get_unit_y(id)));
     check(first_step > 0.0f && first_step < 8.0f,
           "vehicle begins kinematic travel instead of snapping to its destination");
     for (int tick = 0; tick < 240; ++tick) s.step();
-    const float settled_x = s.get_unit_x(id);
+    const float settled_x = fl(s.get_unit_x(id));
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(std::abs(8.0f - settled_x) <= movement::kArrivalRadiusMeters && steering &&
               std::abs(steering->current_speed) < 0.0001f,
           "vehicle settles inside the documented arrival radius at zero speed");
     frame_ms(s, 250);
-    check(std::abs(s.get_unit_x(id) - settled_x) < 0.0001f,
+    check(std::abs(fl(s.get_unit_x(id)) - settled_x) < 0.0001f,
           "settled vehicle does not endlessly jitter after arrival");
 }
 
@@ -472,7 +498,7 @@ TEST(commands_wheeled_tank_turns_while_advancing_not_by_pivoting) {
     s.step(); // Begin the turn arc.
     const auto* steering = s.component_manager().get_component<GroundSteering>(static_cast<EntityId>(id));
     check(steering && !steering->can_pivot_turn && std::abs(steering->heading) > 0.0001f &&
-              std::hypot(s.get_unit_x(id), s.get_unit_y(id)) > 0.0001f,
+              std::hypot(fl(s.get_unit_x(id)), fl(s.get_unit_y(id))) > 0.0001f,
           "wheeled tank changes heading only while advancing through its turn arc");
 }
 
@@ -608,8 +634,8 @@ TEST(off_road_travel_accumulates_wear_and_roads_reduce_it) {
     float off_wear = 0.0f;
     float off_distance = 0.0f;
     float off_speed = 0.0f;
-    check(s.get_unit_off_road_state(road_tank, road_wear, road_distance, road_speed) &&
-          s.get_unit_off_road_state(off_road_tank, off_wear, off_distance, off_speed),
+    check(float_wear(s, road_tank, road_wear, road_distance, road_speed) &&
+          float_wear(s, off_road_tank, off_wear, off_distance, off_speed),
           "ground vehicles expose operational wear telemetry");
     check(off_distance > 10.0f && off_wear > road_wear * 2.0f && off_speed < road_speed,
           "long off-road movement accumulates more wear and a larger speed penalty than road travel");
@@ -661,7 +687,7 @@ TEST(commands_stop_simulation_freezes_ticks) {
     Simulation s; s.start(); auto own = s.create_unit(fx(0),fx(0)).id;
     s.issue_move_commands({own}, FactionId::ELITE_PRECISION, fx(20), fx(0), fx(3));
     s.stop(); frame_ms(s, 250);
-    check(s.simulation_tick() == 0 && s.get_unit_x(own) == 0, "stopped simulation cannot consume commands or advance ticks");
+    check(s.simulation_tick() == 0 && fl(s.get_unit_x(own)) == 0, "stopped simulation cannot consume commands or advance ticks");
 }
 TEST(commands_owned_factory_build_and_destruction) {
     Simulation s; s.start();
@@ -726,10 +752,10 @@ TEST(commands_runway_aircraft_ferries_in_airborne_from_outside_theater) {
     const auto* state = s.component_manager().get_component<Aircraft>(fighter);
     check(state && state->status == Aircraft::Status::AIRBORNE,
           "off-map fighter begins tactical ingress airborne");
-    const float entry_x = s.get_unit_x(fighter);
+    const float entry_x = fl(s.get_unit_x(fighter));
     check(entry_x < -20000.0f, "fighter is initially observed beyond the west map edge");
     for (int tick = 0; tick < 20; ++tick) s.step();
-    check(s.get_unit_x(fighter) >= -20000.0f && s.get_unit_x(fighter) > entry_x,
+    check(fl(s.get_unit_x(fighter)) >= -20000.0f && fl(s.get_unit_x(fighter)) > entry_x,
           "airborne fighter crosses the theater boundary under simulation movement");
 }
 TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
@@ -757,12 +783,12 @@ TEST(commands_ferried_aircraft_lands_on_its_airfield_and_never_hovers) {
         if (fighter == INVALID_ENTITY) continue;
         const auto* state = s.component_manager().get_component<Aircraft>(fighter);
         if (!state) break;
-        closest = std::min(closest, std::hypot(s.get_unit_x(fighter) - (airfield_x + kAirfieldRunwayOffsetX), s.get_unit_y(fighter) - airfield_y));
+        closest = std::min(closest, std::hypot(fl(s.get_unit_x(fighter)) - (airfield_x + kAirfieldRunwayOffsetX), fl(s.get_unit_y(fighter)) - airfield_y));
         landed = state->status == Aircraft::Status::ON_GROUND;
     }
     check(landed, "ferried fighter touches down instead of hovering");
-    check(std::abs(s.get_unit_x(fighter) - (airfield_x + 43.0f)) < 1.0f &&
-          std::abs(s.get_unit_y(fighter) - (airfield_y - 94.0f)) < 1.0f,
+    check(std::abs(fl(s.get_unit_x(fighter)) - (airfield_x + 43.0f)) < 1.0f &&
+          std::abs(fl(s.get_unit_y(fighter)) - (airfield_y - 94.0f)) < 1.0f,
           "ferried fighter taxis to its own airfield apron");
     check(closest < 1.0f, "fighter rolls to rest on the main runway centre");
 }
@@ -793,12 +819,12 @@ TEST(commands_ordered_aircraft_orbits_its_destination_and_never_stops) {
     check(fighter != INVALID_ENTITY, "orbit test has a landed fighter");
     const float target_x = ax + 3000.0f, target_y = ay;
     s.move_unit(fighter, fx(target_x), fx(target_y));
-    float px = s.get_unit_x(fighter), py = s.get_unit_y(fighter);
+    float px = fl(s.get_unit_x(fighter)), py = fl(s.get_unit_y(fighter));
     bool ever_stopped = false;
     float farthest = 0.0f;
     for (int tick = 0; tick < 20 * 120; ++tick) {
         s.step();
-        const float x = s.get_unit_x(fighter), y = s.get_unit_y(fighter);
+        const float x = fl(s.get_unit_x(fighter)), y = fl(s.get_unit_y(fighter));
         if (tick > 20 && std::hypot(x - px, y - py) < 0.5f) ever_stopped = true;
         if (tick > 20 * 30) farthest = std::max(farthest, std::hypot(x - target_x, y - target_y));
         px = x; py = y;
@@ -825,7 +851,7 @@ TEST(commands_aircraft_returns_to_airfield_before_fuel_runs_out) {
         state = s.component_manager().get_component<Aircraft>(fighter);
         if (!state) { crashed = true; break; }
         if (state->status == Aircraft::Status::AIRBORNE) took_off = true;
-        farthest = std::max(farthest, std::hypot(s.get_unit_x(fighter) - ax, s.get_unit_y(fighter) - ay));
+        farthest = std::max(farthest, std::hypot(fl(s.get_unit_x(fighter)) - ax, fl(s.get_unit_y(fighter)) - ay));
         landed = took_off && state->status == Aircraft::Status::ON_GROUND;
     }
     check(!crashed, "aircraft is not lost to fuel exhaustion");
@@ -852,10 +878,10 @@ TEST(commands_commanders_are_mobile_and_vision_is_positional) {
     Simulation s; s.start();
     auto base=s.create_faction_base(FactionId::ELITE_PRECISION,fx(-100),fx(0));
     check(s.issue_commands({base},FactionId::ELITE_PRECISION,CommandType::MOVE,fx(-90),fx(0))==1,"commander can receive movement");
-    check(s.is_position_visible_to(FactionId::ELITE_PRECISION,-95,0),"living commander reveals nearby position");
-    check(!s.is_position_visible_to(FactionId::ELITE_PRECISION,100,0),"distant projectile/contact position remains hidden");
+    check(s.is_position_visible_to(FactionId::ELITE_PRECISION,fx(-95),fx(0)),"living commander reveals nearby position");
+    check(!s.is_position_visible_to(FactionId::ELITE_PRECISION,fx(100),fx(0)),"distant projectile/contact position remains hidden");
     s.destroy_unit(base);
-    check(!s.is_position_visible_to(FactionId::ELITE_PRECISION,-95,0),"dead observer provides no position vision");
+    check(!s.is_position_visible_to(FactionId::ELITE_PRECISION,fx(-95),fx(0)),"dead observer provides no position vision");
 }
 TEST(ai_prioritizes_observed_base_threat_over_nearer_enemy) {
     Simulation s; s.start();
@@ -889,7 +915,7 @@ TEST(harvest_command_creates_extractor_and_harvester_component) {
     
     auto* harvester = s.component_manager().get_component<Harvester>(unit_id);
     check(harvester != nullptr, "unit has Harvester component once it reaches the site");
-    check(std::hypot(s.get_unit_x(unit_id) - 50.0f, s.get_unit_y(unit_id) - 50.0f) <= rts::to_coord(kSiteCaptureRadius), "and it is at the site");
+    check(std::hypot(fl(s.get_unit_x(unit_id)) - 50.0f, fl(s.get_unit_y(unit_id)) - 50.0f) <= rts::to_coord(kSiteCaptureRadius), "and it is at the site");
     
     auto* position = s.component_manager().get_component<Position>(unit_id);
     check(position != nullptr, "unit has Position component");
@@ -948,8 +974,8 @@ TEST(defend_command_moves_and_stops_unit) {
     check(s.issue_defend_commands({unit_id}, FactionId::ELITE_PRECISION, fx(30.0f), fx(40.0f)) == 1, "defend command accepted");
     s.step();
     
-    float x = s.get_unit_x(unit_id);
-    float y = s.get_unit_y(unit_id);
+    float x = fl(s.get_unit_x(unit_id));
+    float y = fl(s.get_unit_y(unit_id));
     check(x > 0 && x < 31 && y > 0 && y < 41, "unit moves toward defend position and stops");
 }
 TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
@@ -971,9 +997,9 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     Simulation s;
     const auto tank = build(s);
     std::vector<std::pair<float, float>> route;
-    check(s.get_unit_route(tank, route), "a moving unit reports a route");
+    check(float_route(s, tank, route), "a moving unit reports a route");
     check(route.size() >= 3, "a route blocked by a wall has at least one turn");
-    check(std::hypot(route.front().first - s.get_unit_x(tank), route.front().second - s.get_unit_y(tank)) < 0.001f,
+    check(std::hypot(route.front().first - fl(s.get_unit_x(tank)), route.front().second - fl(s.get_unit_y(tank))) < 0.001f,
           "the route starts at the unit");
     check(std::hypot(route.back().first - 40.0f, route.back().second) < movement::kArrivalRadiusMeters,
           "the route ends at the ordered destination");
@@ -1012,13 +1038,13 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     bool rerouted_from_unit = false;
     for (int tick = 0; tick < 1200 && s.has_move_target(tank); ++tick) {
         s.step();
-        const float x = s.get_unit_x(tank);
-        const float y = s.get_unit_y(tank);
+        const float x = fl(s.get_unit_x(tank));
+        const float y = fl(s.get_unit_y(tank));
         for (std::size_t index = 0; index < corners.size(); ++index) {
             closest[index] = std::min(closest[index], std::hypot(x - corners[index].first, y - corners[index].second));
         }
         deviation = std::max(deviation, distance_to_drawn(x, y));
-        if (tick == 40 && s.get_unit_route(tank, route)) {
+        if (tick == 40 && float_route(s, tank, route)) {
             rerouted_from_unit = std::hypot(route.front().first - x, route.front().second - y) < 0.001f &&
                 std::hypot(route.back().first - 40.0f, route.back().second) < movement::kArrivalRadiusMeters;
         }
@@ -1037,7 +1063,7 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     const float turn_radius = steering ? steering->minimum_turn_radius : 0.0f;
     check(steering != nullptr && deviation < 2.0f * to_coord(s.pathfinding().cell_extent()) + turn_radius,
           "the vehicle stays within two navigation cells plus its turning radius of the route it was shown");
-    check(!s.get_unit_route(tank, route) && route.empty(), "an arrived unit reports no route");
+    check(!float_route(s, tank, route) && route.empty(), "an arrived unit reports no route");
 
     // Querying routes must not change the match: a twin match with no queries
     // ends in exactly the same place.
@@ -1046,12 +1072,12 @@ TEST(unit_route_query_reports_the_corners_the_unit_drives_through) {
     const auto queried_tank = build(queried);
     const auto untouched_tank = build(untouched);
     for (int tick = 0; tick < 200; ++tick) {
-        queried.get_unit_route(queried_tank, route);
+        float_route(queried, queried_tank, route);
         queried.step();
         untouched.step();
     }
-    check(queried.get_unit_x(queried_tank) == untouched.get_unit_x(untouched_tank) &&
-          queried.get_unit_y(queried_tank) == untouched.get_unit_y(untouched_tank),
+    check(fl(queried.get_unit_x(queried_tank)) == fl(untouched.get_unit_x(untouched_tank)) &&
+          fl(queried.get_unit_y(queried_tank)) == fl(untouched.get_unit_y(untouched_tank)),
           "route queries leave the simulation unchanged");
 }
 
@@ -1074,16 +1100,16 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
                 const auto planes = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
                 if (planes.empty()) continue;
                 fighter = planes.front();
-                previous_x = s.get_unit_x(fighter);
-                previous_y = s.get_unit_y(fighter);
-                previous_heading = s.get_unit_heading(fighter);
+                previous_x = fl(s.get_unit_x(fighter));
+                previous_y = fl(s.get_unit_y(fighter));
+                previous_heading = fl(s.get_unit_heading(fighter));
                 check((previous_y-ay)*sign >= 4400, "fighter enters far north or south of its airfield");
                 continue;
             }
             float altitude = -1, pitch = 0, bank = 0;
-            check(s.get_aircraft_approach_pose(fighter, altitude, pitch, bank), "native approach remains available through landing");
-            const float x = s.get_unit_x(fighter), y = s.get_unit_y(fighter);
-            const float heading = s.get_unit_heading(fighter);
+            check(float_pose(s, fighter, altitude, pitch, bank), "native approach remains available through landing");
+            const float x = fl(s.get_unit_x(fighter)), y = fl(s.get_unit_y(fighter));
+            const float heading = fl(s.get_unit_heading(fighter));
             const float step = std::hypot(x-previous_x, y-previous_y);
             if (step > 6.1f) throw std::runtime_error("approach jump step="+std::to_string(step)+" tick="+std::to_string(tick)+" x="+std::to_string(x)+" y="+std::to_string(y)+" altitude="+std::to_string(altitude));
             if (!saw_roll) check(std::abs(std::remainder(heading-previous_heading, 2.0f*3.141592654f)) < 0.01f,
@@ -1105,14 +1131,14 @@ TEST(commands_fighter_approach_keeps_forward_speed_turns_gradually_and_rolls_on_
             previous_x=x; previous_y=y; previous_heading=heading; previous_altitude=altitude; previous_bank=bank;
         }
         check(landed && saw_descent && saw_roll, "real fighter completes flying descent and forward rollout");
-        const float parked_heading = s.get_unit_heading(fighter);
+        const float parked_heading = fl(s.get_unit_heading(fighter));
         for (int i=0;i<20;++i) s.step();
-        check(std::abs(s.get_unit_heading(fighter)-parked_heading) < 0.001f, "parked aircraft retains runway heading");
-        check(std::hypot(s.get_unit_x(fighter)-(ax+43.0f),s.get_unit_y(fighter)-(ay-94.0f))<0.02f,
+        check(std::abs(fl(s.get_unit_heading(fighter))-parked_heading) < 0.001f, "parked aircraft retains runway heading");
+        check(std::hypot(fl(s.get_unit_x(fighter))-(ax+43.0f),fl(s.get_unit_y(fighter))-(ay-94.0f))<0.02f,
               "fighter rests in its apron parking slot");
         s.reset();
         float reset_altitude, reset_pitch, reset_bank;
-        check(!s.get_aircraft_approach_pose(fighter, reset_altitude, reset_pitch, reset_bank), "reset clears retained landing poses");
+        check(!float_pose(s, fighter, reset_altitude, reset_pitch, reset_bank), "reset clears retained landing poses");
     }
 }
 
@@ -1140,11 +1166,11 @@ TEST(commands_multiple_fighters_taxi_to_distinct_apron_slots) {
     check(both_parked, "both fighters finish landing and taxiing");
     const auto planes = s.component_manager().entities_with<Aircraft>(s.get_entity_list());
     if (planes.size() == 2) {
-        const float gap = std::hypot(s.get_unit_x(planes[0]) - s.get_unit_x(planes[1]),
-                                     s.get_unit_y(planes[0]) - s.get_unit_y(planes[1]));
+        const float gap = std::hypot(fl(s.get_unit_x(planes[0])) - fl(s.get_unit_x(planes[1])),
+                                     fl(s.get_unit_y(planes[0])) - fl(s.get_unit_y(planes[1])));
         check(gap >= 27.0f, "parked fighters occupy separate apron positions");
-        check(std::abs(s.get_unit_x(planes[0]) - (ax + 43.0f)) < 1.0f &&
-              std::abs(s.get_unit_x(planes[1]) - (ax + 43.0f)) < 1.0f,
+        check(std::abs(fl(s.get_unit_x(planes[0])) - (ax + 43.0f)) < 1.0f &&
+              std::abs(fl(s.get_unit_x(planes[1])) - (ax + 43.0f)) < 1.0f,
               "the first two slots are on the paved apron");
     }
 }

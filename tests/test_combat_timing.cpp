@@ -492,7 +492,7 @@ TEST(defending_a_spot_stands_30_metres_off_it_toward_the_nearest_enemy_within_80
             check(s.create_unit_with_type(fx(x + ex), fx(y + ey), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
         }
         s.defend_area(defender, fx(x), fx(y));
-        return s.get_unit_waypoints(defender);
+        return fl(s.get_unit_waypoints(defender));
     };
     using Path = std::vector<std::pair<float, float>>;
     // Both spots are on the 320 m square an unconfigured match can drive over.
@@ -520,7 +520,7 @@ TEST(without_fog_a_side_sees_exactly_as_far_as_its_units_look) {
         plain.start();
         plain.create_unit(fx(at), fx(at));
         const auto sees = [](const Simulation& s, float x, float y) {
-            return s.is_position_visible_to(FactionId::ELITE_PRECISION, x, y);
+            return s.is_position_visible_to(FactionId::ELITE_PRECISION, fx(x), fx(y));
         };
         check(sees(plain, at + 100.0f, at) && sees(plain, at - 60.0f, at - 80.0f), "to the metre of its reach");
         check(!sees(plain, at + 100.0078125f, at) && !sees(plain, at - 60.0f, at - 80.0078125f), "and no farther");
@@ -547,5 +547,5 @@ TEST(defending_a_spot_that_is_not_a_number_only_stops_the_unit) {
     check(session.submit_command(0, static_cast<std::uint8_t>(CommandType::DEFEND), ids, nan, 0.0, 0) == 0, "either way");
     check(s.command_manager().local_command_count() == 0, "nothing is queued");
     s.step();
-    check(s.get_unit_waypoints(defender).empty(), "no destination is made out of nonsense");
+    check(fl(s.get_unit_waypoints(defender)).empty(), "no destination is made out of nonsense");
 }

@@ -207,7 +207,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
         out.u32(static_cast<uint32_t>(log.size()));
         for (const auto& [id, sighting] : log) {
             out.u32(id);
-            put_f32(out, sighting.x); put_f32(out, sighting.y);
+            put_fixed(out, sighting.x); put_fixed(out, sighting.y);
             out.i32(sighting.unit_type);
             out.u32(sighting.tick);
             out.boolean(sighting.mobile);
@@ -226,7 +226,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     for (const uint8_t cell : contact_grid_) out.u8(cell);
     for (const auto& contacts : radar_contacts_) {
         out.u32(static_cast<uint32_t>(contacts.size()));
-        for (const auto& contact : contacts) { put_f32(out, contact[0]); put_f32(out, contact[1]); }
+        for (const auto& contact : contacts) { put_fixed(out, contact[0]); put_fixed(out, contact[1]); }
     }
     // The vision maps hold terrain heights sampled at some revision. They are a function of the
     // terrain, except in the few ticks after the terrain changed and before the next refresh,
@@ -540,11 +540,11 @@ bool Simulation::read_state_fields(ByteReader& in) {
     for (SightingLog& log : sightings_) {
         log.clear();
         const uint32_t count = in.u32();
-        if (!plausible(in, count, 22)) return fail();
+        if (!plausible(in, count, 30)) return fail();
         for (uint32_t i = 0; i < count; ++i) {
             const EntityId id = in.u32();
             Sighting sighting;
-            sighting.x = get_f32(in); sighting.y = get_f32(in);
+            sighting.x = get_fixed(in); sighting.y = get_fixed(in);
             sighting.unit_type = in.i32();
             sighting.tick = in.u32();
             sighting.mobile = in.boolean();
@@ -566,10 +566,10 @@ bool Simulation::read_state_fields(ByteReader& in) {
     for (auto& contacts : radar_contacts_) {
         contacts.clear();
         const uint32_t count = in.u32();
-        if (!plausible(in, count, 8)) return fail();
+        if (!plausible(in, count, 16)) return fail();
         for (uint32_t i = 0; i < count; ++i) {
-            const auto x = get_f32(in);
-            const auto y = get_f32(in);
+            const Fixed x = get_fixed(in);
+            const Fixed y = get_fixed(in);
             contacts.push_back({x, y});
         }
     }

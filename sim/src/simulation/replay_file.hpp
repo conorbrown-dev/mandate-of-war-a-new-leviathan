@@ -39,7 +39,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 27;
+inline constexpr uint32_t kReplayFormatVersion = 28;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 
 struct ReplaySetup {

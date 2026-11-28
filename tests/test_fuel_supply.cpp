@@ -73,7 +73,7 @@ TEST(fuel_depot_is_captured_on_arrival_not_on_order) {
 
     theater.run_until_captured();
     verify(theater.owner() == 0, "the unit captures the depot when it arrives");
-    const float engineer_gap = std::abs(theater.simulation.get_unit_x(theater.engineer) - kDepotX);
+    const float engineer_gap = std::abs(fl(theater.simulation.get_unit_x(theater.engineer)) - kDepotX);
     verify(engineer_gap <= to_coord(kFuelDepotCaptureRadius) + 5.0f, "capture happens at the depot");
 }
 
@@ -156,7 +156,7 @@ TEST(fuel_shipment_needs_an_airfield_and_arrives_after_its_flight) {
     // The load flies in on a cargo aircraft from the west map edge.
     const auto* shipment = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION);
     verify(shipment && shipment->transport != INVALID_ENTITY, "a cargo aircraft carries it");
-    verify(theater.simulation.get_unit_x(shipment->transport) < to_coord(theater.simulation.pathfinding().west_centre()), "starting off the west map edge");
+    verify(fl(theater.simulation.get_unit_x(shipment->transport)) < to_coord(theater.simulation.pathfinding().west_centre()), "starting off the west map edge");
     const int flight_ticks = static_cast<int>(shipment->total_ticks);
     verify(flight_ticks > 20 * 100, "so the flight takes as long as the trip from the edge");
     theater.run(flight_ticks - 40);
@@ -298,7 +298,7 @@ TEST(a_cargo_aircraft_cannot_be_diverted) {
     const EntityId cargo = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION)->transport;
     theater.simulation.issue_move_commands({cargo}, FactionId::ELITE_PRECISION, fx(-15000.0f), fx(15000.0f), fx(12.0f));
     theater.run(20 * 20);
-    verify(std::abs(theater.simulation.get_unit_y(cargo)) < 50.0f, "a move order does not turn it off its route");
+    verify(std::abs(fl(theater.simulation.get_unit_y(cargo))) < 50.0f, "a move order does not turn it off its route");
 }
 
 namespace {
@@ -311,9 +311,9 @@ size_t shots_by(Simulation& simulation, FactionId faction) {
 }
 
 float health_of(Simulation& simulation, EntityId unit) {
-    float current = 0.0f, maximum = 0.0f;
+    Amount current, maximum;
     simulation.get_unit_health(unit, current, maximum);
-    return current;
+    return fl(current);
 }
 }
 
@@ -334,7 +334,7 @@ TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     size_t shots = 0;
     bool ordered = false;
     for (int tick = 0; tick < 20 * 400 && theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION); ++tick) {
-        if (!ordered && std::abs(theater.simulation.get_unit_x(cargo) + 8800.0f) < 300.0f) {
+        if (!ordered && std::abs(fl(theater.simulation.get_unit_x(cargo)) + 8800.0f) < 300.0f) {
             // Even ordered onto it, a tank gun cannot engage a plane.
             theater.simulation.issue_attack_commands(tanks, FactionId::MASS_WARFARE, cargo);
             ordered = true;
@@ -374,8 +374,8 @@ TEST(a_ground_shot_passes_under_an_aircraft_in_flight) {
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "a cargo aircraft is in the air");
     const EntityId cargo = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION)->transport;
     theater.run(20 * 30);
-    const float x = theater.simulation.get_unit_x(cargo);
-    const float y = theater.simulation.get_unit_y(cargo);
+    const float x = fl(theater.simulation.get_unit_x(cargo));
+    const float y = fl(theater.simulation.get_unit_y(cargo));
     const float before = health_of(theater.simulation, cargo);
     // A ground target further along the line, which the shell must still reach.
     const EntityId behind = static_cast<EntityId>(theater.simulation.create_unit_with_type(fx(x - 250.0f), fx(y), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
@@ -397,8 +397,8 @@ TEST(a_ground_burst_does_not_harm_an_aircraft_overhead) {
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "a cargo aircraft is in the air");
     const EntityId cargo = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION)->transport;
     theater.run(20 * 30);
-    const float x = theater.simulation.get_unit_x(cargo);
-    const float y = theater.simulation.get_unit_y(cargo);
+    const float x = fl(theater.simulation.get_unit_x(cargo));
+    const float y = fl(theater.simulation.get_unit_y(cargo));
     // A tank directly under the aircraft, and a big shell bursting on it.
     const EntityId tank = static_cast<EntityId>(theater.simulation.create_unit_with_type(fx(x), fx(y), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     theater.simulation.stop_unit(tank);

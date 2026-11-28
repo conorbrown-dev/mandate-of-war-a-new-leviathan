@@ -55,10 +55,10 @@ TEST(wear_keeps_adding_up_however_much_has_built_up) {
     Amount expected = Amount::from_int(300000);
     int ticks_driven = 0;
     for (int tick = 0; tick < 100; ++tick) {
-        const float from_x = simulation.get_unit_x(id), from_y = simulation.get_unit_y(id);
+        const float from_x = fl(simulation.get_unit_x(id)), from_y = fl(simulation.get_unit_y(id));
         simulation.step();
-        const Fixed driven = motion::length(to_fixed(simulation.get_unit_x(id)) - to_fixed(from_x),
-                                            to_fixed(simulation.get_unit_y(id)) - to_fixed(from_y));
+        const Fixed driven = motion::length(to_fixed(fl(simulation.get_unit_x(id))) - to_fixed(from_x),
+                                            to_fixed(fl(simulation.get_unit_y(id))) - to_fixed(from_y));
         const Amount step = off_road_cost(driven, settings.wear_per_meter, Fixed::one(), Fixed::one(),
                                           off_road_unit_factor(UnitType::ELITE_MAIN_BATTLE_TANK));
         expected += step;

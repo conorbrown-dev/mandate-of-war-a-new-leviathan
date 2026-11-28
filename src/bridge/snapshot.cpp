@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "ecs/components/aircraft.hpp"
+#include "edge/numbers.hpp"
 #include "spatial/spatial_grid.hpp"
 
 namespace rts::bridge {
@@ -32,6 +33,13 @@ void erase_sorted(std::vector<int32_t>& list, int32_t id) {
 }
 
 }  // namespace
+
+ApproachPose approach_of(const Simulation& simulation, EntityId entity) {
+    Fixed altitude;
+    mow::sim::Angle pitch, bank;
+    if (!simulation.get_aircraft_approach_pose(entity, altitude, pitch, bank)) return {};
+    return {edge::to_float(altitude), edge::radians(pitch), edge::radians(bank)};
+}
 
 float blend_angle(float from, float to, float t) {
     float difference = std::fmod(to - from, 2.0f * kPi);
@@ -86,10 +94,9 @@ void capture(Simulation& simulation, WorldSnapshot& out) {
         if (!simulation.get_unit_faction_id(entity, faction)) continue;   // not a unit or structure of a side
         const auto* data = simulation.component_manager().get_component<UnitData>(entity);
         const auto* aircraft = simulation.component_manager().get_component<Aircraft>(entity);
-        float current = 0.0f, maximum = 0.0f;
+        Amount current, maximum;
         simulation.get_unit_health(entity, current, maximum);
-        float altitude = -1.0f, pitch = 0.0f, bank = 0.0f;
-        simulation.get_aircraft_approach_pose(entity, altitude, pitch, bank);
+        const ApproachPose approach = approach_of(simulation, entity);
 
         uint8_t flags = 0;
         if (aircraft_is_airborne(aircraft)) flags |= kFlagAirborne;
@@ -99,15 +106,15 @@ void capture(Simulation& simulation, WorldSnapshot& out) {
         out.ids.push_back(static_cast<int32_t>(entity));
         out.faction.push_back(static_cast<uint8_t>(faction));
         out.type.push_back(data ? static_cast<int16_t>(data->unit_type) : static_cast<int16_t>(-1));
-        out.x.push_back(simulation.get_unit_x(entity));
-        out.y.push_back(simulation.get_unit_y(entity));
-        out.heading.push_back(simulation.get_unit_heading(entity));
-        out.health.push_back(current);
-        out.max_health.push_back(maximum);
+        out.x.push_back(edge::to_float(simulation.get_unit_x(entity)));
+        out.y.push_back(edge::to_float(simulation.get_unit_y(entity)));
+        out.heading.push_back(edge::radians(simulation.get_unit_heading(entity)));
+        out.health.push_back(edge::to_float(current));
+        out.max_health.push_back(edge::to_float(maximum));
         out.flags.push_back(flags);
-        out.approach.push_back(altitude);
-        out.approach.push_back(pitch);
-        out.approach.push_back(bank);
+        out.approach.push_back(approach.altitude);
+        out.approach.push_back(approach.pitch);
+        out.approach.push_back(approach.bank);
     }
 }
 
@@ -186,14 +193,13 @@ void SnapshotHistory::poses(std::span<const int32_t> ids, double fraction, Prese
                 continue;
             }
             out.present[k] = 1;
-            out.x[k] = out.latest_x[k] = simulation_.get_unit_x(entity);
-            out.y[k] = out.latest_y[k] = simulation_.get_unit_y(entity);
-            out.heading[k] = simulation_.get_unit_heading(entity);
-            float altitude = -1.0f, pitch = 0.0f, bank = 0.0f;
-            simulation_.get_aircraft_approach_pose(entity, altitude, pitch, bank);
-            out.approach[k * 3] = altitude;
-            out.approach[k * 3 + 1] = pitch;
-            out.approach[k * 3 + 2] = bank;
+            out.x[k] = out.latest_x[k] = edge::to_float(simulation_.get_unit_x(entity));
+            out.y[k] = out.latest_y[k] = edge::to_float(simulation_.get_unit_y(entity));
+            out.heading[k] = edge::radians(simulation_.get_unit_heading(entity));
+            const ApproachPose approach = approach_of(simulation_, entity);
+            out.approach[k * 3] = approach.altitude;
+            out.approach[k * 3 + 1] = approach.pitch;
+            out.approach[k * 3 + 2] = approach.bank;
             const auto* aircraft = simulation_.component_manager().get_component<Aircraft>(entity);
             out.airborne[k] = aircraft_is_airborne(aircraft) ? 1 : 0;
             continue;

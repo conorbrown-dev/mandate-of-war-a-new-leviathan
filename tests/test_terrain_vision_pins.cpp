@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "map/heightfield_file.hpp"
+#include "bridge/arguments.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "map/map_loader.hpp"
@@ -219,15 +220,24 @@ TEST(sight_questions_about_a_position_round_it_down) {
     simulation.begin_match(post, other);
     const float hair = -1.0e-20f;
     require(to_fixed(hair) == Fixed::zero(), "to the nearest 1/65536 the hair is on the line");
-    require(simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, 50.0f), "on the line is in the watched cell");
-    require(!simulation.can_see(FactionId::ELITE_PRECISION, hair, 50.0f), "a hair west of it is not");
-    require(!simulation.can_see_sky(FactionId::ELITE_PRECISION, hair, 50.0f), "nor in the sky");
-    require(simulation.can_see_sky(FactionId::ELITE_PRECISION, 0.0f, 50.0f), "the sky on the line is");
+    // The host's question (src/bridge/arguments.hpp), which is where a number that is not Fixed yet arrives.
+    constexpr FactionId side = FactionId::ELITE_PRECISION;
+    require(bridge::can_see(simulation, side, 0.0f, 50.0f, false), "on the line is in the watched cell");
+    require(!bridge::can_see(simulation, side, hair, 50.0f, false), "a hair west of it is not");
+    require(!bridge::can_see(simulation, side, hair, 50.0f, true), "nor in the sky");
+    require(bridge::can_see(simulation, side, 0.0f, 50.0f, true), "the sky on the line is");
+    require(!simulation.is_position_visible_to(side, to_fixed_floor(hair), fx(50.0f)) &&
+                simulation.is_position_visible_to(side, Fixed::zero(), fx(50.0f)),
+            "by either question, of the position rounded down");
     const float none = std::numeric_limits<float>::quiet_NaN(), endless = std::numeric_limits<float>::infinity();
     for (const float bad : {none, endless, -endless, 1.0e30f, -1.0e30f}) {
-        require(!simulation.can_see(FactionId::ELITE_PRECISION, bad, 50.0f), "nobody sees nowhere");
-        require(!simulation.can_see_sky(FactionId::ELITE_PRECISION, 50.0f, bad), "nor its sky");
-        require(!simulation.is_position_visible_to(FactionId::ELITE_PRECISION, bad, 50.0f), "by either question");
+        require(!bridge::can_see(simulation, side, bad, 50.0f, false), "nobody sees nowhere");
+        require(!bridge::can_see(simulation, side, 50.0f, bad, true), "nor its sky");
+    }
+    for (const Fixed off : {Fixed::max(), Fixed::min()}) {
+        require(!simulation.can_see(side, off, fx(50.0f)) && !simulation.can_see_sky(side, fx(50.0f), off) &&
+                    !simulation.is_position_visible_to(side, off, fx(50.0f)),
+                "nor the ends of the number range");
     }
 }
 

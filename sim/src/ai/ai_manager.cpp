@@ -29,10 +29,9 @@ constexpr Fixed kPortSquadReach = Fixed::from_int(60);
 // An enemy this close to home (or to the unit's own place) is dealt with first.
 constexpr Fixed kBaseThreatRadius = Fixed::from_int(40);
 
-// Where a unit is. Positions are still single precision (the movement step converts them); every
-// distance the AI compares is the exact distance between them.
+// Where a unit is; every distance the AI compares is the exact distance between two such places.
 motion::PlanarPoint place_of(const Simulation& simulation, EntityId unit) {
-    return {to_fixed(simulation.get_unit_x(unit)), to_fixed(simulation.get_unit_y(unit))};
+    return {simulation.get_unit_x(unit), simulation.get_unit_y(unit)};
 }
 
 // The nearest of the places offered, the first of equals; nothing until one is offered.
@@ -249,7 +248,7 @@ void AIManager::update_sectors() {
     }
     const uint32_t tick = simulation_->simulation_tick();
     for (auto& sector : state_.sectors) {
-        if (simulation_->can_see(state_.faction_id, to_coord(sector.x), to_coord(sector.y))) sector.last_seen_tick = tick;
+        if (simulation_->can_see(state_.faction_id, sector.x, sector.y)) sector.last_seen_tick = tick;
     }
 }
 
@@ -383,10 +382,10 @@ bool AIManager::nearest_contact(Fixed x, Fixed y, Fixed& contact_x, Fixed& conta
     };
     for (const auto& [id, sighting] : simulation_->last_known(state_.faction_id)) {
         (void)id;
-        offer(to_fixed(sighting.x), to_fixed(sighting.y));
+        offer(sighting.x, sighting.y);
     }
     for (const auto& contact : simulation_->radar_contacts(state_.faction_id)) {
-        offer(to_fixed(contact[0]), to_fixed(contact[1]));
+        offer(contact[0], contact[1]);
     }
     return best.found;
 }
@@ -956,7 +955,7 @@ void AIManager::plan_expansion() {
             // its depots are from the player. After that it knows only what it
             // has seen, so it can still walk up to a site the enemy took.
             if (!state_.sites_surveyed && foreign) state_.unknown_sites.insert(id);
-            if (simulation_->can_see(state_.faction_id, to_coord(node.x), to_coord(node.y))) {
+            if (simulation_->can_see(state_.faction_id, node.x, node.y)) {
                 state_.unknown_sites.erase(id);
                 if (foreign) state_.enemy_sites.insert(id);
                 else state_.enemy_sites.erase(id);

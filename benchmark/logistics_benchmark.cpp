@@ -58,9 +58,9 @@ std::uint64_t state_hash(const rts::SimulationState& state) {
     hash = fnv_mix(hash, state.tick_number);
     for (size_t i = 0; i < state.entity_ids.size(); ++i) {
         hash = fnv_mix(hash, state.entity_ids[i]);
-        hash = fnv_mix(hash, static_cast<uint32_t>(state.positions_x[i] * 1000.0f));
-        hash = fnv_mix(hash, static_cast<uint32_t>(state.positions_y[i] * 1000.0f));
-        hash = fnv_mix(hash, static_cast<uint32_t>(state.health_current[i] * 1000.0f));
+        hash = fnv_mix(hash, static_cast<uint32_t>(rts::to_coord(state.positions_x[i]) * 1000.0f));
+        hash = fnv_mix(hash, static_cast<uint32_t>(rts::to_coord(state.positions_y[i]) * 1000.0f));
+        hash = fnv_mix(hash, static_cast<uint32_t>(rts::to_coord(state.health_current[i]) * 1000.0f));
         hash = fnv_mix(hash, state.is_dead[i] ? 1U : 0U);
     }
     return hash;

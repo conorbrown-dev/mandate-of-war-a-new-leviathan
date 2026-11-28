@@ -65,11 +65,11 @@ TEST(snapshot_rows_are_the_simulations_own_values_in_id_order) {
         const auto id = static_cast<EntityId>(snapshot.ids[row]);
         FactionId faction;
         check(simulation.get_unit_faction_id(id, faction) && snapshot.faction[row] == static_cast<uint8_t>(faction), "faction");
-        check(snapshot.x[row] == simulation.get_unit_x(id) && snapshot.y[row] == simulation.get_unit_y(id), "position");
-        check(snapshot.heading[row] == simulation.get_unit_heading(id), "heading");
-        float current = 0.0f, maximum = 0.0f;
+        check(snapshot.x[row] == fl(simulation.get_unit_x(id)) && snapshot.y[row] == fl(simulation.get_unit_y(id)), "position");
+        check(snapshot.heading[row] == fl(simulation.get_unit_heading(id)), "heading");
+        Amount current, maximum;
         check(simulation.get_unit_health(id, current, maximum), "has health");
-        check(snapshot.health[row] == current && snapshot.max_health[row] == maximum, "health");
+        check(snapshot.health[row] == fl(current) && snapshot.max_health[row] == fl(maximum), "health");
         check((snapshot.flags[row] & kFlagMoving) == (simulation.has_move_target(id) ? kFlagMoving : 0), "moving flag");
         check(snapshot.approach[row * 3] == -1.0f, "a tank has no approach pose");
         check(snapshot.index_of(snapshot.ids[row]) == static_cast<int>(row), "index_of finds every row");
@@ -246,15 +246,15 @@ TEST(submit_command_queues_an_order_that_only_the_next_tick_applies) {
     Session session(simulation);
     const int32_t unit = battle.elite.front();
     const auto id = static_cast<EntityId>(unit);
-    const float x0 = simulation.get_unit_x(id);
+    const float x0 = fl(simulation.get_unit_x(id));
 
     const std::vector<int32_t> units = {unit};
     check(session.submit_command(0, static_cast<uint8_t>(CommandType::MOVE), units, 20.0, 0.0, 0) == 1, "accepted for one unit");
-    check(simulation.get_unit_x(id) == x0 && !simulation.has_move_target(id), "nothing changes until a tick applies it");
+    check(fl(simulation.get_unit_x(id)) == x0 && !simulation.has_move_target(id), "nothing changes until a tick applies it");
     session.advance(0.05);
     check(simulation.has_move_target(id), "the tick applied it");
     for (int i = 0; i < 20; ++i) session.advance(0.05);
-    check(simulation.get_unit_x(id) > x0, "and the unit moves");
+    check(fl(simulation.get_unit_x(id)) > x0, "and the unit moves");
 
     // The simulation, not the bridge, decides an order is not allowed: another side's unit.
     const std::vector<int32_t> theirs = {battle.mass.front()};

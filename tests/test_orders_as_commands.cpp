@@ -234,6 +234,6 @@ TEST(the_simulation_keeps_the_players_last_known_record_of_enemies_itself) {
     for (int i = 0; i < 40; ++i) s.step();
     const Intelligence* stale = record_for(s, near_enemy);
     check(stale && !stale->currently_observed && stale->last_x == last_seen_x, "a stale record keeps the last-known position, not the live one");
-    check(to_fixed(s.get_unit_x(near_enemy)) != last_seen_x, "(the live unit is no longer where it was last seen)");
+    check(to_fixed(fl(s.get_unit_x(near_enemy))) != last_seen_x, "(the live unit is no longer where it was last seen)");
     check(s.simulation_tick() - stale->last_seen_tick >= 40, "and its age keeps growing");
 }

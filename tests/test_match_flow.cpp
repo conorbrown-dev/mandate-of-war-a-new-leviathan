@@ -25,9 +25,9 @@ void place_unit(Simulation& simulation, EntityId unit, float x, float y) {
 }
 
 float unit_hit_points(Simulation& simulation, EntityId unit) {
-    float current = 0.0f, maximum = 0.0f;
+    Amount current, maximum;
     simulation.get_unit_health(unit, current, maximum);
-    return current;
+    return fl(current);
 }
 
 constexpr float kFrontDistance = 3000.0f;
@@ -82,10 +82,10 @@ TEST(ai_commits_a_whole_wave_and_grows_the_next_one) {
     verify(front.ai().waves_launched() >= 1, "a full wave launches");
     verify(front.ai().is_committed(first) && front.ai().is_committed(second) && front.ai().is_committed(third),
         "the whole wave is committed together");
-    const float start_x = front.simulation.get_unit_x(first);
-    const float start_y = front.simulation.get_unit_y(first);
+    const float start_x = fl(front.simulation.get_unit_x(first));
+    const float start_y = fl(front.simulation.get_unit_y(first));
     front.run(200);
-    verify(std::hypot(front.simulation.get_unit_x(first) - start_x, front.simulation.get_unit_y(first) - start_y) > 50.0f,
+    verify(std::hypot(fl(front.simulation.get_unit_x(first)) - start_x, fl(front.simulation.get_unit_y(first)) - start_y) > 50.0f,
            "the wave leaves home to search");
 }
 
@@ -152,19 +152,19 @@ TEST(ground_units_road_march_until_they_near_an_enemy) {
     const float combat_speed = to_coord(simulation.component_manager().get_component<UnitData>(tank)->speed);
     simulation.move_unit(tank, fx(0.0f), fx(3000.0f));
     for (int tick = 0; tick < 100; ++tick) simulation.step();
-    const float start = simulation.get_unit_y(tank);
+    const float start = fl(simulation.get_unit_y(tank));
     for (int tick = 0; tick < 40; ++tick) simulation.step();
-    const float march_speed = (simulation.get_unit_y(tank) - start) / 2.0f;
+    const float march_speed = (fl(simulation.get_unit_y(tank)) - start) / 2.0f;
     verify(march_speed > combat_speed * 1.45f && march_speed <= combat_speed * 1.65f,
         "an open road march runs at road speed, about 1.6 times cross-country speed");
 
-    const EntityId enemy = simulation.create_unit_with_type(fx(0.0f), fx(simulation.get_unit_y(tank) + 300.0f),
+    const EntityId enemy = simulation.create_unit_with_type(fx(0.0f), fx(fl(simulation.get_unit_y(tank)) + 300.0f),
         UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     simulation.stop_unit(enemy);
     for (int tick = 0; tick < 40; ++tick) simulation.step();
-    const float slowed_start = simulation.get_unit_y(tank);
+    const float slowed_start = fl(simulation.get_unit_y(tank));
     for (int tick = 0; tick < 20; ++tick) simulation.step();
-    const float contact_speed = simulation.get_unit_y(tank) - slowed_start;
+    const float contact_speed = fl(simulation.get_unit_y(tank)) - slowed_start;
     verify(contact_speed <= combat_speed * 1.05f, "a unit near an enemy moves at combat speed");
     simulation.stop();
 }
@@ -178,11 +178,11 @@ TEST(short_moves_stay_at_combat_speed) {
     const float combat_speed = to_coord(simulation.component_manager().get_component<UnitData>(tank)->speed);
     simulation.move_unit(tank, fx(0.0f), fx(120.0f));
     float fastest = 0.0f;
-    float previous = simulation.get_unit_y(tank);
+    float previous = fl(simulation.get_unit_y(tank));
     for (int tick = 0; tick < 100; ++tick) {
         simulation.step();
-        fastest = std::max(fastest, (simulation.get_unit_y(tank) - previous) / 0.05f);
-        previous = simulation.get_unit_y(tank);
+        fastest = std::max(fastest, (fl(simulation.get_unit_y(tank)) - previous) / 0.05f);
+        previous = fl(simulation.get_unit_y(tank));
     }
     verify(fastest <= combat_speed * 1.05f, "tactical moves do not road-march");
     simulation.stop();
@@ -204,12 +204,12 @@ TEST(an_enemy_is_only_seen_while_something_is_watching_it) {
     simulation.stop_unit(scout);
     front.run(10);
     verify(seen_by_player(enemy) && seen_by_player(front.enemy_post), "a scout reveals what is in its range");
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, kFrontDistance - 60.0f), "the watched ground is visible");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(0.0f), fx(kFrontDistance - 60.0f)), "the watched ground is visible");
 
     simulation.move_unit(scout, fx(0.0f), fx(500.0f));
-    for (int tick = 0; tick < 1200 && simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, kFrontDistance - 60.0f); ++tick) simulation.step();
+    for (int tick = 0; tick < 1200 && simulation.can_see(FactionId::ELITE_PRECISION, fx(0.0f), fx(kFrontDistance - 60.0f)); ++tick) simulation.step();
     front.run(10);
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, kFrontDistance - 60.0f), "ground stops being visible when the scout leaves");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(0.0f), fx(kFrontDistance - 60.0f)), "ground stops being visible when the scout leaves");
     verify(!seen_by_player(enemy), "the enemy disappears when nothing is watching");
 }
 
@@ -218,13 +218,13 @@ TEST(a_finished_radar_mast_keeps_watching_its_ground) {
     auto& simulation = front.simulation;
     simulation.enable_ai(false);
     const float far_y = -2500.0f;
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, 0.0f, far_y), "the ground starts unwatched");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(0.0f), fx(far_y)), "the ground starts unwatched");
     auto& production = simulation.production_manager();
     production.update_storage(front.player_post, Amount::from_int(2000), Amount::zero());
     verify(simulation.queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 1, rts::to_fixed(300.0f), rts::to_fixed(-300.0f)),
         "a radar mast is accepted");
     front.run(20 * 40);
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, 300.0f, far_y), "the mast watches ground kilometres away");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(300.0f), fx(far_y)), "the mast watches ground kilometres away");
 }
 
 TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
@@ -246,8 +246,8 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
     verify(simulation.territorial_control_manager().has_active_installation(FactionId::ELITE_PRECISION, InstallationType::AIRFIELD),
         "the airfield finishes");
     const auto rules = structure_site_rules(2);
-    const float x = simulation.get_unit_x(engineer);
-    const float y = simulation.get_unit_y(engineer);
+    const float x = fl(simulation.get_unit_x(engineer));
+    const float y = fl(simulation.get_unit_y(engineer));
     verify(std::abs(x - site_x) > rts::to_coord(rules.footprint_x) * 0.5f ||
            std::abs(y - site_y) > rts::to_coord(rules.footprint_y) * 0.5f,
         "the engineer is no longer on the runway");
@@ -257,7 +257,7 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
     verify(simulation.issue_commands({engineer}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(site_x - 1500.0f), fx(site_y)) == 1,
         "the engineer accepts a move order");
     front.run(20 * 30);
-    const float moved = std::hypot(simulation.get_unit_x(engineer) - x, simulation.get_unit_y(engineer) - y);
+    const float moved = std::hypot(fl(simulation.get_unit_x(engineer)) - x, fl(simulation.get_unit_y(engineer)) - y);
     verify(moved > 100.0f, "the engineer drives away from the airfield");
 }
 
@@ -277,7 +277,7 @@ EntityId fly_recon_to_station(MatchFront& front, float target_y) {
     auto& simulation = front.simulation;
     simulation.enable_ai(false);
     verify(!simulation.territorial_control_manager().has_active_installation(FactionId::ELITE_PRECISION, InstallationType::AIRFIELD), "the player has no airfield");
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, -3000.0f, target_y), "the target starts unwatched");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(-3000.0f), fx(target_y)), "the target starts unwatched");
     verify(simulation.issue_build_commands({front.player_post}, FactionId::ELITE_PRECISION, fx(-3000.0f), fx(target_y), 14) == 1, "a recon flight is ordered");
     EntityId plane = INVALID_ENTITY;
     bool watched = false;
@@ -286,7 +286,7 @@ EntityId fly_recon_to_station(MatchFront& front, float target_y) {
         for (const EntityId entity : simulation.get_entity_list()) {
             if (simulation.on_recon_flight(entity)) plane = entity;
         }
-        watched = simulation.can_see(FactionId::ELITE_PRECISION, -3000.0f, target_y);
+        watched = simulation.can_see(FactionId::ELITE_PRECISION, fx(-3000.0f), fx(target_y));
     }
     verify(plane != INVALID_ENTITY, "the plane arrives without an airfield");
     verify(watched, "the plane watches the point it was sent to");
@@ -327,15 +327,15 @@ TEST(a_recon_plane_obeys_orders_given_during_its_flight) {
     verify(std::find(entities.begin(), entities.end(), plane) != entities.end(), "it stays on the map past its planned time on station");
 
     // And it flies where it is told, as an ordinary aircraft.
-    const float x = simulation.get_unit_x(plane);
-    const float start_y = simulation.get_unit_y(plane);
+    const float x = fl(simulation.get_unit_x(plane));
+    const float start_y = fl(simulation.get_unit_y(plane));
     verify(simulation.issue_commands({plane}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(x), fx(-9000.0f)) == 1, "a move order is accepted");
     front.run(40);
-    verify(simulation.get_unit_y(plane) < start_y, "the plane turns toward its new destination");
+    verify(fl(simulation.get_unit_y(plane)) < start_y, "the plane turns toward its new destination");
     bool arrived = false;
     for (int tick = 0; tick < 20 * 200 && !arrived; ++tick) {
         simulation.step();
-        arrived = std::hypot(simulation.get_unit_x(plane) - x, simulation.get_unit_y(plane) + 9000.0f) < 100.0f;
+        arrived = std::hypot(fl(simulation.get_unit_x(plane)) - x, fl(simulation.get_unit_y(plane)) + 9000.0f) < 100.0f;
     }
     verify(arrived, "the plane reaches the point it was ordered to");
     entities = simulation.get_entity_list();
@@ -390,17 +390,17 @@ TEST(a_ridge_hides_the_ground_behind_it) {
     const EntityId observer = simulation.create_unit_with_type(fx(kRidgeX), fx(kRidgeY), scout, FactionId::ELITE_PRECISION);
     simulation.stop_unit(observer);
     field.run(6);
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500.0f), "open ground in range is watched");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500.0f)), "open ground in range is watched");
 
     field.raise_ridge();
     field.run(6);
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 150.0f), "ground in front of the ridge stays watched");
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500.0f), "ground behind the ridge is hidden");
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY - 500.0f), "ground on the open side stays watched");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 150.0f)), "ground in front of the ridge stays watched");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500.0f)), "ground behind the ridge is hidden");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY - 500.0f)), "ground on the open side stays watched");
 
     field.level_ridge();
     field.run(6);
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500.0f), "earthworks that cut the ridge open the view again");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500.0f)), "earthworks that cut the ridge open the view again");
 }
 
 TEST(a_ridge_stops_units_seeing_or_shooting_each_other) {
@@ -432,12 +432,12 @@ TEST(a_recon_plane_sees_over_a_ridge_that_stops_a_scout) {
     field.raise_ridge();
     field.run(6);
     const float behind_y = kRidgeY + 500.0f;
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, behind_y), "the scout cannot see past the ridge");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(behind_y)), "the scout cannot see past the ridge");
     verify(simulation.issue_build_commands({field.player_post}, FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY), 14) == 1, "a recon flight is ordered");
     bool watched = false;
     for (int tick = 0; tick < 20 * 240 && !watched; ++tick) {
         simulation.step();
-        watched = simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, behind_y);
+        watched = simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(behind_y));
     }
     verify(watched, "the plane looks down behind the ridge");
 }
@@ -449,8 +449,8 @@ TEST(a_plane_behind_a_ridge_can_still_be_seen_in_the_sky) {
     simulation.stop_unit(observer);
     field.raise_ridge();
     field.run(6);
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500.0f), "the ground below the plane is hidden");
-    verify(simulation.can_see_sky(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500.0f), "the sky above it is not");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500.0f)), "the ground below the plane is hidden");
+    verify(simulation.can_see_sky(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500.0f)), "the sky above it is not");
 }
 
 TEST(an_enemy_that_drops_out_of_sight_leaves_a_last_known_position) {
@@ -462,18 +462,18 @@ TEST(an_enemy_that_drops_out_of_sight_leaves_a_last_known_position) {
     simulation.stop_unit(watcher);
     front.run(10);
     verify(simulation.last_known(FactionId::ELITE_PRECISION).at(enemy).in_view, "a seen enemy is logged as in view");
-    const float seen_x = simulation.last_known(FactionId::ELITE_PRECISION).at(enemy).x;
+    const float seen_x = fl(simulation.last_known(FactionId::ELITE_PRECISION).at(enemy).x);
 
     place_unit(simulation, watcher, 0.0f, 500.0f);
     front.run(10);
     const auto& log = simulation.last_known(FactionId::ELITE_PRECISION);
     verify(log.contains(enemy) && !log.at(enemy).in_view, "the enemy stays logged once it is out of sight");
-    verify(log.at(enemy).x == seen_x, "the record holds where it was seen, not where it is");
+    verify(fl(log.at(enemy).x) == seen_x, "the record holds where it was seen, not where it is");
     verify(log.at(enemy).unit_type == static_cast<int>(UnitType::MASS_SWARM_TANK), "the record holds what it was");
 
     place_unit(simulation, enemy, 5000.0f, 3000.0f);
     front.run(10);
-    verify(simulation.last_known(FactionId::ELITE_PRECISION).at(enemy).x == seen_x, "a hidden move does not update the record");
+    verify(fl(simulation.last_known(FactionId::ELITE_PRECISION).at(enemy).x) == seen_x, "a hidden move does not update the record");
 
     place_unit(simulation, watcher, seen_x, kFrontDistance - 60.0f);
     front.run(10);
@@ -542,13 +542,13 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
         const auto* data = simulation.component_manager().get_component<UnitData>(unit);
         if (data && data->unit_type == 15) {
             scouts.push_back(unit);
-            first.emplace_back(simulation.get_unit_x(unit), simulation.get_unit_y(unit));
+            first.emplace_back(fl(simulation.get_unit_x(unit)), fl(simulation.get_unit_y(unit)));
         }
     }
     verify(scouts.size() == 2, "both scouts are on the map");
     front.run(20 * 30);
     for (size_t index = 0; index < scouts.size(); ++index) {
-        verify(std::hypot(simulation.get_unit_x(scouts[index]) - first[index].first, simulation.get_unit_y(scouts[index]) - first[index].second) > 50.0f,
+        verify(std::hypot(fl(simulation.get_unit_x(scouts[index])) - first[index].first, fl(simulation.get_unit_y(scouts[index])) - first[index].second) > 50.0f,
                "each scout keeps moving through the sector");
     }
     verify(!front.ai().is_committed(scouts[0]), "scouts are not fed into waves");
@@ -584,7 +584,7 @@ TEST(the_ai_goes_to_where_it_last_saw_the_enemy) {
     simulation.enable_ai(true);
     // About 1.6 km at the Swarm Tank's 22 m/s road-march speed.
     front.run(20 * 75);
-    verify(simulation.get_unit_x(first) > 1000.0f, "the wave heads for the last known position");
+    verify(fl(simulation.get_unit_x(first)) > 1000.0f, "the wave heads for the last known position");
 }
 
 namespace {
@@ -652,8 +652,8 @@ TEST(a_delivered_unit_pays_once_waits_out_its_flight_and_lands_at_the_site) {
     bool at_site = false;
     for (const auto entity : front.simulation.get_entity_list()) {
         if (entity == front.post) continue;
-        const float dx = front.simulation.get_unit_x(entity) - 300.0f;
-        const float dy = front.simulation.get_unit_y(entity);
+        const float dx = fl(front.simulation.get_unit_x(entity)) - 300.0f;
+        const float dy = fl(front.simulation.get_unit_y(entity));
         FactionId owner = FactionId::MASS_WARFARE;
         at_site = at_site || (dx * dx + dy * dy < 200.0f * 200.0f && front.simulation.get_unit_faction_id(entity, owner) &&
             owner == FactionId::ELITE_PRECISION);
@@ -772,8 +772,8 @@ TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
         const auto* owner = simulation.component_manager().get_component<Faction>(id);
         if (!owner || owner->faction_id != FactionId::ELITE_PRECISION ||
             !simulation.component_manager().get_component<UnitData>(id)) continue;
-        near_road |= std::hypot(simulation.get_unit_x(id), simulation.get_unit_y(id) - 600.0f) < 60.0f;
-        near_rail |= std::hypot(simulation.get_unit_x(id) - 300.0f, simulation.get_unit_y(id) - 600.0f) < 60.0f;
+        near_road |= std::hypot(fl(simulation.get_unit_x(id)), fl(simulation.get_unit_y(id)) - 600.0f) < 60.0f;
+        near_rail |= std::hypot(fl(simulation.get_unit_x(id)) - 300.0f, fl(simulation.get_unit_y(id)) - 600.0f) < 60.0f;
     }
     verify(near_road && near_rail, "each ground force arrives at its own route terminal");
 }
@@ -801,7 +801,7 @@ TEST(the_ai_builds_its_own_airfield_and_its_forces_land_there) {
     Fixed airfield_x, airfield_y;
     simulation.territorial_control_manager().get_active_installation_position(FactionId::MASS_WARFARE, InstallationType::AIRFIELD, airfield_x, airfield_y);
     const float field_x = to_coord(airfield_x), field_y = to_coord(airfield_y);
-    verify(std::hypot(field_x - simulation.get_unit_x(match.front.enemy_post), field_y - simulation.get_unit_y(match.front.enemy_post)) < 4000.0f,
+    verify(std::hypot(field_x - fl(simulation.get_unit_x(match.front.enemy_post)), field_y - fl(simulation.get_unit_y(match.front.enemy_post))) < 4000.0f,
            "near its command post");
     for (int tick = 0; tick < 20 * 120 && match.ground_forces() == 0; ++tick) simulation.step();
     verify(match.ground_forces() > 0, "ordered forces then land");
@@ -810,7 +810,7 @@ TEST(the_ai_builds_its_own_airfield_and_its_forces_land_there) {
         FactionId owner = FactionId::ELITE_PRECISION;
         if (unit == match.front.enemy_post || simulation.is_construction_unit(unit) ||
             !simulation.get_unit_faction_id(unit, owner) || owner != FactionId::MASS_WARFARE) continue;
-        at_site = at_site || std::hypot(simulation.get_unit_x(unit) - site_x, simulation.get_unit_y(unit) - site_y) < 400.0f;
+        at_site = at_site || std::hypot(fl(simulation.get_unit_x(unit)) - site_x, fl(simulation.get_unit_y(unit)) - site_y) < 400.0f;
     }
     verify(at_site, "at the AI's own airfield");
 }
@@ -866,8 +866,8 @@ TEST(a_paradrop_needs_a_scouted_drop_zone_and_a_unit_light_enough_to_drop) {
     DropFront drop;
     auto& simulation = drop.simulation;
     const float before = drop.materials();
-    verify(simulation.can_see(FactionId::ELITE_PRECISION, DropFront::kDropX, DropFront::kDropY), "the scout car watches the drop zone");
-    verify(!simulation.can_see(FactionId::ELITE_PRECISION, -6000.0f, 6000.0f), "and nobody watches the far ground");
+    verify(simulation.can_see(FactionId::ELITE_PRECISION, fx(DropFront::kDropX), fx(DropFront::kDropY)), "the scout car watches the drop zone");
+    verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(-6000.0f), fx(6000.0f)), "and nobody watches the far ground");
     verify(simulation.paradrop_refusal(FactionId::ELITE_PRECISION, kScoutCar, fx(-6000.0f), fx(6000.0f)) == "DROP ZONE NOT SCOUTED",
            "a drop onto unscouted ground is refused");
     verify(!simulation.order_paradrop(FactionId::ELITE_PRECISION, kScoutCar, fx(-6000.0f), fx(6000.0f)), "and not flown");
@@ -937,11 +937,11 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
     verify(std::abs(before - drop.materials() - 3.0f * price) < 0.5f, "with no second charge");
     float nearest_pair = std::numeric_limits<float>::max();
     for (size_t first = 0; first < landed.size(); ++first) {
-        const float x = simulation.get_unit_x(landed[first]);
-        const float y = simulation.get_unit_y(landed[first]);
+        const float x = fl(simulation.get_unit_x(landed[first]));
+        const float y = fl(simulation.get_unit_y(landed[first]));
         verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= to_coord(Simulation::kParadropScatterMeters) + 1.0f, "each lands around the drop point");
         for (size_t second = first + 1; second < landed.size(); ++second) {
-            nearest_pair = std::min(nearest_pair, std::hypot(x - simulation.get_unit_x(landed[second]), y - simulation.get_unit_y(landed[second])));
+            nearest_pair = std::min(nearest_pair, std::hypot(x - fl(simulation.get_unit_x(landed[second])), y - fl(simulation.get_unit_y(landed[second]))));
         }
     }
     verify(nearest_pair > 20.0f, "spread out, not stacked on one spot");
@@ -1022,11 +1022,11 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
     verify(std::abs(before - drop.materials() - 4.0f * price) < 0.5f, "with no second charge");
     float nearest_pair = std::numeric_limits<float>::max();
     for (size_t first = 0; first < landed.size(); ++first) {
-        const float x = simulation.get_unit_x(landed[first]);
-        const float y = simulation.get_unit_y(landed[first]);
+        const float x = fl(simulation.get_unit_x(landed[first]));
+        const float y = fl(simulation.get_unit_y(landed[first]));
         verify(std::hypot(x - DropFront::kDropX, y - DropFront::kDropY) <= to_coord(Simulation::kParadropScatterMeters) + 1.0f, "each lands around the drop point");
         for (size_t second = first + 1; second < landed.size(); ++second) {
-            nearest_pair = std::min(nearest_pair, std::hypot(x - simulation.get_unit_x(landed[second]), y - simulation.get_unit_y(landed[second])));
+            nearest_pair = std::min(nearest_pair, std::hypot(x - fl(simulation.get_unit_x(landed[second])), y - fl(simulation.get_unit_y(landed[second]))));
         }
     }
     verify(nearest_pair > 10.0f, "spread out, not stacked on one spot");
@@ -1082,9 +1082,9 @@ struct FuelFront {
         simulation.issue_move_commands({tank}, FactionId::ELITE_PRECISION, fx(2000.0f), fx(-2000.0f), fx(12.0f));
         float driven = 0.0f;
         for (int tick = 0; tick < ticks; ++tick) {
-            const float x = simulation.get_unit_x(tank), y = simulation.get_unit_y(tank);
+            const float x = fl(simulation.get_unit_x(tank)), y = fl(simulation.get_unit_y(tank));
             simulation.step();
-            driven += std::hypot(simulation.get_unit_x(tank) - x, simulation.get_unit_y(tank) - y);
+            driven += std::hypot(fl(simulation.get_unit_x(tank)) - x, fl(simulation.get_unit_y(tank)) - y);
         }
         return driven;
     }
@@ -1108,10 +1108,10 @@ TEST(ground_vehicles_burn_fuel_from_their_side_as_they_drive) {
 TEST(a_vehicle_out_of_fuel_cannot_move_but_still_fights_and_moves_once_fuel_comes) {
     FuelFront empty(true, 0.0f);
     auto& simulation = empty.simulation;
-    const float x = simulation.get_unit_x(empty.tank);
-    const float y = simulation.get_unit_y(empty.tank);
+    const float x = fl(simulation.get_unit_x(empty.tank));
+    const float y = fl(simulation.get_unit_y(empty.tank));
     verify(empty.drive(20 * 10) < 0.01f, "with an empty store the tank does not move");
-    verify(std::hypot(simulation.get_unit_x(empty.tank) - x, simulation.get_unit_y(empty.tank) - y) < 0.01f, "it stays where it was");
+    verify(std::hypot(fl(simulation.get_unit_x(empty.tank)) - x, fl(simulation.get_unit_y(empty.tank)) - y) < 0.01f, "it stays where it was");
     verify(simulation.fuel_starved_units(FactionId::ELITE_PRECISION) == 1, "and is reported as halted for want of fuel");
     const EntityId enemy = simulation.create_unit_with_type(fx(x + 60.0f), fx(y), UnitType::MASS_ASSAULT_VEHICLE, FactionId::MASS_WARFARE);
     simulation.stop_unit(enemy);
@@ -1261,7 +1261,7 @@ TEST(combat_presentation_does_not_reveal_hidden_battles_even_after_the_ground_is
     sim.component_manager().remove_component<Weapon>(scout);
     sim.component_manager().remove_component<Weapon>(fight.shooter);
     for (int i = 0; i < 5; ++i) sim.step();
-    verify(sim.can_see(FactionId::ELITE_PRECISION, 50, 0), "ground now scouted");
+    verify(sim.can_see(FactionId::ELITE_PRECISION, fx(50), fx(0)), "ground now scouted");
     verify(sim.combat_events_after(0, FactionId::ELITE_PRECISION).empty(), "later vision cannot reveal historic hidden effects");
     verify(sim.combat_events_after(0, static_cast<FactionId>(255)).empty(), "invalid viewer refused");
 }
@@ -1304,8 +1304,8 @@ TEST(combat_effect_visibility_uses_the_sky_layer_for_aircraft_and_ground_layer_f
     sim.component_manager().remove_component<Weapon>(observer);
     field.raise_ridge();
     field.run(6);
-    verify(!sim.can_see(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500), "ridge hides the ground");
-    verify(sim.can_see_sky(FactionId::ELITE_PRECISION, kRidgeX, kRidgeY + 500), "sky remains visible");
+    verify(!sim.can_see(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500)), "ridge hides the ground");
+    verify(sim.can_see_sky(FactionId::ELITE_PRECISION, fx(kRidgeX), fx(kRidgeY + 500)), "sky remains visible");
     const auto plane = sim.create_unit_with_type(fx(kRidgeX), fx(kRidgeY + 500), static_cast<UnitType>(16), FactionId::MASS_WARFARE);
     sim.component_manager().get_component<Aircraft>(plane)->status = Aircraft::Status::AIRBORNE;
     const auto tank = sim.create_unit_with_type(fx(kRidgeX), fx(kRidgeY + 500), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
@@ -1330,7 +1330,7 @@ TEST(radar_detects_anonymous_contacts_without_granting_sight_or_a_weapon_lock) {
     field.run(20);
     const auto contacts = sim.radar_contacts(FactionId::ELITE_PRECISION);
     verify(contacts.size() == 1, "a hidden enemy inside intel range yields one anonymous contact");
-    verify(contacts[0][0] == kRidgeX+150 && contacts[0][1] == 50, "radar reports only a coarse 100 m cell centre");
+    verify(fl(contacts[0][0]) == kRidgeX+150 && fl(contacts[0][1]) == 50, "radar reports only a coarse 100 m cell centre");
     verify(!sim.is_visible_to(FactionId::ELITE_PRECISION, enemy), "radar grants no model visibility");
     verify(!sim.last_known(FactionId::ELITE_PRECISION).contains(enemy), "radar does not identify or seed visual memory");
     verify(unit_hit_points(sim, enemy) == hp, "automatic weapons cannot fire from radar alone even in weapon range");
@@ -1375,7 +1375,7 @@ TEST(a_wave_with_no_contact_searches_in_groups_on_different_ground) {
     for (const EntityId unit : wave) {
         const auto* path = &front.simulation;
         verify(path->has_move_target(unit), "every wave unit is searching");
-        targets.emplace_back(front.simulation.get_unit_x(unit), front.simulation.get_unit_y(unit));
+        targets.emplace_back(fl(front.simulation.get_unit_x(unit)), fl(front.simulation.get_unit_y(unit)));
     }
     float widest = 0.0f;
     for (const auto& a : targets) for (const auto& b : targets) widest = std::max(widest, std::hypot(a.first - b.first, a.second - b.second));
@@ -1407,7 +1407,7 @@ TEST(a_match_runs_and_the_ai_searches_at_every_supported_map_size) {
         bool moved = false;
         for (const EntityId id : wave) {
             if (simulation.get_unit_is_dead(id)) continue;
-            const float x = simulation.get_unit_x(id), y = simulation.get_unit_y(id);
+            const float x = fl(simulation.get_unit_x(id)), y = fl(simulation.get_unit_y(id));
             verify(std::abs(x) <= size * 0.5f && std::abs(y) <= size * 0.5f, "the wave stays on the map");
             moved = moved || std::hypot(x - (-15000.0f * scale), y - (-6500.0f * scale)) > 30.0f;
         }
@@ -1432,7 +1432,7 @@ TEST(a_public_road_is_real_it_is_kept_on_land_and_speeds_units_up) {
         const EntityId tank = simulation.create_unit_with_type(fx(-12500.0f), fx(-3000.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         simulation.issue_commands({tank}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(-12500.0f), fx(3000.0f));
         int ticks = 0;
-        while (ticks < 20 * 60 * 30 && std::hypot(simulation.get_unit_x(tank) + 12500.0f, simulation.get_unit_y(tank) - 3000.0f) > 40.0f) {
+        while (ticks < 20 * 60 * 30 && std::hypot(fl(simulation.get_unit_x(tank)) + 12500.0f, fl(simulation.get_unit_y(tank)) - 3000.0f) > 40.0f) {
             simulation.step();
             ++ticks;
         }

@@ -38,12 +38,12 @@ float damage_dealt_by_company(float lost_fraction) {
     simulation.stop_unit(shooter);
     simulation.stop_unit(target);
     if (lost_fraction > 0.0f) simulation.apply_damage(shooter, to_amount(to_coord(company.hp) * lost_fraction));
-    float before = 0.0f, max = 0.0f, after = 0.0f;
+    Amount before, max, after;
     simulation.get_unit_health(target, before, max);
     for (int tick = 0; tick < 100; ++tick) simulation.step();
     simulation.get_unit_health(target, after, max);
     simulation.stop();
-    return before - after;
+    return fl(before) - fl(after);
 }
 }
 

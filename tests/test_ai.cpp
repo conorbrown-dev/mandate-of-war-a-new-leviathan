@@ -152,8 +152,8 @@ TEST(ai_tactical_focus_fire_retreat_and_operational_plan_are_authoritative) {
             sim.ai_manager().army_groups().front() == std::vector<EntityId>({
                 EntityId{static_cast<uint32_t>(healthy)}, EntityId{static_cast<uint32_t>(damaged)}}),
             "Operational planner groups mobile units in stable entity order");
-    require(std::abs(to_coord(sim.ai_manager().front_x()) - sim.get_unit_x(enemy)) < 0.001f &&
-            std::abs(to_coord(sim.ai_manager().staging_x()) - (sim.get_unit_x(base) + sim.get_unit_x(enemy)) * 0.5f) < 0.001f,
+    require(std::abs(to_coord(sim.ai_manager().front_x()) - fl(sim.get_unit_x(enemy))) < 0.001f &&
+            std::abs(to_coord(sim.ai_manager().staging_x()) - (fl(sim.get_unit_x(base)) + fl(sim.get_unit_x(enemy))) * 0.5f) < 0.001f,
             "Operational plan derives deterministic front and staging positions from public observed state");
 
     bool healthy_attacks = false, damaged_retreats = false;

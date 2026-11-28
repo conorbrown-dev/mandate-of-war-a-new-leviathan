@@ -203,14 +203,13 @@ void Simulation::run_system(SystemId id) {
 SimulationState Simulation::get_state() const {
     SimulationState state;
     state.tick_number = tick_;
-    state.timestamp_ms = static_cast<decltype(state.timestamp_ms)>(tick_) * kTickMilliseconds;
     
     const auto& entities = entity_manager_.get_entities();
     
     std::vector<EntityId> temp_entities;
-    std::vector<Coord> temp_pos_x, temp_pos_y;
-    std::vector<Coord> temp_vel_x, temp_vel_y;
-    std::vector<Coord> temp_health_curr, temp_health_max;
+    std::vector<Fixed> temp_pos_x, temp_pos_y;
+    std::vector<Fixed> temp_vel_x, temp_vel_y;
+    std::vector<Amount> temp_health_curr, temp_health_max;
     std::vector<uint8_t> temp_is_dead;
     
     temp_entities.reserve(entities.size());
@@ -229,24 +228,24 @@ SimulationState Simulation::get_state() const {
         
         if (pos) {
             temp_entities.push_back(eid);
-            temp_pos_x.push_back(pos->x);
-            temp_pos_y.push_back(pos->y);
-            
+            temp_pos_x.push_back(to_fixed(pos->x));
+            temp_pos_y.push_back(to_fixed(pos->y));
+
             if (vel) {
-                temp_vel_x.push_back(vel->x);
-                temp_vel_y.push_back(vel->y);
+                temp_vel_x.push_back(to_fixed(vel->x));
+                temp_vel_y.push_back(to_fixed(vel->y));
             } else {
-                temp_vel_x.push_back(0.0f);
-                temp_vel_y.push_back(0.0f);
+                temp_vel_x.push_back(Fixed::zero());
+                temp_vel_y.push_back(Fixed::zero());
             }
-            
+
             if (hp) {
-                temp_health_curr.push_back(to_coord(hp->current));
-                temp_health_max.push_back(to_coord(hp->max));
+                temp_health_curr.push_back(hp->current);
+                temp_health_max.push_back(hp->max);
                 temp_is_dead.push_back(hp->is_dead ? 1 : 0);
             } else {
-                temp_health_curr.push_back(0.0f);
-                temp_health_max.push_back(0.0f);
+                temp_health_curr.push_back(Amount::zero());
+                temp_health_max.push_back(Amount::zero());
                 temp_is_dead.push_back(0);
             }
         }
@@ -361,13 +360,13 @@ bool Simulation::queue_move_at(EntityId entity, Coord x, Coord y, Coord route_x,
     return true;
 }
 
-std::vector<std::pair<Coord, Coord>> Simulation::get_unit_waypoints(EntityId entity) const {
-    std::vector<std::pair<Coord, Coord>> waypoints;
+std::vector<std::pair<Fixed, Fixed>> Simulation::get_unit_waypoints(EntityId entity) const {
+    std::vector<std::pair<Fixed, Fixed>> waypoints;
     const auto target = orders_.move_targets.find(entity);
     if (target == orders_.move_targets.end()) return waypoints;
-    waypoints.emplace_back(target->second.arrival.x, target->second.arrival.y);
+    waypoints.emplace_back(to_fixed(target->second.arrival.x), to_fixed(target->second.arrival.y));
     if (const auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
-        for (const auto& waypoint : queue->second) waypoints.emplace_back(waypoint.arrival.x, waypoint.arrival.y);
+        for (const auto& waypoint : queue->second) waypoints.emplace_back(to_fixed(waypoint.arrival.x), to_fixed(waypoint.arrival.y));
     }
     return waypoints;
 }
@@ -537,8 +536,8 @@ void Simulation::return_unit(EntityId entity) {
     }
     
     constexpr Fixed return_radius = Fixed::from_int(80);
-    if (motion::within(to_fixed(get_unit_x(entity)) - to_fixed(base_pos->x),
-                       to_fixed(get_unit_y(entity)) - to_fixed(base_pos->y), return_radius)) {
+    if (motion::within(get_unit_x(entity) - to_fixed(base_pos->x),
+                       get_unit_y(entity) - to_fixed(base_pos->y), return_radius)) {
         stop_unit(entity);
     } else {
         move_unit_at(entity, base_pos->x, base_pos->y);
@@ -1083,7 +1082,7 @@ std::string Simulation::paradrop_refusal(FactionId faction, UnitType type, Fixed
     if (!is_land_position(x, y) ||
         !pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y))) return "NO DROP ZONE THERE";
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
-    if (!can_see(faction, to_coord(x), to_coord(y))) return "DROP ZONE NOT SCOUTED";
+    if (!can_see(faction, x, y)) return "DROP ZONE NOT SCOUTED";
     if (inbound_count(faction) >= kMaxInboundForces) return "TRANSPORT QUEUE FULL";
     if (unit_count(faction) + inbound_unit_count(faction) + count > unit_cap_per_player_) return "UNIT CAP REACHED";
     const EntityId line = production_manager_.faction_line(faction);
@@ -1541,7 +1540,7 @@ bool Simulation::is_visible_to(FactionId faction, EntityId target) const {
     const auto* hp = component_manager_.get_component<Health>(target);
     if (!position || !hp || hp->is_dead || hp->current <= Amount::zero()) return false;
     if (vision_active_) return is_watched(faction, target, position->x, position->y);
-    return is_position_visible_to(faction, position->x, position->y);
+    return is_position_visible_to(faction, to_fixed(position->x), to_fixed(position->y));
 }
 
 EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x, Fixed from_y, Fixed max_range) const {
@@ -1570,11 +1569,10 @@ EntityId Simulation::find_nearest_visible_enemy(FactionId faction, Fixed from_x,
     return nearest;
 }
 
-bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) const {
-    if (!is_finite(x) || !is_finite(y)) return false;
+bool Simulation::is_position_visible_to(FactionId faction, Fixed x, Fixed y) const {
     if (vision_active_) return can_see(faction, x, y);
     // Whether (x, y) lies within `reach` of a point.
-    const auto reaches = [at_x = to_fixed(x), at_y = to_fixed(y)](Fixed from_x, Fixed from_y, Fixed reach) {
+    const auto reaches = [at_x = x, at_y = y](Fixed from_x, Fixed from_y, Fixed reach) {
         return motion::within(from_x - at_x, from_y - at_y, reach);
     };
     for (const auto& source : vision_sources_) {
@@ -2194,7 +2192,7 @@ void Simulation::update_player_intelligence() {
         FactionId faction;
         if (get_unit_is_dead(id) || !get_unit_faction_id(id, faction) || faction == intelligence_observer_) continue;
         if (is_visible_to(intelligence_observer_, id)) {
-            logistics_manager_.update_intelligence(id, to_fixed(get_unit_x(id)), to_fixed(get_unit_y(id)), tick_);
+            logistics_manager_.update_intelligence(id, get_unit_x(id), get_unit_y(id), tick_);
         } else if (logistics_manager_.get_intelligence(id) && logistics_manager_.get_intelligence(id)->currently_observed) {
             logistics_manager_.archive_intelligence(id);
         }
@@ -2929,7 +2927,7 @@ void Simulation::record_combat_event(CombatEventKind kind, EntityId entity, Fixe
         // the fallback sight test scans live sensors.
         if (owner->faction_id == viewer ||
             (vision_active_ ? is_watched(viewer, entity, position->x, position->y)
-                            : is_position_visible_to(viewer, position->x, position->y))) {
+                            : is_position_visible_to(viewer, to_fixed(position->x), to_fixed(position->y)))) {
             audience |= uint8_t(1u << index);
             sequences[index] = ++combat_event_viewer_sequences_[index];
         }
@@ -2954,7 +2952,7 @@ std::vector<CombatPresentationEvent> Simulation::combat_events_after(uint64_t cu
     return result;
 }
 
-void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Coord x, Coord y,
+void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Fixed x, Fixed y,
                                     int count, EntityId subject) {
     const auto index = static_cast<size_t>(listener);
     if (index >= FACTION_COUNT) return;
@@ -2964,8 +2962,8 @@ void Simulation::record_radio_event(RadioEventKind kind, FactionId listener, Coo
         const auto* position = component_manager_.get_component<Position>(post);
         if (!owner || !position || owner->faction_id != listener) continue;
         event.has_reference = true;
-        event.reference_x = position->x;
-        event.reference_y = position->y;
+        event.reference_x = to_fixed(position->x);
+        event.reference_y = to_fixed(position->y);
     }
     event.count = count;
     event.subject = subject;
@@ -2988,17 +2986,17 @@ std::vector<RadioEvent> Simulation::radio_events_after(uint64_t cursor, FactionI
 // hostile aircraft enter its own sight, however many there are.
 void Simulation::update_air_threat_reports() {
     std::array<int, FACTION_COUNT> counts{};
-    std::array<Coord, FACTION_COUNT> sum_x{}, sum_y{};
+    std::array<Fixed, FACTION_COUNT> sum_x{}, sum_y{};
     for (const auto entity : component_manager_.entities_with<Aircraft, Position, Faction>(entity_manager_.get_entities())) {
         if (!is_airborne(entity) || get_unit_is_dead(entity)) continue;
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto owner = component_manager_.get_component<Faction>(entity)->faction_id;
         for (size_t side = 0; side < FACTION_COUNT; ++side) {
             const auto viewer = static_cast<FactionId>(side);
-            if (viewer == owner || !can_see_sky(viewer, position->x, position->y)) continue;
+            if (viewer == owner || !can_see_sky(viewer, grid_query(position->x), grid_query(position->y))) continue;
             ++counts[side];
-            sum_x[side] += position->x;
-            sum_y[side] += position->y;
+            sum_x[side] += to_fixed(position->x);
+            sum_y[side] += to_fixed(position->y);
         }
     }
     for (size_t side = 0; side < FACTION_COUNT; ++side) {
@@ -3006,7 +3004,8 @@ void Simulation::update_air_threat_reports() {
         if (counts[side] > 0) {
             if (!threat.active) {
                 record_radio_event(RadioEventKind::AIR_HOSTILE_INBOUND, static_cast<FactionId>(side),
-                                   sum_x[side] / counts[side], sum_y[side] / counts[side], counts[side]);
+                                   mow::sim::mul_div(sum_x[side], 1, counts[side]),
+                                   mow::sim::mul_div(sum_y[side], 1, counts[side]), counts[side]);
             }
             threat.active = true;
             threat.last_seen_tick = tick_;
@@ -3340,16 +3339,16 @@ bool Simulation::is_airborne(EntityId entity) const {
 }
 
 bool Simulation::is_watched(FactionId faction, EntityId entity, Coord x, Coord y) const {
-    return is_airborne(entity) ? can_see_sky(faction, x, y) : can_see(faction, x, y);
+    const Fixed at_x = grid_query(x), at_y = grid_query(y);
+    return is_airborne(entity) ? can_see_sky(faction, at_x, at_y) : can_see(faction, at_x, at_y);
 }
 
-bool Simulation::has_unit_near(FactionId faction, Coord x, Coord y, Fixed radius) const {
-    // (The spot is a sighting's, still Coord.)
-    for (const auto entity : spatial_grid().query_in_region(to_fixed(x), to_fixed(y), radius)) {
+bool Simulation::has_unit_near(FactionId faction, Fixed x, Fixed y, Fixed radius) const {
+    for (const auto entity : spatial_grid().query_in_region(x, y, radius)) {
         const auto* owner = component_manager_.get_component<Faction>(entity);
         const auto* position = component_manager_.get_component<Position>(entity);
         if (!owner || owner->faction_id != faction || !position || is_airborne(entity)) continue;
-        if (motion::within(to_fixed(position->x) - to_fixed(x), to_fixed(position->y) - to_fixed(y), radius)) return true;
+        if (motion::within(to_fixed(position->x) - x, to_fixed(position->y) - y, radius)) return true;
     }
     return false;
 }
@@ -3568,7 +3567,7 @@ void Simulation::update_ferry_flights() {
         }
         if (!flight.approach || flight.airfield_x != airfield_x || flight.airfield_y != airfield_y) {
             const auto* data = component_manager_.get_component<UnitData>(plane);
-            Coord heading = get_unit_heading(plane);
+            Coord heading = heading_of(plane);
             if (!flight.sortie) heading = std::numbers::pi_v<Coord> * 0.5f;
             flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
                                     to_coord(data ? data->speed : aircraft->cruise_speed));
@@ -3628,7 +3627,7 @@ void Simulation::update_sightings(FactionId faction) {
         const auto* data = component_manager_.get_component<UnitData>(entity);
         // Command posts carry generic unit data, but a found one stays found.
         const bool mobile = data && data->speed > Fixed::zero() && entity != match_player_post_ && entity != match_enemy_post_;
-        log[entity] = {position->x, position->y, data ? data->unit_type : -1, tick_, mobile, true};
+        log[entity] = {to_fixed(position->x), to_fixed(position->y), data ? data->unit_type : -1, tick_, mobile, true};
     }
     for (auto it = log.begin(); it != log.end();) {
         const auto& sighting = it->second;
@@ -3680,7 +3679,7 @@ void Simulation::refresh_vision() {
             if (detected) cells.emplace(static_cast<int>(motion::grid_cell(to_fixed_floor(position->x), VisionMap::kCellSize)),
                                         static_cast<int>(motion::grid_cell(to_fixed_floor(position->y), VisionMap::kCellSize)));
         }
-        for (const auto& [x,y] : cells) contacts.push_back({static_cast<Coord>(x * 100 + 50), static_cast<Coord>(y * 100 + 50)});
+        for (const auto& [x,y] : cells) contacts.push_back({Fixed::from_int(x * 100 + 50), Fixed::from_int(y * 100 + 50)});
     }
     update_air_threat_reports();
     ++vision_revision_;
@@ -3722,50 +3721,52 @@ void Simulation::feed_playback() {
 
 uint64_t Simulation::state_hash() const {
     uint64_t hash = 1469598103934665603ull;
-    const auto mix = [&hash](const void* data, size_t size) {
-        const auto* bytes = static_cast<const unsigned char*>(data);
-        for (size_t index = 0; index < size; ++index) {
-            hash ^= bytes[index];
+    // FNV-1a over each figure as a 64-bit whole number, its low byte first: the value, never the way
+    // this machine or this build lays it out. Fixed and Amount figures go in as their raw counts.
+    const auto mix = [&hash](std::int64_t value) {
+        auto bits = static_cast<std::uint64_t>(value);
+        for (int byte = 0; byte < 8; ++byte, bits >>= 8) {
+            hash ^= bits & 255u;
             hash *= 1099511628211ull;
         }
     };
-    mix(&tick_, sizeof(tick_));
+    mix(tick_);
     auto entities = entity_manager_.get_entities();
     std::sort(entities.begin(), entities.end());
     for (const EntityId entity : entities) {
-        mix(&entity, sizeof(entity));
-        if (const auto* faction = component_manager_.get_component<Faction>(entity)) mix(&faction->faction_id, sizeof(faction->faction_id));
+        mix(entity);
+        if (const auto* faction = component_manager_.get_component<Faction>(entity)) mix(static_cast<std::int64_t>(faction->faction_id));
+        // (Movement still keeps places in Coord: to the nearest 1/65536 until it is Fixed. The
+        // full-state hash, which peers and replays compare, covers every bit of them.)
         if (const auto* position = component_manager_.get_component<Position>(entity)) {
-            mix(&position->x, sizeof(position->x));
-            mix(&position->y, sizeof(position->y));
+            mix(to_fixed(position->x).raw());
+            mix(to_fixed(position->y).raw());
         }
         if (const auto* health = component_manager_.get_component<Health>(entity)) {
-            const Coord health_left = to_coord(health->current);
-            mix(&health_left, sizeof(health_left));
-            mix(&health->is_dead, sizeof(health->is_dead));
+            mix(health->current.raw());
+            mix(health->is_dead ? 1 : 0);
         }
     }
     for (const FactionId faction : {FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, FactionId::INDUSTRIAL_EXPERIMENTAL}) {
         if (const auto* resources = production_manager_.tactical_resources(production_manager_.faction_storage(faction))) {
-            const Coord materials = to_coord(resources->materials.current), fuel = to_coord(resources->fuel.current);
-            mix(&materials, sizeof(materials));
-            mix(&fuel, sizeof(fuel));
+            mix(resources->materials.current.raw());
+            mix(resources->fuel.current.raw());
         }
     }
     for (const auto& [id, node] : power_grid_.nodes()) {
-        mix(&id, sizeof(id));
-        mix(&node.owner, sizeof(node.owner));
+        mix(id);
+        mix(node.owner);
     }
     for (const auto& [id, line] : power_grid_.lines()) {
-        mix(&id, sizeof(id));
-        mix(&line.owner, sizeof(line.owner));
-        mix(&line.intact, sizeof(line.intact));
-        mix(&line.repair_ticks_left, sizeof(line.repair_ticks_left));
+        mix(id);
+        mix(line.owner);
+        mix(line.intact ? 1 : 0);
+        mix(line.repair_ticks_left);
     }
-    mix(&match_result_, sizeof(match_result_));
-    mix(&match_victory_reason_, sizeof(match_victory_reason_));
-    for (const auto held : key_sites_held_) mix(&held, sizeof(held));
-    for (const auto ticks : key_site_hold_ticks_) mix(&ticks, sizeof(ticks));
+    mix(match_result_);
+    mix(match_victory_reason_);
+    for (const auto held : key_sites_held_) mix(held);
+    for (const auto ticks : key_site_hold_ticks_) mix(ticks);
     return hash;
 }
 
@@ -3863,12 +3864,12 @@ void Simulation::update_fuel_supply() {
             const EntityId previous = production_manager_.fuel_depot_holder(capture.depot);
             if (previous != production_manager_.faction_storage(faction->faction_id)) {
                 // Radio reports are still placed in Coord.
-                record_radio_event(RadioEventKind::FUEL_DEPOT_SECURED, faction->faction_id, to_coord(depot_x), to_coord(depot_y),
+                record_radio_event(RadioEventKind::FUEL_DEPOT_SECURED, faction->faction_id, depot_x, depot_y,
                                    1, capture.depot);
                 for (size_t side = 0; side < FACTION_COUNT && previous != INVALID_ENTITY; ++side) {
                     if (production_manager_.faction_storage(static_cast<FactionId>(side)) == previous) {
-                        record_radio_event(RadioEventKind::FUEL_DEPOT_LOST, static_cast<FactionId>(side), to_coord(depot_x),
-                                           to_coord(depot_y), 1, capture.depot);
+                        record_radio_event(RadioEventKind::FUEL_DEPOT_LOST, static_cast<FactionId>(side), depot_x,
+                                           depot_y, 1, capture.depot);
                     }
                 }
             }
@@ -4316,14 +4317,14 @@ void Simulation::set_reinforcement_resources(FactionId faction, Amount material,
                                                           storage->second.tactical.fuel.capacity);
 }
 
-Coord Simulation::get_unit_x(EntityId entity) const {
+Fixed Simulation::get_unit_x(EntityId entity) const {
     auto* pos = component_manager_.get_component<Position>(entity);
-    return pos ? pos->x : 0.0f;
+    return pos ? to_fixed(pos->x) : Fixed::zero();
 }
 
-Coord Simulation::get_unit_y(EntityId entity) const {
+Fixed Simulation::get_unit_y(EntityId entity) const {
     auto* pos = component_manager_.get_component<Position>(entity);
-    return pos ? pos->y : 0.0f;
+    return pos ? to_fixed(pos->y) : Fixed::zero();
 }
 
 bool Simulation::has_move_target(EntityId entity) const {
@@ -4335,13 +4336,20 @@ bool Simulation::is_making_room(EntityId entity) const {
     return steering && steering->yielding && orders_.move_targets.find(entity) != orders_.move_targets.end();
 }
 
-bool Simulation::get_unit_route(EntityId entity, std::vector<std::pair<Coord, Coord>>& route) const {
-    route.clear();
+bool Simulation::get_unit_route(EntityId entity, std::vector<std::pair<Fixed, Fixed>>& out) const {
+    out.clear();
     const auto target = orders_.move_targets.find(entity);
     const auto* position = component_manager_.get_component<Position>(entity);
     if (target == orders_.move_targets.end() || !position) return false;
-    route.emplace_back(position->x, position->y);
-    if (!trace_route_leg(entity, position->x, position->y, target->second, route)) return true;
+    // The walk is made as movement makes it, in its own Coord places, and shown at the end.
+    std::vector<std::pair<Coord, Coord>> route{{position->x, position->y}};
+    const auto show = [&] {
+        for (const auto& [x, y] : route) out.emplace_back(to_fixed(x), to_fixed(y));
+    };
+    if (!trace_route_leg(entity, position->x, position->y, target->second, route)) {
+        show();
+        return true;
+    }
     // Each queued leg starts where the previous one arrives.
     if (const auto queue = orders_.queued_moves.find(entity); queue != orders_.queued_moves.end()) {
         for (const auto& waypoint : queue->second) {
@@ -4349,6 +4357,7 @@ bool Simulation::get_unit_route(EntityId entity, std::vector<std::pair<Coord, Co
             if (!trace_route_leg(entity, from_x, from_y, waypoint, route)) break;
         }
     }
+    show();
     return true;
 }
 
@@ -4400,17 +4409,20 @@ bool Simulation::trace_route_leg(EntityId entity, Coord from_x, Coord from_y, co
     return reaches_arrival && route.size() + 2 < MAX_ROUTE_POINTS;
 }
 
-bool Simulation::get_aircraft_approach_pose(EntityId entity, Coord& altitude, Coord& pitch, Coord& bank) const {
+bool Simulation::get_aircraft_approach_pose(EntityId entity, Fixed& altitude, mow::sim::Angle& pitch,
+                                            mow::sim::Angle& bank) const {
     const auto it = orders_.ferry_flights.find(entity);
     if (it == orders_.ferry_flights.end() || !it->second.approach || it->second.leaving) return false;
     const auto& pose = it->second.approach->pose;
-    altitude = pose.altitude;
-    pitch = pose.pitch;
-    bank = pose.bank;
+    altitude = to_fixed(pose.altitude);
+    pitch = to_angle(pose.pitch);
+    bank = to_angle(pose.bank);
     return true;
 }
 
-Coord Simulation::get_unit_heading(EntityId entity) const {
+mow::sim::Angle Simulation::get_unit_heading(EntityId entity) const { return to_angle(heading_of(entity)); }
+
+Coord Simulation::heading_of(EntityId entity) const {
     if (const auto it = orders_.ferry_flights.find(entity); it != orders_.ferry_flights.end() && it->second.approach && !it->second.leaving)
         return it->second.approach->pose.heading;
     if (const auto* steering = component_manager_.get_component<GroundSteering>(entity)) {
@@ -4423,33 +4435,34 @@ Coord Simulation::get_unit_heading(EntityId entity) const {
     return 0.0f;
 }
 
-bool Simulation::get_unit_off_road_state(EntityId entity, Coord& wear, Coord& distance,
-                                          Coord& speed_multiplier) const {
+bool Simulation::get_unit_off_road_state(EntityId entity, Amount& wear, Fixed& distance,
+                                          Fixed& speed_multiplier) const {
     const auto* off_road = component_manager_.get_component<OffRoadWear>(entity);
     if (!off_road) return false;
     // For the view. The penalty is the one movement applies.
     const auto& settings = get_off_road_settings();
-    wear = to_coord(off_road->accumulated);
-    distance = to_coord(off_road->distance_traveled);
-    speed_multiplier = to_coord(Fixed::one() - mow::sim::min(settings.maximum_speed_penalty,
-        mow::sim::fixed_of(off_road->accumulated) * settings.speed_penalty_per_wear));
+    wear = off_road->accumulated;
+    distance = off_road->distance_traveled;
+    speed_multiplier = Fixed::one() - mow::sim::min(settings.maximum_speed_penalty,
+        mow::sim::fixed_of(off_road->accumulated) * settings.speed_penalty_per_wear);
     return true;
 }
 
-bool Simulation::get_unit_steering_state(EntityId entity, Coord& heading, Coord& desired_heading, Coord& speed) const {
+bool Simulation::get_unit_steering_state(EntityId entity, mow::sim::Angle& heading, mow::sim::Angle& desired_heading,
+                                         Fixed& speed) const {
     const auto* steering = component_manager_.get_component<GroundSteering>(entity);
     if (!steering) return false;
-    heading = steering->heading;
-    desired_heading = steering->desired_heading;
-    speed = steering->current_speed;
+    heading = to_angle(steering->heading);
+    desired_heading = to_angle(steering->desired_heading);
+    speed = to_fixed(steering->current_speed);
     return true;
 }
 
-bool Simulation::get_unit_health(EntityId entity, Coord& current, Coord& max) {
-    auto* health = component_manager_.get_component<Health>(entity);
+bool Simulation::get_unit_health(EntityId entity, Amount& current, Amount& max) const {
+    const auto* health = component_manager_.get_component<Health>(entity);
     if (!health) return false;
-    current = to_coord(health->current);
-    max = to_coord(health->max);
+    current = health->current;
+    max = health->max;
     return true;
 }
 
@@ -4578,8 +4591,8 @@ bool Simulation::command_post_site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed
     for (size_t index = 0; index < FACTION_COUNT; ++index) {
         const EntityId base = production_manager_.faction_line(static_cast<FactionId>(index));
         if (base == INVALID_ENTITY || !entity_manager_.is_alive(base)) continue;
-        if (mow::sim::abs(to_fixed(get_unit_x(base)) - x) < kCommandPostFootprintX / two + half_x &&
-            mow::sim::abs(to_fixed(get_unit_y(base)) - y) < kCommandPostFootprintY / two + half_y) {
+        if (mow::sim::abs(get_unit_x(base) - x) < kCommandPostFootprintX / two + half_x &&
+            mow::sim::abs(get_unit_y(base) - y) < kCommandPostFootprintY / two + half_y) {
             return true;
         }
     }

@@ -115,7 +115,7 @@ TEST(a_cargo_ship_brings_the_unit_to_the_port) {
         if (data && data->unit_type == 21) ship = id;
     }
     verify(ship != INVALID_ENTITY, "the ship is an Elite cargo ship");
-    verify(simulation.get_unit_y(ship) < 5000.0f, "it has left the start of the lane");
+    verify(fl(simulation.get_unit_y(ship)) < 5000.0f, "it has left the start of the lane");
     theater.run(20 * 120);
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 0, "the voyage is over");
     verify(simulation.unit_count(FactionId::ELITE_PRECISION) == units_before + 1, "the ship is gone and the cargo is ashore");
@@ -123,7 +123,7 @@ TEST(a_cargo_ship_brings_the_unit_to_the_port) {
     for (const auto id : simulation.get_entity_list()) {
         const auto* data = simulation.component_manager().get_component<UnitData>(id);
         if (data && data->unit_type == static_cast<int>(UnitType::ELITE_MAIN_BATTLE_TANK) &&
-            std::hypot(simulation.get_unit_x(id) - kQuayX, simulation.get_unit_y(id) - 3000.0f) < 250.0f) ashore = true;
+            std::hypot(fl(simulation.get_unit_x(id)) - kQuayX, fl(simulation.get_unit_y(id)) - 3000.0f) < 250.0f) ashore = true;
     }
     verify(ashore, "the tank is on land beside the quay");
 }
@@ -225,7 +225,7 @@ TEST(a_lane_shorter_than_a_metre_measures_to_a_point_short_of_the_nearest) {
         const auto boat = static_cast<EntityId>(simulation.create_unit_with_type(fx(-5299.0f), fx(boat_y), UnitType::ELITE_PATROL_BOAT, FactionId::ELITE_PRECISION));
         simulation.stop_unit(boat);
         theater.run(40);
-        verify(simulation.get_unit_x(boat) == -5299.0f && simulation.get_unit_y(boat) == boat_y, "the boat has not moved");
+        verify(fl(simulation.get_unit_x(boat)) == -5299.0f && fl(simulation.get_unit_y(boat)) == boat_y, "the boat has not moved");
         verify(simulation.is_visible_to(FactionId::MASS_WARFARE, boat), "and the side can see it");
         // 700 m from the point a quarter of a metre along; from the berth itself it would be
         // inside 700 m both times.
@@ -399,7 +399,7 @@ TEST(a_patrol_boat_is_built_at_a_held_port_and_launched_at_its_berth) {
     for (const auto id : simulation.get_entity_list()) {
         const auto* data = simulation.component_manager().get_component<UnitData>(id);
         if (data && data->unit_type == static_cast<int>(boat) &&
-            std::hypot(simulation.get_unit_x(id) - kBerthX, simulation.get_unit_y(id) - 3000.0f) < 300.0f) afloat = true;
+            std::hypot(fl(simulation.get_unit_x(id)) - kBerthX, fl(simulation.get_unit_y(id)) - 3000.0f) < 300.0f) afloat = true;
     }
     verify(afloat, "it is on the water beside the home port's berth");
 }

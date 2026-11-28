@@ -96,8 +96,8 @@ std::uint64_t state_hash(const rts::SimulationState& state) {
     hash = fnv_mix(hash, state.tick_number);
     for (size_t i = 0; i < state.entity_ids.size(); ++i) {
         hash = fnv_mix(hash, state.entity_ids[i]);
-        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(state.positions_x[i]));
-        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(state.positions_y[i]));
+        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(rts::to_coord(state.positions_x[i])));
+        hash = fnv_mix(hash, std::bit_cast<std::uint32_t>(rts::to_coord(state.positions_y[i])));
     }
     return hash;
 }
@@ -223,10 +223,10 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
         if (initial_idx < 0 || final_idx < 0) {
             throw std::runtime_error("Movement verification encountered incomplete state");
         }
-        const float initial_x = initial_state.positions_x[initial_idx];
-        const float initial_y = initial_state.positions_y[initial_idx];
-        const float final_x = final_state.positions_x[final_idx];
-        const float final_y = final_state.positions_y[final_idx];
+        const float initial_x = rts::to_coord(initial_state.positions_x[initial_idx]);
+        const float initial_y = rts::to_coord(initial_state.positions_y[initial_idx]);
+        const float final_x = rts::to_coord(final_state.positions_x[final_idx]);
+        const float final_y = rts::to_coord(final_state.positions_y[final_idx]);
         if (!std::isfinite(final_x) || !std::isfinite(final_y)) {
             throw std::runtime_error("Movement produced a non-finite position");
         }
@@ -366,10 +366,10 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
         if (initial_idx < 0 || final_idx < 0) {
             throw std::runtime_error("Formation workload produced incomplete state");
         }
-        const float initial_x = initial_state.positions_x[initial_idx];
-        const float initial_y = initial_state.positions_y[initial_idx];
-        const float final_x = final_state.positions_x[final_idx];
-        const float final_y = final_state.positions_y[final_idx];
+        const float initial_x = rts::to_coord(initial_state.positions_x[initial_idx]);
+        const float initial_y = rts::to_coord(initial_state.positions_y[initial_idx]);
+        const float final_x = rts::to_coord(final_state.positions_x[final_idx]);
+        const float final_y = rts::to_coord(final_state.positions_y[final_idx]);
         const int grid_x = pathfinding.to_grid_x(rts::grid_query(final_x));
         const int grid_y = pathfinding.to_grid_y(rts::grid_query(final_y));
         if (!std::isfinite(final_x) || !std::isfinite(final_y) ||

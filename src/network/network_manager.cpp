@@ -1,4 +1,5 @@
 #include "network/network_manager.hpp"
+#include "edge/state_floats.hpp"
 #include "simulation/simulation.hpp"
 #include "network/portable_snapshot.hpp"
 #include "network/types.hpp"
@@ -214,6 +215,7 @@ bool NetworkManager::receive_command(InputCommand& cmd) {
      
      if (simulation_) {
          auto state = simulation_->get_state();
+         const edge::StateFloats floats(state);
          if (pending_remote_checksum_.tick == current_tick_) {
              static thread_local std::vector<uint8_t> buffer(MAX_ENCODED_SNAPSHOT_BYTES);
              size_t buffer_size = buffer.size();
@@ -221,14 +223,14 @@ bool NetworkManager::receive_command(InputCommand& cmd) {
              
              SnapshotError error = encode_portable_snapshot(
                  state.entity_ids.data(),
-                 state.positions_x.data(),
-                 state.positions_y.data(),
+                 floats.positions_x.data(),
+                 floats.positions_y.data(),
                  nullptr,
-                 state.velocities_x.data(),
-                 state.velocities_y.data(),
+                 floats.velocities_x.data(),
+                 floats.velocities_y.data(),
                  nullptr,
-                 state.health_current.data(),
-                 state.health_max.data(),
+                 floats.health_current.data(),
+                 floats.health_max.data(),
                  state.is_dead.data(),
                  static_cast<size_t>(state.entity_ids.size()),
                  current_tick_,
@@ -259,6 +261,7 @@ bool NetworkManager::receive_command(InputCommand& cmd) {
       if (!simulation_) return;
       
       auto state = simulation_->get_state();
+      const edge::StateFloats floats(state);
       
       // Too large for the stack at the current entity limit.
       const auto snapshot_storage = std::make_unique<Snapshot>();
@@ -278,14 +281,14 @@ bool NetworkManager::receive_command(InputCommand& cmd) {
 
           auto& entity_snapshot = snapshot.entities[snapshot.entity_count++];
           entity_snapshot.entity_id = state.entity_ids[i];
-          entity_snapshot.position.x = state.positions_x[i];
-          entity_snapshot.position.y = state.positions_y[i];
+          entity_snapshot.position.x = floats.positions_x[i];
+          entity_snapshot.position.y = floats.positions_y[i];
           entity_snapshot.position.z = 0.0f;
-          entity_snapshot.velocity.x = state.velocities_x[i];
-          entity_snapshot.velocity.y = state.velocities_y[i];
+          entity_snapshot.velocity.x = floats.velocities_x[i];
+          entity_snapshot.velocity.y = floats.velocities_y[i];
           entity_snapshot.velocity.z = 0.0f;
-          entity_snapshot.health.current = state.health_current[i];
-          entity_snapshot.health.max = state.health_max[i];
+          entity_snapshot.health.current = floats.health_current[i];
+          entity_snapshot.health.max = floats.health_max[i];
           entity_snapshot.alive = 1;
       }
       
@@ -301,14 +304,14 @@ bool NetworkManager::receive_command(InputCommand& cmd) {
         
         SnapshotError error = encode_portable_snapshot(
             state.entity_ids.data(),
-            state.positions_x.data(),
-            state.positions_y.data(),
+            floats.positions_x.data(),
+            floats.positions_y.data(),
             nullptr,
-            state.velocities_x.data(),
-            state.velocities_y.data(),
+            floats.velocities_x.data(),
+            floats.velocities_y.data(),
             nullptr,
-            state.health_current.data(),
-            state.health_max.data(),
+            floats.health_current.data(),
+            floats.health_max.data(),
             state.is_dead.data(),
             static_cast<uint32_t>(state.entity_ids.size()),
             current_tick_,
@@ -420,6 +423,7 @@ void NetworkManager::send_delta_snapshot(uint32_t reference_tick) {
     if (!simulation_) return;
     
     auto state = simulation_->get_state();
+    const edge::StateFloats floats(state);
     
     // Build delta snapshot - mark all entities as changed since reference state
     // TODO: Implement proper delta compression against reference_tick
@@ -490,6 +494,7 @@ void NetworkManager::capture_snapshot_checksum() {
     if (!simulation_) return;
     
     auto state = simulation_->get_state();
+    const edge::StateFloats floats(state);
     
     static thread_local std::vector<uint8_t> buffer(MAX_ENCODED_SNAPSHOT_BYTES);
     size_t buffer_size = buffer.size();
@@ -497,14 +502,14 @@ void NetworkManager::capture_snapshot_checksum() {
     
     SnapshotError error = encode_portable_snapshot(
         state.entity_ids.data(),
-        state.positions_x.data(),
-        state.positions_y.data(),
+        floats.positions_x.data(),
+        floats.positions_y.data(),
         nullptr,
-        state.velocities_x.data(),
-        state.velocities_y.data(),
+        floats.velocities_x.data(),
+        floats.velocities_y.data(),
         nullptr,
-        state.health_current.data(),
-        state.health_max.data(),
+        floats.health_current.data(),
+        floats.health_max.data(),
         state.is_dead.data(),
         static_cast<size_t>(state.entity_ids.size()),
         current_tick_,

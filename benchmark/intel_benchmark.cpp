@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
             samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
             contact=contact||!sim.radar_contacts(FactionId::ELITE_PRECISION).empty();
         }
-        int moved=0;for(size_t i=0;i<ids.size();++i) if(sim.get_unit_y(ids[i])-before[i]>1) ++moved;
+        int moved=0;for(size_t i=0;i<ids.size();++i) if(to_coord(sim.get_unit_y(ids[i]))-before[i]>1) ++moved;
         if(moved<900 || contact!=intel) throw std::runtime_error("active movement/contact assertions failed");
         double total=0;for(double sample:samples) total+=sample;
         std::sort(samples.begin(),samples.end());

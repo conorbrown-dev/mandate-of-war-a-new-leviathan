@@ -116,8 +116,8 @@ TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_fro
     const Position west = approach_to(102, -15000.0f, -3000.0f);
     verify(west.x == -15322.5f && west.y == -3000.0f, "322.5 m short, due west");
     // From the south-west at 45 degrees to a unit's site: 7 m back along the diagonal.
-    const float at_x = std::round(simulation.get_unit_x(engineer)), at_y = std::round(simulation.get_unit_y(engineer));
-    const float from_x = simulation.get_unit_x(engineer), from_y = simulation.get_unit_y(engineer);
+    const float at_x = std::round(fl(simulation.get_unit_x(engineer))), at_y = std::round(fl(simulation.get_unit_y(engineer)));
+    const float from_x = fl(simulation.get_unit_x(engineer)), from_y = fl(simulation.get_unit_y(engineer));
     const float target_x = at_x + 1000.0f, target_y = at_y + 1000.0f;
     const Position diagonal = approach_to(0, target_x, target_y);
     const float length = std::hypot(target_x - from_x, target_y - from_y);
@@ -138,6 +138,6 @@ TEST(a_unit_caught_inside_a_finished_building_leaves_by_the_nearest_side_the_fir
     const int caught = simulation.create_unit_with_type(fx(1000.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, kSide);
     verify(caught > 0, "a tank stands on the site");
     for (int tick = 0; tick < 400; ++tick) simulation.step();
-    verify(simulation.get_unit_x(static_cast<EntityId>(caught)) == 1280.0f &&
-           simulation.get_unit_y(static_cast<EntityId>(caught)) == 0.0f, "it comes out east");
+    verify(fl(simulation.get_unit_x(static_cast<EntityId>(caught))) == 1280.0f &&
+           fl(simulation.get_unit_y(static_cast<EntityId>(caught))) == 0.0f, "it comes out east");
 }

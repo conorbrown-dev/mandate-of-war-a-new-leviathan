@@ -22,6 +22,7 @@
 #include "simulation/command_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "fx.hpp"
 
 using namespace mow::net;
 using rts::CommandType;
@@ -230,7 +231,7 @@ TEST(lockstep_two_matches_with_orders_from_both_players_stay_identical_over_unev
         }
     };
     pair.start();
-    const auto start_x = pair.sim[1]->get_unit_x(pair.engineer(0));
+    const auto start_x = fl(pair.sim[1]->get_unit_x(pair.engineer(0)));
     pair.run_to(kLast);
     pair.settle();
 
@@ -252,7 +253,7 @@ TEST(lockstep_two_matches_with_orders_from_both_players_stay_identical_over_unev
     check(logged(*pair.sim[0], pair.base(1), 1, 58 + kDelay), "and a production order");
     check(!logged(*pair.sim[0], pair.engineer(0), 1, 120 + kDelay) && !logged(*pair.sim[0], 0xFFFFFFF0u, 1, 120 + kDelay),
           "orders for what a player does not own are refused");
-    check(!(pair.sim[1]->get_unit_x(pair.engineer(0)) == start_x), "units moved");
+    check(!(fl(pair.sim[1]->get_unit_x(pair.engineer(0))) == start_x), "units moved");
 
     // The same orders put straight into a lone simulation at those ticks give the same states,
     // so lockstep adds nothing but the delay.
@@ -333,13 +334,13 @@ TEST(lockstep_an_order_runs_exactly_the_input_delay_later_on_every_peer) {
     pair.start();
     pair.run_to(20);
     const EntityId engineer = pair.engineer(0);
-    check(pair.sim[0]->get_unit_waypoints(engineer).empty(), "no order yet");
+    check(fl(pair.sim[0]->get_unit_waypoints(engineer)).empty(), "no order yet");
     const InputCommand move = order(CommandType::MOVE, engineer, 0, -12000, 600);
     check(pair.session[0]->submit({&move, 1}) == 20 + kDelay, "promised for tick 26");
     for (uint32_t t = 21; t <= 20 + kDelay; ++t) {
         pair.run_to(t);
         for (int side = 0; side < 2; ++side) {
-            check(pair.sim[side]->get_unit_waypoints(engineer).empty() == (t < 20 + kDelay),
+            check(fl(pair.sim[side]->get_unit_waypoints(engineer)).empty() == (t < 20 + kDelay),
                   "peer " + std::to_string(side) + " at tick " + std::to_string(t));
         }
     }

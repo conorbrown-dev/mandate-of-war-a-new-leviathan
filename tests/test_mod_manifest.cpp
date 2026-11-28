@@ -225,10 +225,10 @@ TEST(mod_manifest_load_mod) {
     if (!spawned.valid()) {
         throw std::runtime_error("Validated generated unit must be spawnable");
     }
-    float health = 0.0f;
-    float max_health = 0.0f;
+    rts::Amount health;
+    rts::Amount max_health;
     rts::FactionId faction = rts::FactionId::ELITE_PRECISION;
-    if (!simulation.get_unit_health(spawned.id, health, max_health) || health != 150.0f || max_health != 150.0f ||
+    if (!simulation.get_unit_health(spawned.id, health, max_health) || health != rts::Amount::from_int(150) || max_health != rts::Amount::from_int(150) ||
         !simulation.get_unit_faction_id(spawned.id, faction) || faction != rts::FactionId::MASS_WARFARE) {
         throw std::runtime_error("Spawned generated unit did not receive authored runtime data");
     }

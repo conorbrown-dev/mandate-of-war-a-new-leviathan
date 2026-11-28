@@ -89,7 +89,15 @@ inline bool block_civilian_area(Simulation& simulation, double x, double y, doub
     return true;
 }
 
-using Points = std::vector<std::pair<Coord, Coord>>;
+// Whether a side watches a spot (or, for `airborne`, the sky over it). Nothing is watched at no
+// place. The position is rounded down, so that it never crosses the edge of a sight cell.
+inline bool can_see(const Simulation& simulation, FactionId faction, double x, double y, bool airborne) {
+    const auto at_x = edge::fixed_floor_from(static_cast<float>(x)), at_y = edge::fixed_floor_from(static_cast<float>(y));
+    if (!at_x || !at_y) return false;
+    return airborne ? simulation.can_see_sky(faction, *at_x, *at_y) : simulation.can_see(faction, *at_x, *at_y);
+}
+
+using Points = std::vector<std::pair<Fixed, Fixed>>;
 
 // Whether `player` may ask about this unit's orders: a real side, a positive id, its own unit.
 inline bool may_query_orders(const Simulation& simulation, std::int32_t entity_id, int player) {
