@@ -333,7 +333,7 @@ void CombatManager::resolve_fire(
             const auto* own_data = component_manager.get_component<UnitData>(entity_id);
             FireSolution target = find_target(
                 at_x, at_y,
-                own_data ? mow::sim::min(weapon->range, to_fixed(own_data->view_range)) : weapon->range,
+                own_data ? mow::sim::min(weapon->range, own_data->view_range) : weapon->range,
                 faction->faction_id,
                 component_manager,
                 state_.explicit_attack_targets.count(entity_id) > 0 ? state_.pending_fire.at(entity_id).target_id : 0,

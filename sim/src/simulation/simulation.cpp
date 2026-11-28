@@ -4,7 +4,6 @@
 #include <set>
 #include "combat/air_domain.hpp"
 #include <algorithm>
-#include <bit>
 #include <numbers>
 #include <cmath>
 #include <cstdarg>
@@ -645,7 +644,7 @@ bool Simulation::order_delivery(FactionId faction, UnitType type) {
     const auto& proto = get_unit_prototypes().at(type);
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
-    inbound_forces_.push_back({faction, type, tick_ + transport::airlift_ticks(transport::single_from_bits(std::bit_cast<std::uint32_t>(proto.build_time_seconds)))});
+    inbound_forces_.push_back({faction, type, tick_ + transport::airlift_ticks(proto.build_time_seconds)});
     return true;
 }
 
@@ -717,7 +716,7 @@ bool Simulation::order_delivery_via(FactionId faction, UnitType type, GroundTran
     for (const auto& inbound : inbound_forces_)
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(mode)) ++queued_on_route;
     const transport::Schedule schedule = transport::overland(
-        transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(type).build_time_seconds)), queued_on_route, length, speed);
+        get_unit_prototypes().at(type).build_time_seconds, queued_on_route, length, speed);
     InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(mode);
     force.order_id = next_transport_order_id_++;
@@ -862,7 +861,7 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     const auto ship = cargo_ship_type(faction);
     const legacy::Single speed = ship
-        ? transport::speed_at_least_one(transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*ship).speed)))
+        ? transport::speed_at_least_one(legacy::Single::from_fixed(get_unit_prototypes().at(*ship).speed))
         : transport::single_whole(7);
     // The lane is measured between its ends as single precision holds them.
     const Fixed lane = motion::length(
@@ -873,7 +872,7 @@ bool Simulation::order_sea_delivery(FactionId faction, UnitType type, uint32_t p
         if (inbound.faction == faction && inbound.route_mode == static_cast<uint8_t>(GroundTransport::SEA)) ++queued_by_sea;
     // Orders fill a ship four at a time; each further ship leaves a little later.
     const transport::Schedule schedule = transport::by_sea(
-        transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(type).build_time_seconds)), queued_by_sea / kShipCapacity, lane, speed);
+        get_unit_prototypes().at(type).build_time_seconds, queued_by_sea / kShipCapacity, lane, speed);
     InboundForce force{faction, type, tick_ + schedule.arrive};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
@@ -914,7 +913,7 @@ bool Simulation::order_naval_unit(FactionId faction, UnitType type) {
     const Amount cost = production_manager_.get_unit_metal_cost(faction, type);
     if (!production_manager_.deduct_faction_resources(faction, cost, Amount::zero())) return false;
     InboundForce force{faction, type,
-        tick_ + transport::ticks_for(transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(type).build_time_seconds)))};
+        tick_ + transport::ticks_for(get_unit_prototypes().at(type).build_time_seconds)};
     force.route_mode = static_cast<uint8_t>(GroundTransport::SEA);
     force.port_id = port_id;
     force.naval_build = true;
@@ -1099,9 +1098,9 @@ legacy::Single Simulation::transport_entry_x() const {
 
 transport::Schedule Simulation::paradrop_schedule(const UnitPrototype& prototype, Fixed drop_x) const {
     const auto cargo = cargo_aircraft_type(prototype.faction);
-    const legacy::Single speed = cargo ? transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo).speed))
+    const legacy::Single speed = cargo ? legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed)
                                        : transport::single_whole(90);
-    return transport::paradrop(transport::single_from_bits(std::bit_cast<std::uint32_t>(prototype.build_time_seconds)), drop_x,
+    return transport::paradrop(prototype.build_time_seconds, drop_x,
                                transport_entry_x(), kParadropReleaseRadius, speed);
 }
 
@@ -1194,7 +1193,7 @@ void Simulation::deliver_inbound_forces() {
                 flight.drop_x - to_fixed(position->x), flight.drop_y - to_fixed(position->y)));
             const auto* data = component_manager_.get_component<UnitData>(flight.transport);
             const legacy::Single speed = transport::speed_at_least_one(
-                data ? transport::single_from_bits(std::bit_cast<std::uint32_t>(data->speed)) : transport::single_whole(90));
+                data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(90));
             if (distance <= legacy::Single::from_fixed(kParadropReleaseRadius)) {
                 // Released over the zone: the unit comes down under canopy and
                 // the aircraft, unloaded, leaves the theatre.
@@ -1293,7 +1292,7 @@ void Simulation::deliver_inbound_forces() {
                 transport::single_rounded(port->berth_y) - to_fixed(position->y)));
             const auto* data = component_manager_.get_component<UnitData>(ship);
             const legacy::Single speed = transport::speed_at_least_one(
-                data ? transport::single_from_bits(std::bit_cast<std::uint32_t>(data->speed)) : transport::single_whole(7));
+                data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(7));
             const auto berth_reach = legacy::Single::from_fixed(kPortBerthRadius);
             voyage.arrive_tick = tick_ + transport::sailing_ticks(distance, berth_reach, speed);
             // A ship waits at the berth until its side holds the port and there is room.
@@ -1584,7 +1583,7 @@ bool Simulation::is_position_visible_to(FactionId faction, Coord x, Coord y) con
         const auto* weapon = component_manager_.get_component<Weapon>(observer);
         const auto* origin = component_manager_.get_component<Position>(observer);
         if (!health || health->is_dead || health->current <= Amount::zero() || !origin) return false;
-        const auto range = sensor ? sensor->view_range : (weapon ? to_coord(weapon->range) : 0);
+        const auto range = to_coord(sensor ? sensor->view_range : (weapon ? weapon->range : Fixed::zero()));
         return is_finite(range) && range > 0 && reaches(origin->x, origin->y, range);
     };
     if (combat_observers_active_) {
@@ -1773,7 +1772,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         bool ok = cmd.extra <= 255 && production_manager_.can_queue_unit(cmd.entity_id, owner->faction_id, static_cast<UnitType>(cmd.extra));
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(cmd.extra));
         if (ok && prototype != get_unit_prototypes().end() && prototype->second.is_aircraft && prototype->second.requires_runway &&
-            prototype->second.recon_loiter_seconds <= 0.0f)
+            prototype->second.recon_loiter_ticks == 0)
             ok = territorial_control_.has_active_installation(owner->faction_id, InstallationType::AIRFIELD);
         if (!ok) log_message("VALIDATE_FAIL: BUILD check failed (entity=%u extra=%u type=%u)\n", cmd.entity_id, cmd.extra, static_cast<unsigned>(cmd.extra));
         return ok;
@@ -1789,8 +1788,8 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         if (!is_land_position(install_x, install_y)) return false;
         return true;
     }
-    if (unit && unit->speed <= 0) {
-        log_message("VALIDATE_FAIL: unit speed <= 0 (entity=%u speed=%.1f)\n", cmd.entity_id, unit->speed);
+    if (unit && unit->speed <= Fixed::zero()) {
+        log_message("VALIDATE_FAIL: unit speed <= 0 (entity=%u speed=%.1f)\n", cmd.entity_id, to_coord(unit->speed));
         return false;
     }
     const auto& navigation = navigation_for(cmd.entity_id);
@@ -2231,7 +2230,7 @@ void Simulation::prediction_phase() {
         }
         for (const auto& [type, prototype] : get_unit_prototypes()) {
             if (!prototype.is_aircraft && !prototype.is_naval)
-                burn_per_meter[static_cast<uint8_t>(type)] = Amount::from_ratio(to_amount(prototype.fuel_per_km).raw(), 1000 * Amount::kOneRaw);
+                burn_per_meter[static_cast<uint8_t>(type)] = Amount::from_ratio(prototype.fuel_per_km.raw(), 1000 * Amount::kOneRaw);
         }
     }
 
@@ -2264,7 +2263,7 @@ void Simulation::prediction_phase() {
             const Fixed dy = to_fixed(target->second.arrival.y) - to_fixed(pos->y);
             const Fixed distance = motion::length(dx, dy);
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
-            const Fixed base_move_speed = data ? to_fixed(data->speed) : Fixed::from_int(12);
+            const Fixed base_move_speed = data ? data->speed : Fixed::from_int(12);
             const Fixed road_multiplier = vessel || aircraft
                 ? Fixed::one() : to_fixed(navigation.movement_speed_multiplier(pos->x, pos->y));
             const auto* off_road = component_manager_.get_component<OffRoadWear>(entity_id);
@@ -2402,7 +2401,7 @@ void Simulation::prediction_phase() {
 
         if (aircraft && orders_.move_targets.find(entity_id) == orders_.move_targets.end() && orbit_eligible(entity_id)) {
             const auto* data = component_manager_.get_component<UnitData>(entity_id);
-            const Fixed speed = mow::sim::max(data ? to_fixed(data->speed) : aircraft->cruise_speed, Fixed::one());
+            const Fixed speed = mow::sim::max(data ? data->speed : aircraft->cruise_speed, Fixed::one());
             auto orbit = orders_.air_orbits.find(entity_id);
             if (orbit == orders_.air_orbits.end()) {
                 Fixed hx = to_fixed(heading_x), hy = to_fixed(heading_y);
@@ -3156,7 +3155,7 @@ void Simulation::economy_phase() {
         const Coord rally_x = arriving_aircraft ? pathfinding_.min_world_x_center() - pathfinding_.cell_size() : naval_unit ? spawn_x : spawn_x + 5.0f + static_cast<Coord>(index) * 3.0f;
         // Arriving winged aircraft enter well north/south of their runway,
         // already flying east. Recon flights retain their existing ingress.
-        const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_seconds <= 0.0f;
+        const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_ticks == 0;
         if (runway_ferry) {
             Fixed field_x, field_y;
             if (territorial_control_.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
@@ -3173,7 +3172,7 @@ void Simulation::economy_phase() {
             if (auto* aircraft = component_manager_.get_component<Aircraft>(static_cast<EntityId>(spawned_id))) {
                 aircraft->status = Aircraft::Status::AIRBORNE;
                 aircraft->mission = Aircraft::Mission::PATROL;
-                if (proto->second.recon_loiter_seconds > 0.0f) {
+                if (proto->second.recon_loiter_ticks > 0) {
                     // The flight plan covers the whole trip, so there is no base
                     // to return to and no airborne limit to crash against.
                     aircraft->mission = Aircraft::Mission::RECON;
@@ -3182,7 +3181,7 @@ void Simulation::economy_phase() {
                     aircraft->material_consumption_rate = Amount::zero();
                 }
             }
-            const bool flight_plan = proto->second.recon_loiter_seconds > 0.0f;
+            const bool flight_plan = proto->second.recon_loiter_ticks > 0;
             const Coord ordered_x = to_coord(comp.x), ordered_y = to_coord(comp.y);   // flights are still in Coord
             Coord destination_x = flight_plan ? std::clamp(ordered_x, pathfinding_.min_world_x_center(), pathfinding_.max_world_x_center()) : ordered_x;
             Coord destination_y = flight_plan ? std::clamp(ordered_y, pathfinding_.min_world_y_center(), pathfinding_.max_world_y_center()) : ordered_y;
@@ -3200,10 +3199,10 @@ void Simulation::economy_phase() {
                 flight.airfield_x = destination_x;
                 flight.airfield_y = destination_y;
                 flight.approach.emplace(rally_x, spawn_y, std::numbers::pi_v<Coord>*0.5f,
-                                        destination_x, destination_y, proto->second.speed);
+                                        destination_x, destination_y, to_coord(proto->second.speed));
             }
             if (flight_plan) {
-                orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, ticks_covering(proto->second.recon_loiter_seconds * 1000.0f)};
+                orders_.recon_flights[static_cast<EntityId>(spawned_id)] = {destination_x, destination_y, proto->second.recon_loiter_ticks};
             }
             move_unit(static_cast<EntityId>(spawned_id), destination_x, destination_y);
         }
@@ -3401,9 +3400,9 @@ void Simulation::release_recon_flight(EntityId entity) {
     // a fresh airborne clock and the fuel rates from its unit data.
     aircraft->mission = Aircraft::Mission::PATROL;
     aircraft->airborne_ticks = 0;
-    aircraft->max_airborne_ticks = ticks_covering(prototype->second.max_airborne_time_seconds * 1000.0f);
-    aircraft->fuel_consumption_rate = to_amount(prototype->second.energy_consumption_rate);
-    aircraft->material_consumption_rate = to_amount(prototype->second.material_consumption_rate);
+    aircraft->max_airborne_ticks = prototype->second.max_airborne_ticks;
+    aircraft->fuel_consumption_rate = prototype->second.energy_consumption_rate;
+    aircraft->material_consumption_rate = prototype->second.material_consumption_rate;
 }
 
 bool Simulation::nearest_friendly_airfield(FactionId faction, Fixed x, Fixed y, Fixed& ax, Fixed& ay) const {
@@ -3560,7 +3559,7 @@ void Simulation::update_ferry_flights() {
             Coord heading = get_unit_heading(plane);
             if (!flight.sortie) heading = std::numbers::pi_v<Coord> * 0.5f;
             flight.approach.emplace(position->x, position->y, heading, airfield_x, airfield_y,
-                                    data ? data->speed : to_coord(aircraft->cruise_speed));
+                                    to_coord(data ? data->speed : aircraft->cruise_speed));
             flight.airfield_x = airfield_x;
             flight.airfield_y = airfield_y;
             orders_.air_orbits.erase(plane);
@@ -3616,7 +3615,7 @@ void Simulation::update_sightings(FactionId faction) {
         const auto* position = component_manager_.get_component<Position>(entity);
         const auto* data = component_manager_.get_component<UnitData>(entity);
         // Command posts carry generic unit data, but a found one stays found.
-        const bool mobile = data && data->speed > 0.0f && entity != match_player_post_ && entity != match_enemy_post_;
+        const bool mobile = data && data->speed > Fixed::zero() && entity != match_player_post_ && entity != match_enemy_post_;
         log[entity] = {position->x, position->y, data ? data->unit_type : -1, tick_, mobile, true};
     }
     for (auto it = log.begin(); it != log.end();) {
@@ -3641,12 +3640,13 @@ void Simulation::refresh_vision() {
     for (const auto entity : component_manager_.entities_with<Position, Faction>(entity_manager_.get_entities())) {
         const auto* sensor = component_manager_.get_component<UnitData>(entity);
         const auto* health = component_manager_.get_component<Health>(entity);
-        if (!sensor || (sensor->view_range <= 0.0f && sensor->intel_range <= 0.0f) || (health && (health->is_dead || health->current <= Amount::zero()))) continue;
+        if (!sensor || (sensor->view_range <= Fixed::zero() && sensor->intel_range <= Fixed::zero()) ||
+            (health && (health->is_dead || health->current <= Amount::zero()))) continue;
         const auto* position = component_manager_.get_component<Position>(entity);
         intel_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id,
-                          position->x, position->y, sensor->intel_range,
+                          position->x, position->y, to_coord(sensor->intel_range),
                           is_airborne(entity) ? kAircraftEyeHeight : kGroundEyeHeight);
-        vision_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id, position->x, position->y, sensor->view_range,
+        vision_map_.reveal(component_manager_.get_component<Faction>(entity)->faction_id, position->x, position->y, to_coord(sensor->view_range),
                            is_airborne(entity) ? kAircraftEyeHeight : kGroundEyeHeight);
     }
     for (const EntityId post : {match_player_post_, match_enemy_post_}) {
@@ -3770,7 +3770,7 @@ MatchSample Simulation::sample_factions() const {
         if (index >= sample.factions.size() || !data || !position || (health && health->is_dead)) continue;
         auto& summary = sample.factions[index];
         ++summary.units;
-        if (data->speed > 0.0f && component_manager_.get_component<Weapon>(entity) &&
+        if (data->speed > Fixed::zero() && component_manager_.get_component<Weapon>(entity) &&
             entity != match_player_post_ && entity != match_enemy_post_) {
             ++summary.fighters;
             summary.army_x += position->x;
@@ -3887,7 +3887,7 @@ void Simulation::update_fuel_supply() {
             const auto* ship = component_manager_.get_component<UnitData>(shipment.transport);
             const auto berth_reach = legacy::Single::from_fixed(kPortBerthRadius);
             shipment.remaining_ticks = transport::estimate_ticks(distance - berth_reach, transport::speed_at_least_one(
-                ship ? transport::single_from_bits(std::bit_cast<std::uint32_t>(ship->speed)) : transport::single_whole(20)));
+                ship ? legacy::Single::from_fixed(ship->speed) : transport::single_whole(20)));
             // The ship waits at the berth until its side holds the port.
             if (distance > berth_reach || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
             destroy_unit(shipment.transport);
@@ -3900,7 +3900,7 @@ void Simulation::update_fuel_supply() {
         const auto* data = component_manager_.get_component<UnitData>(shipment.transport);
         const auto landing = legacy::Single::from_fixed(kFuelShipmentLandingRadius);
         shipment.remaining_ticks = transport::estimate_ticks(distance - landing, transport::speed_at_least_one(
-            data ? transport::single_from_bits(std::bit_cast<std::uint32_t>(data->speed)) : transport::single_whole(90)));
+            data ? legacy::Single::from_fixed(data->speed) : transport::single_whole(90)));
         if (distance > landing) return false;
         // Landed: the aircraft is unloaded and leaves the theatre.
         destroy_unit(shipment.transport);
@@ -3980,7 +3980,7 @@ bool Simulation::request_fuel_shipment(FactionId player) {
     const Fixed bound_x = transport::single_rounded(field_x), bound_y = transport::single_rounded(field_y);
     const uint32_t total = transport::estimate_ticks(
         legacy::Single::from_fixed(field_x) - transport_entry_x() - legacy::Single::from_fixed(kFuelShipmentLandingRadius),
-        transport::single_from_bits(std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo).speed)));
+        legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed));
     fuel_shipments_.push_back({player, bound_x, bound_y, total, transport, total});
     reason = "FUEL SHIPMENT INBOUND";
     return true;
@@ -4032,8 +4032,8 @@ bool Simulation::request_sea_fuel_shipment(FactionId player) {
         reason = "UNIT CAP REACHED";
         return false;
     }
-    const legacy::Single speed = transport::speed_at_least_one(transport::single_from_bits(
-        std::bit_cast<std::uint32_t>(get_unit_prototypes().at(*cargo_ship_type(player)).speed)));
+    const legacy::Single speed = transport::speed_at_least_one(
+        legacy::Single::from_fixed(get_unit_prototypes().at(*cargo_ship_type(player)).speed));
     const Fixed berth_x = transport::single_rounded(port.berth_x), berth_y = transport::single_rounded(port.berth_y);
     const Fixed lane = motion::length(berth_x - transport::single_rounded(port.entry_x),
                                       berth_y - transport::single_rounded(port.entry_y));
@@ -4815,7 +4815,7 @@ EntityId Simulation::create_faction_base(FactionId faction, Coord x, Coord y) {
     const auto id = create_unit(x, y).id;
     set_unit_faction(id, faction);
     component_manager_.remove_component<Weapon>(id);
-    component_manager_.add_component(id, UnitData{10, 40});
+    component_manager_.add_component(id, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
     component_manager_.add_component(id, Health{1500, 1500});
     const auto& start = data->second;
     production_manager_.add_storage(id, Storage{to_fixed(x), to_fixed(y), start.start_material, start.start_energy,
@@ -4929,15 +4929,17 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
     component_manager_.add_component(entity.id, wep);
     component_manager_.add_component(entity.id, UnitData{proto.speed, proto.view_range, static_cast<int>(unit_type), proto.intel_range, proto.flight_altitude});
     if (!proto.is_aircraft && !proto.is_naval) {
+        // Movement still holds its tuning in Coord: each use takes it back through to_fixed, which
+        // gives these very figures.
         component_manager_.add_component(entity.id, GroundSteering{
             0.0f, 0.0f, 0.0f,
-            proto.steering_acceleration, proto.steering_deceleration,
-            proto.steering_turn_rate, proto.steering_turn_rate_at_speed,
-            proto.steering_minimum_turn_radius, proto.steering_max_reverse_speed,
-            proto.steering_reverse_preference_threshold, proto.steering_response,
-            proto.steering_maneuver_turn_rate,
+            to_coord(proto.steering_acceleration), to_coord(proto.steering_deceleration),
+            to_coord(proto.steering_turn_rate), to_coord(proto.steering_turn_rate_at_speed),
+            to_coord(proto.steering_minimum_turn_radius), to_coord(proto.steering_max_reverse_speed),
+            proto.steering_reverse_preference_threshold, to_coord(proto.steering_response),
+            to_coord(proto.steering_maneuver_turn_rate),
             proto.steering_can_pivot_turn,
-            proto.footprint_radius
+            to_coord(proto.footprint_radius)
         });
         component_manager_.add_component(entity.id, OffRoadWear{Amount::zero(), Fixed::zero(), unit_type});
     }
@@ -4955,22 +4957,22 @@ int rts::Simulation::create_unit_with_type(Coord x, Coord y, rts::UnitType unit_
         territorial_control_.assign_capability(entity, SeizureCapability::DEFEND);
     }
     if (proto.is_naval) {
-        const Amount bunker = to_amount(proto.operational_energy);
-        component_manager_.add_component(entity.id, NavalVessel{x, y, bunker, bunker, to_amount(proto.energy_consumption_rate), false});
+        const Amount bunker = proto.operational_energy;
+        component_manager_.add_component(entity.id, NavalVessel{x, y, bunker, bunker, proto.energy_consumption_rate, false});
     }
     if (proto.is_aircraft) {
         Aircraft aircraft{};
         aircraft.x = x;
         aircraft.y = y;
-        aircraft.fuel = aircraft.max_fuel = to_amount(proto.operational_energy);
-        aircraft.fuel_consumption_rate = to_amount(proto.energy_consumption_rate);
-        aircraft.material = aircraft.max_material = to_amount(proto.operational_material);
-        aircraft.material_consumption_rate = to_amount(proto.material_consumption_rate);
-        aircraft.ammunition = aircraft.max_ammunition = to_amount(proto.payload);
-        aircraft.cruise_speed = to_fixed(proto.speed);
+        aircraft.fuel = aircraft.max_fuel = proto.operational_energy;
+        aircraft.fuel_consumption_rate = proto.energy_consumption_rate;
+        aircraft.material = aircraft.max_material = proto.operational_material;
+        aircraft.material_consumption_rate = proto.material_consumption_rate;
+        aircraft.ammunition = aircraft.max_ammunition = proto.payload;
+        aircraft.cruise_speed = proto.speed;
         aircraft.airborne_ticks = 0;
-        aircraft.max_airborne_ticks = ticks_covering(proto.max_airborne_time_seconds * 1000.0f);
-        aircraft.range = to_fixed(proto.operational_range);
+        aircraft.max_airborne_ticks = proto.max_airborne_ticks;
+        aircraft.range = proto.operational_range;
         aircraft.status = Aircraft::Status::ON_GROUND;
         aircraft.mission = Aircraft::Mission::REFUEL;
         aircraft.type = proto.requires_runway

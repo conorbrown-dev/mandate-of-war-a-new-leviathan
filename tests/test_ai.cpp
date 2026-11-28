@@ -15,7 +15,7 @@ void require(bool condition, const char* message) {
 EntityId spawn(Simulation& sim, float x, FactionId faction, float vision = 20.0f) {
     const auto entity = sim.create_unit(x, 0.0f);
     sim.set_unit_faction(entity.id, faction);
-    sim.component_manager().add_component(entity.id, UnitData{10.0f, vision});
+    sim.component_manager().add_component(entity.id, UnitData{Fixed::from_int(10), to_fixed(vision)});
     return entity.id;
 }
 }
@@ -40,7 +40,7 @@ TEST(ai_visibility_is_faction_scoped_and_sensor_limited) {
     require(sim.ai_manager().get_enemy_units().empty(), "Enemy moving out of sensor range is no longer observed");
     sim.component_manager().get_component<Position>(boundary)->x = 20;
     sim.spatial_grid().update(boundary, 20, 0);
-    sim.component_manager().get_component<UnitData>(sim.ai_manager().get_visible_units()[0])->view_range = 0;
+    sim.component_manager().get_component<UnitData>(sim.ai_manager().get_visible_units()[0])->view_range = Fixed::zero();
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Loss of final sensor removes current enemy visibility");
 }
@@ -51,10 +51,10 @@ TEST(ai_visibility_rejects_dead_and_invalid_sensors) {
     const auto observer = spawn(sim, 0, FactionId::MASS_WARFARE);
     const auto enemy = spawn(sim, 10, FactionId::ELITE_PRECISION);
     sim.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-    sim.component_manager().get_component<UnitData>(observer)->view_range = std::numeric_limits<float>::quiet_NaN();
+    sim.component_manager().get_component<UnitData>(observer)->view_range = to_fixed(std::numeric_limits<float>::quiet_NaN());
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Non-finite sensor range must fail closed");
-    sim.component_manager().get_component<UnitData>(observer)->view_range = 20;
+    sim.component_manager().get_component<UnitData>(observer)->view_range = Fixed::from_int(20);
     sim.component_manager().get_component<Health>(enemy)->is_dead = true;
     for_ms(1000, [&] { sim.ai_manager().update(); });
     require(sim.ai_manager().get_enemy_units().empty(), "Dead enemy must not be perceived as active");

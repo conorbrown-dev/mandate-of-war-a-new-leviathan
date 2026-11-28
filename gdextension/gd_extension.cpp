@@ -1027,11 +1027,11 @@ public:
             entry["type"] = static_cast<int>(type);
             entry["name"] = String(prototype.name.c_str());
             entry["material"] = rts::to_coord(production.get_unit_metal_cost(faction, type));
-            entry["build_seconds"] = prototype.build_time_seconds;
+            entry["build_seconds"] = rts::edge::to_float(prototype.build_time_seconds.to_fixed());
             entry["is_aircraft"] = prototype.is_aircraft;
             // A flight-plan plane is ordered with a map click, not a plain order.
-            entry["flight_plan"] = prototype.recon_loiter_seconds > 0.0f;
-            const bool airfield_ready = !prototype.is_aircraft || !prototype.requires_runway || prototype.recon_loiter_seconds > 0.0f ||
+            entry["flight_plan"] = prototype.recon_loiter_ticks > 0;
+            const bool airfield_ready = !prototype.is_aircraft || !prototype.requires_runway || prototype.recon_loiter_ticks > 0 ||
                 rts::runtime_simulation()->territorial_control_manager().has_active_installation(faction, rts::InstallationType::AIRFIELD);
             const auto& simulation = *rts::runtime_simulation();
             const bool delivered = simulation.needs_delivery(type);
@@ -1600,8 +1600,8 @@ public:
         const auto* data = sim.component_manager().get_component<rts::UnitData>(static_cast<rts::EntityId>(entity_id));
         const auto* weapon = sim.component_manager().get_component<rts::Weapon>(static_cast<rts::EntityId>(entity_id));
         ranges.set(0, weapon && weapon->damage > rts::Amount::zero() ? rts::edge::to_float(weapon->range) : 0.0f);
-        ranges.set(1, data ? data->view_range : 0.0f);
-        ranges.set(2, data ? data->intel_range : 0.0f);
+        ranges.set(1, data ? rts::edge::to_float(data->view_range) : 0.0f);
+        ranges.set(2, data ? rts::edge::to_float(data->intel_range) : 0.0f);
         return ranges;
     }
 

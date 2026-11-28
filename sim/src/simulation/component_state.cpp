@@ -93,12 +93,12 @@ template<> struct Codec<Weapon> {
 
 template<> struct Codec<UnitData> {
     static void write(ByteWriter& out, const UnitData& c) {
-        put_f32(out, c.speed); put_f32(out, c.view_range); out.i32(c.unit_type);
-        put_f32(out, c.intel_range); put_f32(out, c.flight_altitude);
+        put_fixed(out, c.speed); put_fixed(out, c.view_range); out.i32(c.unit_type);
+        put_fixed(out, c.intel_range); put_fixed(out, c.flight_altitude);
     }
     static bool read(ByteReader& in, UnitData& c) {
-        c.speed = get_f32(in); c.view_range = get_f32(in); c.unit_type = in.i32();
-        c.intel_range = get_f32(in); c.flight_altitude = get_f32(in);
+        c.speed = get_fixed(in); c.view_range = get_fixed(in); c.unit_type = in.i32();
+        c.intel_range = get_fixed(in); c.flight_altitude = get_fixed(in);
         return in.ok();
     }
 };

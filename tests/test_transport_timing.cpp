@@ -97,7 +97,8 @@ std::vector<UnitType> types_where(FactionId faction, bool (*wanted)(const UnitPr
 std::vector<UnitType> ground_types(FactionId faction) {
     return types_where(faction, [](const UnitPrototype& p) { return !p.is_aircraft && !p.is_naval; });
 }
-float build_of(UnitType type) { return get_unit_prototypes().at(type).build_time_seconds; }
+// The catalog's build time, bit for bit, as the compiler's own single precision.
+float build_of(UnitType type) { return std::bit_cast<float>(get_unit_prototypes().at(type).build_time_seconds.bits()); }
 
 std::string miss(const std::string& what, const Due& got, const Due& old) {
     return what + ": launch " + std::to_string(got.launch) + " arrive " + std::to_string(got.arrive) + ", float rules " +
@@ -222,7 +223,7 @@ TEST(sea_forces_and_warships_launch_and_are_due_on_the_same_ticks) {
         for (const float lane : lanes) {
             yard.renew(faction);
             verify(yard.simulation.cargo_ship_type(faction) &&
-                   get_unit_prototypes().at(*yard.simulation.cargo_ship_type(faction)).speed == ship_speed, "the freighters make 22 m/s");
+                   get_unit_prototypes().at(*yard.simulation.cargo_ship_type(faction)).speed == to_fixed(ship_speed), "the freighters make 22 m/s");
             verify(yard.simulation.add_port(1, Fixed::from_int(-120), Fixed::zero(), Fixed::from_int(-100), Fixed::zero(),
                        Fixed::from_int(-100), to_fixed(lane), side), "a port");
             const float entry_y = to_coord(to_fixed(lane));

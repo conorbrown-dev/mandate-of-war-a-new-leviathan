@@ -503,7 +503,7 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     *weapon = {to_amount(found->attack_range), to_fixed(found->attack_damage), reload,
                to_fixed(found->attack_range), Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     *faction = {faction_id};
-    components.add_component(entity.id, UnitData{found->speed, found->view_range});
+    components.add_component(entity.id, UnitData{to_fixed(found->speed), to_fixed(found->view_range)});
     return entity;
 }
 

@@ -70,7 +70,7 @@ TEST(unit_data_factions_load_from_data) {
 
 TEST(unit_data_intel_range_is_optional_validated_and_copied_to_sensors) {
     const auto legacy = parse_unit_catalog("{\"unit_types\":[" + catalog_unit(200, "LEGACY", VALID_WEAPON) + "]}");
-    require(legacy.at(static_cast<UnitType>(200)).intel_range == 0, "legacy content has no invented radar");
+    require(legacy.at(static_cast<UnitType>(200)).intel_range == Fixed::zero(), "legacy content has no invented radar");
     for (const std::string value : {"-1", "10001", "\"wide\""}) {
         auto unit = catalog_unit(200, "BAD_RADAR", VALID_WEAPON);
         unit.insert(1, "\"intel_range\":" + value + ",");

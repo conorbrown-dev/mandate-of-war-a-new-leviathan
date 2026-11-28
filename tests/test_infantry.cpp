@@ -36,7 +36,7 @@ float damage_dealt_by_company(float lost_fraction) {
     const auto target = static_cast<EntityId>(simulation.create_unit_with_type(60.0f, 0.0f, static_cast<UnitType>(22) /* Dockhorse Freighter, unarmed */, FactionId::MASS_WARFARE));
     simulation.stop_unit(shooter);
     simulation.stop_unit(target);
-    if (lost_fraction > 0.0f) simulation.apply_damage(shooter, company.hp * lost_fraction);
+    if (lost_fraction > 0.0f) simulation.apply_damage(shooter, to_coord(company.hp) * lost_fraction);
     float before = 0.0f, max = 0.0f, after = 0.0f;
     simulation.get_unit_health(target, before, max);
     for (int tick = 0; tick < 100; ++tick) simulation.step();
@@ -66,7 +66,7 @@ TEST(infantry_figures_never_outnumber_soldiers_and_each_stands_for_several) {
         require(unit->figures >= 1 && unit->figures <= unit->soldiers, unit->key + " draws 1 to soldiers figures");
         require(unit->figures < unit->soldiers, unit->key + " is a formation, not one figure per soldier");
         require(unit->strategic_icon == "infantry" && unit->nato_symbol == "infantry", unit->key + " is drawn as infantry on the map");
-        require(!unit->is_aircraft && !unit->is_naval && unit->fuel_per_km == 0.0f, unit->key + " walks and burns no fuel");
+        require(!unit->is_aircraft && !unit->is_naval && unit->fuel_per_km == Amount::zero(), unit->key + " walks and burns no fuel");
     }
 }
 

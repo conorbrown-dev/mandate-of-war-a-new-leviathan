@@ -2,7 +2,6 @@
 #include "production/production_manager.hpp"
 #include "util/host_io.hpp"
 #include <algorithm>
-#include <bit>
 #include "ecs/components/factions.hpp"
 #include "simulation/structure_sites.hpp"
 #include "simulation/fuel_supply.hpp"
@@ -31,12 +30,6 @@ std::uint32_t build_ticks(legacy::Single seconds) {
 }
 
 namespace {
-// Unit data still holds its build time as a float; this is the seam. (Not a number: never built.)
-std::uint32_t unit_build_ticks(const UnitPrototype& prototype) {
-    const auto seconds = legacy::Single::from_bits(std::bit_cast<std::uint32_t>(prototype.build_time_seconds));
-    return seconds ? build_ticks(*seconds) : 0u;
-}
-
 // A resource site is picked within this distance of the click; a click this near an extractor means it.
 constexpr Fixed kClaimRadius = Fixed::from_int(8);
 constexpr Fixed kExtractorTolerance = Fixed::from_int(5);
@@ -55,14 +48,14 @@ constexpr Amount structure_metal_cost(uint8_t structure_type) {
 Amount discounted_price(FactionId faction, const UnitPrototype& prototype) {
     const auto& data = get_faction_start_data();
     const auto found = data.find(faction);
-    const Amount list = to_amount(prototype.material_cost);
+    const Amount list = prototype.material_cost;
     return found == data.end() ? list : list + mow::sim::product(list, found->second.unit_cost_discount);
 }
 
 // What a unit costs to order: its list price, and the Materials to fly it in if it needs a runway.
 Amount order_price(const UnitPrototype& prototype) {
-    const Amount ferry = prototype.is_aircraft && prototype.requires_runway ? to_amount(prototype.operational_material) : Amount::zero();
-    return to_amount(prototype.material_cost) + ferry;
+    const Amount ferry = prototype.is_aircraft && prototype.requires_runway ? prototype.operational_material : Amount::zero();
+    return prototype.material_cost + ferry;
 }
 
 
@@ -105,7 +98,7 @@ void ProductionManager::add_unit_to_queue(EntityId production_line_id, FactionId
     entry.faction_id = faction_id;
     entry.total_cost_metal = material_cost;
     entry.pays_as_built = true;
-    entry.total_ticks = unit_build_ticks(it->second);
+    entry.total_ticks = build_ticks(it->second.build_time_seconds);
     entry.completed = false;
     
     add_to_queue(production_line_id, entry);
@@ -454,7 +447,7 @@ bool ProductionManager::deduct_faction_resources(FactionId faction, Amount metal
 
 std::uint32_t ProductionManager::get_build_ticks(UnitType unit_type) const {
     const auto found = get_unit_prototypes().find(unit_type);
-    return found == get_unit_prototypes().end() ? 0u : unit_build_ticks(found->second);
+    return found == get_unit_prototypes().end() ? 0u : build_ticks(found->second.build_time_seconds);
 }
 
 
@@ -492,7 +485,7 @@ bool ProductionManager::queue_unit(EntityId line_id, FactionId faction, UnitType
     entry.type = ConstructionQueueEntry::Type::UNIT;
     entry.unit_type = type; entry.faction_id = faction;
     entry.total_cost_metal = order_price(p);
-    entry.total_ticks = unit_build_ticks(p);
+    entry.total_ticks = build_ticks(p.build_time_seconds);
     entry.target_x = x; entry.target_y = y;
     line.queue.push(entry);
     return true;
@@ -567,7 +560,7 @@ bool ProductionManager::queue_requisition(EntityId line_id, FactionId faction, U
     entry.unit_type = type;
     entry.faction_id = faction;
     entry.total_cost_metal = order_price(p);
-    entry.total_ticks = unit_build_ticks(p);
+    entry.total_ticks = build_ticks(p.build_time_seconds);
     entry.target_x = x;
     entry.target_y = y;
     line.queue.push(entry);

@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
             const float y=float(i/10)*15.0f;
             const auto id=sim.create_unit_with_type(x,y,side?UnitType::MASS_SWARM_TANK:UnitType::ELITE_MAIN_BATTLE_TANK,static_cast<FactionId>(side));
             if(id<0) throw std::runtime_error("spawn rejected");
-            if(!intel) sim.component_manager().get_component<UnitData>(id)->intel_range=0;
+            if(!intel) sim.component_manager().get_component<UnitData>(id)->intel_range=Fixed::zero();
             // Keep both sides active without closing to weapon range.
             sim.move_unit(id,x,y+500);
             ids.push_back(id); before.push_back(y);

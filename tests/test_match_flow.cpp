@@ -148,7 +148,7 @@ TEST(ground_units_road_march_until_they_near_an_enemy) {
     simulation.start();
     simulation.enable_ai(false);
     const EntityId tank = simulation.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-    const float combat_speed = simulation.component_manager().get_component<UnitData>(tank)->speed;
+    const float combat_speed = to_coord(simulation.component_manager().get_component<UnitData>(tank)->speed);
     simulation.move_unit(tank, 0.0f, 3000.0f);
     for (int tick = 0; tick < 100; ++tick) simulation.step();
     const float start = simulation.get_unit_y(tank);
@@ -174,7 +174,7 @@ TEST(short_moves_stay_at_combat_speed) {
     simulation.start();
     simulation.enable_ai(false);
     const EntityId tank = simulation.create_unit_with_type(0.0f, 0.0f, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-    const float combat_speed = simulation.component_manager().get_component<UnitData>(tank)->speed;
+    const float combat_speed = to_coord(simulation.component_manager().get_component<UnitData>(tank)->speed);
     simulation.move_unit(tank, 0.0f, 120.0f);
     float fastest = 0.0f;
     float previous = simulation.get_unit_y(tank);
@@ -639,7 +639,7 @@ TEST(a_delivered_unit_pays_once_waits_out_its_flight_and_lands_at_the_site) {
         "a ground unit can be ordered");
     const float price = before - front.materials();
     verify(price > 0.0f && front.simulation.inbound_count(FactionId::ELITE_PRECISION) == 1, "it was paid for and is in transit");
-    const float build_and_flight = get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).build_time_seconds +
+    const float build_and_flight = to_coord(get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).build_time_seconds.to_fixed()) +
                                    static_cast<float>(Simulation::kTransitSeconds);
     const int ticks = static_cast<int>(std::ceil(build_and_flight * 20.0f));
     for (int tick = 0; tick < ticks - 2; ++tick) front.simulation.step();
@@ -908,7 +908,7 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
         }
         return count;
     };
-    const int build_ticks = static_cast<int>(std::ceil(get_unit_prototypes().at(kScoutCar).build_time_seconds * 20.0f));
+    const int build_ticks = static_cast<int>(std::ceil(to_coord(get_unit_prototypes().at(kScoutCar).build_time_seconds.to_fixed()) * 20.0f));
     for (int tick = 1; tick < build_ticks + 2; ++tick) simulation.step();
     verify(cargo_aircraft() == 3, "once each unit is ready, it takes off on its own cargo aircraft");
     // Released over the zone, the units come down under canopy.
@@ -1008,7 +1008,7 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
         }
         return count;
     };
-    const int build_ticks = static_cast<int>(std::ceil(get_unit_prototypes().at(kScoutCar).build_time_seconds * 20.0f));
+    const int build_ticks = static_cast<int>(std::ceil(to_coord(get_unit_prototypes().at(kScoutCar).build_time_seconds.to_fixed()) * 20.0f));
     for (int tick = 1; tick < build_ticks + 2; ++tick) simulation.step();
     verify(cargo_aircraft() == 1, "the whole stick takes off on a single cargo aircraft");
     for (int tick = 0; tick < 20 * 400 && !simulation.inbound_forces().empty(); ++tick) simulation.step();
@@ -1092,7 +1092,7 @@ TEST(ground_vehicles_burn_fuel_from_their_side_as_they_drive) {
     FuelFront burning(true, 3000.0f);
     const float before = burning.fuel();
     const float driven = burning.drive(20 * 60);
-    const float per_km = get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).fuel_per_km;
+    const float per_km = to_coord(get_unit_prototypes().at(UnitType::ELITE_MAIN_BATTLE_TANK).fuel_per_km);
     verify(per_km > 0.0f && driven > 500.0f, "the tank drives a long way in a minute");
     const float expected = driven / 1000.0f * per_km;
     verify(std::abs((before - burning.fuel()) - expected) < expected * 0.02f + 0.01f, "it burns its fuel_per_km for the distance it drove");
@@ -1320,8 +1320,8 @@ TEST(radar_detects_anonymous_contacts_without_granting_sight_or_a_weapon_lock) {
     const auto observer = sim.create_unit_with_type(kRidgeX-500, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     const auto enemy = sim.create_unit_with_type(kRidgeX+100, 0, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     auto* sensor = sim.component_manager().get_component<UnitData>(observer);
-    sensor->view_range = 100; sensor->intel_range = 900;
-    sim.component_manager().get_component<UnitData>(enemy)->intel_range = 0;
+    sensor->view_range = Fixed::from_int(100); sensor->intel_range = Fixed::from_int(900);
+    sim.component_manager().get_component<UnitData>(enemy)->intel_range = Fixed::zero();
     sim.component_manager().get_component<Weapon>(observer)->range = Fixed::from_int(800);
     const auto hp = unit_hit_points(sim, enemy);
     field.run(20);
@@ -1347,7 +1347,7 @@ TEST(radar_respects_terrain_sensor_loss_and_reset) {
     const auto observer = sim.create_unit_with_type(kRidgeX, 0, UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
     const auto enemy = sim.create_unit_with_type(kRidgeX, 700, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     auto* sensor = sim.component_manager().get_component<UnitData>(observer);
-    sensor->view_range = 100; sensor->intel_range = 1200;
+    sensor->view_range = Fixed::from_int(100); sensor->intel_range = Fixed::from_int(1200);
     field.run(5);
     verify(sim.radar_contacts(FactionId::ELITE_PRECISION).size() == 1, "ground radar detects across clear terrain");
     field.raise_ridge(); field.run(5);

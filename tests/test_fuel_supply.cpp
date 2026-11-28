@@ -343,7 +343,7 @@ TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     }
     verify(shots == 0, "the tanks do not even fire at it");
     verify(ordered, "the cargo aircraft passes over the tanks");
-    verify(lowest == get_unit_prototypes().at(static_cast<UnitType>(17)).hp, "it takes no damage from them");
+    verify(lowest == to_coord(get_unit_prototypes().at(static_cast<UnitType>(17)).hp), "it takes no damage from them");
     verify(theater.fuel(theater.player_base) == to_coord(kFuelShipmentLoad), "and the fuel arrives");
     verify(theater.simulation.combat_manager().explicit_attack_targets().empty(), "the attack order on it was refused");
 }

@@ -44,6 +44,19 @@ static std::optional<SeizureCapability> parse_seizure_capability(const std::stri
 
 static std::unordered_map<std::string, ResearchProject> load_research_projects_from_json();
 
+namespace {
+
+// A length, speed or angle: the data's figure as single precision holds it, then to 1/65536.
+Fixed geometry(const rts::data::JsonValue& value) { return to_fixed(static_cast<Coord>(value.as_number())); }
+// Money, health, stores and rates: the data's decimal figure, straight to whole millionths.
+Amount amount(const rts::data::JsonValue& value) { return amount_from_data(value.as_number()); }
+// A time the data gives in seconds, as the whole ticks the old countdown of its milliseconds took.
+std::uint32_t ticks_of_seconds(const rts::data::JsonValue& value) {
+    return (combat::data_seconds(amount(value)) * legacy::Single::from_int(1000)).ticks_covering_ms();
+}
+
+} // namespace
+
 static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
     auto name_opt = obj.get("name");
     auto type_opt = obj.get("type");
@@ -76,12 +89,12 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
 
     UnitPrototype prototype{
         name_opt.value().as_string(),
-        static_cast<Coord>(mat_cost_opt.value().as_number()),
-        static_cast<Coord>(build_time_opt.value().as_number()),
-        static_cast<Coord>(hp_opt.value().as_number()),
-        static_cast<Coord>(speed_opt.value().as_number()),
-        static_cast<Coord>(range_opt.value().as_number()),
-        static_cast<Coord>(view_opt.value().as_number()),
+        amount(*mat_cost_opt),
+        combat::data_seconds(amount(*build_time_opt)),
+        amount(*hp_opt),
+        geometry(*speed_opt),
+        geometry(*range_opt),
+        geometry(*view_opt),
         type.value(),
         faction.value(),
         {}
@@ -131,19 +144,19 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         if (burn->type() != rts::data::JsonValue::Type::Number || !std::isfinite(burn->as_number()) || burn->as_number() < 0.0) {
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid fuel_per_km");
         }
-        prototype.fuel_per_km = static_cast<Coord>(burn->as_number());
+        prototype.fuel_per_km = amount(*burn);
     }
     if (const auto intel = obj.get("intel_range"); intel) {
         if (intel->type() != rts::data::JsonValue::Type::Number ||
             !std::isfinite(intel->as_number()) || intel->as_number() < 0.0 || intel->as_number() > 10000.0)
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid intel_range");
-        prototype.intel_range = static_cast<Coord>(intel->as_number());
+        prototype.intel_range = geometry(*intel);
     }
     if (const auto footprint = obj.get("footprint_radius"); footprint) {
         if (footprint->type() != rts::data::JsonValue::Type::Number ||
             !std::isfinite(footprint->as_number()) || footprint->as_number() < 0.5 || footprint->as_number() > 50.0)
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid footprint_radius");
-        prototype.footprint_radius = static_cast<Coord>(footprint->as_number());
+        prototype.footprint_radius = geometry(*footprint);
     }
     const auto weapon = obj.get("weapon");
     if (!weapon || weapon->type() != rts::data::JsonValue::Type::Object) {
@@ -155,15 +168,15 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
             !std::isfinite(value->as_number()) || value->as_number() < 0.0) {
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid weapon " + field);
         }
-        return static_cast<Coord>(value->as_number());
+        return *value;
     };
     weapon_number("damage");   // checked here; kept as the exact decimal below
     weapon_number("fire_rate");   // checked here; counted from the exact decimal
-    prototype.weapon = {Amount::zero(), to_fixed(weapon_number("range")),
-                        combat::data_seconds(amount_from_data(weapon->get("fire_rate")->as_number())),
-                        to_fixed(weapon_number("projectile_speed")), to_fixed(weapon_number("aoe_radius")),
-                        to_fixed(weapon_number("lead_bias"))};
-    prototype.weapon.damage = amount_from_data(weapon->get("damage")->as_number());
+    prototype.weapon = {Amount::zero(), geometry(weapon_number("range")),
+                        combat::data_seconds(amount(weapon_number("fire_rate"))),
+                        geometry(weapon_number("projectile_speed")), geometry(weapon_number("aoe_radius")),
+                        geometry(weapon_number("lead_bias"))};
+    prototype.weapon.damage = amount(weapon_number("damage"));
     // "targets": which domains the weapon can engage, as real systems do. A
     // tank gun cannot engage a jet; a surface-to-air missile cannot engage a tank.
     if (const auto targets = weapon->get("targets"); targets) {
@@ -180,7 +193,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         }
     }
     if (weapon->get("max_target_altitude_m")) {
-        prototype.weapon.max_target_altitude = to_fixed(weapon_number("max_target_altitude_m"));
+        prototype.weapon.max_target_altitude = geometry(weapon_number("max_target_altitude_m"));
     }
 
     if (auto content_id_opt = obj.get("content_id"); content_id_opt && content_id_opt->type() == rts::data::JsonValue::Type::String) {
@@ -220,38 +233,41 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         }
         prototype.is_aircraft = true;
         prototype.requires_runway = requires_runway->as_bool();
-        prototype.payload = payload->as_number();
-        prototype.operational_range = operational_range->as_number();
-        prototype.operational_energy = operational_energy->as_number();
-        prototype.operational_material = operational_material->as_number();
-        prototype.max_airborne_time_seconds = max_airborne_time->as_number();
-        prototype.energy_consumption_rate = energy_rate->as_number();
-        prototype.material_consumption_rate = material_rate->as_number();
+        prototype.payload = amount(*payload);
+        prototype.operational_range = geometry(*operational_range);
+        prototype.operational_energy = amount(*operational_energy);
+        prototype.operational_material = amount(*operational_material);
+        prototype.max_airborne_ticks = ticks_of_seconds(*max_airborne_time);
+        prototype.energy_consumption_rate = amount(*energy_rate);
+        prototype.material_consumption_rate = amount(*material_rate);
         if (auto loiter = obj.get("recon_loiter_seconds"); loiter) {
             if (loiter->type() != rts::data::JsonValue::Type::Number || !std::isfinite(loiter->as_number()) || loiter->as_number() <= 0.0) {
                 throw std::runtime_error("Invalid recon_loiter_seconds in unit prototype");
             }
-            prototype.recon_loiter_seconds = static_cast<Coord>(loiter->as_number());
+            prototype.recon_loiter_ticks = ticks_of_seconds(*loiter);
         }
         prototype.flight_altitude = DEFAULT_FLIGHT_ALTITUDE_METERS;
         if (auto altitude = obj.get("flight_altitude_m"); altitude) {
             if (altitude->type() != rts::data::JsonValue::Type::Number || !std::isfinite(altitude->as_number()) || altitude->as_number() <= 0.0) {
                 throw std::runtime_error("Invalid flight_altitude_m in unit prototype");
             }
-            prototype.flight_altitude = static_cast<Coord>(altitude->as_number());
+            prototype.flight_altitude = geometry(*altitude);
         }
-        if (prototype.payload <= 0.0f || prototype.operational_range <= 0.0f || prototype.operational_energy <= 0.0f ||
-            prototype.operational_material <= 0.0f || prototype.max_airborne_time_seconds <= 0.0f ||
-            prototype.energy_consumption_rate <= 0.0f || prototype.material_consumption_rate < 0.0f) {
+        if (prototype.payload <= Amount::zero() || prototype.operational_range <= Fixed::zero() ||
+            prototype.operational_energy <= Amount::zero() || prototype.operational_material <= Amount::zero() ||
+            prototype.max_airborne_ticks == 0 || prototype.energy_consumption_rate <= Amount::zero() ||
+            prototype.material_consumption_rate < Amount::zero()) {
             throw std::runtime_error("Invalid aircraft field in unit prototype");
         }
     }
     if (auto naval = obj.get("is_naval"); naval && naval->as_bool()) {
         prototype.is_naval = true;
-        prototype.operational_energy = obj.get("operational_energy").value().as_number();
-        prototype.energy_consumption_rate = obj.get("energy_consumption_rate").value().as_number();
-        if (!std::isfinite(prototype.operational_energy) || prototype.operational_energy<=0 ||
-            !std::isfinite(prototype.energy_consumption_rate) || prototype.energy_consumption_rate<=0)
+        const auto endurance = obj.get("operational_energy").value();
+        const auto burn_rate = obj.get("energy_consumption_rate").value();
+        prototype.operational_energy = amount(endurance);
+        prototype.energy_consumption_rate = amount(burn_rate);
+        if (!std::isfinite(endurance.as_number()) || prototype.operational_energy <= Amount::zero() ||
+            !std::isfinite(burn_rate.as_number()) || prototype.energy_consumption_rate <= Amount::zero())
             throw std::runtime_error("Invalid naval endurance data");
     }
     if (!prototype.is_aircraft && !prototype.is_naval) {
@@ -265,7 +281,7 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
                 !std::isfinite(value->as_number()) || value->as_number() <= 0.0) {
                 throw std::runtime_error(std::string("Invalid ground steering field: ") + key);
             }
-            return static_cast<Coord>(value->as_number());
+            return geometry(*value);
         };
         prototype.steering_acceleration = required_number("acceleration");
         prototype.steering_deceleration = required_number("deceleration");
@@ -273,14 +289,16 @@ static UnitPrototype parse_unit_prototype(const rts::data::JsonValue& obj) {
         prototype.steering_turn_rate_at_speed = required_number("turn_rate_at_speed");
         prototype.steering_minimum_turn_radius = required_number("minimum_turn_radius");
         prototype.steering_max_reverse_speed = required_number("max_reverse_speed");
-        prototype.steering_reverse_preference_threshold = required_number("reverse_preference_threshold");
+        required_number("reverse_preference_threshold");   // checked here; kept in single precision
+        prototype.steering_reverse_preference_threshold =
+            static_cast<Coord>(steering->get("reverse_preference_threshold")->as_number());
         prototype.steering_response = required_number("steering_response");
         if (auto maneuver_turn_rate = steering->get("maneuver_turn_rate"); maneuver_turn_rate) {
             if (maneuver_turn_rate->type() != rts::data::JsonValue::Type::Number ||
                 !std::isfinite(maneuver_turn_rate->as_number()) || maneuver_turn_rate->as_number() < 0.0) {
                 throw std::runtime_error("Invalid ground steering field: maneuver_turn_rate");
             }
-            prototype.steering_maneuver_turn_rate = static_cast<Coord>(maneuver_turn_rate->as_number());
+            prototype.steering_maneuver_turn_rate = geometry(*maneuver_turn_rate);
         }
         auto pivot = steering->get("can_pivot_turn");
         if (!pivot || pivot->type() != rts::data::JsonValue::Type::Bool) {
@@ -333,9 +351,9 @@ static std::unordered_map<std::string, ResearchProject> load_research_projects_f
         ResearchProject project;
         project.id = id_opt.value().as_string();
         project.name = name_opt.value().as_string();
-        project.cost_per_tick = cost_per_tick_opt.value().as_number();
-        project.total_cost = total_cost_opt.value().as_number();
-        project.build_time_seconds = build_time_opt.value().as_number();
+        project.cost_per_tick = amount(*cost_per_tick_opt);
+        project.total_cost = amount(*total_cost_opt);
+        project.build_ticks = ticks_of_seconds(*build_time_opt);
         
         auto prereq_opt = project_obj.get("prerequisites");
         if (prereq_opt && prereq_opt.value().type() == rts::data::JsonValue::Type::Array) {

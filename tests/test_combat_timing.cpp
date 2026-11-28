@@ -384,7 +384,7 @@ TEST(a_target_exactly_at_reach_is_in_range_and_one_beyond_it_is_not) {
     const auto fires = [&](float x, float y, float view) {
         Range field;
         field.shooter(weapon, 0.0f, 0.0f);
-        if (view > 0.0f) field.components.add_component(1, UnitData{0.0f, view});
+        if (view > 0.0f) field.components.add_component(1, UnitData{Fixed::zero(), to_fixed(view)});
         field.target(2, x, y, weapon);
         field.combat.update(field.grid, field.components);
         return field.shots() == 1;
@@ -402,7 +402,7 @@ TEST(a_gun_reaches_a_target_at_its_ceiling_and_not_above_it) {
         Range field;
         field.shooter(weapon, 0.0f, 0.0f);
         field.target(2, 50.0f, 0.0f, weapon);
-        field.components.add_component(2, UnitData{0.0f, 0.0f, -1, 0.0f, altitude});
+        field.components.add_component(2, UnitData{Fixed::zero(), Fixed::zero(), -1, Fixed::zero(), to_fixed(altitude)});
         field.combat.update(field.grid, field.components);
         return field.shots() == 1;
     };

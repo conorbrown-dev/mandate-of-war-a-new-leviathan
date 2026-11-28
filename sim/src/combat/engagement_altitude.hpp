@@ -15,7 +15,7 @@ inline Fixed engagement_altitude(EntityId id, ComponentManager& component_manage
     const auto* aircraft = component_manager.get_component<Aircraft>(id);
     if (!aircraft || !in_flight(aircraft->status)) return Fixed::zero();
     const auto* data = component_manager.get_component<UnitData>(id);
-    return data ? to_fixed(data->flight_altitude) : Fixed::zero();
+    return data ? data->flight_altitude : Fixed::zero();
 }
 
 } // namespace rts

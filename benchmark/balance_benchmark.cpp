@@ -52,7 +52,7 @@ struct Outcome {
 
 float unit_price(FactionId faction, UnitType type) {
     const float discount = to_coord(get_faction_start_data().at(faction).unit_cost_discount);
-    return get_unit_prototypes().at(type).material_cost * (1.0f + discount);
+    return to_coord(get_unit_prototypes().at(type).material_cost) * (1.0f + discount);
 }
 
 std::vector<Fielded> deploy(Simulation& simulation, const Army& army, float budget, float x) {

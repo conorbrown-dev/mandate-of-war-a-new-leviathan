@@ -37,12 +37,12 @@ struct Health {
 };
 
 struct UnitData {
-    Coord speed;
-    Coord view_range;
+    Fixed speed;        // metres a second
+    Fixed view_range;   // metres
     int unit_type = -1;
-    Coord intel_range = 0.0f; // Unidentified contacts only; never grants sight.
+    Fixed intel_range;  // Unidentified contacts only; never grants sight.
     // Cruise altitude in metres while flying; zero for ground units and ships.
-    Coord flight_altitude = 0.0f;
+    Fixed flight_altitude;
 };
 
 // Lightweight deterministic ground-motion state; no rigid bodies required.

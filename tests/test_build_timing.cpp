@@ -105,7 +105,7 @@ std::map<int, int> unit_ticks() {
         if (prototype.cargo_transport) continue;   // never built
         Line line(prototype.faction);
         verify(line.production.queue_unit(Line::kLine, prototype.faction, type), "queued " + prototype.name);
-        const float seconds = static_cast<float>(prototype.build_time_seconds);
+        const float seconds = std::bit_cast<float>(prototype.build_time_seconds.bits());   // the same single
         const int ticks = line.ticks_to_finish(5000);
         verify(ticks == (seconds > 0 ? old_ticks(seconds) : -1), prototype.name + " does not finish when it used to");
         const int milliseconds = static_cast<int>(std::lround(seconds * 1000.0f));

@@ -24,11 +24,9 @@ inline constexpr std::uint32_t kParachuteTicks = kParachuteSeconds * mow::sim::k
 // one's departure back this much.
 inline constexpr std::uint32_t kDepartureSpacingSeconds = 8;
 
-// Unit data and a unit's own speed are still held in single precision: the caller hands over the
-// number's 32 bits as they are. (An infinity or a NaN is no number, and reads as nothing.)
-inline legacy::Single single_from_bits(std::uint32_t bits) {
-    return legacy::Single::from_bits(bits).value_or(legacy::Single());
-}
+// A build time arrives as the data's seconds in single precision (UnitPrototype). A speed arrives
+// as the unit's Fixed, which for every shipped ship and aircraft is the data's figure exactly
+// (tests/test_unit_numbers.cpp).
 inline legacy::Single single_whole(std::int64_t value) { return legacy::Single::from_int(value); }
 
 // A position as single precision holds it: to 24 bits, then to the nearest 1/65536.

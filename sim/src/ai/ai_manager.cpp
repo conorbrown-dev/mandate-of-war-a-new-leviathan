@@ -20,7 +20,7 @@ constexpr uint32_t kSweepLegTicks = 20 * 30;
 
 uint32_t seconds_to_ticks(Coord seconds) { return static_cast<uint32_t>(std::lround(seconds * 20.0f)); }
 
-bool is_recon_plane(const UnitPrototype& prototype) { return prototype.recon_loiter_seconds > 0.0f; }
+bool is_recon_plane(const UnitPrototype& prototype) { return prototype.recon_loiter_ticks > 0; }
 
 // A unit that does nothing but recon, unlike a boat or engineer that also can.
 bool is_scout(const UnitPrototype& prototype) {
@@ -438,7 +438,7 @@ void AIManager::update_port_squad() {
         if (unit == base || unit == state_.expansion_unit || state_.committed.contains(unit) || state_.home_guard.contains(unit) ||
             state_.port_squad.contains(unit) || is_recon_asset(unit)) continue;
         const auto* data = simulation_->component_manager().get_component<UnitData>(unit);
-        if (!data || data->speed <= 0.0f || !simulation_->component_manager().get_component<Weapon>(unit)) continue;
+        if (!data || data->speed <= Fixed::zero() || !simulation_->component_manager().get_component<Weapon>(unit)) continue;
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(data->unit_type));
         if (prototype != get_unit_prototypes().end() && (prototype->second.is_naval || prototype->second.is_aircraft)) continue;
         idle.push_back(unit);
@@ -472,7 +472,7 @@ void AIManager::update_waves() {
     for (EntityId unit : state_.visible_units) {
         if (unit == base || unit == state_.expansion_unit || state_.committed.contains(unit) || state_.home_guard.contains(unit) || state_.port_squad.contains(unit) || is_recon_asset(unit)) continue;
         const auto* data = simulation_->component_manager().get_component<UnitData>(unit);
-        if (!data || data->speed <= 0.0f || !simulation_->component_manager().get_component<Weapon>(unit)) continue;
+        if (!data || data->speed <= Fixed::zero() || !simulation_->component_manager().get_component<Weapon>(unit)) continue;
         if (static_cast<int>(state_.home_guard.size()) < state_.doctrine.home_guard) state_.home_guard.insert(unit);
         else ready.push_back(unit);
     }
@@ -534,9 +534,9 @@ void AIManager::update_visibility() {
     for (EntityId observer : state_.visible_units) {
         const auto* position = components.get_component<Position>(observer);
         const auto* unit = components.get_component<UnitData>(observer);
-        if (!position || !unit || !std::isfinite(unit->view_range) ||
-            unit->view_range <= 0.0f) continue;
-        sensors.push_back({position->x, position->y, unit->view_range * unit->view_range});
+        if (!position || !unit || unit->view_range <= Fixed::zero()) continue;
+        const Coord view_range = to_coord(unit->view_range);
+        sensors.push_back({position->x, position->y, view_range * view_range});
     }
     // Each enemy stops at the first sensor that sees it, so a large battle does
     // not pay for every observer and enemy pair on a decision tick.
@@ -607,7 +607,7 @@ void AIManager::produce_units() {
             candidates.push_back(type);
     std::sort(candidates.begin(), candidates.end(), [](UnitType a, UnitType b) {
         const auto& prototypes = get_unit_prototypes();
-        const Coord ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
+        const Amount ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
         return ca != cb ? ca < cb : a < b;
     });
     if (!candidates.empty() && !holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, candidates.front())))
@@ -624,19 +624,19 @@ void AIManager::produce_for_assault(EntityId base) {
     const Coord base_y = simulation_->get_unit_y(base);
     std::vector<UnitType> fighters;
     std::optional<UnitType> scout, plane;
-    Coord flight_price = 0.0f;
+    Amount flight_price;
     Coord flight_view = 0.0f;
     // With several recon planes on the roster, fly the cheapest; ties go to the
     // lowest id so the choice never depends on map iteration order.
     std::optional<UnitType> cheapest_plane;
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         if (prototype.faction != state_.faction_id || !is_recon_plane(prototype)) continue;
-        const Coord price = prototype.material_cost + prototype.operational_material;
+        const Amount price = prototype.material_cost + prototype.operational_material;
         if (!cheapest_plane || price < flight_price ||
             (price == flight_price && static_cast<int>(type) < static_cast<int>(*cheapest_plane))) {
             cheapest_plane = type;
             flight_price = price;
-            flight_view = prototype.view_range;
+            flight_view = to_coord(prototype.view_range);
         }
     }
     for (const auto& [type, prototype] : get_unit_prototypes()) {
@@ -661,7 +661,7 @@ void AIManager::produce_for_assault(EntityId base) {
         return;
     }
     const bool enemy_unknown = simulation_->last_known(state_.faction_id).empty();
-    if (plane && !state_.sectors.empty() && enemy_unknown && tick >= state_.next_flight_tick && !holding_for_fuel(to_amount(flight_price))) {
+    if (plane && !state_.sectors.empty() && enemy_unknown && tick >= state_.next_flight_tick && !holding_for_fuel(flight_price)) {
         const size_t target = plot_recon_flight(flight_view, base_x, base_y);
         simulation_->issue_build_commands({base}, state_.faction_id, state_.sectors[target].x, state_.sectors[target].y, static_cast<int>(*plane));
         ++state_.recon_flights_ordered;
@@ -670,7 +670,7 @@ void AIManager::produce_for_assault(EntityId base) {
     }
     std::sort(fighters.begin(), fighters.end(), [](UnitType a, UnitType b) {
         const auto& prototypes = get_unit_prototypes();
-        const Coord ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
+        const Amount ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
         return ca != cb ? ca < cb : a < b;
     });
     // The line builds one job at a time, so a short queue loses no output and
@@ -687,10 +687,10 @@ void AIManager::produce_for_assault(EntityId base) {
     // Tanks are no use without something to aim them at, so while the enemy is
     // unknown the price of the next flight stays in the bank.
     const auto storage = production.storages().find(line->second.storage_id);
-    const Amount price = to_amount(get_unit_prototypes().at(choice).material_cost);
+    const Amount price = get_unit_prototypes().at(choice).material_cost;
     if (holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, choice)) || holding_for_repair(production.get_unit_metal_cost(state_.faction_id, choice))) return;
     if (state_.doctrine.save_for_recon_flight && enemy_unknown && storage != production.storages().end() &&
-        storage->second.tactical.materials.current - price < to_amount(flight_price)) return;
+        storage->second.tactical.materials.current - price < flight_price) return;
     // A ship takes minutes where an airlift takes seconds, so the sea is the
     // fallback for a side with no prospect of an airfield, and the overflow when
     // the air route is nearly full.
@@ -890,7 +890,7 @@ void AIManager::plan_expansion() {
     for (EntityId unit : state_.visible_units) {
         if (unit == base || is_recon_asset(unit)) continue;
         const auto* data = simulation_->component_manager().get_component<UnitData>(unit);
-        if (data && data->speed > 0.0f) mobile.push_back(unit);
+        if (data && data->speed > Fixed::zero()) mobile.push_back(unit);
     }
     if (mobile.empty()) return;
     std::sort(mobile.begin(), mobile.end());
@@ -968,7 +968,7 @@ void AIManager::attack_enemy() {
         const auto* position = simulation_->component_manager().get_component<Position>(unit);
         const auto* weapon = simulation_->component_manager().get_component<Weapon>(unit);
         const auto* sensor = simulation_->component_manager().get_component<UnitData>(unit);
-        if (!position || !weapon || !sensor || sensor->speed <= 0) continue;
+        if (!position || !weapon || !sensor || sensor->speed <= Fixed::zero()) continue;
         ++ordered;
         const auto* health = simulation_->component_manager().get_component<Health>(unit);
         if (state_.difficulty.retreat_health > 0.0f && health && health->max > Amount::zero() &&
@@ -981,7 +981,7 @@ void AIManager::attack_enemy() {
             const Coord dx = simulation_->get_unit_x(state_.focus_target) - position->x;
             const Coord dy = simulation_->get_unit_y(state_.focus_target) - position->y;
             const Coord distance = dx * dx + dy * dy;
-            const Coord range = std::min(to_coord(weapon->range), sensor->view_range) * 0.8f;
+            const Coord range = std::min(to_coord(weapon->range), to_coord(sensor->view_range)) * 0.8f;
             if (distance > range * range) {
                 simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                                             simulation_->get_unit_x(state_.focus_target), simulation_->get_unit_y(state_.focus_target));
@@ -1006,7 +1006,7 @@ void AIManager::attack_enemy() {
             }
         }
         if (target != INVALID_ENTITY) {
-            const Coord range = std::min(to_coord(weapon->range), sensor->view_range) * 0.8f;
+            const Coord range = std::min(to_coord(weapon->range), to_coord(sensor->view_range)) * 0.8f;
             if (best > range*range) simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                 simulation_->get_unit_x(target), simulation_->get_unit_y(target));
             else {
@@ -1061,7 +1061,7 @@ void AIManager::update_operational_plan() {
     for (EntityId unit : state_.visible_units) {
         if (unit == base) continue;
         const auto* data = simulation_->component_manager().get_component<UnitData>(unit);
-        if (data && data->speed > 0.0f) mobile.push_back(unit);
+        if (data && data->speed > Fixed::zero()) mobile.push_back(unit);
     }
     std::sort(mobile.begin(), mobile.end());
     constexpr size_t group_size = 8;

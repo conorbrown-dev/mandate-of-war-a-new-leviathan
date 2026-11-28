@@ -55,16 +55,16 @@ Duel duel(UnitType target_type, UnitType shooter_type) {
 TEST(strategic_recon_unit_data_flies_above_the_default_ceiling) {
     const auto& prototypes = get_unit_prototypes();
     const auto& recon = prototypes.at(STRATEGIC_RECON);
-    require(recon.is_aircraft && recon.recon_loiter_seconds > 0.0f, "strategic recon is a flight-plan recon plane");
-    require(recon.flight_altitude == 24000.0f, "strategic recon cruises at 24,000 m");
-    require(to_fixed(recon.flight_altitude) > DEFAULT_WEAPON_CEILING_METERS, "strategic recon flies above the default weapon ceiling");
+    require(recon.is_aircraft && recon.recon_loiter_ticks > 0, "strategic recon is a flight-plan recon plane");
+    require(recon.flight_altitude == Fixed::from_int(24000), "strategic recon cruises at 24,000 m");
+    require(recon.flight_altitude > DEFAULT_WEAPON_CEILING_METERS, "strategic recon flies above the default weapon ceiling");
     require(prototypes.at(LONGSIGHT_RECON).flight_altitude == DEFAULT_FLIGHT_ALTITUDE_METERS,
             "ordinary recon keeps the default altitude");
     require(prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.hits_air &&
-                prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.max_target_altitude < to_fixed(recon.flight_altitude),
+                prototypes.at(UnitType::ELITE_T1_FIGHTER).weapon.max_target_altitude < recon.flight_altitude,
             "the T1 fighter's weapon hits air but cannot reach strategic recon");
     for (const auto aa : {UnitType::ELITE_ANTI_AIR, UnitType::MASS_ANTI_AIR})
-        require(prototypes.at(aa).weapon.hits_air && prototypes.at(aa).weapon.max_target_altitude >= to_fixed(recon.flight_altitude),
+        require(prototypes.at(aa).weapon.hits_air && prototypes.at(aa).weapon.max_target_altitude >= recon.flight_altitude,
                 "advanced anti-air reaches strategic recon");
 }
 

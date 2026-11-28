@@ -64,7 +64,7 @@ TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
     const EntityId post = s.create_faction_base(side, -17500.0f, -1500.0f);
     s.set_reinforcement_resources(side, rts::to_amount(5000.0f), rts::to_amount(5000.0f));
     const EntityId unit = s.create_unit(-17000.0f, -1500.0f).id;   // an Elite unit
-    s.component_manager().add_component(unit, UnitData{10.0f, 40.0f});
+    s.component_manager().add_component(unit, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
     check(s.issue_move_commands({unit}, side, -16000.0f, -1500.0f, 3.0f) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 120; ++tick) s.step();
     check(s.get_unit_x(unit) > -16900.0f, "it drives");
@@ -161,8 +161,8 @@ TEST(todays_unit_data_and_map_values_become_exact_amounts) {
     check(to_amount(0.001f) == Amount::from_ratio(1, 1000) && to_amount(0.05f) == Amount::from_ratio(5, 100) &&
               to_amount(100000.0f) == Amount::from_int(100000), "rates and the largest tank");
     for (const auto& [type, prototype] : get_unit_prototypes()) {
-        const Amount list = to_amount(prototype.material_cost);
+        const Amount list = prototype.material_cost;
         check(list == Amount::from_int(list.round_int()), "every list price is a whole number");
-        check(to_coord(list) == prototype.material_cost, "and survives the trip back");
+        check(to_amount(to_coord(list)) == list, "and survives the trip through the numbers the views take");
     }
 }

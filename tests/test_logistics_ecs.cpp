@@ -754,8 +754,8 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
     if (!fighter_aircraft || !vtol_aircraft ||
         fighter_aircraft->type != Aircraft::Type::CONVENTIONAL ||
         vtol_aircraft->type != Aircraft::Type::VTOL ||
-        vtol_aircraft->range != to_fixed(vtol.operational_range) ||
-        to_coord(vtol_aircraft->max_ammunition) != vtol.payload)
+        vtol_aircraft->range != vtol.operational_range ||
+        vtol_aircraft->max_ammunition != vtol.payload)
         throw std::runtime_error("air_prototype_spawn_mapping_failed");
 
     if (simulation.logistics_manager().launch_vtol(fighter_id) ||

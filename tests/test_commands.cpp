@@ -78,7 +78,7 @@ MovementMetrics run_ground_maneuver(Simulation& simulation, EntityId id, float t
             !std::isfinite(steering->heading) || !std::isfinite(steering->current_speed)) {
             throw std::runtime_error("ground maneuver produced non-finite state");
         }
-        if (!unit_data || steering->current_speed > unit_data->speed + 0.001f ||
+        if (!unit_data || steering->current_speed > to_coord(unit_data->speed) + 0.001f ||
             steering->current_speed < -steering->max_reverse_speed - 0.001f) {
             throw std::runtime_error("ground maneuver exceeded its authored speed limits");
         }
@@ -629,12 +629,12 @@ TEST(commands_hidden_attack_and_visibility_loss) {
     Simulation s; s.start();
     auto own = s.create_unit(0, 0).id, enemy = s.create_unit(30, 0).id;
     s.set_unit_faction(enemy, FactionId::MASS_WARFARE);
-    s.component_manager().add_component(own, UnitData{12, 10});
+    s.component_manager().add_component(own, UnitData{Fixed::from_int(12), Fixed::from_int(10)});
     s.component_manager().remove_component<Weapon>(enemy);
     check(s.issue_attack_commands({own}, FactionId::ELITE_PRECISION, enemy) == 0, "hidden attack rejected");
-    s.component_manager().get_component<UnitData>(own)->view_range = 40;
+    s.component_manager().get_component<UnitData>(own)->view_range = Fixed::from_int(40);
     check(s.issue_attack_commands({own}, FactionId::ELITE_PRECISION, enemy) == 1, "visible attack accepted");
-    s.component_manager().get_component<UnitData>(own)->view_range = 10;
+    s.component_manager().get_component<UnitData>(own)->view_range = Fixed::from_int(10);
     s.step();
     check(s.combat_manager().explicit_attack_targets().empty(), "sensor loss invalidates pending attack");
     check(s.combat_manager().projectile_manager().projectiles().empty(), "automatic fire must not reveal hidden targets");

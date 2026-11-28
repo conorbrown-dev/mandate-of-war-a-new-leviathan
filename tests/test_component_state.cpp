@@ -75,7 +75,10 @@ template<> bool same(const Weapon& a, const Weapon& b) {
            SAME(aoe_radius) && SAME(cooldown_ticks) && SAME(hits_ground) && SAME(hits_air) && SAME(max_target_altitude);
 }
 
-template<> void fill(UnitData& c, int k) { c.speed = n(k); c.view_range = n(k + 1); c.unit_type = 7 + k; c.intel_range = n(k + 2); c.flight_altitude = n(k + 3); }
+template<> void fill(UnitData& c, int k) {
+    c.speed = to_fixed(n(k)); c.view_range = to_fixed(n(k + 1)); c.unit_type = 7 + k;
+    c.intel_range = to_fixed(n(k + 2)); c.flight_altitude = to_fixed(n(k + 3));
+}
 template<> bool same(const UnitData& a, const UnitData& b) {
     return SAME(speed) && SAME(view_range) && SAME(unit_type) && SAME(intel_range) && SAME(flight_altitude);
 }
