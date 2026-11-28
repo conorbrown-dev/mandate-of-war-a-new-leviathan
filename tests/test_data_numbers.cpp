@@ -195,6 +195,30 @@ TEST(data_numbers_keep_lengths_amounts_and_angles_apart) {
     verify(read("2.2000000001").angle_through_single() == fx_angle(2.2f), "through single precision");
 }
 
+// A figure of up to 19 digits is read the short way and a longer one the long way: zeros after the
+// last digit move a figure from the one to the other without changing it.
+TEST(data_numbers_read_the_same_the_short_way_and_the_long_way) {
+    std::uint64_t state = 0x2545F4914F6CDD1Dull;
+    const auto draw = [&state](std::uint64_t below) {
+        state = state * 6364136223846793005ull + 1442695040888963407ull;
+        return (state >> 24) % below;
+    };
+    for (int round = 0; round < 20000; ++round) {
+        const std::uint64_t length = 1 + draw(19), point = draw(length + 1);
+        std::string text = draw(4) == 0 ? "-" : "";
+        for (std::uint64_t i = 0; i < length; ++i) {
+            if (i == point) text += '.';
+            text += static_cast<char>('0' + (i == 0 ? 1 + draw(9) : draw(10)));
+        }
+        if (point == length) text += '.';
+        const std::string exponent = draw(3) == 0 ? "e" + std::to_string(static_cast<int>(draw(37)) - 18) : "";
+        const Number short_way = read(text + exponent);
+        verify(short_way == read(text + std::string(25, '0') + exponent), text + exponent + ": the two ways differ");
+        verify(short_way.bits() == std::bit_cast<std::uint64_t>(std::strtod((text + exponent).c_str(), nullptr)),
+               text + exponent + ": not the nearest binary64");
+    }
+}
+
 // The same roundings made by the compiler's own floating point, for many figures a data file might hold.
 TEST(data_numbers_agree_with_floating_point_on_random_decimals) {
     std::uint64_t state = 0x9E3779B97F4A7C15ull;

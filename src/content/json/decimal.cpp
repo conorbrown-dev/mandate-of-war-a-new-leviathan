@@ -1,5 +1,6 @@
 #include "content/json/decimal.hpp"
 
+#include <array>
 #include <bit>
 #include <vector>
 
@@ -170,6 +171,34 @@ bool is_digit(char c) { return c >= '0' && c <= '9'; }
 // be told apart; any beyond it only matter by not all being zero.
 constexpr std::size_t kMostDigits = 800;
 
+// The figure digits x 10^power rounded to binary64, for what data files nearly always hold: up to 19
+// significant digits and a power of ten that 64 bits can hold. It takes no memory, which matters for
+// a heightfield's hundred thousand samples; anything else goes the long way, to the same answer.
+std::optional<Binary> short_figure(const std::uint8_t* digits, std::size_t count, std::int64_t power) {
+    if (count > 19 || power < -18 || power > 18) return std::nullopt;
+    std::uint64_t figure = 0;
+    for (std::size_t i = 0; i < count; ++i) figure = figure * 10 + digits[i];
+    std::uint64_t scale = 1;
+    for (std::int64_t i = 0; i < (power < 0 ? -power : power); ++i) scale *= 10;
+    if (power >= 0) {
+        if (figure > UINT64_MAX / scale) return std::nullopt;
+        return rounded(figure * scale, false, 0, kDoubleBits, kDoubleLowest);
+    }
+    // Divide, then carry on past the point a bit at a time until there are 55 bits. The remainder is
+    // under 10^18, so doubling it cannot overflow.
+    std::uint64_t quotient = figure / scale;
+    std::uint64_t rest = figure % scale;
+    int exponent = 0;
+    while (quotient < (1ull << 54)) {
+        rest <<= 1;
+        const bool one = rest >= scale;
+        if (one) rest -= scale;
+        quotient = (quotient << 1) | (one ? 1u : 0u);
+        --exponent;
+    }
+    return rounded(quotient, rest != 0, exponent, kDoubleBits, kDoubleLowest);
+}
+
 }  // namespace
 
 std::optional<Number> Number::parse(std::string_view text) {
@@ -177,8 +206,9 @@ std::optional<Number> Number::parse(std::string_view text) {
     const bool negative = at < text.size() && text[at] == '-';
     if (negative) ++at;
 
-    // The figure is digits x 10^power.
-    std::vector<std::uint8_t> digits;
+    // The figure is the first `count` of digits x 10^power.
+    std::array<std::uint8_t, kMostDigits + 1> digits;
+    std::size_t count = 0;
     std::int64_t power = 0;
     bool any = false, dropped = false, point = false;
     for (; at < text.size(); ++at) {
@@ -190,10 +220,10 @@ std::optional<Number> Number::parse(std::string_view text) {
         if (!is_digit(c)) break;
         any = true;
         const auto digit = static_cast<std::uint8_t>(c - '0');
-        if (digits.empty() && digit == 0) {
+        if (count == 0 && digit == 0) {
             if (point) --power;
-        } else if (digits.size() < kMostDigits) {
-            digits.push_back(digit);
+        } else if (count < kMostDigits) {
+            digits[count++] = digit;
             if (point) --power;
         } else {
             dropped = dropped || digit != 0;
@@ -214,18 +244,21 @@ std::optional<Number> Number::parse(std::string_view text) {
     if (at != text.size()) return std::nullopt;
 
     const std::uint64_t sign = negative ? 1ull << 63 : 0;
-    if (digits.empty()) return from_bits(sign);
+    if (count == 0) return from_bits(sign);
     if (dropped) {
-        digits.push_back(1);
+        digits[count++] = 1;
         --power;
     }
+    // A short figure is never too large for binary64 and, not being zero, never reads as zero.
+    if (const auto value = short_figure(digits.data(), count, power)) return from_bits(sign | packed(*value).value_or(0));
+
     // The figure is at least 10^(places - 1) and less than 10^places.
-    const std::int64_t places = static_cast<std::int64_t>(digits.size()) + power;
+    const std::int64_t places = static_cast<std::int64_t>(count) + power;
     if (places > 309) return std::nullopt;     // beyond the largest binary64
     if (places < -324) return std::nullopt;    // reads as zero
 
     Big top;
-    for (const std::uint8_t digit : digits) top.multiply_add(10, digit);
+    for (std::size_t i = 0; i < count; ++i) top.multiply_add(10, digits[i]);
     Big bottom(1);
     for (std::int64_t i = 0; i < power; ++i) top.multiply_add(10, 0);
     for (std::int64_t i = power; i < 0; ++i) bottom.multiply_add(10, 0);
