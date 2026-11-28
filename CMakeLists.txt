@@ -13,31 +13,41 @@ if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
     endif()
 endif()
 
+# A sanitizer build (-DMOW_SANITIZE=ON, in a build folder of its own): see
+# sim/cmake/mow_sanitizers.cmake. It must come before any target. It leaves out the Godot bridge.
+option(MOW_SANITIZE "Build the simulation, content, network and their tests with sanitizers; no Godot bridge" OFF)
+if(MOW_SANITIZE)
+    include(${CMAKE_SOURCE_DIR}/sim/cmake/mow_sanitizers.cmake)
+    mow_enable_sanitizers()
+endif()
+
 # mow_sim is its own CMake project (see sim/CMakeLists.txt). It is added first,
 # before godot-cpp is fetched and before any directory-wide include path is set,
 # so nothing Godot-related can ever be in its reach.
 enable_testing()
 add_subdirectory(sim)
 
-include(FetchContent)
+if(NOT MOW_SANITIZE)
+    include(FetchContent)
 
-# A clean checkout must not depend on an ignored, prebuilt vendor tree.  The
-# commit is intentionally exact so the generated GDExtension bindings remain
-# reproducible.  Godot 4.7.2 is the validated engine API for this project.
-set(GODOTCPP_API_VERSION "4.7" CACHE STRING "Godot API targeted by godot-cpp" FORCE)
-set(GODOTCPP_TARGET "template_debug" CACHE STRING "godot-cpp template target" FORCE)
-# The simulation reports bad content by throwing, so exceptions must stay on
-# when MSVC compiles the Windows bridge against the same standard library.
-if(MSVC)
-    set(GODOTCPP_DISABLE_EXCEPTIONS OFF CACHE BOOL "Keep C++ exceptions enabled" FORCE)
+    # A clean checkout must not depend on an ignored, prebuilt vendor tree.  The
+    # commit is intentionally exact so the generated GDExtension bindings remain
+    # reproducible.  Godot 4.7.2 is the validated engine API for this project.
+    set(GODOTCPP_API_VERSION "4.7" CACHE STRING "Godot API targeted by godot-cpp" FORCE)
+    set(GODOTCPP_TARGET "template_debug" CACHE STRING "godot-cpp template target" FORCE)
+    # The simulation reports bad content by throwing, so exceptions must stay on
+    # when MSVC compiles the Windows bridge against the same standard library.
+    if(MSVC)
+        set(GODOTCPP_DISABLE_EXCEPTIONS OFF CACHE BOOL "Keep C++ exceptions enabled" FORCE)
+    endif()
+    FetchContent_Declare(
+        godot-cpp
+        GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
+        GIT_TAG 9c8aeff0f58ad030f3d1030e8262de1322cd0ccd
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(godot-cpp)
 endif()
-FetchContent_Declare(
-    godot-cpp
-    GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
-    GIT_TAG 9c8aeff0f58ad030f3d1030e8262de1322cd0ccd
-    GIT_SHALLOW FALSE
-)
-FetchContent_MakeAvailable(godot-cpp)
 
 enable_testing()
 
@@ -169,40 +179,44 @@ set_target_properties(rts_bridge_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_bridge_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(rts_bridge_core PUBLIC rts_simulation)
 
-# === GDExtension library ===
+if(NOT MOW_SANITIZE)
 
-add_library(rts_gdextension SHARED gdextension/gd_extension.cpp)
-target_include_directories(rts_gdextension PUBLIC
-    ${CMAKE_SOURCE_DIR}/src
-)
-target_link_libraries(rts_gdextension
-    rts_bridge_core
-    rts_content
-    rts_network
-    rts_simulation
-    godot::cpp
-)
-# The simulation is linked into the extension (static), so there is nothing else to find at load time.
-if(APPLE)
-    set(RTS_LOADER_RPATH "@loader_path")
-else()
-    set(RTS_LOADER_RPATH "$ORIGIN")
+    # === GDExtension library ===
+
+    add_library(rts_gdextension SHARED gdextension/gd_extension.cpp)
+    target_include_directories(rts_gdextension PUBLIC
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(rts_gdextension
+        rts_bridge_core
+        rts_content
+        rts_network
+        rts_simulation
+        godot::cpp
+    )
+    # The simulation is linked into the extension (static), so there is nothing else to find at load time.
+    if(APPLE)
+        set(RTS_LOADER_RPATH "@loader_path")
+    else()
+        set(RTS_LOADER_RPATH "$ORIGIN")
+    endif()
+    set_target_properties(rts_gdextension PROPERTIES
+        BUILD_RPATH "${RTS_LOADER_RPATH}"
+        INSTALL_RPATH "${RTS_LOADER_RPATH}"
+    )
+
+    # Keep the editor-facing binaries together so the extension's simulation
+    # dependency resolves independently of the shell's working directory.
+    add_custom_command(TARGET rts_gdextension POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${CMAKE_SOURCE_DIR}/godot/project/bin
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:rts_gdextension>
+            ${CMAKE_SOURCE_DIR}/godot/project/bin/$<TARGET_FILE_NAME:rts_gdextension>
+        COMMENT "Copying RTS native libraries into the Godot project"
+    )
+
 endif()
-set_target_properties(rts_gdextension PROPERTIES
-    BUILD_RPATH "${RTS_LOADER_RPATH}"
-    INSTALL_RPATH "${RTS_LOADER_RPATH}"
-)
-
-# Keep the editor-facing binaries together so the extension's simulation
-# dependency resolves independently of the shell's working directory.
-add_custom_command(TARGET rts_gdextension POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-        ${CMAKE_SOURCE_DIR}/godot/project/bin
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        $<TARGET_FILE:rts_gdextension>
-        ${CMAKE_SOURCE_DIR}/godot/project/bin/$<TARGET_FILE_NAME:rts_gdextension>
-    COMMENT "Copying RTS native libraries into the Godot project"
-)
 
 # === Benchmarks ===
 
@@ -233,11 +247,13 @@ install(TARGETS mow_sim_legacy mow_sim
     ARCHIVE DESTINATION lib
 )
 
-install(TARGETS rts_gdextension
-    LIBRARY DESTINATION lib
-    RUNTIME DESTINATION lib
-    ARCHIVE DESTINATION lib
-)
+if(NOT MOW_SANITIZE)
+    install(TARGETS rts_gdextension
+        LIBRARY DESTINATION lib
+        RUNTIME DESTINATION lib
+        ARCHIVE DESTINATION lib
+    )
+endif()
 
 # === Tests ===
 

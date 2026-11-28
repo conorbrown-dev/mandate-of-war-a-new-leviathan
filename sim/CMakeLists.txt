@@ -11,6 +11,12 @@ project(mow_sim VERSION 0.1.0 LANGUAGES CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
+    # -DMOW_SANITIZE=ON: sanitizers on everything here (the root project does this itself).
+    option(MOW_SANITIZE "Build with sanitizers: address and undefined behaviour (MSVC: address only)" OFF)
+    if(MOW_SANITIZE)
+        include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/mow_sanitizers.cmake)
+        mow_enable_sanitizers()
+    endif()
 endif()
 
 # Warnings are errors and floating-point shortcuts are off, as a safety net even
