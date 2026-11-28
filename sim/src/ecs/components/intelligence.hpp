@@ -14,7 +14,7 @@ struct Intelligence {
         HIGH,
         MEDIUM,
         LOW
-    } confidence;
+    } confidence = Confidence::HIGH;   // saved and hashed, so never left unset
     bool currently_observed;
 };
 

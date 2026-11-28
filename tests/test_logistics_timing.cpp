@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <limits>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -273,6 +275,22 @@ TEST(an_unseen_contact_stays_fresh_for_the_same_ticks) {
     verify(ticks == 201, "gone after " + std::to_string(ticks) + " ticks");
     logistics.update_all();
     verify(freshness_of(*logistics.get_intelligence(5)) == 0.0f, "and stays gone");
+}
+
+// A sighting's confidence is saved and hashed, and the reader refuses a value it does not know, so
+// a new record must not be left with whatever was in memory. The record is made in memory that was
+// filled first, so that a member nobody sets shows.
+TEST(a_new_sighting_has_a_set_confidence) {
+    alignas(Intelligence) unsigned char storage[sizeof(Intelligence)];
+    std::memset(storage, 0xA5, sizeof(storage));
+    const Intelligence* made = new (storage) Intelligence;
+    verify(made->confidence == Intelligence::Confidence::HIGH,
+           "a new record has confidence " + std::to_string(static_cast<int>(made->confidence)));
+    ComponentManager components;
+    LogisticsManager logistics;
+    logistics.set_component_manager(&components);
+    see(logistics, 5, 1);
+    verify(logistics.get_intelligence(5)->confidence == Intelligence::Confidence::HIGH, "and so has a sighting");
 }
 
 TEST(a_plane_turns_for_home_on_the_same_tick) {
