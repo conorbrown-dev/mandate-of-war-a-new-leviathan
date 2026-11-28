@@ -63,6 +63,8 @@ struct SimulationState {
     std::vector<uint8_t> is_dead;
 };
 
+class WorldSetup;
+
 class Simulation {
 public:
     Simulation();
@@ -73,12 +75,15 @@ public:
     void start();
     void stop();
     void reset();
-    void clear_entities();
     // Advances the world by exactly one tick, then tells the tick observer. Does nothing before
     // start() or after stop(). Real time, game speed and the catch-up cap are not here: they are
     // the frame clock's (src/bridge/frame_clock.hpp), which calls this once per tick it owes.
     void step();
     bool is_running() const { return running_; }
+    // A tick has run in this world: the set-up path (world_setup.hpp) is closed to it.
+    bool match_has_started() const { return tick_ > 0; }
+    // And it can still run: no other world may take its place until it is stopped.
+    bool match_under_way() const { return running_ && tick_ > 0; }
 
 
     SimulationState get_state() const;
@@ -309,11 +314,6 @@ public:
      TerritorialControlManager& territorial_control() { return territorial_control_; }
      const TerritorialControlManager& territorial_control() const { return territorial_control_; }
 
-    void update_logistics() { logistics_manager_.update_all(); }
-
-    void process_commands();
-    void process_network_commands();
-    void process_command_internal(const InputCommand& cmd);
      // A caller with a finer position than this rounds it down, so it never crosses into another cell.
      bool is_position_visible_to(FactionId faction, Fixed x, Fixed y) const;
      bool is_visible_to(FactionId faction, EntityId target) const;
@@ -356,7 +356,6 @@ public:
     // wholly on walkable land and be 50 m to 20 km long.
     bool add_public_road(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y);
     const RoadNetwork& road_network() const { return road_network_; }
-    void enable_theater_water_rules(bool enabled = true) { theater_water_rules_enabled_ = enabled; }
 
     // Faction initialization
     EntityId create_faction_base(FactionId faction, Fixed x, Fixed y);
@@ -381,6 +380,7 @@ public:
     bool tracking_player_intelligence() const { return intelligence_tracking_; }
     // Builds a match's initial world from a scenario, in one fixed order (world_builder.cpp).
     // Returns empty on success, or why it could not. This replaces main.gd's set-up calls.
+    // It starts a new match, and refuses while one is under way (see world_setup.hpp).
     std::string build_world(const ScenarioDefinition& scenario, const WorldBuildOptions& options = {});
     // What the layout generator made: the civilian buildings in the order they were placed.
     const LayoutState& layout() const { return layout_; }
@@ -426,7 +426,6 @@ public:
                                     FactionId player, FactionId enemy, uint32_t hold_duration_ticks);
     template <std::floating_point Time>
     bool begin_control_point_battle(const std::vector<ControlPointDefinition>&, FactionId, FactionId, Time) = delete;
-    void reset_control_point_battle() { control_point_battle_.reset(); }
     const ControlPointBattle& control_point_battle() const { return control_point_battle_; }
     bool configure_reinforcement_delivery(Fixed x, Fixed y, Fixed radius, FactionId owner);
     bool select_reinforcement_delivery_zone(FactionId player, Fixed x, Fixed y);
@@ -649,6 +648,13 @@ public:
     const std::string& power_notice(FactionId faction) const { return power_notices_[static_cast<size_t>(faction)]; }
 
 private:
+    friend class WorldSetup;
+    // Empties the world's entities, as part of start().
+    void clear_entities();
+    // The orders queued on this host and those from the network, as systems of the tick.
+    void process_commands();
+    void process_network_commands();
+    void process_command_internal(const InputCommand& cmd);
     void record_combat_event(CombatEventKind kind, EntityId entity, Fixed vx = Fixed(), Fixed vy = Fixed());
     uint64_t combat_event_sequence_ = 0; // Monotonic even across match resets.
     std::array<uint64_t, 3> combat_event_viewer_sequences_{};

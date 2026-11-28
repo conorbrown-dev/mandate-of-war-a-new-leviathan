@@ -21,6 +21,7 @@ constexpr int kSearchDirections[8][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0
 }  // namespace
 
 std::string Simulation::build_world(const ScenarioDefinition& scenario, const WorldBuildOptions& options) {
+    if (match_under_way()) return "a match is under way: stop or reset it before building another world";
     if (scenario.landmasses.size() != 2) return "a scenario needs exactly two landmasses";
     if (scenario.sides.size() != 2 || scenario.sides[0].is_ai || !scenario.sides[1].is_ai) {
         return "a scenario needs a player side followed by an AI side";

@@ -1,6 +1,7 @@
 #include "content/skirmish.hpp"
 #include "content/json/json_parser.hpp"
 #include "simulation/terrain.hpp"
+#include "simulation/world_setup.hpp"
 #include <fstream>
 #include <sstream>
 #include <cmath>
@@ -108,23 +109,26 @@ bool Skirmish::load(const std::string& path) {
         const auto data_root=configured_root.empty() ? root_path/"data" : std::filesystem::path(configured_root);
         content_hash_=digest(bytes.str()+file_bytes((data_root/"unit_faction_stats.json").string())+file_bytes((data_root/"research_projects.json").string()));
         
-        // Load terrain heightmap if present
+        // The terrain heightmap, if the scenario names one
+        std::string terrain_path;
         if (auto terrain = root.get("terrain")) {
             if (terrain->type() == JsonValue::Type::Object) {
                 if (auto heightmap = terrain->get("heightmap")) {
                     if (heightmap->type() == JsonValue::Type::Object) {
                         const auto& hm_obj = heightmap->as_object();
                         if (field(*heightmap, "data").type() == JsonValue::Type::String) {
-                            simulation_.terrain().load_from_file(field(*heightmap, "data").as_string().substr(3)); // Skip "res://"
+                            terrain_path = field(*heightmap, "data").as_string().substr(3); // Skip "res://"
                         }
                     }
                 }
             }
         }
         
-        // All input is checked before mutation. Runtime terrain is reset too.
-        simulation_.start();
-        simulation_.track_player_intelligence(FactionId::ELITE_PRECISION, true);
+        // All input is checked before mutation. Runtime terrain is reset too. The world is put
+        // together on the set-up path, which does not touch a match that is under way.
+        WorldSetup setup(simulation_);
+        if (!setup.new_world(terrain_path)) throw std::runtime_error("A match is under way");
+        setup.track_player_intelligence(FactionId::ELITE_PRECISION);
         for (int gy=0;gy<320;++gy) for(int gx=0;gx<320;++gx) {
             const float wx=gx-159.5f, wy=gy-159.5f;
             bool ground=std::abs(wy)<=causeway;
@@ -132,10 +136,9 @@ bool Skirmish::load(const std::string& path) {
                 const auto& center=field(mass,"center").as_array(); const auto& size=field(mass,"size").as_array();
                 ground=ground || (std::abs(wx-number(center[0]))<=number(size[0])/2 && std::abs(wy-number(center[1]))<=number(size[1])/2);
             }
-            simulation_.pathfinding().set_cell(gx,gy,ground);
-            simulation_.naval_pathfinding().set_cell(gx,gy,!ground);
+            setup.set_ground(gx,gy,ground);
         }
-        simulation_.enable_theater_water_rules();
+        setup.enable_theater_water_rules();
         if (auto resources = root.get("resources"); resources && resources->type() == JsonValue::Type::Array) {
             for (const auto& resource : resources->as_array()) {
                 const auto id = static_cast<EntityId>(number(field(resource, "id")));
@@ -148,32 +151,30 @@ bool Skirmish::load(const std::string& path) {
                 else throw std::runtime_error("Unsupported resource type");
                 const float amount = number(field(resource, "amount"));
                 if (amount <= 0) throw std::runtime_error("Resource amount must be positive");
-                simulation_.production_manager().add_resource_node(id, ResourceNode{
+                setup.add_resource_node(id, ResourceNode{
                     edge::clamped_fixed(number(position[0])), edge::clamped_fixed(number(position[1])), edge::clamped_amount(amount), edge::clamped_amount(amount), type, false});
             }
         }
         for (int f=0;f<2;++f) {
-            bases_[f]=simulation_.create_faction_base(static_cast<FactionId>(f),edge::clamped_fixed(x[f]),edge::clamped_fixed(y[f]));
+            bases_[f]=setup.create_faction_base(static_cast<FactionId>(f),edge::clamped_fixed(x[f]),edge::clamped_fixed(y[f]));
             for(size_t i=0;i<roster[f].size();++i) {
-                auto id=simulation_.create_unit_with_type(edge::clamped_fixed(x[f]+static_cast<int>(i%10)*3-13.5f),
+                auto id=setup.create_unit(edge::clamped_fixed(x[f]+static_cast<int>(i%10)*3-13.5f),
                     edge::clamped_fixed(y[f]+static_cast<int>(i/10)*3-13.5f),roster[f][i],static_cast<FactionId>(f));
-                simulation_.stop_unit(id);
+                setup.hold_position(id);
             }
         }
         Airbase airbase{}; airbase.x=edge::clamped_fixed(x[0]); airbase.y=edge::clamped_fixed(y[0]); airbase.runway_capacity=2;
         airbase.refuel_rate=20; airbase.rearm_rate=10; airbase.max_fuel=airbase.current_fuel=Amount::from_int(10000);
         airbase.max_munitions=airbase.current_munitions=Amount::from_int(10000); airbase.runway_usable=true;
-        simulation_.logistics_manager().add_airbase(bases_[0],airbase);
-        simulation_.logistics_manager().add_naval_base(bases_[0], edge::clamped_fixed(x[0]), edge::clamped_fixed(y[0]), Fixed::from_int(80));
+        setup.add_airbase(bases_[0],airbase);
+        setup.add_naval_base(bases_[0], edge::clamped_fixed(x[0]), edge::clamped_fixed(y[0]), Fixed::from_int(80));
         for(int i=0;i<planes;++i) {
-            auto id=simulation_.create_unit_with_type(edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]+2*i),UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
-            auto* aircraft=simulation_.component_manager().get_component<Aircraft>(id);
-            aircraft->fuel=aircraft->max_fuel=edge::clamped_amount(aircraft_fuel);
+            auto id=setup.create_unit(edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]+2*i),UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
+            setup.set_aircraft_tank(id,edge::clamped_amount(aircraft_fuel));
         }
-        const auto boat=simulation_.create_unit_with_type(edge::clamped_fixed(naval_x),edge::clamped_fixed(naval_y),UnitType::ELITE_PATROL_BOAT,FactionId::ELITE_PRECISION);
-        simulation_.stop_unit(boat);
-        simulation_.ai_manager().set_faction_id(FactionId::MASS_WARFARE);
-        simulation_.ai_manager().set_objective(edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]));
+        const auto boat=setup.create_unit(edge::clamped_fixed(naval_x),edge::clamped_fixed(naval_y),UnitType::ELITE_PATROL_BOAT,FactionId::ELITE_PRECISION);
+        setup.hold_position(boat);
+        setup.set_ai_player(FactionId::MASS_WARFARE,edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]));
         checksums_.clear(); elapsed_=0; result_=-1; error_.clear();
         return true;
     } catch (const std::exception& error) { error_=error.what(); return false; }
@@ -260,7 +261,7 @@ bool Skirmish::replay(const std::string& path) {
         // mutates the match the player is reviewing.
         Simulation replay_simulation; Skirmish playback(replay_simulation);
         if(!playback.load(scenario) || playback.content_hash_!=content) throw std::runtime_error("Replay scenario/content mismatch");
-        replay_simulation.enable_ai(false);
+        WorldSetup(replay_simulation).disable_ai();
         size_t command=0;
         for(size_t tick=1;tick<=ticks;++tick) {
             while(command<commands.size() && commands[command].tick_id==tick) {

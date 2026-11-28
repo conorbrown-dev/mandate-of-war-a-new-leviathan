@@ -34,7 +34,7 @@
 #include <bit>
 #include "content/skirmish.hpp"
 #include "util/host_io.hpp"
-#include "simulation/simulation.hpp"
+#include "simulation/world_setup.hpp"
 #include "stats/stats_manager.hpp"
 
 using namespace godot;
@@ -718,6 +718,8 @@ public:
             resolved_path = ProjectSettings::get_singleton()->globalize_path(resolved_path);
         }
         if (!skirmish_) skirmish_ = std::make_unique<rts::Skirmish>(*rts::runtime_simulation());
+        // A new match takes the place of the one under way, which is ended, not edited.
+        if (rts::runtime_simulation()->match_under_way()) rts::runtime_simulation()->stop();
         if (!skirmish_->load(resolved_path.utf8().get_data())) return String(skirmish_->error().c_str());
         recorded_result_ = -1;
         session().new_match();
@@ -1189,7 +1191,9 @@ public:
             if (!ai_difficulty.is_empty()) definition.sides[1].ai_difficulty = ai_difficulty.utf8().get_data();
             rts::WorldBuildOptions options;
             options.ai_assault = ai_assault;
-            problem = rts::runtime_simulation()->build_world(definition, options);
+            // A new match takes the place of the one under way, which is ended, not edited.
+            if (rts::runtime_simulation()->match_under_way()) stop_simulation();
+            problem = rts::WorldSetup(*rts::runtime_simulation()).build(definition, options);
         }
         if (!problem.empty()) {
             result["error"] = String(problem.c_str());

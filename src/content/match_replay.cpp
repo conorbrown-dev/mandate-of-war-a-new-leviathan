@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "content/scenario_loader.hpp"
-#include "simulation/simulation.hpp"
+#include "simulation/world_setup.hpp"
 #include "util/host_io.hpp"
 
 namespace rts::content {
@@ -32,7 +32,7 @@ std::string start_world(Simulation& simulation, const ReplaySetup& setup) {
     if (std::string problem = load_match_scenario(setup, definition); !problem.empty()) return problem;
     WorldBuildOptions options;
     options.ai_assault = setup.ai_assault;
-    return simulation.build_world(definition, options);
+    return WorldSetup(simulation).build(definition, options);
 }
 
 void ReplayRecording::tick_done(const Simulation& simulation) {
@@ -64,7 +64,7 @@ ReplayVerdict play_replay(const Replay& replay, Simulation& simulation) {
         verdict.message = "the replay's world could not be built: " + problem;
         return verdict;
     }
-    simulation.play_back_commands(replay.commands);
+    WorldSetup(simulation).play_recording(replay.commands);
     size_t next_checkpoint = 0;
     while (simulation.simulation_tick() < replay.end_tick) {
         simulation.step();
