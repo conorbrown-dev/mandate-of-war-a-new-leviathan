@@ -9,7 +9,7 @@ namespace rts {
 
 // One tick is these systems, in this order, every tick. The order is a gameplay
 // rule: a unit that moves in Movement is shot at in Combat the same tick, and
-// a unit destroyed in Combat is gone before Economy counts the cap. Do not
+// a unit destroyed in Combat leaves in Casualties, before UnitSlots counts the cap. Do not
 // reorder without a test and a note (see tests/test_schedule.cpp).
 //
 // This header and schedule.cpp depend on the standard library only. Simulation

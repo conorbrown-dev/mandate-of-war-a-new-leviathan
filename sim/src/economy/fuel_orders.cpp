@@ -41,13 +41,13 @@ std::string fuel_shipment_refusal(const FuelOrderView& view, FactionId player, b
 
 // A load by cargo aircraft to the side's airfield.
 bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
-    auto& reason = w.view.fuel.reasons[static_cast<size_t>(player)];
-    if (fuel_shipment(w.view.fuel, player)) {
+    auto& reason = w.fuel.reasons[static_cast<size_t>(player)];
+    if (fuel_shipment(w.fuel, player)) {
         reason = "FUEL SHIPMENT ALREADY INBOUND";
         return false;
     }
     Fixed field_x, field_y;
-    if (!w.view.transport.territory.get_active_installation_position(player, InstallationType::AIRFIELD, field_x, field_y)) {
+    if (!w.transport.territory.get_active_installation_position(player, InstallationType::AIRFIELD, field_x, field_y)) {
         reason = "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
         return false;
     }
@@ -63,7 +63,7 @@ bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         reason = "NO CARGO AIRCRAFT";
         return false;
     }
-    if (units::at_unit_cap(w.view.transport.roster, player)) {
+    if (units::at_unit_cap(w.transport.roster, player)) {
         reason = "UNIT CAP REACHED";
         return false;
     }
@@ -82,17 +82,17 @@ bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
     }
     const Fixed bound_x = transport::single_rounded(field_x), bound_y = transport::single_rounded(field_y);
     const uint32_t total = transport::estimate_ticks(
-        legacy::Single::from_fixed(field_x) - transport::transport_entry_x(w.view.transport.map.grids.ground) - legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius),
+        legacy::Single::from_fixed(field_x) - transport::transport_entry_x(w.transport.map.grids.ground) - legacy::Single::from_fixed(balance_rules().fuel.shipment_landing_radius),
         legacy::Single::from_fixed(get_unit_prototypes().at(*cargo).speed));
-    w.view.fuel.shipments.push_back({player, bound_x, bound_y, total, transport, total});
+    w.fuel.shipments.push_back({player, bound_x, bound_y, total, transport, total});
     reason = "FUEL SHIPMENT INBOUND";
     return true;
 }
 
 // The same load by cargo ship to a port the side holds (needs no airfield).
 bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
-    auto& reason = w.view.fuel.reasons[static_cast<size_t>(player)];
-    if (fuel_shipment(w.view.fuel, player)) {
+    auto& reason = w.fuel.reasons[static_cast<size_t>(player)];
+    if (fuel_shipment(w.fuel, player)) {
         reason = "FUEL SHIPMENT ALREADY INBOUND";
         return false;
     }
@@ -103,15 +103,15 @@ bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         reason = "NO CARGO SHIP";
         return false;
     }
-    if (w.view.transport.ports.owned_by(static_cast<int>(player)).empty()) {
+    if (w.transport.ports.owned_by(static_cast<int>(player)).empty()) {
         reason = "NO PORT HELD";
         return false;
     }
-    if (w.view.transport.ports.usable_by(static_cast<int>(player)).empty()) {
+    if (w.transport.ports.usable_by(static_cast<int>(player)).empty()) {
         reason = "PORT DESTROYED";
         return false;
     }
-    const uint32_t port_id = transport::choose_port(w.view.transport, player);
+    const uint32_t port_id = transport::choose_port(w.transport, player);
     if (port_id == 0) {
         reason = "SEA LANE CONTESTED";
         return false;
@@ -120,7 +120,7 @@ bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         reason = "FUEL STORAGE FULL";
         return false;
     }
-    if (units::at_unit_cap(w.view.transport.roster, player)) {
+    if (units::at_unit_cap(w.transport.roster, player)) {
         reason = "UNIT CAP REACHED";
         return false;
     }
@@ -129,7 +129,7 @@ bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         reason = "INSUFFICIENT MATERIALS";
         return false;
     }
-    const Port& port = *w.view.transport.ports.port(port_id);
+    const Port& port = *w.transport.ports.port(port_id);
     const EntityId ship = transport::launch_cargo_ship(w.launch, player, port);
     if (ship == INVALID_ENTITY) {
         w.production.update_storage(w.production.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
@@ -144,7 +144,7 @@ bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
     const uint32_t total = transport::estimate_ticks(legacy::Single::from_fixed(lane), speed);
     FuelShipment shipment{player, berth_x, berth_y, total, ship, total};
     shipment.port_id = port_id;
-    w.view.fuel.shipments.push_back(shipment);
+    w.fuel.shipments.push_back(shipment);
     reason = "FUEL SHIPMENT INBOUND BY SEA";
     return true;
 }

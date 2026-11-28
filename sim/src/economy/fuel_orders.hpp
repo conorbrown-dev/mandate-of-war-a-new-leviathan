@@ -17,10 +17,8 @@ struct FuelOrderView {
 
 // What a fuel order writes: the payment, the carrier and the shipment under way.
 struct FuelOrderWorld {
-    struct {
-        FuelState& fuel;
-        transport::TransportView transport;
-    } view;
+    FuelState& fuel;
+    transport::TransportView transport;
     ProductionManager& production;
     transport::LaunchWorld launch;
 };

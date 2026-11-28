@@ -151,7 +151,7 @@ void construction_system(const ConstructionWorld& w) {
             Fixed destination_y = flight_plan
                 ? mow::sim::clamp(comp.y, w.movement.grids.ground.north_centre(), w.movement.grids.ground.south_centre()) : comp.y;
             if (!flight_plan) {
-                // A ferried aircraft flies to its own airfield and lands there. update_ferry_flights
+                // A ferried aircraft flies to its own airfield and lands there. ferry_flight_system
                 // compares FerryFlight's airfield for equality, so both take the territory's
                 // position as it is.
                 Fixed field_x, field_y;

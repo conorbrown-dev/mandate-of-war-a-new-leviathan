@@ -29,11 +29,13 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
     const std::vector<std::string> expected{
         "advance_tick", "receive_packets", "feed_playback", "process_network_commands", "process_commands",
         "contact_grid", "movement", "separation", "engineer_builds", "combat", "casualties",
-        "roads", "territory", "control_points", "reinforcements", "site_captures", "fuel_depot_captures", "fuel_shipments", "power_work", "power_grid",
+        "roads", "territory", "control_points", "reinforcements",
+        "site_captures", "fuel_depot_captures", "fuel_shipments", "power_work", "power_grid",
         "port_control", "port_repairs", "port_facilities",
         "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh", "player_intelligence",
         "return_legs", "logistics", "safe_return_check", "grounded_aircraft", "aircraft_crashes",
-        "unit_slots", "production", "requisition", "harvest", "construction", "deliveries", "ai", "match_record", "network_update"};
+        "unit_slots", "production", "requisition", "harvest", "construction", "deliveries",
+        "ai", "match_record", "network_update"};
     std::vector<std::string> actual;
     for (const ScheduledSystem& system : tick_schedule()) actual.push_back(system.name);
     check(actual == expected, "the schedule matches the order the simulation has always run in");

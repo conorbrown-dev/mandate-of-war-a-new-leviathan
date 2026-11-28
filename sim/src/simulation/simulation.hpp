@@ -282,7 +282,7 @@ public:
     // Presentation-only read of the route the movement system will follow
     // from the unit's current position: the unit position, the turns it will
     // take, then its arrival point, then each queued waypoint's leg (its turns
-    // and its arrival point) in order. It mirrors update_movement (straight while
+    // and its arrival point) in order. It mirrors movement_system (straight while
     // the arrival point is in line of sight, otherwise the flow field toward
     // the strategic route) and keeps the cells where that walk changes
     // direction. A very long staircase stops at MAX_ROUTE_POINTS without its

@@ -191,7 +191,7 @@ bool Simulation::trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, co
     const Fixed route_x = target.strategic_route.x;
     const Fixed route_y = target.strategic_route.y;
 
-    // Walk the same flow field update_movement steers by. The unit drives in
+    // Walk the same flow field movement_system steers by. The unit drives in
     // its cell's flow direction from wherever it stands in that cell, so step
     // whole cells from the unit's own position rather than snapping to cell
     // centres. A corner is a cell where that direction changes. Once the

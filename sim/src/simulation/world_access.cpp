@@ -61,7 +61,7 @@ economy::HarvestOrderWorld Simulation::harvest_order_world() {
 }
 
 economy::FuelOrderWorld Simulation::fuel_order_world() {
-    return {{fuel_, transport_view()}, production_manager_, launch_world()};
+    return {fuel_, transport_view(), production_manager_, launch_world()};
 }
 
 fog::VisionRefreshWorld Simulation::vision_refresh_world() {

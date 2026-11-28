@@ -66,7 +66,7 @@ inline std::uint32_t first_shot_ticks(legacy::Single reload_seconds, std::uint32
 // combat kept aim points and shells at this resolution, and which tick a shell strikes on can turn
 // on the last millimetre (two of the pinned led shots at 28 km struck a tick early without it).
 // Positions are Fixed now, but each movement step still ends on that same grid (see
-// Simulation::prediction_phase); remove the two together, as a rule change.
+// movement/movement_system.cpp); remove the two together, as a rule change.
 inline mow::sim::Fixed held_single(mow::sim::Fixed value) { return legacy::Single::from_fixed(value).to_fixed(); }
 
 }  // namespace rts::combat
