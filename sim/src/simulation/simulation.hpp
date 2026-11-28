@@ -26,6 +26,12 @@
 #include "simulation/world_state.hpp"
 #include "fog_of_war/sight.hpp"
 #include "simulation/presentation_events.hpp"
+#include "movement/movement_orders.hpp"
+#include "logistics/flight_orders.hpp"
+#include "production/construction_sites.hpp"
+#include "environment/road_system.hpp"
+#include "units/unit_roster.hpp"
+#include "units/unit_removal.hpp"
 #include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
@@ -125,7 +131,7 @@ public:
         bool queued = false
     );
     // Most waypoints one unit may hold, counting its current destination.
-    static constexpr std::size_t MAX_MOVE_WAYPOINTS = 32;
+    static constexpr std::size_t MAX_MOVE_WAYPOINTS = movement::kMaxMoveWaypoints;
     // MOVE commands carry this bit in `extra` (beside the spacing) when the
     // order appends a waypoint instead of replacing the move order.
     static constexpr uint32_t MOVE_QUEUE_FLAG = 0x80000000u;
@@ -366,7 +372,7 @@ public:
     // Returns -1 without creating anything when the faction is at its unit cap.
     int create_unit_with_type(Fixed x, Fixed y, UnitType unit_type, FactionId faction_id);
     int unit_count(FactionId faction_id) const;
-    int unit_cap_per_player() const { return roster_.cap_override ? *roster_.cap_override : balance_rules().economy.unit_cap_per_player; }
+    int unit_cap_per_player() const { return units::unit_cap(roster_); }
     // Benchmarks raise this to probe beyond the gameplay limit.
     void set_unit_cap_per_player(int cap) { roster_.cap_override = cap; }
     bool at_unit_cap(FactionId faction_id) const { return unit_count(faction_id) >= unit_cap_per_player(); }
@@ -681,8 +687,6 @@ private:
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
     Terrain terrain_;
-    bool site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
-    bool command_post_site_claimed(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     void refresh_contact_grid();
     bool near_enemy(Fixed x, Fixed y, FactionId faction) const;
     void update_match_result();
@@ -744,6 +748,12 @@ private:
     std::unique_ptr<AIManager> ai_manager_;
 
     // What each module is given of the world: each struct names what it reads and writes.
+    movement::MovementWorld movement_world();
+    construction::MapView map_view() const;
+    construction::SiteView site_view() const;
+    environment::RoadOrderWorld road_order_world();
+    units::SpawnWorld spawn_world();
+    units::UnitRemovalWorld removal_world();
     fog::SightView sight_view() const;
     presentation::CombatEventWorld combat_event_world();
     presentation::RadioEventWorld radio_event_world();
@@ -758,7 +768,6 @@ private:
     // is already occupied. Runs at the end of prediction_phase.
     void separate_ground_units();
     void combat_phase();
-    void update_roads();
     void update_control_points();
     void update_reinforcements();
     void refresh_vision_when_due();
@@ -779,7 +788,6 @@ private:
     void logistics_phase();
     void economy_phase();
     void update_harvesters();
-    void apply_completed_road(const RoadSegment& segment);
     // Ground units caught inside a finished structure step out to the nearest
     // walkable ground beyond its footprint, so a builder is never sealed in.
     void evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y);

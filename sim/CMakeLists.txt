@@ -104,6 +104,12 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/match_record.cpp
     src/fog_of_war/sight.cpp
     src/simulation/presentation_events.cpp
+    src/movement/movement_orders.cpp
+    src/logistics/flight_orders.cpp
+    src/production/construction_sites.cpp
+    src/environment/road_system.cpp
+    src/units/unit_roster.cpp
+    src/units/unit_removal.cpp
 )
 
 add_library(mow_sim_legacy STATIC ${MOW_SIM_LEGACY_SOURCES})
