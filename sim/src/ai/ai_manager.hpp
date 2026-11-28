@@ -2,6 +2,7 @@
 
 #include "simulation/number_types.hpp"
 #include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -64,6 +65,9 @@ public:
     static constexpr Amount kLowFuel = Amount::from_int(1500);
     int fuel_shipments_ordered() const { return state_.fuel_shipments_ordered; }
     int paradrops_ordered() const { return state_.paradrops_ordered; }
+    // Which of two scout types a side buys or drops when it has more than one: the one with the
+    // lowest id. `held` is the choice so far, `candidate` another it could order.
+    static UnitType preferred_scout(std::optional<UnitType> held, UnitType candidate);
 
     // Style and difficulty. Both stay in force across reset() until changed.
     void set_doctrine(const AIDoctrine& doctrine);

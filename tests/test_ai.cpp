@@ -21,6 +21,20 @@ EntityId spawn(Simulation& sim, float x, FactionId faction, float vision = 20.0f
 }
 }
 
+// A side whose data gives it two kinds of scout must buy the same one on every machine, whatever
+// order the catalog hands them over in.
+TEST(ai_scout_choice_does_not_depend_on_the_order_the_catalog_gives) {
+    const auto car = UnitType::MASS_SWARM_TANK, bike = UnitType::MASS_ASSAULT_VEHICLE;   // any two ids
+    const auto chosen = [](std::initializer_list<UnitType> offered) {
+        std::optional<UnitType> held;
+        for (const UnitType type : offered) held = AIManager::preferred_scout(held, type);
+        return held.value();
+    };
+    require(chosen({car, bike}) == car, "the lower id is chosen when it comes first");
+    require(chosen({bike, car}) == car, "the lower id is chosen when it comes last");
+    require(chosen({bike}) == bike, "a side's only scout is the choice");
+}
+
 TEST(ai_visibility_is_faction_scoped_and_sensor_limited) {
     Simulation sim;
     sim.start();

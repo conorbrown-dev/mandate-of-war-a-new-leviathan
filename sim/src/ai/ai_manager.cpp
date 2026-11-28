@@ -65,6 +65,10 @@ bool is_infantry_formation(const UnitPrototype& prototype) { return prototype.so
 
 AIManager::AIManager() { restore_default_doctrine(); }
 
+UnitType AIManager::preferred_scout(std::optional<UnitType> held, UnitType candidate) {
+    return held && *held < candidate ? *held : candidate;
+}
+
 // The built-in values match the file's defaults (a test holds them together),
 // so this never reads data: a Simulation can exist before the data folder is
 // configured, as it does when the native skirmish loads.
@@ -666,7 +670,7 @@ void AIManager::produce_for_assault(EntityId base) {
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         if (prototype.faction != state_.faction_id) continue;
         if (!production.can_queue_unit(base, state_.faction_id, type) || !can_receive(type)) continue;
-        if (is_scout(prototype)) scout = type;
+        if (is_scout(prototype)) scout = preferred_scout(scout, type);
         else if (is_recon_plane(prototype)) { if (type == cheapest_plane) plane = type; }
         else if (!prototype.is_aircraft && !prototype.is_naval && !prototype.construction_unit && !is_infantry_formation(prototype)) fighters.push_back(type);
     }
@@ -749,7 +753,7 @@ void AIManager::order_paradrop(EntityId base) {
         simulation_->simulation_tick() < state_.next_paradrop_tick) return;
     std::optional<UnitType> scout;
     for (const auto& [type, prototype] : get_unit_prototypes()) {
-        if (prototype.faction == state_.faction_id && prototype.airdrop && is_scout(prototype) && (!scout || type < *scout)) scout = type;
+        if (prototype.faction == state_.faction_id && prototype.airdrop && is_scout(prototype)) scout = preferred_scout(scout, type);
     }
     if (!scout || holding_for_fuel(simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout))) return;
     constexpr Fixed kDropOffset = Fixed::from_int(350);
