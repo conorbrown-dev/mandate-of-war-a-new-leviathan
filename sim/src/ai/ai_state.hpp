@@ -103,7 +103,7 @@ struct AiState {
     std::set<EntityId> committed;
 
     uint32_t ticks_since_decision = 0;
-    uint32_t decision_interval_ticks = 20;   // never 0
+    uint32_t decision_interval_ticks = 1;   // never 0; the difficulty in force sets it
     bool objective_set = false;
     Fixed objective_x, objective_y;
 };

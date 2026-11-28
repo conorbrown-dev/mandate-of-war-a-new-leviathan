@@ -1,6 +1,7 @@
 #include <map>
 #include "simulation/number_types.hpp"
 #include "ai/ai_manager.hpp"
+#include "data/balance_rules.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/legacy_single.hpp"
 #include "simulation/motion_math.hpp"
@@ -13,21 +14,8 @@
 namespace rts {
 
 namespace {
-// Close enough that a scout driving between points misses nothing in between.
-constexpr Fixed kSectorMeters = Fixed::from_int(1000);
-// Ground not looked at for this long is worth another flight.
-constexpr uint32_t kSectorStaleTicks = 20 * 180;
-constexpr uint32_t kSweepLegTicks = 20 * 30;
-// The opening belongs to the airfield; port repairs wait until two minutes in.
-constexpr uint32_t kPortOpeningTicks = 20 * 120;
-constexpr uint32_t kRepairOrderSpacingTicks = 20 * 10;
-constexpr uint32_t kParadropSpacingTicks = 20 * 90;
-constexpr uint32_t kFuelOrderSpacingTicks = 20 * 5;
-constexpr uint32_t kAirfieldRetryTicks = 20 * 15;
-// How far from its goal a member of the port squad is still sent there again.
-constexpr Fixed kPortSquadReach = Fixed::from_int(60);
-// An enemy this close to home (or to the unit's own place) is dealt with first.
-constexpr Fixed kBaseThreatRadius = Fixed::from_int(40);
+// The AI's thresholds, alike for every style and difficulty: data/balance.json (ai).
+const AIThresholds& thresholds() { return balance_rules().ai; }
 
 // Where a unit is; every distance the AI compares is the exact distance between two such places.
 motion::PlanarPoint place_of(const Simulation& simulation, EntityId unit) {
@@ -42,11 +30,13 @@ struct Nearest {
     void take(Fixed x, Fixed y) { found = true; dx = x; dy = y; }
 };
 
-// How close the AI brings a unit before it opens fire: four fifths of the shorter of its weapon's
-// range and its sight, rounded as single precision rounds that product, which is where the boundary
-// has always been.
+// How close the AI brings a unit before it opens fire: a share (four fifths, as shipped) of the
+// shorter of its weapon's range and its sight, rounded as single precision rounds that product,
+// which is where the boundary has always been.
 Fixed closing_range(Fixed weapon_range, Fixed view_range) {
-    return (legacy::Single::from_fixed(mow::sim::min(weapon_range, view_range)) * legacy::Single::from_ratio(4, 5)).to_fixed();
+    const Amount share = thresholds().closing_range_share;
+    return (legacy::Single::from_fixed(mow::sim::min(weapon_range, view_range)) *
+            legacy::Single::from_ratio(share.raw(), Amount::kOneRaw)).to_fixed();
 }
 
 bool is_recon_plane(const UnitPrototype& prototype) { return prototype.recon_loiter_ticks > 0; }
@@ -63,18 +53,29 @@ bool is_scout(const UnitPrototype& prototype) {
 bool is_infantry_formation(const UnitPrototype& prototype) { return prototype.soldiers > 0; }
 } // namespace
 
-AIManager::AIManager() { restore_default_doctrine(); }
-
 UnitType AIManager::preferred_scout(std::optional<UnitType> held, UnitType candidate) {
     return held && *held < candidate ? *held : candidate;
 }
 
-// The built-in values match the file's defaults (a test holds them together),
-// so this never reads data: a Simulation can exist before the data folder is
-// configured, as it does when the native skirmish loads.
+// A new manager has no style, and takes none until it is asked for one: a Simulation can exist
+// before the data folder is configured, as it does when the native skirmish loads. start()
+// restores the data's defaults, and so does the first use of a manager nobody gave a style.
 void AIManager::restore_default_doctrine() {
-    set_doctrine(AIDoctrine{});
-    set_difficulty(AIDifficulty{});
+    set_doctrine(default_ai_doctrine());
+    set_difficulty(default_ai_difficulty());
+}
+
+void AIManager::take_default_style_if_none() {
+    if (state_.doctrine.key.empty()) set_doctrine(default_ai_doctrine());
+    if (state_.difficulty.key.empty()) set_difficulty(default_ai_difficulty());
+}
+
+const AIDoctrine& AIManager::doctrine() const {
+    return state_.doctrine.key.empty() ? default_ai_doctrine() : state_.doctrine;
+}
+
+const AIDifficulty& AIManager::difficulty() const {
+    return state_.difficulty.key.empty() ? default_ai_difficulty() : state_.difficulty;
 }
 
 void AIManager::set_doctrine(const AIDoctrine& doctrine) {
@@ -123,6 +124,7 @@ void AIManager::update() {
     if (!simulation_) {
         return;
     }
+    take_default_style_if_none();
     
     ++state_.ticks_since_decision;
     
@@ -190,6 +192,7 @@ void AIManager::reset() {
 
 void AIManager::configure_assault(Fixed min_x, Fixed min_y, Fixed max_x, Fixed max_y, int first_wave, int wave_growth, int max_wave) {
     if (max_x <= min_x || max_y <= min_y || first_wave <= 0 || wave_growth < 0 || max_wave < first_wave) return;
+    take_default_style_if_none();
     state_.area_min_x = min_x;
     state_.area_min_y = min_y;
     state_.area_max_x = max_x;
@@ -240,9 +243,10 @@ int AIManager::scout_count() const {
 void AIManager::update_sectors() {
     if (!state_.assault_active) return;
     if (state_.sectors.empty()) {
-        const Fixed two = Fixed::from_int(2), half_sector = kSectorMeters / two;
-        for (Fixed y = state_.area_min_y + half_sector; y < state_.area_max_y; y += kSectorMeters) {
-            for (Fixed x = state_.area_min_x + half_sector; x < state_.area_max_x; x += kSectorMeters) {
+        const Fixed sector_size = thresholds().sector_size;
+        const Fixed two = Fixed::from_int(2), half_sector = sector_size / two;
+        for (Fixed y = state_.area_min_y + half_sector; y < state_.area_max_y; y += sector_size) {
+            for (Fixed x = state_.area_min_x + half_sector; x < state_.area_max_x; x += sector_size) {
                 if (simulation_->is_land_position(x, y)) state_.sectors.push_back({x, y});
             }
         }
@@ -288,7 +292,7 @@ size_t AIManager::plot_recon_flight(Fixed view_range, Fixed base_x, Fixed base_y
     const uint32_t tick = simulation_->simulation_tick();
     const auto stale = [&](const AiSector& sector) {
         const uint32_t looked = std::max(sector.last_seen_tick, sector.last_tasked_tick);
-        return looked == 0 || tick - looked > kSectorStaleTicks;
+        return looked == 0 || tick - looked > thresholds().sector_stale_ticks;
     };
     const auto on_route = [&](const AiSector& destination, const AiSector& sector) {
         return mow::sim::abs(sector.y - destination.y) <= view_range && sector.x <= destination.x + view_range;
@@ -358,7 +362,8 @@ void AIManager::update_sweep() {
     for (const auto& [key, group] : groups) {
         const auto task = state_.sweep_tasks.find(key);
         const bool reached = task != state_.sweep_tasks.end() && state_.sectors[task->second.sector].last_seen_tick > task->second.tasked_tick;
-        const bool overdue = task != state_.sweep_tasks.end() && tick - task->second.tasked_tick > kSweepLegTicks * 3;
+        const bool overdue = task != state_.sweep_tasks.end() && tick - task->second.tasked_tick >
+            thresholds().sweep_leg_ticks * static_cast<uint32_t>(thresholds().sweep_overdue_legs);
         if (task != state_.sweep_tasks.end() && !reached && !overdue) continue;
         const Fixed count = Fixed::from_int(group.count);
         const size_t next = stalest_sector(group.x / count, group.y / count, INVALID_ENTITY, key);
@@ -413,7 +418,8 @@ void AIManager::update_port_repair() {
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner != static_cast<int>(state_.faction_id)) continue;
         // A port that is merely scratched is left alone; a ruin or a battered one is worth the trip.
-        if (!port.destroyed && port.hp > mow::sim::product(balance_rules().ports.max_health, Amount::from_ratio(7, 10))) continue;
+        if (!port.destroyed &&
+            port.hp > mow::sim::product(balance_rules().ports.max_health, thresholds().port_repair_below_share)) continue;
         const Fixed distance = motion::length(port.x - at.x, port.y - at.y);
         if (!best || distance < *best) {
             best = distance;
@@ -424,13 +430,14 @@ void AIManager::update_port_repair() {
     const Port& port = *simulation_->port_network().port(state_.port_repair_target);
     // The opening belongs to the airfield, which the same engineer builds; the
     // money for the repair is held from the start, the trip waits.
-    if (simulation_->simulation_tick() < kPortOpeningTicks) return;
-    if (*best <= mow::sim::mul_div(balance_rules().ports.capture_radius, 3, 5)) return; // already there, repairing
+    if (simulation_->simulation_tick() < thresholds().port_opening_ticks) return;
+    if (*best <= mow::sim::mul_div(balance_rules().ports.capture_radius, thresholds().port_repair_arrive_share.raw(),
+                                   Amount::kOneRaw)) return; // already there, repairing
     // Someone else is using the engineer: wait until it is free.
     if (simulation_->has_move_target(engineer)) return;
     const uint32_t tick = simulation_->simulation_tick();
     if (tick < state_.next_repair_order_tick) return;
-    state_.next_repair_order_tick = tick + kRepairOrderSpacingTicks;
+    state_.next_repair_order_tick = tick + thresholds().repair_order_spacing_ticks;
     if (simulation_->issue_commands({engineer}, state_.faction_id, CommandType::MOVE, port.x, port.y) > 0) {
         ++state_.port_repair_orders;
     }
@@ -455,7 +462,7 @@ void AIManager::update_port_squad() {
         if (port.owner == static_cast<int>(state_.faction_id)) continue;
         // Neutral ports first: taking one costs nobody a fight.
         const Fixed score = motion::length(port.x - home.x, port.y - home.y) +
-                            (port.owner >= 0 ? Fixed::from_int(4000) : Fixed::zero());
+                            (port.owner >= 0 ? thresholds().held_port_penalty : Fixed::zero());
         if (!best_score || score < *best_score) {
             best_score = score;
             state_.port_target = id;
@@ -477,17 +484,15 @@ void AIManager::update_port_squad() {
         if (prototype != get_unit_prototypes().end() && (prototype->second.is_naval || prototype->second.is_aircraft)) continue;
         idle.push_back(unit);
     }
-    constexpr size_t kSquadSize = 2;
-    constexpr size_t kArmyToSpare = 4;
-    if (idle.size() >= kArmyToSpare) {
-        while (state_.port_squad.size() < kSquadSize && !idle.empty()) {
+    if (idle.size() >= static_cast<size_t>(thresholds().port_squad_spare_army)) {
+        while (state_.port_squad.size() < static_cast<size_t>(thresholds().port_squad_size) && !idle.empty()) {
             state_.port_squad.insert(idle.back());
             idle.pop_back();
         }
     }
     for (EntityId unit : state_.port_squad) {
         const auto at = place_of(*simulation_, unit);
-        if (!motion::within(at.x - target.x, at.y - target.y, kPortSquadReach)) {
+        if (!motion::within(at.x - target.x, at.y - target.y, thresholds().port_squad_reach)) {
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, target.x, target.y);
         }
     }
@@ -726,7 +731,7 @@ void AIManager::produce_for_assault(EntityId base) {
     if (simulation_->needs_delivery(choice) && simulation_->sea_delivery_refusal(state_.faction_id, choice, 0).empty()) {
         const bool air_open = simulation_->delivery_refusal(state_.faction_id, choice).empty();
         const int air_queue_before_sea =
-            balance_rules().transport.max_inbound_forces - balance_rules().ai.air_queue_headroom;
+            balance_rules().transport.max_inbound_forces - thresholds().air_queue_headroom;
         if ((!air_open && !airfield_expected()) || simulation_->inbound_count(state_.faction_id) >= air_queue_before_sea) {
             if (simulation_->issue_sea_delivery_command(state_.faction_id, choice, 0) > 0) {
                 ++state_.sea_orders;
@@ -757,18 +762,18 @@ void AIManager::order_paradrop(EntityId base) {
         if (prototype.faction == state_.faction_id && prototype.airdrop && is_scout(prototype)) scout = preferred_scout(scout, type);
     }
     if (!scout || holding_for_fuel(simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout))) return;
-    constexpr Fixed kDropOffset = Fixed::from_int(350);
-    constexpr Fixed kMinimumAdvance = Fixed::from_int(1200);
+    const Fixed drop_offset = thresholds().paradrop_offset;
+    const Fixed minimum_advance = thresholds().paradrop_minimum_advance;
     const auto home = place_of(*simulation_, base);
     for (EntityId enemy : state_.enemy_units) {
         const auto at = place_of(*simulation_, enemy);
-        if (motion::closer_than(at.x - home.x, at.y - home.y, kMinimumAdvance)) continue;
+        if (motion::closer_than(at.x - home.x, at.y - home.y, minimum_advance)) continue;
         for (int side = 0; side < 8; ++side) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(side), 8);
             // A command rounds its position to single precision on the way to whole steps, so the place
             // asked about is rounded so too.
-            const Fixed x = transport::single_rounded(at.x + mow::sim::cos(bearing) * kDropOffset);
-            const Fixed y = transport::single_rounded(at.y + mow::sim::sin(bearing) * kDropOffset);
+            const Fixed x = transport::single_rounded(at.x + mow::sim::cos(bearing) * drop_offset);
+            const Fixed y = transport::single_rounded(at.y + mow::sim::sin(bearing) * drop_offset);
             const Amount price = simulation_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
             for (int stick = std::min(state_.doctrine.paradrop_stick, balance_rules().transport.max_paradrop_stick); stick >= 1; --stick) {
                 // A bigger stick must not eat the money a fuel shipment is waiting for.
@@ -776,7 +781,7 @@ void AIManager::order_paradrop(EntityId base) {
                 if (!simulation_->paradrop_refusal(state_.faction_id, *scout, x, y, stick).empty()) continue;
                 if (simulation_->issue_paradrop_command(state_.faction_id, *scout, x, y, stick) == 0) return;
                 ++state_.paradrops_ordered;
-                state_.next_paradrop_tick = simulation_->simulation_tick() + kParadropSpacingTicks;
+                state_.next_paradrop_tick = simulation_->simulation_tick() + thresholds().paradrop_spacing_ticks;
                 return;
             }
         }
@@ -791,17 +796,17 @@ void AIManager::order_fuel(EntityId base) {
     const bool by_air = simulation_->territorial_control_manager().has_active_installation(state_.faction_id, InstallationType::AIRFIELD);
     // With no prospect of an airfield, fuel comes by sea through a port it holds.
     const bool by_sea = !by_air && !airfield_expected() && simulation_->choose_port(state_.faction_id) != 0;
-    if (tick < state_.next_fuel_order_tick || own_fuel() >= kLowFuel || simulation_->fuel_shipment(state_.faction_id) || (!by_air && !by_sea)) return;
+    if (tick < state_.next_fuel_order_tick || own_fuel() >= thresholds().low_fuel || simulation_->fuel_shipment(state_.faction_id) || (!by_air && !by_sea)) return;
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
     if (store == storages.end() || store->second.tactical.materials.current < balance_rules().fuel.shipment_material_cost) return;
-    state_.next_fuel_order_tick = tick + kFuelOrderSpacingTicks;
+    state_.next_fuel_order_tick = tick + thresholds().fuel_order_spacing_ticks;
     if (simulation_->issue_fuel_shipment_command(state_.faction_id, by_sea) > 0) ++state_.fuel_shipments_ordered;
 }
 
 // Short of fuel with no shipment coming, the price of one is not spent on units.
 bool AIManager::holding_for_fuel(Amount price) const {
-    if (!simulation_->ground_fuel_burn() || own_fuel() >= kLowFuel || simulation_->fuel_shipment(state_.faction_id)) return false;
+    if (!simulation_->ground_fuel_burn() || own_fuel() >= thresholds().low_fuel || simulation_->fuel_shipment(state_.faction_id)) return false;
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
     return store == storages.end() || store->second.tactical.materials.current - price < balance_rules().fuel.shipment_material_cost;
@@ -858,7 +863,7 @@ void AIManager::build_airfield(EntityId base) {
     Fixed site_x, site_y;
     // Look again a little later if nothing fits or the order did not take,
     // for example because the site's earthworks cost more than is in store.
-    state_.next_airfield_tick = tick + kAirfieldRetryTicks;
+    state_.next_airfield_tick = tick + thresholds().airfield_retry_ticks;
     if (!find_airfield_site(base, site_x, site_y)) return;
     if (simulation_->issue_structure_command(engineer, state_.faction_id, kAirfield, site_x, site_y) > 0) {
         ++state_.airfield_orders;
@@ -870,7 +875,7 @@ void AIManager::build_airfield(EntityId base) {
 // read, both of which the player knows too.
 bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) const {
     constexpr uint8_t kAirfield = 2;
-    constexpr Fixed kRingStep = Fixed::from_int(250), kFarthestRing = Fixed::from_int(4000);
+    const Fixed ring_step = thresholds().airfield_ring_step, farthest_ring = thresholds().airfield_farthest_ring;
     const auto home = place_of(*simulation_, base);
     const auto& production = simulation_->production_manager();
     const auto& navigation = simulation_->pathfinding();
@@ -878,13 +883,13 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
     const Fixed two = Fixed::from_int(2);
     const Fixed half_x = rules.footprint_x / two, half_y = rules.footprint_y / two;
     // Clear of the command post and the units parked around it.
-    const Fixed minimum = motion::length(half_x, half_y) + Fixed::from_int(150);
+    const Fixed minimum = motion::length(half_x, half_y) + thresholds().airfield_post_clearance;
     bool found = false;
     Amount best_cost = Amount::max();
-    for (Fixed ring = minimum; ring <= kFarthestRing && !found; ring += kRingStep) {
+    for (Fixed ring = minimum; ring <= farthest_ring && !found; ring += ring_step) {
         // One try for each ring step's length round the ring (2 pi is 411775 / 65536), twelve at least.
         const Fixed round = ring * Fixed::from_raw(411775);
-        const int steps = std::max(12, static_cast<int>((round.raw() + kRingStep.raw() - 1) / kRingStep.raw()));
+        const int steps = std::max(12, static_cast<int>((round.raw() + ring_step.raw() - 1) / ring_step.raw()));
         for (int step = 0; step < steps; ++step) {
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(step), static_cast<std::uint32_t>(steps));
             // A command rounds its position to single precision on the way to whole steps, so the site
@@ -936,7 +941,7 @@ void AIManager::plan_expansion() {
         if (!node.depleted && node.amount > Amount::zero()) nodes.push_back(id);
     }
     std::sort(nodes.begin(), nodes.end());   // total-order: map keys are distinct
-    const bool short_of_fuel = simulation_->ground_fuel_burn() && own_fuel() < kLowFuel;
+    const bool short_of_fuel = simulation_->ground_fuel_burn() && own_fuel() < thresholds().low_fuel;
     EntityId selected = INVALID_ENTITY;
     Amount selected_amount = -Amount::one();
     for (EntityId id : nodes) {
@@ -1030,7 +1035,7 @@ void AIManager::attack_enemy() {
         for (auto enemy : state_.enemy_units) {
             const auto at = place_of(*simulation_, enemy);
             const Fixed dx = at.x - unit_x, dy = at.y - unit_y;
-            const bool threat = motion::within(at.x - home.x, at.y - home.y, kBaseThreatRadius);
+            const bool threat = motion::within(at.x - home.x, at.y - home.y, thresholds().base_threat_radius);
             if ((threat && !defending) || (threat == defending && best.closer(dx, dy))) {
                 best.take(dx, dy); target = enemy; defending = threat;
             }
@@ -1053,8 +1058,8 @@ void AIManager::attack_enemy() {
         } else if (state_.objective_set) {
             // Search a public, bounded objective perimeter when no enemy is
             // currently visible. This does not read hidden unit coordinates.
-            const auto corner = (simulation_->simulation_tick()/200 + unit%4)%4;
-            const Fixed offset = Fixed::from_int(15);
+            const auto corner = (simulation_->simulation_tick()/thresholds().objective_corner_ticks + unit%4)%4;
+            const Fixed offset = thresholds().objective_patrol_offset;
             const Fixed x = state_.objective_x + (corner<2 ? -offset : offset);
             const Fixed y = state_.objective_y + (corner%2 ? -offset : offset);
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
@@ -1071,7 +1076,7 @@ EntityId AIManager::select_focus_target(EntityId base) const {
     for (EntityId enemy : state_.enemy_units) {
         const auto at = place_of(*simulation_, enemy);
         const Fixed dx = at.x - home.x, dy = at.y - home.y;
-        const bool is_base_threat = motion::within(dx, dy, kBaseThreatRadius);
+        const bool is_base_threat = motion::within(dx, dy, thresholds().base_threat_radius);
         // Exactly as far: the lower id.
         const bool tie_won = nearest.found && !motion::squared_less(nearest.dx, nearest.dy, dx, dy) && enemy < selected;
         if ((is_base_threat && !selected_is_base_threat) ||
@@ -1095,7 +1100,7 @@ void AIManager::update_operational_plan() {
         if (data && data->speed > Fixed::zero()) mobile.push_back(unit);
     }
     std::sort(mobile.begin(), mobile.end());   // total-order: entity ids are distinct
-    constexpr size_t group_size = 8;
+    const size_t group_size = static_cast<size_t>(thresholds().army_group_size);
     for (size_t offset = 0; offset < mobile.size(); offset += group_size) {
         state_.army_groups.emplace_back(mobile.begin() + static_cast<std::ptrdiff_t>(offset),
                                   mobile.begin() + static_cast<std::ptrdiff_t>(std::min(mobile.size(), offset + group_size)));
@@ -1121,6 +1126,10 @@ void AIManager::update_operational_plan() {
 void AIManager::defend_base() {
     // Visible nearby threats take precedence over the public advance objective
     // in attack_enemy; no separate stop order overwrites those responses.
+}
+
+EntityId AIManager::sweep_group(EntityId unit) {
+    return unit / static_cast<EntityId>(thresholds().sweep_group_size);
 }
 
 } // namespace rts

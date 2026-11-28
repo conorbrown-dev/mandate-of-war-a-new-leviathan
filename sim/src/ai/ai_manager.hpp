@@ -19,7 +19,7 @@ class Simulation;
 
 class AIManager {
 public:
-    AIManager();
+    AIManager() = default;
     ~AIManager() = default;
 
     const AiState& state() const { return state_; }
@@ -60,9 +60,6 @@ public:
     // Forces arrive by transport, so the AI needs its own airfield to receive
     // them, built by its Field Engineer at the ordinary price, as the player does.
     int airfield_orders() const { return state_.airfield_orders; }
-    // Fuel runs the army once ground vehicles burn it. Below this the AI asks
-    // for a shipment and looks to depots before Materials sites.
-    static constexpr Amount kLowFuel = Amount::from_int(1500);
     int fuel_shipments_ordered() const { return state_.fuel_shipments_ordered; }
     int paradrops_ordered() const { return state_.paradrops_ordered; }
     // Which of two scout types a side buys or drops when it has more than one: the one with the
@@ -73,8 +70,9 @@ public:
     void set_doctrine(const AIDoctrine& doctrine);
     void set_difficulty(const AIDifficulty& difficulty);
     void restore_default_doctrine();
-    const AIDoctrine& doctrine() const { return state_.doctrine; }
-    const AIDifficulty& difficulty() const { return state_.difficulty; }
+    // The ones in force: the data's defaults until a manager is given others.
+    const AIDoctrine& doctrine() const;
+    const AIDifficulty& difficulty() const;
     int next_wave_size() const { return state_.next_wave_size; }
     bool is_home_guard(EntityId unit) const { return state_.home_guard.contains(unit); }
     int port_squad_size() const { return static_cast<int>(state_.port_squad.size()); }
@@ -89,6 +87,7 @@ private:
     AiState state_;
 
     void apply_wave_plan();
+    void take_default_style_if_none();
     
     void update_visibility();
     void apply_reaction_delay();
@@ -107,7 +106,8 @@ private:
     bool holding_for_repair(Amount price) const;
     bool airfield_expected() const;
     size_t stalest_sector(Fixed x, Fixed y, EntityId scout = INVALID_ENTITY, EntityId group = INVALID_ENTITY) const;
-    static EntityId sweep_group(EntityId unit) { return unit / 3; }
+    // Which of a wave's search groups a unit is in.
+    static EntityId sweep_group(EntityId unit);
     bool sweep_target(EntityId unit, Fixed& x, Fixed& y) const;
     size_t plot_recon_flight(Fixed view_range, Fixed base_x, Fixed base_y);
     bool is_recon_asset(EntityId unit) const;

@@ -133,23 +133,25 @@ TEST(ai_styles_and_difficulties_load_from_data) {
     }
 }
 
-TEST(the_built_in_ai_defaults_match_the_data_file) {
-    const AIDoctrine built_in;
-    const AIDoctrine& file = default_ai_doctrine();
-    verify(built_in.key == file.key && built_in.first_wave == file.first_wave && built_in.wave_growth == file.wave_growth &&
-           built_in.max_wave == file.max_wave && built_in.home_guard == file.home_guard &&
-           built_in.defence_radius == file.defence_radius && built_in.unit_preference == file.unit_preference &&
-           built_in.scouts_wanted == file.scouts_wanted && built_in.paradrop_stick == file.paradrop_stick &&
-           built_in.first_recon_flight_ticks == file.first_recon_flight_ticks &&
-           built_in.recon_flight_interval_ticks == file.recon_flight_interval_ticks && built_in.queue_depth == file.queue_depth &&
-           built_in.save_for_recon_flight == file.save_for_recon_flight && built_in.attack_only_known_enemy == file.attack_only_known_enemy,
-           "the built-in style is the file's default style");
-    const AIDifficulty level;
-    const AIDifficulty& file_level = default_ai_difficulty();
-    verify(level.key == file_level.key && level.decision_ticks == file_level.decision_ticks &&
-           level.reaction_ticks == file_level.reaction_ticks && level.orders_per_decision == file_level.orders_per_decision &&
-           level.retreat_health == file_level.retreat_health && level.scout_retask_ticks == file_level.scout_retask_ticks,
-           "the built-in difficulty is the file's default difficulty");
+// The simulation holds no style of its own: a new manager, and a match that has just started, play
+// the data's default style and difficulty.
+TEST(an_ai_with_no_style_of_its_own_plays_the_datas_defaults) {
+    const AIDoctrine& style = default_ai_doctrine();
+    const AIDifficulty& level = default_ai_difficulty();
+    AIManager fresh;
+    verify(fresh.state().doctrine.key.empty() && fresh.state().difficulty.key.empty(), "nothing is taken until it is asked for");
+    verify(fresh.doctrine().key == style.key && fresh.difficulty().key == level.key, "the defaults are in force");
+    Simulation simulation;
+    simulation.start();
+    simulation.ai_manager().set_doctrine(doctrine("swarm"));
+    simulation.ai_manager().set_difficulty(difficulty("hard"));
+    simulation.reset();
+    const AiState& state = simulation.ai_manager().state();
+    verify(state.doctrine.key == style.key && state.doctrine.name == style.name &&
+           state.doctrine.scouts_wanted == style.scouts_wanted && state.doctrine.queue_depth == style.queue_depth &&
+           state.doctrine.recon_flight_interval_ticks == style.recon_flight_interval_ticks, "a new match starts on the default style");
+    verify(state.difficulty.key == level.key && state.difficulty.retreat_health == level.retreat_health &&
+           state.decision_interval_ticks == level.decision_ticks, "and the default difficulty");
 }
 
 TEST(every_shipped_ai_style_and_difficulty_gives_the_same_ticks_and_figures) {

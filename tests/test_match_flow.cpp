@@ -1167,7 +1167,7 @@ TEST(the_ai_takes_a_fuel_depot_before_a_materials_site_when_short_of_fuel) {
         production.add_resource_node(921, ResourceNode{fx(-520.0f), fx(kFrontDistance + 60.0f), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false});
         front.front.run(20 * 5);
         const EntityId target = front.front.ai().expansion_target();
-        if (fuel < fl(AIManager::kLowFuel)) verify(target == 920, "short of fuel, the AI goes for the depot");
+        if (fuel < fl(balance_rules().ai.low_fuel)) verify(target == 920, "short of fuel, the AI goes for the depot");
         else verify(target == 921, "with fuel to spare it goes for the bigger Materials site");
     }
 }
@@ -1183,7 +1183,7 @@ TEST(the_ai_keeps_the_price_of_a_fuel_shipment_when_short_of_fuel) {
         front.run(20 * 60);
         const auto& production = simulation.production_manager();
         const Amount materials = production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current;
-        if (fuel < fl(AIManager::kLowFuel)) verify(materials >= balance_rules().fuel.shipment_material_cost, "short of fuel, the AI keeps a shipment's price");
+        if (fuel < fl(balance_rules().ai.low_fuel)) verify(materials >= balance_rules().fuel.shipment_material_cost, "short of fuel, the AI keeps a shipment's price");
         else verify(materials < balance_rules().fuel.shipment_material_cost, "with fuel to spare it spends that money on forces");
     }
 }
