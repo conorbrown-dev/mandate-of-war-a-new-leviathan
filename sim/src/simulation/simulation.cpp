@@ -4348,7 +4348,7 @@ bool Simulation::trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, co
     // arrival point is in line of sight the movement system drives straight
     // at it, so the walk ends there.
     constexpr int MAX_TRACE_CELLS = 4096;
-    const Fixed cell = legacy::held(navigation.cell_extent());
+    const Fixed cell = navigation.cell_extent();
     Fixed x = from_x;
     Fixed y = from_y;
     GridStep heading{0, 0};
@@ -4362,17 +4362,16 @@ bool Simulation::trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, co
         if (direction.first == 0 && direction.second == 0) break;
         if (step > 0 && direction != heading) route.emplace_back(x, y);
         heading = direction;
-        x = legacy::held(x + Fixed::from_int(direction.first) * cell);
-        y = legacy::held(y + Fixed::from_int(direction.second) * cell);
+        x += Fixed::from_int(direction.first) * cell;
+        y += Fixed::from_int(direction.second) * cell;
         reaches_arrival = sees_arrival();
     }
     if (route.back() != std::pair<Fixed, Fixed>{x, y}) {
         // Where the walk ends is a turn unless the last leg already points
         // at the arrival point.
-        const Fixed cross = legacy::held(Fixed::from_int(heading.first) * legacy::held(arrival_y - y) -
-                                         Fixed::from_int(heading.second) * legacy::held(arrival_x - x));
-        if (!reaches_arrival || legacy::Single::from_fixed(mow::sim::abs(cross)) >
-                                    legacy::Single::from_ratio(1, 100) * legacy::Single::from_fixed(cell)) {
+        const Fixed cross = Fixed::from_int(heading.first) * (arrival_y - y) -
+                            Fixed::from_int(heading.second) * (arrival_x - x);
+        if (!reaches_arrival || mow::sim::abs(cross) > mow::sim::mul_div(cell, 1, 100)) {
             route.emplace_back(x, y);
         }
     }
