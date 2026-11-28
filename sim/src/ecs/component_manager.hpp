@@ -120,10 +120,10 @@ private:
 }  // namespace detail
 
 // Component storage. An entity is an id; a component is a plain struct kept in a
-// PagedArray per type of the list given (ecs/component_types.hpp); which components an entity has is one bit each in a
-// per-entity mask. Iteration order is ascending entity id wherever the order is
-// not supplied by the caller, so it never depends on hashing, the standard
-// library, or the order things were added and removed.
+// PagedArray per type of the list given (ecs/component_types.hpp); which components an entity
+// has is one bit each in a per-entity mask. Iteration order is ascending entity id wherever the
+// order is not supplied by the caller, so it never depends on hashing, the standard library, or
+// the order things were added and removed.
 template<typename List>
 class BasicComponentStore {
 public:
