@@ -605,7 +605,8 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // What is not state is put back the way the code that made it would have: the hooks the
     // simulation installs on its sub-managers, and the match record, which starts again here.
     if (sight_.active) {
-        combat_manager_.set_sight_check([this](FactionId faction, EntityId target) { return is_visible_to(faction, target); });
+        combat_manager_.set_sight_check(
+            [this](FactionId faction, EntityId target) { return fog::is_visible_to(sight_view(), faction, target); });
     }
     if (match_.player_post != INVALID_ENTITY || match_.enemy_post != INVALID_ENTITY) {
         match_record_.begin(tick_, Fixed::from_int(command_position_scale_));

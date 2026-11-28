@@ -9,17 +9,6 @@
 
 namespace rts::fog {
 
-// In the air: flying, landing or taking off.
-bool is_airborne(const ComponentManager& components, EntityId entity) {
-    const auto* aircraft = components.get_component<Aircraft>(entity);
-    return aircraft && aircraft->status != Aircraft::Status::ON_GROUND && aircraft->status != Aircraft::Status::CRASHED;
-}
-
-// Whether the side sees the unit's own place: in the sky for one in the air.
-bool is_watched(const SightView& view, FactionId faction, EntityId entity, Fixed x, Fixed y) {
-    return is_airborne(view.components, entity) ? view.sight.vision.visible_in_sky(faction, x, y) : view.sight.vision.visible(faction, x, y);
-}
-
 // Whether the side has a unit on the ground within the radius.
 bool has_unit_near(const SightView& view, FactionId faction, Fixed x, Fixed y, Fixed radius) {
     for (const auto entity : view.spatial.query_in_region(x, y, radius)) {
