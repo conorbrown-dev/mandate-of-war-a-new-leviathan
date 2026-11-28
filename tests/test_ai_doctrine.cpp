@@ -136,15 +136,15 @@ TEST(the_built_in_ai_defaults_match_the_data_file) {
            built_in.max_wave == file.max_wave && built_in.home_guard == file.home_guard &&
            built_in.defence_radius == file.defence_radius && built_in.unit_preference == file.unit_preference &&
            built_in.scouts_wanted == file.scouts_wanted && built_in.paradrop_stick == file.paradrop_stick &&
-           built_in.first_recon_flight_seconds == file.first_recon_flight_seconds &&
-           built_in.recon_flight_interval_seconds == file.recon_flight_interval_seconds && built_in.queue_depth == file.queue_depth &&
+           built_in.first_recon_flight_ticks == file.first_recon_flight_ticks &&
+           built_in.recon_flight_interval_ticks == file.recon_flight_interval_ticks && built_in.queue_depth == file.queue_depth &&
            built_in.save_for_recon_flight == file.save_for_recon_flight && built_in.attack_only_known_enemy == file.attack_only_known_enemy,
            "the built-in style is the file's default style");
     const AIDifficulty level;
     const AIDifficulty& file_level = default_ai_difficulty();
-    verify(level.key == file_level.key && level.decision_seconds == file_level.decision_seconds &&
-           level.reaction_seconds == file_level.reaction_seconds && level.orders_per_decision == file_level.orders_per_decision &&
-           level.retreat_health == file_level.retreat_health && level.scout_retask_seconds == file_level.scout_retask_seconds,
+    verify(level.key == file_level.key && level.decision_ticks == file_level.decision_ticks &&
+           level.reaction_ticks == file_level.reaction_ticks && level.orders_per_decision == file_level.orders_per_decision &&
+           level.retreat_health == file_level.retreat_health && level.scout_retask_ticks == file_level.scout_retask_ticks,
            "the built-in difficulty is the file's default difficulty");
 }
 

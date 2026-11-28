@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -20,14 +21,14 @@ struct AIDoctrine {
     // Fighting units that never leave home.
     int home_guard = 0;
     // Enemies seen this close to the command post pull uncommitted units back to fight.
-    Coord defence_radius = 1500.0f;
+    Fixed defence_radius = Fixed::from_int(1500);   // metres
     UnitPreference unit_preference = UnitPreference::CHEAPEST;
     int scouts_wanted = 2;
     // How many scouts one paratroop drop carries when the AI can afford them: it
     // tries this many and steps down only when the ordinary refusal rules say no.
     int paradrop_stick = 2;
-    Coord first_recon_flight_seconds = 60.0f;
-    Coord recon_flight_interval_seconds = 120.0f;
+    std::uint32_t first_recon_flight_ticks = 60 * 20;
+    std::uint32_t recon_flight_interval_ticks = 120 * 20;
     int queue_depth = 2;
     // While nothing is known, keep the price of the next recon flight in the bank.
     bool save_for_recon_flight = true;
@@ -39,15 +40,19 @@ struct AIDoctrine {
 struct AIDifficulty {
     std::string key = "normal";
     std::string name = "Normal";
-    Coord decision_seconds = 1.0f;
+    std::uint32_t decision_ticks = 20;
     // A new contact is ignored until it has been in sight this long.
-    Coord reaction_seconds = 0.0f;
+    std::uint32_t reaction_ticks = 0;
     // Zero means no limit on unit orders per decision.
     int orders_per_decision = 0;
     // Units at or below this share of health head home. Zero never retreats.
-    Coord retreat_health = 0.3f;
-    Coord scout_retask_seconds = 60.0f;
+    Amount retreat_health = Amount::from_raw(300000);   // 0.3
+    std::uint32_t scout_retask_ticks = 60 * 20;
 };
+
+// A time the AI is given in seconds, as whole ticks: the nearest tick to the seconds as single
+// precision holds them, halves up. The data files write seconds.
+std::uint32_t ai_ticks(Amount seconds);
 
 struct AIDoctrineCatalog {
     std::string default_doctrine;

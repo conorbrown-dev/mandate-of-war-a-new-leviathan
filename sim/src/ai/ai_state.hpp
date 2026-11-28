@@ -16,7 +16,7 @@ namespace rts {
 
 // A patch of the search area and when it was last watched or sent to.
 struct AiSector {
-    Coord x = 0.0f, y = 0.0f;
+    Fixed x, y;
     uint32_t last_seen_tick = 0;
     uint32_t last_tasked_tick = 0;
 };
@@ -41,17 +41,17 @@ struct AiState {
     std::vector<std::vector<EntityId>> army_groups;
     EntityId focus_target = INVALID_ENTITY;
     EntityId expansion_target = INVALID_ENTITY;
-    Coord front_x = 0.0f, front_y = 0.0f;
-    Coord staging_x = 0.0f, staging_y = 0.0f;
+    Fixed front_x, front_y;
+    Fixed staging_x, staging_y;
 
     // Search for the enemy.
     bool assault_active = false;
-    Coord area_min_x = 0.0f, area_min_y = 0.0f, area_max_x = 0.0f, area_max_y = 0.0f;
+    Fixed area_min_x, area_min_y, area_max_x, area_max_y;
     std::vector<AiSector> sectors;
     std::map<EntityId, AiScoutTask> scout_tasks;
     // Each small group of a wave searches its own sector.
     std::map<EntityId, AiScoutTask> sweep_tasks;
-    Coord sweep_x = 0.0f, sweep_y = 0.0f;
+    Fixed sweep_x, sweep_y;
     uint32_t next_sweep_tick = 0;
     // Scouts ordered but not yet on the map, so a slow queue does not over-order.
     int scouts_on_order = 0;
@@ -105,7 +105,7 @@ struct AiState {
     uint32_t ticks_since_decision = 0;
     uint32_t decision_interval_ticks = 20;   // never 0
     bool objective_set = false;
-    Coord objective_x = 0.0f, objective_y = 0.0f;
+    Fixed objective_x, objective_y;
 };
 
 void write_ai_state(mow::sim::ByteWriter& out, const AiState& state);

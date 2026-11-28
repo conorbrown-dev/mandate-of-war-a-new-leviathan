@@ -37,10 +37,10 @@ public:
     const std::vector<std::vector<EntityId>>& army_groups() const { return state_.army_groups; }
     EntityId focus_target() const { return state_.focus_target; }
     EntityId expansion_target() const { return state_.expansion_target; }
-    Coord front_x() const { return state_.front_x; }
-    Coord front_y() const { return state_.front_y; }
-    Coord staging_x() const { return state_.staging_x; }
-    Coord staging_y() const { return state_.staging_y; }
+    Fixed front_x() const { return state_.front_x; }
+    Fixed front_y() const { return state_.front_y; }
+    Fixed staging_x() const { return state_.staging_x; }
+    Fixed staging_y() const { return state_.staging_y; }
     
     void gather_resources();
     void produce_units();

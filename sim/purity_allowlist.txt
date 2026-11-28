@@ -43,18 +43,11 @@ src/util/state_io.hpp | double | 3 | legacy, not yet converted (game rules use m
 src/util/state_io.hpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S24
 src/logistics/logistics.cpp | float | 19 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
 src/logistics/logistics.hpp | float | 12 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S20
-src/ai/ai_doctrine.cpp | double | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/ai/ai_doctrine.cpp | float | 7 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/ai/ai_doctrine.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S23
-src/ai/ai_doctrine.cpp | include:<unordered_set> | 1 | legacy, not yet converted (iteration order differs between standard libraries; use a sorted or ID-indexed container) | S23
-src/ai/ai_doctrine.cpp | unordered_ | 1 | legacy, not yet converted (iteration order is not specified; use an ordered or ID-indexed container) | S23
-src/ai/ai_doctrine.hpp | float | 7 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/ai/ai_manager.cpp | float | 97 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
+src/ai/ai_doctrine.cpp | float | 1 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
+src/ai/ai_manager.cpp | float | 94 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
 src/ai/ai_manager.cpp | include:<cmath> | 1 | legacy, not yet converted (no libm in rules; use mow::sim::Fixed, trig tables and integer sqrt) | S23
 src/ai/ai_manager.cpp | std::sort | 7 | legacy, not yet converted (equal elements sort differently on different standard libraries; use a strict total order with an ID tie-break (or stable_sort) and mark the line `// total-order`) | S23
-src/ai/ai_manager.hpp | float | 23 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/ai/ai_state.cpp | float | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
-src/ai/ai_state.hpp | float | 6 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
+src/ai/ai_manager.hpp | float | 19 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S23
 src/simulation/command_manager.cpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/command_manager.hpp | float | 4 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17
 src/simulation/match_record.cpp | double | 3 | legacy, not yet converted (game rules use mow::sim::Fixed, not floating point) | S17

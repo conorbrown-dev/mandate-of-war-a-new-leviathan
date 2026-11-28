@@ -13,7 +13,7 @@ namespace rts {
 
 namespace {
 // Close enough that a scout driving between points misses nothing in between.
-constexpr Coord kSectorMeters = 1000.0f;
+constexpr Fixed kSectorMeters = Fixed::from_int(1000);
 // Ground not looked at for this long is worth another flight.
 constexpr uint32_t kSectorStaleTicks = 20 * 180;
 constexpr uint32_t kSweepLegTicks = 20 * 30;
@@ -52,7 +52,7 @@ void AIManager::set_doctrine(const AIDoctrine& doctrine) {
 
 void AIManager::set_difficulty(const AIDifficulty& difficulty) {
     state_.difficulty = difficulty;
-    state_.decision_interval_ticks = std::max(seconds_to_ticks(difficulty.decision_seconds), 1u);
+    state_.decision_interval_ticks = std::max(difficulty.decision_ticks, 1u);
 }
 
 // A style with its own wave numbers replaces the briefing's. Waves already
@@ -121,7 +121,7 @@ void AIManager::reset() {
     state_.army_groups.clear();
     state_.focus_target = INVALID_ENTITY;
     state_.expansion_target = INVALID_ENTITY;
-    state_.front_x = state_.front_y = state_.staging_x = state_.staging_y = 0.0f;
+    state_.front_x = state_.front_y = state_.staging_x = state_.staging_y = Fixed::zero();
     state_.ticks_since_decision = 0;
     state_.objective_set = false;
     state_.assault_active = false;
@@ -159,19 +159,19 @@ void AIManager::configure_assault(Coord min_x, Coord min_y, Coord max_x, Coord m
     if (!std::isfinite(min_x) || !std::isfinite(min_y) || !std::isfinite(max_x) || !std::isfinite(max_y) ||
         max_x <= min_x || max_y <= min_y || first_wave <= 0 || wave_growth < 0 || max_wave < first_wave) return;
     set_objective((min_x + max_x) * 0.5f, (min_y + max_y) * 0.5f);
-    state_.area_min_x = min_x;
-    state_.area_min_y = min_y;
-    state_.area_max_x = max_x;
-    state_.area_max_y = max_y;
+    state_.area_min_x = to_fixed(min_x);
+    state_.area_min_y = to_fixed(min_y);
+    state_.area_max_x = to_fixed(max_x);
+    state_.area_max_y = to_fixed(max_y);
     state_.sectors.clear();
     state_.scout_tasks.clear();
     state_.sweep_tasks.clear();
-    state_.sweep_x = (min_x + max_x) * 0.5f;
-    state_.sweep_y = (min_y + max_y) * 0.5f;
+    state_.sweep_x = to_fixed((min_x + max_x) * 0.5f);
+    state_.sweep_y = to_fixed((min_y + max_y) * 0.5f);
     state_.assault_active = true;
     // A first flight would otherwise leave on the opening tick, before the AI
     // has spent anything on the units that have to act on what it finds.
-    state_.next_flight_tick = (simulation_ ? simulation_->simulation_tick() : 0) + seconds_to_ticks(state_.doctrine.first_recon_flight_seconds);
+    state_.next_flight_tick = (simulation_ ? simulation_->simulation_tick() : 0) + state_.doctrine.first_recon_flight_ticks;
     state_.scenario_first_wave = first_wave;
     state_.scenario_wave_growth = wave_growth;
     state_.scenario_max_wave = max_wave;
@@ -207,16 +207,19 @@ int AIManager::scout_count() const {
 void AIManager::update_sectors() {
     if (!state_.assault_active) return;
     if (state_.sectors.empty()) {
-        for (Coord y = state_.area_min_y + kSectorMeters * 0.5f; y < state_.area_max_y; y += kSectorMeters) {
-            for (Coord x = state_.area_min_x + kSectorMeters * 0.5f; x < state_.area_max_x; x += kSectorMeters) {
+        const Fixed two = Fixed::from_int(2), half_sector = kSectorMeters / two;
+        for (Fixed y = state_.area_min_y + half_sector; y < state_.area_max_y; y += kSectorMeters) {
+            for (Fixed x = state_.area_min_x + half_sector; x < state_.area_max_x; x += kSectorMeters) {
                 if (simulation_->is_land_position(x, y)) state_.sectors.push_back({x, y});
             }
         }
-        if (state_.sectors.empty()) state_.sectors.push_back({(state_.area_min_x + state_.area_max_x) * 0.5f, (state_.area_min_y + state_.area_max_y) * 0.5f});
+        if (state_.sectors.empty()) {
+            state_.sectors.push_back({(state_.area_min_x + state_.area_max_x) / two, (state_.area_min_y + state_.area_max_y) / two});
+        }
     }
     const uint32_t tick = simulation_->simulation_tick();
     for (auto& sector : state_.sectors) {
-        if (simulation_->can_see(state_.faction_id, sector.x, sector.y)) sector.last_seen_tick = tick;
+        if (simulation_->can_see(state_.faction_id, to_coord(sector.x), to_coord(sector.y))) sector.last_seen_tick = tick;
     }
 }
 
@@ -235,7 +238,7 @@ size_t AIManager::stalest_sector(Coord x, Coord y, EntityId scout, EntityId grou
         if (taken && state_.sectors.size() > state_.scout_tasks.size() + state_.sweep_tasks.size()) continue;
         const auto& sector = state_.sectors[index];
         const uint32_t age = std::max(sector.last_seen_tick, sector.last_tasked_tick);
-        const Coord dx = sector.x - x, dy = sector.y - y;
+        const Coord dx = to_coord(sector.x) - x, dy = to_coord(sector.y) - y;
         const Coord distance = dx * dx + dy * dy;
         if (age < best_age || (age == best_age && distance < best_distance)) {
             best = index;
@@ -256,7 +259,8 @@ size_t AIManager::plot_recon_flight(Coord view_range, Coord base_x, Coord base_y
         return looked == 0 || tick - looked > kSectorStaleTicks;
     };
     const auto on_route = [&](const AiSector& destination, const AiSector& sector) {
-        return std::abs(sector.y - destination.y) <= view_range && sector.x <= destination.x + view_range;
+        return std::abs(to_coord(sector.y) - to_coord(destination.y)) <= view_range &&
+               to_coord(sector.x) <= to_coord(destination.x) + view_range;
     };
     size_t best = 0;
     int best_score = -1;
@@ -266,7 +270,7 @@ size_t AIManager::plot_recon_flight(Coord view_range, Coord base_x, Coord base_y
         for (const auto& sector : state_.sectors) {
             if (stale(sector) && on_route(state_.sectors[index], sector)) ++score;
         }
-        const Coord dx = state_.sectors[index].x - base_x, dy = state_.sectors[index].y - base_y;
+        const Coord dx = to_coord(state_.sectors[index].x) - base_x, dy = to_coord(state_.sectors[index].y) - base_y;
         const Coord distance = dx * dx + dy * dy;
         if (score > best_score || (score == best_score && distance < best_distance)) {
             best = index;
@@ -294,12 +298,13 @@ void AIManager::update_scouts() {
         if (!data || !is_recon_asset(unit) || simulation_->on_recon_flight(unit)) continue;
         const auto task = state_.scout_tasks.find(unit);
         const bool reached = task != state_.scout_tasks.end() && state_.sectors[task->second.sector].last_seen_tick > task->second.tasked_tick;
-        const bool overdue = task != state_.scout_tasks.end() && tick - task->second.tasked_tick > seconds_to_ticks(state_.difficulty.scout_retask_seconds);
+        const bool overdue = task != state_.scout_tasks.end() && tick - task->second.tasked_tick > state_.difficulty.scout_retask_ticks;
         if (task != state_.scout_tasks.end() && !reached && !overdue) continue;
         const size_t next = stalest_sector(simulation_->get_unit_x(unit), simulation_->get_unit_y(unit), unit);
         state_.sectors[next].last_tasked_tick = tick;
         state_.scout_tasks[unit] = {next, tick};
-        simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, state_.sectors[next].x, state_.sectors[next].y);
+        simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, to_coord(state_.sectors[next].x),
+                                    to_coord(state_.sectors[next].y));
     }
 }
 
@@ -332,8 +337,8 @@ void AIManager::update_sweep() {
 bool AIManager::sweep_target(EntityId unit, Coord& x, Coord& y) const {
     const auto task = state_.sweep_tasks.find(sweep_group(unit));
     if (task == state_.sweep_tasks.end() || task->second.sector >= state_.sectors.size()) return false;
-    x = state_.sectors[task->second.sector].x;
-    y = state_.sectors[task->second.sector].y;
+    x = to_coord(state_.sectors[task->second.sector].x);
+    y = to_coord(state_.sectors[task->second.sector].y);
     return true;
 }
 
@@ -485,7 +490,7 @@ void AIManager::update_waves() {
 }
 
 bool AIManager::home_threatened(EntityId base) const {
-    const Coord radius = state_.doctrine.defence_radius;
+    const Coord radius = to_coord(state_.doctrine.defence_radius);
     const Coord base_x = simulation_->get_unit_x(base);
     const Coord base_y = simulation_->get_unit_y(base);
     return std::any_of(state_.enemy_units.begin(), state_.enemy_units.end(), [&](EntityId enemy) {
@@ -566,7 +571,7 @@ void AIManager::apply_reaction_delay() {
         seen = gone ? state_.first_seen.erase(seen) : std::next(seen);
     }
     for (EntityId enemy : state_.enemy_units) state_.first_seen.try_emplace(enemy, tick);
-    const uint32_t delay = seconds_to_ticks(state_.difficulty.reaction_seconds);
+    const uint32_t delay = state_.difficulty.reaction_ticks;
     if (delay == 0) return;
     std::erase_if(state_.enemy_units, [&](EntityId enemy) { return tick - state_.first_seen.at(enemy) < delay; });
 }
@@ -581,7 +586,7 @@ std::vector<EntityId> AIManager::get_enemy_units() const {
 
 void AIManager::set_objective(Coord x, Coord y) {
     if (!std::isfinite(x) || !std::isfinite(y)) return;
-    state_.objective_x = x; state_.objective_y = y; state_.objective_set = true;
+    state_.objective_x = to_fixed(x); state_.objective_y = to_fixed(y); state_.objective_set = true;
 }
 
 void AIManager::gather_resources() {
@@ -663,9 +668,10 @@ void AIManager::produce_for_assault(EntityId base) {
     const bool enemy_unknown = simulation_->last_known(state_.faction_id).empty();
     if (plane && !state_.sectors.empty() && enemy_unknown && tick >= state_.next_flight_tick && !holding_for_fuel(flight_price)) {
         const size_t target = plot_recon_flight(flight_view, base_x, base_y);
-        simulation_->issue_build_commands({base}, state_.faction_id, state_.sectors[target].x, state_.sectors[target].y, static_cast<int>(*plane));
+        simulation_->issue_build_commands({base}, state_.faction_id, to_coord(state_.sectors[target].x),
+                                          to_coord(state_.sectors[target].y), static_cast<int>(*plane));
         ++state_.recon_flights_ordered;
-        state_.next_flight_tick = tick + seconds_to_ticks(state_.doctrine.recon_flight_interval_seconds);
+        state_.next_flight_tick = tick + state_.doctrine.recon_flight_interval_ticks;
         return;
     }
     std::sort(fighters.begin(), fighters.end(), [](UnitType a, UnitType b) {
@@ -971,8 +977,8 @@ void AIManager::attack_enemy() {
         if (!position || !weapon || !sensor || sensor->speed <= Fixed::zero()) continue;
         ++ordered;
         const auto* health = simulation_->component_manager().get_component<Health>(unit);
-        if (state_.difficulty.retreat_health > 0.0f && health && health->max > Amount::zero() &&
-            health->current <= mow::sim::product(health->max, to_amount(state_.difficulty.retreat_health))) {
+        if (state_.difficulty.retreat_health > Amount::zero() && health && health->max > Amount::zero() &&
+            health->current <= mow::sim::product(health->max, state_.difficulty.retreat_health)) {
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE,
                                         simulation_->get_unit_x(base), simulation_->get_unit_y(base));
             continue;
@@ -1016,7 +1022,7 @@ void AIManager::attack_enemy() {
         } else if (state_.assault_active) {
             // Nothing in sight: head for the last place the enemy was seen, or
             // keep searching. Never a hidden unit's real position.
-            Coord x = state_.sweep_x, y = state_.sweep_y;
+            Coord x = to_coord(state_.sweep_x), y = to_coord(state_.sweep_y);
             sweep_target(unit, x, y);
             nearest_contact(position->x, position->y, x, y);
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
@@ -1024,8 +1030,8 @@ void AIManager::attack_enemy() {
             // Search a public, bounded objective perimeter when no enemy is
             // currently visible. This does not read hidden unit coordinates.
             const auto corner = (simulation_->simulation_tick()/200 + unit%4)%4;
-            const Coord x = state_.objective_x + (corner<2 ? -15.0f : 15.0f);
-            const Coord y = state_.objective_y + (corner%2 ? -15.0f : 15.0f);
+            const Coord x = to_coord(state_.objective_x) + (corner<2 ? -15.0f : 15.0f);
+            const Coord y = to_coord(state_.objective_y) + (corner%2 ? -15.0f : 15.0f);
             simulation_->issue_commands({unit}, state_.faction_id, CommandType::MOVE, x, y);
         }
     }
@@ -1071,17 +1077,17 @@ void AIManager::update_operational_plan() {
     }
     if (!state_.enemy_units.empty()) {
         const EntityId target = select_focus_target(base);
-        state_.front_x = simulation_->get_unit_x(target);
-        state_.front_y = simulation_->get_unit_y(target);
+        state_.front_x = to_fixed(simulation_->get_unit_x(target));
+        state_.front_y = to_fixed(simulation_->get_unit_y(target));
     } else if (state_.objective_set) {
         state_.front_x = state_.objective_x;
         state_.front_y = state_.objective_y;
     } else {
-        state_.front_x = simulation_->get_unit_x(base);
-        state_.front_y = simulation_->get_unit_y(base);
+        state_.front_x = to_fixed(simulation_->get_unit_x(base));
+        state_.front_y = to_fixed(simulation_->get_unit_y(base));
     }
-    state_.staging_x = (simulation_->get_unit_x(base) + state_.front_x) * 0.5f;
-    state_.staging_y = (simulation_->get_unit_y(base) + state_.front_y) * 0.5f;
+    state_.staging_x = to_fixed((simulation_->get_unit_x(base) + to_coord(state_.front_x)) * 0.5f);
+    state_.staging_y = to_fixed((simulation_->get_unit_y(base) + to_coord(state_.front_y)) * 0.5f);
 }
 
 void AIManager::defend_base() {

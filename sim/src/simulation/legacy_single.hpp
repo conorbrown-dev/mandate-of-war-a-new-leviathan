@@ -75,6 +75,19 @@ public:
         return part ? whole + 1 : whole;
     }
 
+    // The nearest whole number, halves away from zero (std::lround), saturating.
+    std::int64_t round_int() const noexcept {
+        const std::uint64_t size = magnitude(mantissa_);
+        std::int64_t whole = 0;
+        if (exponent_ >= 0) {
+            whole = exponent_ > 38 && size != 0 ? mow::sim::Fixed::kMaxRaw
+                                                : static_cast<std::int64_t>(size << (exponent_ > 38 ? 0 : exponent_));
+        } else if (exponent_ > -40) {
+            whole = static_cast<std::int64_t>((size + (std::uint64_t{1} << (-exponent_ - 1))) >> -exponent_);
+        }
+        return mantissa_ < 0 ? -whole : whole;
+    }
+
     // The nearest Fixed, halves away from zero, saturating.
     mow::sim::Fixed to_fixed() const noexcept {
         const std::uint64_t size = magnitude(mantissa_);

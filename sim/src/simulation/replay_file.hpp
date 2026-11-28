@@ -24,6 +24,7 @@
 // points' and the delivery's. 15 to 17 and of builds', production's and roads'. 18 and of
 // transport's. 19 and of fuel shipments'. 20 and of logistics'. 21 and of weapons'. 22 of shells'.
 // 23 of the unit data's.
+// 24 of the AI's memory.
 //
 // Little-endian. Another version is refused with both versions in the message. The AI is not
 // recorded: it is part of the simulation and runs again, identically, from the same start. So the
@@ -38,7 +39,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 23;
+inline constexpr uint32_t kReplayFormatVersion = 24;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 
 struct ReplaySetup {

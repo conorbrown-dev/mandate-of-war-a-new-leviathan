@@ -1,7 +1,8 @@
 #include "ai/ai_state.hpp"
 
-#include <cstring>
 #include <string>
+
+#include "util/state_io.hpp"
 
 namespace rts {
 
@@ -9,19 +10,10 @@ namespace {
 
 using mow::sim::ByteReader;
 using mow::sim::ByteWriter;
-
-void put_f32(ByteWriter& out, float v) {
-    uint32_t bits = 0;
-    std::memcpy(&bits, &v, sizeof(bits));
-    out.u32(bits);
-}
-
-float get_f32(ByteReader& in) {
-    const uint32_t bits = in.u32();
-    float v = 0.0f;
-    std::memcpy(&v, &bits, sizeof(v));
-    return v;
-}
+using state_io::get_amount;
+using state_io::get_fixed;
+using state_io::put_amount;
+using state_io::put_fixed;
 
 // A count read from a file may not claim more elements than bytes remain.
 bool plausible(const ByteReader& in, uint64_t count, size_t min_bytes_each) {
@@ -97,12 +89,12 @@ void put_doctrine(ByteWriter& out, const AIDoctrine& d) {
     out.i32(d.wave_growth);
     out.i32(d.max_wave);
     out.i32(d.home_guard);
-    put_f32(out, d.defence_radius);
+    put_fixed(out, d.defence_radius);
     out.u8(static_cast<uint8_t>(d.unit_preference));
     out.i32(d.scouts_wanted);
     out.i32(d.paradrop_stick);
-    put_f32(out, d.first_recon_flight_seconds);
-    put_f32(out, d.recon_flight_interval_seconds);
+    out.u32(d.first_recon_flight_ticks);
+    out.u32(d.recon_flight_interval_ticks);
     out.i32(d.queue_depth);
     out.boolean(d.save_for_recon_flight);
     out.boolean(d.attack_only_known_enemy);
@@ -115,12 +107,12 @@ bool get_doctrine(ByteReader& in, AIDoctrine& d) {
     d.wave_growth = in.i32();
     d.max_wave = in.i32();
     d.home_guard = in.i32();
-    d.defence_radius = get_f32(in);
+    d.defence_radius = get_fixed(in);
     d.unit_preference = static_cast<AIDoctrine::UnitPreference>(in.u8());
     d.scouts_wanted = in.i32();
     d.paradrop_stick = in.i32();
-    d.first_recon_flight_seconds = get_f32(in);
-    d.recon_flight_interval_seconds = get_f32(in);
+    d.first_recon_flight_ticks = in.u32();
+    d.recon_flight_interval_ticks = in.u32();
     d.queue_depth = in.i32();
     d.save_for_recon_flight = in.boolean();
     d.attack_only_known_enemy = in.boolean();
@@ -130,21 +122,21 @@ bool get_doctrine(ByteReader& in, AIDoctrine& d) {
 void put_difficulty(ByteWriter& out, const AIDifficulty& d) {
     put_string(out, d.key);
     put_string(out, d.name);
-    put_f32(out, d.decision_seconds);
-    put_f32(out, d.reaction_seconds);
+    out.u32(d.decision_ticks);
+    out.u32(d.reaction_ticks);
     out.i32(d.orders_per_decision);
-    put_f32(out, d.retreat_health);
-    put_f32(out, d.scout_retask_seconds);
+    put_amount(out, d.retreat_health);
+    out.u32(d.scout_retask_ticks);
 }
 
 bool get_difficulty(ByteReader& in, AIDifficulty& d) {
     d = AIDifficulty{};
     if (!get_string(in, d.key) || !get_string(in, d.name)) return false;
-    d.decision_seconds = get_f32(in);
-    d.reaction_seconds = get_f32(in);
+    d.decision_ticks = in.u32();
+    d.reaction_ticks = in.u32();
     d.orders_per_decision = in.i32();
-    d.retreat_health = get_f32(in);
-    d.scout_retask_seconds = get_f32(in);
+    d.retreat_health = get_amount(in);
+    d.scout_retask_ticks = in.u32();
     return in.ok();
 }
 
@@ -158,22 +150,22 @@ void write_ai_state(ByteWriter& out, const AiState& s) {
     for (const auto& group : s.army_groups) put_ids(out, group);
     out.u32(s.focus_target);
     out.u32(s.expansion_target);
-    put_f32(out, s.front_x); put_f32(out, s.front_y);
-    put_f32(out, s.staging_x); put_f32(out, s.staging_y);
+    put_fixed(out, s.front_x); put_fixed(out, s.front_y);
+    put_fixed(out, s.staging_x); put_fixed(out, s.staging_y);
 
     out.boolean(s.assault_active);
-    put_f32(out, s.area_min_x); put_f32(out, s.area_min_y);
-    put_f32(out, s.area_max_x); put_f32(out, s.area_max_y);
+    put_fixed(out, s.area_min_x); put_fixed(out, s.area_min_y);
+    put_fixed(out, s.area_max_x); put_fixed(out, s.area_max_y);
     out.u32(static_cast<uint32_t>(s.sectors.size()));
     for (const AiSector& sector : s.sectors) {
-        put_f32(out, sector.x);
-        put_f32(out, sector.y);
+        put_fixed(out, sector.x);
+        put_fixed(out, sector.y);
         out.u32(sector.last_seen_tick);
         out.u32(sector.last_tasked_tick);
     }
     put_tasks(out, s.scout_tasks);
     put_tasks(out, s.sweep_tasks);
-    put_f32(out, s.sweep_x); put_f32(out, s.sweep_y);
+    put_fixed(out, s.sweep_x); put_fixed(out, s.sweep_y);
     out.u32(s.next_sweep_tick);
     out.i32(s.scouts_on_order);
     put_set(out, s.arrived_scouts);
@@ -223,8 +215,8 @@ void write_ai_state(ByteWriter& out, const AiState& s) {
     out.u32(s.ticks_since_decision);
     out.u32(s.decision_interval_ticks);
     out.boolean(s.objective_set);
-    put_f32(out, s.objective_x);
-    put_f32(out, s.objective_y);
+    put_fixed(out, s.objective_x);
+    put_fixed(out, s.objective_y);
 }
 
 bool read_ai_state(ByteReader& in, AiState& s) {
@@ -239,24 +231,24 @@ bool read_ai_state(ByteReader& in, AiState& s) {
     }
     s.focus_target = in.u32();
     s.expansion_target = in.u32();
-    s.front_x = get_f32(in); s.front_y = get_f32(in);
-    s.staging_x = get_f32(in); s.staging_y = get_f32(in);
+    s.front_x = get_fixed(in); s.front_y = get_fixed(in);
+    s.staging_x = get_fixed(in); s.staging_y = get_fixed(in);
 
     s.assault_active = in.boolean();
-    s.area_min_x = get_f32(in); s.area_min_y = get_f32(in);
-    s.area_max_x = get_f32(in); s.area_max_y = get_f32(in);
+    s.area_min_x = get_fixed(in); s.area_min_y = get_fixed(in);
+    s.area_max_x = get_fixed(in); s.area_max_y = get_fixed(in);
     const uint32_t sectors = in.u32();
     if (!plausible(in, sectors, 16)) return false;
     for (uint32_t i = 0; i < sectors; ++i) {
         AiSector sector;
-        sector.x = get_f32(in);
-        sector.y = get_f32(in);
+        sector.x = get_fixed(in);
+        sector.y = get_fixed(in);
         sector.last_seen_tick = in.u32();
         sector.last_tasked_tick = in.u32();
         s.sectors.push_back(sector);
     }
     if (!get_tasks(in, s.scout_tasks) || !get_tasks(in, s.sweep_tasks)) return false;
-    s.sweep_x = get_f32(in); s.sweep_y = get_f32(in);
+    s.sweep_x = get_fixed(in); s.sweep_y = get_fixed(in);
     s.next_sweep_tick = in.u32();
     s.scouts_on_order = in.i32();
     if (!get_set(in, s.arrived_scouts)) return false;
@@ -305,8 +297,8 @@ bool read_ai_state(ByteReader& in, AiState& s) {
     s.decision_interval_ticks = in.u32();
     if (s.decision_interval_ticks == 0) return false;   // it divides
     s.objective_set = in.boolean();
-    s.objective_x = get_f32(in);
-    s.objective_y = get_f32(in);
+    s.objective_x = get_fixed(in);
+    s.objective_y = get_fixed(in);
     return in.ok();
 }
 

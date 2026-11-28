@@ -159,6 +159,30 @@ TEST(legacy_single_counts_a_countdown_in_ticks_as_the_old_code_did) {
     for (const float edge : {0.0f, -1.0f, 0.0001f, 49.999f, 5.0e10f, 6.0e10f, 1.0e30f}) check(edge, -1);
 }
 
+TEST(legacy_single_rounds_to_a_whole_number_as_lround_does) {
+    Draws draws;
+    const auto check = [](float value, int round) {
+        const int64_t got = from_float(value).round_int();
+        const int64_t expected = std::llround(value);
+        if (got != expected) {
+            throw std::runtime_error("round " + std::to_string(round) + ", " + std::to_string(value) + " rounds to " +
+                                     std::to_string(got) + ", not " + std::to_string(expected));
+        }
+    };
+    // Either side of every half up to a few thousand, where a rounded 1/65536 would tip over.
+    for (int whole = 0; whole < 5000; ++whole) {
+        const float half = static_cast<float>(whole) + 0.5f;
+        for (const float value : {half, std::nextafter(half, 0.0f), std::nextafter(half, 1.0e9f)}) {
+            check(value, whole);
+            check(-value, whole);
+        }
+    }
+    for (int round = 0; round < 200000; ++round) {
+        check(static_cast<float>(draws.next() % 100000000u) / static_cast<float>(1 + draws.next() % 65536u), round);
+    }
+    for (const float edge : {0.0f, 0.25f, -0.25f, 1.0e-30f, 8388607.5f, 16777216.0f, 1.0e15f}) check(edge, -1);
+}
+
 TEST(legacy_single_refuses_bit_patterns_it_cannot_hold) {
     for (const uint32_t bad : {0x7F800000u, 0xFF800000u, 0x7FC00000u, 0x00000001u, 0x007FFFFFu}) {
         if (Single::from_bits(bad)) throw std::runtime_error("an infinity, NaN or subnormal was accepted");

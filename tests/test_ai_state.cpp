@@ -17,6 +17,8 @@ std::vector<uint8_t> bytes_of(const AiState& state) {
     return out.data();
 }
 
+Fixed at(int metres) { return Fixed::from_int(metres); }
+
 // Something in every field, so a round trip and a change check have work to do.
 AiState sample() {
     AiState s;
@@ -26,13 +28,13 @@ AiState sample() {
     s.army_groups = {{3, 9}, {12}};
     s.focus_target = 40;
     s.expansion_target = 7;
-    s.front_x = 1.0f; s.front_y = 2.0f; s.staging_x = 3.0f; s.staging_y = 4.0f;
+    s.front_x = at(1); s.front_y = at(2); s.staging_x = at(3); s.staging_y = at(4);
     s.assault_active = true;
-    s.area_min_x = -10.0f; s.area_min_y = -20.0f; s.area_max_x = 30.0f; s.area_max_y = 40.0f;
-    s.sectors = {AiSector{5.0f, 6.0f, 100, 200}, AiSector{7.0f, 8.0f, 300, 400}};
+    s.area_min_x = at(-10); s.area_min_y = at(-20); s.area_max_x = at(30); s.area_max_y = at(40);
+    s.sectors = {AiSector{at(5), at(6), 100, 200}, AiSector{at(7), at(8), 300, 400}};
     s.scout_tasks[9] = AiScoutTask{1, 150};
     s.sweep_tasks[3] = AiScoutTask{0, 160};
-    s.sweep_x = 11.0f; s.sweep_y = 12.0f;
+    s.sweep_x = at(11); s.sweep_y = at(12);
     s.next_sweep_tick = 500;
     s.scouts_on_order = 2;
     s.arrived_scouts = {9};
@@ -45,7 +47,7 @@ AiState sample() {
     s.waves_launched = 3;
     s.doctrine.key = "rush"; s.doctrine.name = "Rush"; s.doctrine.first_wave = 8; s.doctrine.home_guard = 2;
     s.doctrine.unit_preference = AIDoctrine::UnitPreference::MIXED;
-    s.difficulty.key = "hard"; s.difficulty.name = "Hard"; s.difficulty.reaction_seconds = 0.5f;
+    s.difficulty.key = "hard"; s.difficulty.name = "Hard"; s.difficulty.reaction_ticks = 10;
     s.home_guard = {3}; s.port_squad = {9, 12};
     s.port_target = 77; s.port_repair_target = 78; s.next_repair_order_tick = 1000; s.port_repair_orders = 1; s.sea_orders = 2;
     s.first_seen[40] = 123; s.first_seen[41] = 130;
@@ -53,7 +55,7 @@ AiState sample() {
     s.expansion_unit = 9;
     s.committed = {3, 9};
     s.ticks_since_decision = 5; s.decision_interval_ticks = 10;
-    s.objective_set = true; s.objective_x = 13.0f; s.objective_y = 14.0f;
+    s.objective_set = true; s.objective_x = at(13); s.objective_y = at(14);
     return s;
 }
 }  // namespace
@@ -88,7 +90,7 @@ TEST(the_ai_decides_every_whole_number_of_ticks_and_never_every_none) {
     AIManager manager;
     AIDifficulty difficulty;
     const auto interval = [&](float seconds) {
-        difficulty.decision_seconds = seconds;
+        difficulty.decision_ticks = ai_ticks(to_amount(seconds));
         manager.set_difficulty(difficulty);
         return manager.state().decision_interval_ticks;
     };
@@ -136,15 +138,15 @@ TEST(every_ai_field_is_covered_by_the_bytes) {
     check(changed([](AiState& s) { s.army_groups[1].push_back(2); }), "army groups");
     check(changed([](AiState& s) { s.focus_target = 1; }), "focus target");
     check(changed([](AiState& s) { s.expansion_target = 1; }), "expansion target");
-    check(changed([](AiState& s) { s.front_x += 1; }), "front");
-    check(changed([](AiState& s) { s.staging_y += 1; }), "staging");
+    check(changed([](AiState& s) { s.front_x += at(1); }), "front");
+    check(changed([](AiState& s) { s.staging_y += at(1); }), "staging");
     check(changed([](AiState& s) { s.assault_active = false; }), "assault flag");
-    check(changed([](AiState& s) { s.area_max_y += 1; }), "search area");
+    check(changed([](AiState& s) { s.area_max_y += at(1); }), "search area");
     check(changed([](AiState& s) { s.sectors[1].last_seen_tick += 1; }), "sector last seen");
     check(changed([](AiState& s) { s.sectors[0].last_tasked_tick += 1; }), "sector last tasked");
     check(changed([](AiState& s) { s.scout_tasks[9].sector = 0; }), "scout task");
     check(changed([](AiState& s) { s.sweep_tasks[3].tasked_tick += 1; }), "sweep task");
-    check(changed([](AiState& s) { s.sweep_x += 1; }), "sweep point");
+    check(changed([](AiState& s) { s.sweep_x += at(1); }), "sweep point");
     check(changed([](AiState& s) { s.next_sweep_tick += 1; }), "next sweep");
     check(changed([](AiState& s) { s.scouts_on_order += 1; }), "scouts on order");
     check(changed([](AiState& s) { s.arrived_scouts.clear(); }), "arrived scouts");
@@ -167,10 +169,15 @@ TEST(every_ai_field_is_covered_by_the_bytes) {
     check(changed([](AiState& s) { s.scenario_max_wave += 1; }), "scenario max wave");
     check(changed([](AiState& s) { s.waves_launched += 1; }), "waves launched");
     check(changed([](AiState& s) { s.doctrine.key = "turtle"; }), "doctrine key");
-    check(changed([](AiState& s) { s.doctrine.defence_radius += 1; }), "doctrine radius");
+    check(changed([](AiState& s) { s.doctrine.defence_radius += at(1); }), "doctrine radius");
     check(changed([](AiState& s) { s.doctrine.attack_only_known_enemy = true; }), "doctrine flag");
-    check(changed([](AiState& s) { s.difficulty.retreat_health += 0.1f; }), "difficulty retreat");
+    check(changed([](AiState& s) { s.difficulty.retreat_health += Amount::from_raw(100000); }), "difficulty retreat");
     check(changed([](AiState& s) { s.difficulty.orders_per_decision += 1; }), "difficulty orders");
+    check(changed([](AiState& s) { s.doctrine.first_recon_flight_ticks += 1; }), "first recon flight");
+    check(changed([](AiState& s) { s.doctrine.recon_flight_interval_ticks += 1; }), "recon interval");
+    check(changed([](AiState& s) { s.difficulty.decision_ticks += 1; }), "decision time");
+    check(changed([](AiState& s) { s.difficulty.reaction_ticks += 1; }), "reaction time");
+    check(changed([](AiState& s) { s.difficulty.scout_retask_ticks += 1; }), "retask time");
     check(changed([](AiState& s) { s.home_guard.insert(4); }), "home guard");
     check(changed([](AiState& s) { s.port_squad.erase(9); }), "port squad");
     check(changed([](AiState& s) { s.port_target += 1; }), "port target");
@@ -186,7 +193,7 @@ TEST(every_ai_field_is_covered_by_the_bytes) {
     check(changed([](AiState& s) { s.ticks_since_decision += 1; }), "decision timer");
     check(changed([](AiState& s) { s.decision_interval_ticks += 1; }), "decision interval");
     check(changed([](AiState& s) { s.objective_set = false; }), "objective flag");
-    check(changed([](AiState& s) { s.objective_y += 1; }), "objective");
+    check(changed([](AiState& s) { s.objective_y += at(1); }), "objective");
     check(checked > 50, "the check really covered the whole struct");
 }
 
