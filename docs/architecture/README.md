@@ -278,7 +278,8 @@ Clang, macOS and ARM have not been tried. The older
 purpose**: later steps changed what its checksum reads and some results (S24b-3
 2B, 2C, 5D and 5E in the plan), the checked-in file was deliberately left alone,
 and it stays red until the user decides whether to re-record or retire it. So the
-full CTest run is not green today.
+full CTest run is not green today. On 2026-11-28 an existing, up-to-date Windows
+MSVC Release build passed 22 of its 23 CTests, `legacy_golden` being the one.
 
 **Sanitizers.** `-DMOW_SANITIZE=ON` (`sim/cmake/mow_sanitizers.cmake`): ASan on
 MSVC, ASan and UBSan on GCC and Clang, without the Godot bridge. S27 records MSVC
@@ -302,7 +303,10 @@ handshake with build, setting, content hash and starting state).
 - The bridge steps the simulation itself and never creates a `LockstepSession`.
   The only networking calls it binds are the visual-pack handshake pair, which go
   to the older `NetworkManager` (`src/network/network_exports.cpp`), and a query
-  for whether a multiplayer session exists. There is no host or join screen.
+  for whether a multiplayer session exists. `main.gd` calls
+  `set_expected_visual_pack` at start-up, which creates that manager and attaches
+  it to the running simulation as its `NetworkPort`; it only looks up
+  `send_visual_pack_handshake`. No host or join call is bound.
 - `NetworkPort`, `NetworkManager`, the portable snapshot and the old float
   command codec are still present.
 - A view cannot build an `InputCommand` without issuing it, which lockstep's
