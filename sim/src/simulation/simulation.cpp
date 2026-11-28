@@ -3020,8 +3020,8 @@ void Simulation::logistics_phase() {
         if (!plane || plane->status != Aircraft::Status::RETURNING) continue;
         const auto* facility=component_manager_.get_component<RecoveryFacility>(plane->target_base);
         if (!facility || get_unit_is_dead(plane->target_base)) continue;
-        // The leg home is worked in single precision, which decides the tick the plane is near
-        // enough to land.
+        // KEPT AT SINGLE PRECISION: the leg home decides the tick the plane is near enough to
+        // land. In Fixed, a return the logistics tests pin lands a tick later.
         const Fixed home_x = legacy::held(facility->x), home_y = legacy::held(facility->y);
         const Fixed dx = legacy::held(home_x - plane->x), dy = legacy::held(home_y - plane->y);
         const auto distance = legacy::Single::from_fixed(motion::length(home_x - plane->x, home_y - plane->y));

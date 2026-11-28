@@ -20,12 +20,4 @@ namespace rts::legacy {
 // of two held numbers, held again, is their single-precision sum.
 inline mow::sim::Fixed held(mow::sim::Fixed value) { return Single::from_fixed(value).to_fixed(); }
 
-// Whether (dx, dy) is no longer than `reach` as a test written in single precision answered:
-// dx * dx + dy * dy <= reach * reach, every step rounded. `dx` and `dy` are differences of held
-// numbers.
-inline bool single_within(mow::sim::Fixed dx, mow::sim::Fixed dy, mow::sim::Fixed reach) {
-    const Single x = Single::from_fixed(dx), y = Single::from_fixed(dy), r = Single::from_fixed(reach);
-    return x * x + y * y <= r * r;
-}
-
 }  // namespace rts::legacy

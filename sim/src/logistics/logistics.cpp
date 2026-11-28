@@ -87,8 +87,7 @@ SafeReturnEstimate LogisticsManager::estimate_safe_return(
 
     auto cached = safe_return_cache_.find(aircraft_id);
     if (cached != safe_return_cache_.end()) {
-        // Compared in single precision, as it always was.
-        const bool position_is_cached = legacy::single_within(
+        const bool position_is_cached = motion::within(
             aircraft->x - cached->second.x, aircraft->y - cached->second.y, SAFE_RETURN_CACHE_DISTANCE);
         const auto* cached_facility = component_manager_->get_component<RecoveryFacility>(
             cached->second.estimate.facility_id
@@ -209,7 +208,7 @@ EntityId LogisticsManager::find_nearest_recovery_facility(Fixed x, Fixed y, Reco
         cached->second.facility_revision == facility_revision_ &&
         compatible_facility(observer, cached->second.facility_id)) {
         const auto& radius = cached->second.stable_radius;
-        if (!radius || legacy::single_within(x - cached->second.origin_x, y - cached->second.origin_y, *radius)) {
+        if (!radius || motion::within(x - cached->second.origin_x, y - cached->second.origin_y, *radius)) {
             ++facility_lookup_cache_hits_;
             return cached->second.facility_id;
         }
@@ -336,12 +335,12 @@ bool LogisticsManager::update_recovery_facility_position(EntityId facility_id, F
         if (operations != flight_deck_operations_.end()) {
             for (EntityId aircraft_id : operations->second.stored_aircraft) {
                 if (auto* aircraft = component_manager_->get_component<Aircraft>(aircraft_id)) {
-                    aircraft->x = legacy::held(x);
-                    aircraft->y = legacy::held(y);
+                    aircraft->x = x;
+                    aircraft->y = y;
                 }
                 if (auto* position = component_manager_->get_component<Position>(aircraft_id)) {
-                    position->x = legacy::held(x);
-                    position->y = legacy::held(y);
+                    position->x = x;
+                    position->y = y;
                 }
             }
         }
@@ -647,8 +646,8 @@ bool LogisticsManager::embark_aircraft(EntityId aircraft_id, EntityId carrier_id
     }
 
     operations->second.stored_aircraft.push_back(aircraft_id);
-    aircraft->x = legacy::held(carrier->x);
-    aircraft->y = legacy::held(carrier->y);
+    aircraft->x = carrier->x;
+    aircraft->y = carrier->y;
     aircraft->target_base = carrier_id;
     if (auto* position = component_manager_->get_component<Position>(aircraft_id)) {
         position->x = aircraft->x;
@@ -825,10 +824,9 @@ bool LogisticsManager::is_aircraft_near_facility(const Aircraft& aircraft, Entit
     if (!facility) {
         return false;
     }
-    // Measured in single precision: a returning plane comes to the edge of this circle step by
-    // step, and the tick it is inside is decided here.
-    return legacy::single_within(aircraft.x - legacy::held(facility->x), aircraft.y - legacy::held(facility->y),
-                                 legacy::held(facility->max_recovery_distance));
+    // A returning plane comes to the edge of this circle step by step, and the tick it is inside
+    // is decided here. Compared exactly, edge included.
+    return motion::within(aircraft.x - facility->x, aircraft.y - facility->y, facility->max_recovery_distance);
 }
 
 void LogisticsManager::update_queue_slots(FlightDeckOperations& operations) {
@@ -934,8 +932,8 @@ void LogisticsManager::update_flight_deck_operations() {
                      }
                   } else {
                       aircraft->status = Aircraft::Status::RECOVERING;
-                      aircraft->x = legacy::held(flight_deck->x);
-                      aircraft->y = legacy::held(flight_deck->y);
+                      aircraft->x = flight_deck->x;
+                      aircraft->y = flight_deck->y;
                      if (auto* position = component_manager_->get_component<Position>(operation.aircraft_id)) {
                          position->x = aircraft->x;
                          position->y = aircraft->y;
