@@ -122,6 +122,7 @@ add_library(rts_content STATIC
     src/content/scenario_loader.cpp
     src/content/save_file.cpp
     src/content/match_replay.cpp
+    src/content/json/decimal.cpp
     src/content_id/content_id.cpp
     src/mod/mod_manifest.cpp
     src/map/heightfield_file.cpp
@@ -282,6 +283,7 @@ add_executable(rts_integration_tests
     tests/test_terrain_vision_pins.cpp
     tests/test_economy_amounts.cpp
     tests/test_legacy_single.cpp
+    tests/test_data_numbers.cpp
     tests/test_motion_math.cpp
     tests/test_combat_fixed.cpp
     tests/test_combat_timing.cpp
