@@ -15,8 +15,9 @@
 // subnormals or negative zero, and the game's timers come nowhere near those.
 // tests/test_legacy_single.cpp checks every operation against the compiler's own single precision.
 //
-// New rules must not use this. To give a timer its exact figure instead, replace its Single
-// arithmetic with whole ticks; that is a rule change, to be made and approved as one.
+// New rules must not use this: tools/check_sim_purity.py counts every use, and a new one fails.
+// To give a timer its exact figure instead, replace its Single arithmetic with whole ticks; that
+// is a rule change, to be made and approved as one.
 
 #include <compare>
 #include <cstdint>

@@ -41,14 +41,14 @@ mow_sim_apply_strict_flags(mow_sim)
 set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # --- Legacy simulation (shrinking) ---------------------------------------------
-# The rules code that moved here in S11, still in floating point and still using
-# unordered containers in places. It is part of this project, so the standalone
-# configure builds it with no Godot, godot-cpp, glm or network in reach, and
-# tools/check_sim_purity.py scans it. Every banned token it still holds is a line
-# in purity_allowlist.txt with a count and the step that removes it; the list may
-# only shrink. It does NOT get the strict flags above: /fp:strict and -Werror
-# would change float results and fail on legacy conversions, so it builds with
-# the defaults it always had until Stage D converts it (S24 deletes this target).
+# The rules code that moved here in S11. Stage D converted its rules to Fixed,
+# Amount and whole ticks. What floating point and unordered containers are left
+# (the data parser, the old network snapshot) and the single precision kept on
+# purpose are listed in purity_allowlist.txt with a count, a reason and what
+# removes each; tools/check_sim_purity.py scans it, and the list may only shrink.
+# It is part of this project, so the standalone configure builds it with no
+# Godot, godot-cpp, glm or network in reach. It does not yet get the strict flags
+# above, apart from -Wfloat-equal: it builds with the defaults it always had.
 set(MOW_SIM_LEGACY_SOURCES
     src/ecs/entity.cpp
     src/ecs/component_manager.cpp

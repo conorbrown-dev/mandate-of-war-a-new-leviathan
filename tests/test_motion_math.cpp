@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "data/parsed_numbers.hpp"
 #include "edge/numbers.hpp"
 #include "mow/sim/rng.hpp"
 #include "simulation/motion_math.hpp"
@@ -122,13 +123,13 @@ TEST(movement_angles_agree_with_the_c_library) {
 }
 
 TEST(a_float_heading_survives_the_trip_through_the_binary_angle) {
-    // For coord.hpp's two conversions, which tests and map data still use: turning a float heading
-    // into a binary angle and back must not make it creep.
+    // The data's angles become binary angles (data/parsed_numbers.hpp) and views are shown them in
+    // radians (edge::radians): going there and back must not make a heading creep.
     mow::sim::Pcg32 rng(17, 3);
     for (int i = 0; i < 5000; ++i) {
         float heading = (static_cast<float>(rng.bounded(6283185)) - 3141592.0f) / 1000000.0f;
         const float start = heading;
-        for (int tick = 0; tick < 200; ++tick) heading = fl(fx_angle(heading));
+        for (int tick = 0; tick < 200; ++tick) heading = fl(rts::data::angle_through_single(heading));
         check(std::abs(heading - start) < 1e-6f, "200 round trips move a heading by less than a microradian");
     }
 }
