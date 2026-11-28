@@ -10,14 +10,17 @@
 #   SETUP    configures the world once, before the first tick (becomes content in S12)
 #   DRIVER   advances or controls time and the session (the bridge's job after S14)
 #   IO       files, peers and records with no effect on the world
-#   DEBUG    a developer or validation hook that changes the world directly. Only test,
-#            capture, demo, profile and validation scripts may call it (main.gd only
-#            if the note starts "dev+main:"). A replay does not contain it. A ratchet.
+#   DEBUG    a developer or validation hook that changes the world directly. It does
+#            nothing unless the run asked for it at start-up (src/bridge/debug_mode.hpp;
+#            default off), and its first line must be its debug_allowed("name") guard.
+#            Only test, capture, demo, profile and validation scripts may call it
+#            (main.gd only if the note starts "dev+main:"). A replay does not contain it.
+#            A ratchet.
 #   BYPASS   changes the world mid-match outside the queue: debt. The note must say
 #            which S12 slice removes it. A peer that does this locally diverges and a
 #            replay does not contain it.
 #! bypass_max = 0
-#! debug_max = 15
+#! debug_max = 14
 skirmish_save_replay | IO | writes the replay file
 skirmish_verify_replay | DRIVER | runs a recorded match through the simulation
 skirmish_load | DRIVER | starts a native skirmish match from a scenario file (the native skirmish scene)
@@ -130,4 +133,4 @@ get_pending_builds | QUERY | the engineer's builds in order, for the queue marke
 get_placed_builds | QUERY | the log of builds handed to the production line; read with a cursor, nothing is consumed
 get_hud_state | QUERY | 
 get_unit_health | QUERY | 
-map_loader_load_map | DEBUG | dev: map-loader tests build a map into the world
+map_loader_load_map | IO | reads a map file and returns what it says; no world effect

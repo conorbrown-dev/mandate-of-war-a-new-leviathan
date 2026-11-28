@@ -13,6 +13,8 @@ script fails when:
   - a BYPASS note does not name the S12 slice that removes it,
   - the number of BYPASS methods differs from `#! bypass_max`. It is a ratchet:
     it may only go down, and must be lowered in the same change that removes one,
+  - a DEBUG method does not begin with its debug_allowed guard (without it a normal
+    game could use it), or a method of another class has one,
   - a DEBUG note does not start with `dev:` (test, capture, demo, profile and
     validation scripts only) or `dev+main:` (also main.gd), a gameplay script calls
     a DEBUG method it is not allowed to, or the number of DEBUG methods differs
@@ -87,10 +89,27 @@ def debug_misuse(entries, scripts):
     return problems
 
 
+def guard_problems(source_text, entries):
+    """A DEBUG method's first statement is its own guard, and nothing else is guarded."""
+    problems = []
+    debug = sorted(n for n, (c, _) in entries.items() if c == "DEBUG")
+    for name in debug:
+        first = re.compile(r'\b(?:int64_t|int|bool|void)\s+%s\s*\([^;{}]*\)(?:\s*const)?\s*\{\s*'
+                           r'if \(!debug_allowed\("%s"\)\) return\b' % (name, name))
+        if not first.search(source_text):
+            problems.append(f"DEBUG method '{name}' must begin with 'if (!debug_allowed(\"{name}\")) return ...;', "
+                            f"so that a normal game cannot use it")
+    for name in re.findall(r'debug_allowed\("([A-Za-z0-9_]+)"\)', source_text):
+        if name not in debug:
+            problems.append(f"'{name}' is guarded as a debug method but not classified DEBUG")
+    return problems
+
+
 def check(source_text, manifest_text, scripts=None):
     bound = bound_methods(source_text)
     entries, problems, limits = parse_manifest(manifest_text)
     problems += debug_misuse(entries, scripts or {})
+    problems += guard_problems(source_text, entries)
     seen = set()
     for name in bound:
         if name in seen:
@@ -142,20 +161,33 @@ def self_test():
         (debug.replace("debug_max = 1", "debug_max = 0"), scripts_ok, 1),                  # a new hook
         (debug.replace("debug_max = 1", "debug_max = 2"), scripts_ok, 1),                  # ratchet not lowered
     ]
+    guarded = source + ' void c() { if (!debug_allowed("c")) return; act(); }'
+    guard_cases = [
+        (guarded, debug, 0),
+        (source, debug, 1),                                                                # no guard at all
+        (source + ' void c() { act(); if (!debug_allowed("c")) return; }', debug, 1),      # not the first statement
+        (guarded + ' bool b() const { if (!debug_allowed("b")) return false; }', debug, 1),  # a COMMAND guarded
+        (guarded, good, 1),                                                                # reclassified, guard left
+    ]
     failures = 0
+    for index, (src, manifest, expected) in enumerate(guard_cases):
+        problems, _, _ = check(src, manifest)
+        if len(problems) != expected:
+            failures += 1
+            print(f"SELF-TEST FAIL guard case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
     for index, (src, manifest, expected) in enumerate(cases):
         problems, _, _ = check(src, manifest)
         if len(problems) != expected:
             failures += 1
             print(f"SELF-TEST FAIL case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
     for index, (manifest, scripts, expected) in enumerate(debug_cases):
-        problems, _, _ = check(source, manifest, scripts)
+        problems, _, _ = check(guarded, manifest, scripts)
         if len(problems) != expected:
             failures += 1
             print(f"SELF-TEST FAIL debug case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
     if failures:
         return 1
-    print(f"check_bridge_methods self-test: {len(cases) + len(debug_cases)} cases passed")
+    print(f"check_bridge_methods self-test: {len(cases) + len(debug_cases) + len(guard_cases)} cases passed")
     return 0
 
 

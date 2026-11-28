@@ -354,6 +354,7 @@ add_executable(rts_integration_tests
     tests/test_orders_as_commands.cpp
     tests/test_engineer_builds.cpp
     tests/test_world_setup.cpp
+    tests/test_debug_mode.cpp
     tests/test_world_builder.cpp
     tests/test_world_layout.cpp
     tests/test_lockstep_wire.cpp

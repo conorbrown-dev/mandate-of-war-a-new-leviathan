@@ -10,6 +10,7 @@
 #include <vector>
 #include <limits>
 
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -28,6 +29,7 @@
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "bridge/arguments.hpp"
+#include "bridge/debug_mode.hpp"
 #include "bridge/orders.hpp"
 #include "bridge/session.hpp"
 #include "edge/numbers.hpp"
@@ -52,6 +54,30 @@ rts::bridge::Session& session() {
     return instance;
 }
 rts::bridge::FrameClock& frame_clock() { return session().clock(); }
+
+// Whether this run asked for the DEBUG methods (bridge/debug_mode.hpp). Set once, at start-up.
+bool debug_bridge = false;
+
+bool read_debug_request() {
+    OS* os = OS::get_singleton();
+    const auto text = [](const String& value) { return std::string(value.utf8().get_data()); };
+    const auto list = [&text](const PackedStringArray& values) {
+        std::vector<std::string> out;
+        for (int64_t index = 0; index < values.size(); ++index) out.push_back(text(values[index]));
+        return out;
+    };
+    return rts::bridge::debug_bridge_requested(list(os->get_cmdline_args()), list(os->get_cmdline_user_args()),
+        [os, &text](const char* name) { return text(os->get_environment(name)); });
+}
+
+// The first line of every DEBUG method: in a normal run it changes nothing and says so.
+bool debug_allowed(const char* method) {
+    if (!debug_bridge) {
+        ERR_PRINT(String("RtsExtension.") + method + " is a debug method and this run did not ask for them: "
+                  "start with MANDATE_DEBUG_BRIDGE=1 (see src/bridge/debug_mode.hpp)");
+    }
+    return debug_bridge;
+}
 
 PackedFloat32Array to_packed(const std::vector<float>& values) {
     PackedFloat32Array packed;
@@ -277,6 +303,7 @@ protected:
 
     bool control_point_battle_begin(const PackedFloat32Array& packed_points, int64_t player_faction,
                                     int64_t enemy_faction, double hold_duration_ms) const {
+        if (!debug_allowed("control_point_battle_begin")) return false;
         const float hold_ms = static_cast<float>(hold_duration_ms);
         if (packed_points.is_empty() || packed_points.size() % 3 != 0 ||
             player_faction < 0 || player_faction > 2 || enemy_faction < 0 || enemy_faction > 2 ||
@@ -348,6 +375,7 @@ protected:
     }
 
     void reinforcement_delivery_set_resources(int64_t faction_id, double material, double energy) const {
+        if (!debug_allowed("reinforcement_delivery_set_resources")) return;
         if (faction_id < 0 || faction_id > 2) return;
         record_action("reinforcement_delivery_set_resources", {static_cast<double>(faction_id), material, energy});
         // A number that is not one changes nothing (it must not empty the stores).
@@ -358,6 +386,7 @@ protected:
     }
 
     bool match_configure_key_sites(const Array& site_ids, int64_t required, int64_t hold_seconds) const {
+        if (!debug_allowed("match_configure_key_sites")) return false;
         if (required <= 0 || hold_seconds <= 0 || hold_seconds > 86400) return false;
         std::vector<rts::EntityId> ids;
         ids.reserve(site_ids.size());
@@ -556,12 +585,14 @@ protected:
     }
 
     bool economy_assign_material_site(int64_t site_id, int64_t faction_id) const {
+        if (!debug_allowed("economy_assign_material_site")) return false;
         if (site_id <= 0 || faction_id < 0 || faction_id > 2) return false;
         record_action("economy_assign_material_site", {static_cast<double>(site_id), static_cast<double>(faction_id)});
         return rts::runtime_simulation()->assign_material_site(static_cast<rts::EntityId>(site_id), static_cast<rts::FactionId>(faction_id));
     }
 
     bool economy_assign_fuel_depot(int64_t depot_id, int64_t faction_id) const {
+        if (!debug_allowed("economy_assign_fuel_depot")) return false;
         if (depot_id <= 0 || faction_id < 0 || faction_id > 2) return false;
         record_action("economy_assign_fuel_depot", {static_cast<double>(depot_id), static_cast<double>(faction_id)});
         return rts::runtime_simulation()->assign_fuel_depot(
@@ -987,10 +1018,12 @@ public:
     }
 
     void configure_world_size(double width, double height) const {
+        if (!debug_allowed("configure_world_size")) return;
         rts::bridge::configure_world_size(*rts::runtime_simulation(), width, height);
     }
 
     void skirmish_set_ai_enabled(bool enabled) {
+        if (!debug_allowed("skirmish_set_ai_enabled")) return;
         rts::runtime_simulation()->enable_ai(enabled);
     }
 
@@ -999,6 +1032,7 @@ public:
     }
 
     void block_civilian_area(double x, double y, double radius) const {
+        if (!debug_allowed("block_civilian_area")) return;
         rts::bridge::block_civilian_area(*rts::runtime_simulation(), x, y, radius);
     }
 
@@ -1011,10 +1045,12 @@ public:
     }
 
     int64_t create_unit(double x, double y) const {
+        if (!debug_allowed("create_unit")) return -1;
         return static_cast<int>(rts::bridge::create_unit(*rts::runtime_simulation(), x, y));
     }
 
     int64_t create_faction_base(int64_t faction_id, double x, double y) const {
+        if (!debug_allowed("create_faction_base")) return -1;
         if (faction_id < 0 || faction_id > 2) return -1;
         const auto id = rts::bridge::create_faction_base(*rts::runtime_simulation(),
             static_cast<rts::FactionId>(faction_id), x, y);
@@ -1480,6 +1516,7 @@ public:
     }
 
     bool landing_zone_set(int64_t faction_id, double x, double y) const {
+        if (!debug_allowed("landing_zone_set")) return false;
         if (faction_id < 0 || faction_id >= 3) return false;
         record_action("landing_zone_set", {static_cast<double>(faction_id), x, y});
         const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
@@ -1678,6 +1715,7 @@ public:
         double center_x,
         double center_y,
         double spacing) const {
+        if (!debug_allowed("move_units_formation")) return;
         std::vector<double> args{center_x, center_y, spacing};
         for (int64_t index = 0; index < entity_ids.size(); ++index) args.push_back(entity_ids[index]);
         record_action("move_units_formation", std::move(args));
@@ -1754,6 +1792,7 @@ public:
     }
 
     int64_t create_unit_with_type(double x, double y, int64_t unit_type, int64_t faction_id) {
+        if (!debug_allowed("create_unit_with_type")) return -1;
         record_action("create_unit_with_type", {x, y, static_cast<double>(unit_type), static_cast<double>(faction_id)});
         return rts::bridge::create_unit_with_type(*rts::runtime_simulation(), x, y,
             static_cast<rts::UnitType>(static_cast<int>(unit_type)),
@@ -1761,6 +1800,7 @@ public:
     }
 
     void destroy_unit(int64_t entity_id) const {
+        if (!debug_allowed("destroy_unit")) return;
         rts::runtime_simulation()->destroy_unit(static_cast<rts::EntityId>(entity_id));
     }
 
@@ -2070,6 +2110,7 @@ void initialize_rts_extension_module(ModuleInitializationLevel level) {
     // The simulation reads data files and logs through this; see util/host_io.hpp.
     rts::content::install_file_host_io();
     if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+        debug_bridge = read_debug_request();
         GDREGISTER_CLASS(RtsExtension);
     }
 }
