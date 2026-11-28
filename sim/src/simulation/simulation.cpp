@@ -3092,8 +3092,7 @@ void Simulation::economy_phase() {
 			const Fixed half_height = rules.footprint_y > Fixed::zero() ? rules.footprint_y / Fixed::from_int(2) : kUnknownHalf;
 			pathfinding_.block_world_rectangle(comp.x, comp.y, half_width, half_height);
 			evict_ground_units(comp.x, comp.y, half_width, half_height);
-			// (The site is held at single precision, as sight sources have always held it.)
-			vision_sources_.push_back({comp.faction_id, legacy::held(comp.x), legacy::held(comp.y),
+			vision_sources_.push_back({comp.faction_id, comp.x, comp.y,
 			                           structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
 			if (power_grid_.active())
 				power_grid_.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
@@ -3302,8 +3301,8 @@ void Simulation::configure_sight_grids() {
 }
 
 void Simulation::sample_sight_terrain() {
-    // The sight grids have always held each height at single precision, which rounds the last places
-    // of ground above 256 m: sight over a crest can turn on that, so they still do.
+    // KEPT AT SINGLE PRECISION: the sight grids hold each height as a float did, which rounds the
+    // last places of ground above 256 m. What is lit over real ground is pinned, and turns on it.
     const auto at = [this](Fixed x, Fixed y) { return transport::single_rounded(terrain_.height_at(x, y)); };
     vision_map_.sample_terrain(at);
     intel_map_.sample_terrain(at);
