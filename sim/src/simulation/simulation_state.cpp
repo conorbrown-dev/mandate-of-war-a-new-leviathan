@@ -54,7 +54,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     // Who exists and what they are worth.
     entity_manager_.write(out);
     put_int_array(out, unit_counts_);
-    out.i32(unit_cap_per_player_);
+    out.i32(unit_cap_per_player());
 
     // Orders in and out.
     put_commands(out, command_log_);
@@ -350,7 +350,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     stage = "entities";
     if (!entity_manager_.read(in)) return fail();
     if (!get_int_array(in, unit_counts_)) return fail();
-    unit_cap_per_player_ = in.i32();
+    unit_cap_override_ = in.i32();
 
     // Orders in and out.
     stage = "commands";

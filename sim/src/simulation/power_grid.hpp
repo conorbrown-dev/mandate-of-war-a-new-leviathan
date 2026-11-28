@@ -24,13 +24,9 @@ enum class PowerNodeKind : uint8_t { STATION = 0, JUNCTION = 1, LOAD = 2 };
 // cities and large structures, and cross wide water.
 enum class PowerLineKind : uint8_t { WOOD = 0, STEEL = 1 };
 
-// A unit takes, cuts or repairs a line or station when it is this close.
-inline constexpr Fixed kPowerWorkRadius = Fixed::from_int(40);
-
-constexpr PowerLineRules power_line_rules(PowerLineKind kind) {
-    return kind == PowerLineKind::STEEL
-        ? PowerLineRules{Amount::from_int(90), Amount::from_raw(30000), 15, 300}    // 0.03 a metre
-        : PowerLineRules{Amount::from_int(30), Amount::from_raw(10000), 8, 500};    // 0.01 a metre
+// The work radius and each kind of line's prices and repair times are data/balance.json's (power).
+inline const PowerLineRules& power_line_rules(PowerLineKind kind) {
+    return kind == PowerLineKind::STEEL ? balance_rules().power.steel : balance_rules().power.wood;
 }
 
 struct PowerNode {

@@ -641,10 +641,10 @@ protected:
         const auto* simulation = rts::runtime_simulation();
         const auto faction = static_cast<rts::FactionId>(faction_id);
         state["reason"] = String(simulation->fuel_supply_reason(faction).c_str());
-        state["shipment_load"] = rts::edge::to_float(rts::kFuelShipmentLoad);
-        state["shipment_material_cost"] = rts::edge::to_float(rts::kFuelShipmentMaterialCost);
+        state["shipment_load"] = rts::edge::to_float(rts::balance_rules().fuel.shipment_load);
+        state["shipment_material_cost"] = rts::edge::to_float(rts::balance_rules().fuel.shipment_material_cost);
         state["shipment_duration_ms"] = static_cast<double>(simulation->fuel_shipment(faction)
-            ? simulation->fuel_shipment(faction)->total_ticks : rts::kFuelShipmentDurationTicks) * mow::sim::kTickMilliseconds;
+            ? simulation->fuel_shipment(faction)->total_ticks : rts::balance_rules().fuel.shipment_estimate_ticks) * mow::sim::kTickMilliseconds;
         state["ground_fuel_burn"] = simulation->ground_fuel_burn();
         state["starved_units"] = simulation->fuel_starved_units(faction);
         if (const auto* shipment = simulation->fuel_shipment(faction)) {
@@ -1432,9 +1432,9 @@ public:
             entry["entry"] = Vector2(rts::edge::to_float(port.entry_x), rts::edge::to_float(port.entry_y));
             entry["owner"] = port.owner;
             entry["claimant"] = port.claimant;
-            entry["hold"] = std::clamp(static_cast<double>(port.hold_ticks) / rts::kPortHoldTicks, 0.0, 1.0);
+            entry["hold"] = std::clamp(static_cast<double>(port.hold_ticks) / rts::balance_rules().ports.hold_ticks, 0.0, 1.0);
             entry["hp"] = rts::edge::to_float(port.hp);
-            entry["max_hp"] = rts::edge::to_float(rts::kPortMaxHealth);
+            entry["max_hp"] = rts::edge::to_float(rts::balance_rules().ports.max_health);
             entry["destroyed"] = port.destroyed;
             ports.append(entry);
         }

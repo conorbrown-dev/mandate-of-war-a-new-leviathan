@@ -30,18 +30,9 @@ std::uint32_t build_ticks(legacy::Single seconds) {
 }
 
 namespace {
-// A resource site is picked within this distance of the click; a click this near an extractor means it.
-constexpr Fixed kClaimRadius = Fixed::from_int(8);
-constexpr Fixed kExtractorTolerance = Fixed::from_int(5);
-
-constexpr Amount structure_metal_cost(uint8_t structure_type) {
-    switch (structure_type) {
-        case 0: return Amount::from_int(300);
-        case 1: return Amount::from_int(450);
-        case 2: return Amount::from_int(600);
-        case 3: return Amount::from_int(380);
-        default: return Amount::zero();
-    }
+Amount structure_metal_cost(uint8_t structure_type) {
+    const StructureKindRules* kind = structure_kind(structure_type);
+    return kind ? kind->metal_cost : Amount::zero();
 }
 
 // A unit's price with its faction's discount or surcharge.
@@ -59,15 +50,9 @@ Amount order_price(const UnitPrototype& prototype) {
 }
 
 
-// 20, 28, 36 and 24 seconds.
-constexpr uint32_t structure_build_ticks(uint8_t structure_type) {
-    switch (structure_type) {
-        case 0: return 400;
-        case 1: return 560;
-        case 2: return 720;
-        case 3: return 480;
-        default: return 0;
-    }
+std::uint32_t structure_build_ticks(uint8_t structure_type) {
+    const StructureKindRules* kind = structure_kind(structure_type);
+    return kind ? kind->build_ticks : 0;
 }
 
 const char* structure_display_name(uint8_t structure_type) {
@@ -278,7 +263,7 @@ void ProductionManager::update_all() {
 
 bool ProductionManager::find_or_create_extractor(Fixed x, Fixed y, EntityId& extractor_id, EntityId& node_id) {
     for (const auto& [eid, ext] : state_.extractors) {
-        if (motion::within(ext.x - x, ext.y - y, kExtractorTolerance)) {
+        if (motion::within(ext.x - x, ext.y - y, balance_rules().economy.extractor_tolerance)) {
             extractor_id = eid;
             node_id = ext.resource_node_id;
             return true;
@@ -303,11 +288,12 @@ bool ProductionManager::find_or_create_extractor(Fixed x, Fixed y, EntityId& ext
     }
     // A harvest order must target a real field site; do not let a click
     // anywhere on the map silently bind to the nearest resource node.
-    if (nearest_node == INVALID_ENTITY || !motion::within(best_dx, best_dy, kClaimRadius)) return false;
+    if (nearest_node == INVALID_ENTITY || !motion::within(best_dx, best_dy, balance_rules().economy.site_claim_radius)) return false;
 
     const auto new_id = state_.next_extractor_id++;
     const auto& node = state_.resource_nodes.at(nearest_node);
-    state_.extractors[new_id] = {node.x, node.y, nearest_node, Amount::one(), 0u, true, INVALID_ENTITY};
+    state_.extractors[new_id] = {node.x, node.y, nearest_node, balance_rules().economy.extraction_per_tick, 0u, true,
+                                 INVALID_ENTITY};
     extractor_id = new_id;
     node_id = nearest_node;
     return true;
@@ -320,7 +306,7 @@ EntityId ProductionManager::fuel_depot_at(Fixed x, Fixed y) const {
     for (const auto& [node_id, node] : state_.resource_nodes) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
         const Fixed dx = node.x - x, dy = node.y - y;
-        if (!motion::within(dx, dy, kClaimRadius)) continue;
+        if (!motion::within(dx, dy, balance_rules().economy.site_claim_radius)) continue;
         if (nearest == INVALID_ENTITY || motion::squared_less(dx, dy, best_dx, best_dy)) {
             best_dx = dx;
             best_dy = dy;
@@ -347,7 +333,7 @@ void ProductionManager::assign_fuel_depot(EntityId depot_id, EntityId storage_id
         return;
     }
     const auto new_id = state_.next_extractor_id++;
-    state_.extractors[new_id] = {depot->second.x, depot->second.y, depot_id, kFuelDepotDrawPerTick, 0u, drawing, storage_id};
+    state_.extractors[new_id] = {depot->second.x, depot->second.y, depot_id, balance_rules().fuel.depot_draw_per_tick, 0u, drawing, storage_id};
 }
 
 EntityId ProductionManager::resource_site_at(Fixed x, Fixed y) const {
@@ -356,7 +342,7 @@ EntityId ProductionManager::resource_site_at(Fixed x, Fixed y) const {
     Fixed best_dx, best_dy;
     for (const auto& [node_id, node] : state_.resource_nodes) {
         const Fixed dx = node.x - x, dy = node.y - y;
-        if (!motion::within(dx, dy, kClaimRadius)) continue;
+        if (!motion::within(dx, dy, balance_rules().economy.site_claim_radius)) continue;
         if (nearest_node == INVALID_ENTITY || !motion::squared_less(best_dx, best_dy, dx, dy)) {
             best_dx = dx;
             best_dy = dy;

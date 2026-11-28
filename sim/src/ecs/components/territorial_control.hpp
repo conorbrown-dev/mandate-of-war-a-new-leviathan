@@ -74,11 +74,11 @@ struct ZoneData {
 // Zone grid forward declaration
 class ZoneGrid;
 
-// A forward operating base takes ten seconds to assemble and is usable one tick after that: the
-// progress used to be a float sum of 0.005 a tick, which after 200 ticks was still just short of 1.
-// The user chose to keep that timing; it is counted in whole ticks.
-inline constexpr uint32_t kFobNominalBuildTicks = 10 * mow::sim::kTicksPerSecond;
-inline constexpr uint32_t kFobBuildTicks = kFobNominalBuildTicks + 1;
+// A forward operating base takes its build time (balance.json, forward_base) to assemble and is
+// usable one tick after that: the progress used to be a float sum of 0.005 a tick, which after the
+// shipped 200 ticks was still just short of 1. The user chose to keep that timing; it is counted in
+// whole ticks.
+uint32_t forward_base_ready_ticks();
 
 // Installation state for territorial control
 struct InstallationState {
@@ -86,7 +86,7 @@ struct InstallationState {
     bool active = false;
     bool constructing = false;
     FactionId faction;
-    // For views: 0 to 1 over the nominal ten seconds, short of 1 until the installation is active.
+    // For views: 0 to 1 over the nominal build time, short of 1 until the installation is active.
     Fixed construction_progress;
     Amount construction_cost;
     Amount production_bonus;

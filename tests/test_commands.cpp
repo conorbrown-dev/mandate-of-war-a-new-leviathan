@@ -914,7 +914,7 @@ TEST(harvest_command_creates_extractor_and_harvester_component) {
     
     auto* harvester = s.component_manager().get_component<Harvester>(unit_id);
     check(harvester != nullptr, "unit has Harvester component once it reaches the site");
-    check(std::hypot(fl(s.get_unit_x(unit_id)) - 50.0f, fl(s.get_unit_y(unit_id)) - 50.0f) <= fl(kSiteCaptureRadius), "and it is at the site");
+    check(std::hypot(fl(s.get_unit_x(unit_id)) - 50.0f, fl(s.get_unit_y(unit_id)) - 50.0f) <= fl(balance_rules().economy.site_capture_radius), "and it is at the site");
     
     auto* position = s.component_manager().get_component<Position>(unit_id);
     check(position != nullptr, "unit has Position component");

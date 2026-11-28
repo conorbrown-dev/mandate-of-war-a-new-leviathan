@@ -59,7 +59,7 @@ std::vector<uint32_t> PortNetwork::update(const std::vector<PortPresence>& groun
         unsigned present = 0;
         for (const auto& unit : ground_units) {
             if (unit.faction < 0 || unit.faction >= kFactions) continue;
-            if (motion::within(unit.x - port.x, unit.y - port.y, kPortCaptureRadius)) present |= 1u << unit.faction;
+            if (motion::within(unit.x - port.x, unit.y - port.y, balance_rules().ports.capture_radius)) present |= 1u << unit.faction;
         }
         int sole = -1;
         if (present != 0 && (present & (present - 1)) == 0) {
@@ -72,7 +72,7 @@ std::vector<uint32_t> PortNetwork::update(const std::vector<PortPresence>& groun
                 port.claimant = sole;
                 port.hold_ticks = 0;
             }
-            if (++port.hold_ticks >= kPortHoldTicks) {
+            if (++port.hold_ticks >= balance_rules().ports.hold_ticks) {
                 port.owner = sole;
                 port.claimant = -1;
                 port.hold_ticks = 0;

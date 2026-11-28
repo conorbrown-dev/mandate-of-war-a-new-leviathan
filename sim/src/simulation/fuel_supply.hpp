@@ -1,5 +1,6 @@
 #pragma once
 
+#include "data/balance_rules.hpp"
 #include "simulation/number_types.hpp"
 #include <cstdint>
 #include <string>
@@ -10,17 +11,9 @@
 namespace rts {
 
 // Fuel is never produced in a match. It is shipped in through an airfield or
-// taken from a depot, whose stock is finite and does not refill.
-inline constexpr Fixed kFuelDepotCaptureRadius = Fixed::from_int(40);
-inline constexpr Amount kFuelDepotDrawPerTick = Amount::from_raw(500000);   // 0.5
-
-inline constexpr Amount kFuelShipmentLoad = Amount::from_int(2000);
-inline constexpr Amount kFuelShipmentMaterialCost = Amount::from_int(300);
-// Shipments fly in on the side's cargo aircraft from the west map edge and can
-// be shot down on the way; this is only the HUD's fallback estimate (45 s).
-inline constexpr uint32_t kFuelShipmentDurationTicks = 45 * mow::sim::kTicksPerSecond;
-// The cargo aircraft delivers once it is this close to its airfield.
-inline constexpr Fixed kFuelShipmentLandingRadius = Fixed::from_int(200);
+// taken from a depot, whose stock is finite and does not refill. Shipments fly in
+// on the side's cargo aircraft from the west map edge and can be shot down on the
+// way. The figures are data/balance.json's (fuel).
 
 struct FuelCapture {
     EntityId unit = INVALID_ENTITY;
@@ -29,8 +22,6 @@ struct FuelCapture {
 
 // A Materials site changes hands the same way: when a unit ordered to it
 // arrives, not when the order is given.
-inline constexpr Fixed kSiteCaptureRadius = Fixed::from_int(40);
-
 struct SiteCapture {
     EntityId unit = INVALID_ENTITY;
     EntityId node = INVALID_ENTITY;

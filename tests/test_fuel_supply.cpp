@@ -74,7 +74,7 @@ TEST(fuel_depot_is_captured_on_arrival_not_on_order) {
     theater.run_until_captured();
     verify(theater.owner() == 0, "the unit captures the depot when it arrives");
     const float engineer_gap = std::abs(fl(theater.simulation.get_unit_x(theater.engineer)) - kDepotX);
-    verify(engineer_gap <= fl(kFuelDepotCaptureRadius) + 5.0f, "capture happens at the depot");
+    verify(engineer_gap <= fl(balance_rules().fuel.depot_capture_radius) + 5.0f, "capture happens at the depot");
 }
 
 TEST(captured_fuel_depot_moves_its_finite_stock_and_runs_dry) {
@@ -86,7 +86,7 @@ TEST(captured_fuel_depot_moves_its_finite_stock_and_runs_dry) {
     verify(moved > 0.0f, "stock reaches the fuel store");
     verify(std::abs(moved + theater.stock() - kDepotStock) < 0.01f, "fuel moved equals stock lost");
 
-    theater.run(static_cast<int>(kDepotStock / fl(kFuelDepotDrawPerTick)) + 10);
+    theater.run(static_cast<int>(kDepotStock / fl(balance_rules().fuel.depot_draw_per_tick)) + 10);
     verify(theater.stock() == 0.0f, "the depot runs dry");
     const float final_fuel = theater.fuel(theater.player_base);
     verify(std::abs(final_fuel - kDepotStock) < 0.01f, "the whole stock was delivered once");
@@ -149,9 +149,9 @@ TEST(fuel_shipment_needs_an_airfield_and_arrives_after_its_flight) {
 
     theater.add_airfield();
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "airfield accepts a shipment");
-    verify(theater.materials(theater.player_base) == kStartMaterials - fl(kFuelShipmentMaterialCost), "the shipment costs Materials");
+    verify(theater.materials(theater.player_base) == kStartMaterials - fl(balance_rules().fuel.shipment_material_cost), "the shipment costs Materials");
     verify(!theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "one shipment at a time");
-    verify(theater.materials(theater.player_base) == kStartMaterials - fl(kFuelShipmentMaterialCost), "a second request costs nothing");
+    verify(theater.materials(theater.player_base) == kStartMaterials - fl(balance_rules().fuel.shipment_material_cost), "a second request costs nothing");
 
     // The load flies in on a cargo aircraft from the west map edge.
     const auto* shipment = theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION);
@@ -162,7 +162,7 @@ TEST(fuel_shipment_needs_an_airfield_and_arrives_after_its_flight) {
     theater.run(flight_ticks - 40);
     verify(theater.fuel(theater.player_base) == 0.0f, "fuel does not arrive early");
     for (int tick = 0; tick < 20 * 10 && theater.fuel(theater.player_base) == 0.0f; ++tick) theater.run(1);
-    verify(theater.fuel(theater.player_base) == fl(kFuelShipmentLoad), "the whole load arrives");
+    verify(theater.fuel(theater.player_base) == fl(balance_rules().fuel.shipment_load), "the whole load arrives");
     verify(theater.simulation.fuel_shipment(FactionId::ELITE_PRECISION) == nullptr, "the flight is over");
     verify(theater.simulation.request_fuel_shipment(FactionId::ELITE_PRECISION), "another shipment can follow");
 }
@@ -286,7 +286,7 @@ TEST(a_fuel_shipment_shot_down_on_the_way_never_arrives) {
             verify(theater.fuel(theater.player_base) == 0.0f, "anti-air under the route shoots the cargo aircraft down");
             verify(theater.simulation.fuel_supply_reason(FactionId::ELITE_PRECISION) == "FUEL SHIPMENT SHOT DOWN", "and the player is told");
         } else {
-            verify(theater.fuel(theater.player_base) == fl(kFuelShipmentLoad), "an unopposed shipment arrives");
+            verify(theater.fuel(theater.player_base) == fl(balance_rules().fuel.shipment_load), "an unopposed shipment arrives");
         }
     }
 }
@@ -346,7 +346,7 @@ TEST(tank_guns_cannot_engage_an_aircraft_in_flight) {
     verify(shots == 0, "the tanks do not even fire at it");
     verify(ordered, "the cargo aircraft passes over the tanks");
     verify(lowest == fl(get_unit_prototypes().at(static_cast<UnitType>(17)).hp), "it takes no damage from them");
-    verify(theater.fuel(theater.player_base) == fl(kFuelShipmentLoad), "and the fuel arrives");
+    verify(theater.fuel(theater.player_base) == fl(balance_rules().fuel.shipment_load), "and the fuel arrives");
     verify(theater.simulation.combat_manager().explicit_attack_targets().empty(), "the attack order on it was refused");
 }
 

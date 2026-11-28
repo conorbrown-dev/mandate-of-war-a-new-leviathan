@@ -1,3 +1,4 @@
+#include "data/balance_rules.hpp"
 #include <algorithm>
 #include <array>
 
@@ -116,7 +117,7 @@ void TerritorialControlManager::add_installation(Fixed x, Fixed y, InstallationT
     installation.faction = faction;
     installation.built_tick = 0; // TODO: Replace with actual tick count
     installation.constructing = type == InstallationType::FORWARD_OPERATING_BASE;
-    installation.construction_cost = installation.constructing ? Amount::from_int(500) : Amount::zero();
+    installation.construction_cost = installation.constructing ? balance_rules().forward_base.material_cost : Amount::zero();
     installations_.push_back(installation);
 }
 
@@ -131,17 +132,17 @@ void TerritorialControlManager::remove_installation(Fixed x, Fixed y, Installati
 }
 
 InstallationState TerritorialControlManager::get_installation_at(Fixed x, Fixed y) const {
-    constexpr Fixed kInstallationRadius = mow::sim::fixed_ratio(3, 2);
+    const Fixed installation_radius = balance_rules().forward_base.installation_radius;
 
     for (const auto& inst : installations_) {
-        if (motion::within(inst.x - x, inst.y - y, kInstallationRadius)) {
+        if (motion::within(inst.x - x, inst.y - y, installation_radius)) {
             InstallationState state;
             state.type = inst.type;
             state.active = !inst.constructing;
             state.constructing = inst.constructing;
             state.faction = inst.faction;
             state.construction_progress = !inst.constructing ? Fixed::one()
-                : mow::sim::min(Fixed::from_ratio(inst.construction_ticks, kFobNominalBuildTicks),
+                : mow::sim::min(Fixed::from_ratio(inst.construction_ticks, balance_rules().forward_base.build_ticks),
                                 Fixed::from_raw(Fixed::kOneRaw - 1));
             state.construction_cost = inst.construction_cost;
 
@@ -472,6 +473,8 @@ void TerritorialControlManager::process_zone_progression() {
     }
 }
 
+uint32_t forward_base_ready_ticks() { return balance_rules().forward_base.build_ticks + 1; }
+
 void TerritorialControlManager::reset() {
     zones_.clear();
     installations_.clear();
@@ -480,13 +483,13 @@ void TerritorialControlManager::reset() {
 
 void TerritorialControlManager::update() {
     // FOB assembly is deliberately manager-owned and deterministic: it counts whole ticks (see
-    // kFobBuildTicks) to complete a paid construction. The installation remains queryable while
+    // forward_base_ready_ticks) to complete a paid construction. The installation remains queryable while
     // constructing, but contributes no active installation bonuses until completion.
     for (auto& installation : installations_) {
         if (!installation.constructing) {
             continue;
         }
-        if (++installation.construction_ticks >= kFobBuildTicks) {
+        if (++installation.construction_ticks >= forward_base_ready_ticks()) {
             installation.constructing = false;
             installation.built_tick = 1;
         }

@@ -413,7 +413,7 @@ void AIManager::update_port_repair() {
     for (const auto& [id, port] : simulation_->port_network().ports()) {
         if (port.owner != static_cast<int>(state_.faction_id)) continue;
         // A port that is merely scratched is left alone; a ruin or a battered one is worth the trip.
-        if (!port.destroyed && port.hp > mow::sim::product(kPortMaxHealth, Amount::from_ratio(7, 10))) continue;
+        if (!port.destroyed && port.hp > mow::sim::product(balance_rules().ports.max_health, Amount::from_ratio(7, 10))) continue;
         const Fixed distance = motion::length(port.x - at.x, port.y - at.y);
         if (!best || distance < *best) {
             best = distance;
@@ -425,7 +425,7 @@ void AIManager::update_port_repair() {
     // The opening belongs to the airfield, which the same engineer builds; the
     // money for the repair is held from the start, the trip waits.
     if (simulation_->simulation_tick() < kPortOpeningTicks) return;
-    if (*best <= mow::sim::mul_div(kPortCaptureRadius, 3, 5)) return; // already there, repairing
+    if (*best <= mow::sim::mul_div(balance_rules().ports.capture_radius, 3, 5)) return; // already there, repairing
     // Someone else is using the engineer: wait until it is free.
     if (simulation_->has_move_target(engineer)) return;
     const uint32_t tick = simulation_->simulation_tick();
@@ -793,7 +793,7 @@ void AIManager::order_fuel(EntityId base) {
     if (tick < state_.next_fuel_order_tick || own_fuel() >= kLowFuel || simulation_->fuel_shipment(state_.faction_id) || (!by_air && !by_sea)) return;
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
-    if (store == storages.end() || store->second.tactical.materials.current < kFuelShipmentMaterialCost) return;
+    if (store == storages.end() || store->second.tactical.materials.current < balance_rules().fuel.shipment_material_cost) return;
     state_.next_fuel_order_tick = tick + kFuelOrderSpacingTicks;
     if (simulation_->issue_fuel_shipment_command(state_.faction_id, by_sea) > 0) ++state_.fuel_shipments_ordered;
 }
@@ -803,7 +803,7 @@ bool AIManager::holding_for_fuel(Amount price) const {
     if (!simulation_->ground_fuel_burn() || own_fuel() >= kLowFuel || simulation_->fuel_shipment(state_.faction_id)) return false;
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
-    return store == storages.end() || store->second.tactical.materials.current - price < kFuelShipmentMaterialCost;
+    return store == storages.end() || store->second.tactical.materials.current - price < balance_rules().fuel.shipment_material_cost;
 }
 
 // While its engineer is rebuilding a port, the price of the work stays in the
@@ -812,7 +812,7 @@ bool AIManager::holding_for_repair(Amount price) const {
     if (state_.port_repair_target == 0) return false;
     const Port* port = simulation_->port_network().port(state_.port_repair_target);
     if (!port) return false;
-    const Amount needed = mow::sim::product(kPortMaxHealth - port->hp, kPortRepairCostPerHealth);
+    const Amount needed = mow::sim::product(balance_rules().ports.max_health - port->hp, balance_rules().ports.repair_material_per_health);
     const auto& storages = simulation_->production_manager().storages();
     const auto store = storages.find(simulation_->production_manager().faction_storage(state_.faction_id));
     return store == storages.end() || store->second.tactical.materials.current - price < needed;

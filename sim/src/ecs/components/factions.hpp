@@ -56,9 +56,10 @@ enum class UnitType : uint8_t {
     ELITE_PATROL_BOAT = 11
 };
 
-// Gameplay-stabilization limit on live mobile units per player, commander
-// included. A player is one FactionId until the simulation models multiple
-// players per faction. Structures do not count.
+// The most the cap on live mobile units per player (commander included, structures not) may
+// be: network snapshots are sized for it. The cap a match uses is the data's (balance.json,
+// economy.unit_cap_per_player). A player is one FactionId until the simulation models
+// multiple players per faction.
 constexpr int MAX_UNITS_PER_PLAYER = 2000;
 
 // Aircraft fly here unless their unit data gives flight_altitude_m.

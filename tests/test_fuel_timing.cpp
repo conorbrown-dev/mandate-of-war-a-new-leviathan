@@ -147,7 +147,7 @@ std::string run_shipment(Theater& theater, EntityId post, float destination_x, f
                std::to_string(eta_left(*shipment)) + " for " + std::to_string(old));
         trail.add(eta_left(*shipment));
     }
-    verify(theater.fuel(post) == fl(kFuelShipmentLoad), "the fuel arrives: " + simulation.fuel_supply_reason(kElite));
+    verify(theater.fuel(post) == fl(balance_rules().fuel.shipment_load), "the fuel arrives: " + simulation.fuel_supply_reason(kElite));
     return "total " + std::to_string(total) + ", delivered after " + std::to_string(simulation.simulation_tick() - ordered) +
            ", estimates " + std::to_string(trail.hash);
 }

@@ -21,7 +21,7 @@ constexpr uint32_t kEnemyFeed = 12;  // wood, enemy's: junction to the enemy's p
 constexpr Amount kStationOutput = Amount::from_int(120);
 constexpr Amount kPostDemand = Amount::from_int(40);
 constexpr float kStartMaterials = 1000.0f;
-constexpr float kWorkRadius = 40.0f;   // kPowerWorkRadius, for positions read as float
+constexpr float kWorkRadius = 40.0f;   // balance_rules().power.work_radius, for positions read as float
 
 // The tests place things in quarter metres, which Fixed holds exactly.
 Fixed at(float metres) { return fx(metres); }

@@ -348,10 +348,10 @@ public:
     // Returns -1 without creating anything when the faction is at its unit cap.
     int create_unit_with_type(Fixed x, Fixed y, UnitType unit_type, FactionId faction_id);
     int unit_count(FactionId faction_id) const;
-    int unit_cap_per_player() const { return unit_cap_per_player_; }
+    int unit_cap_per_player() const { return unit_cap_override_ ? *unit_cap_override_ : balance_rules().economy.unit_cap_per_player; }
     // Benchmarks raise this to probe beyond the gameplay limit.
-    void set_unit_cap_per_player(int cap) { unit_cap_per_player_ = cap; }
-    bool at_unit_cap(FactionId faction_id) const { return unit_count(faction_id) >= unit_cap_per_player_; }
+    void set_unit_cap_per_player(int cap) { unit_cap_override_ = cap; }
+    bool at_unit_cap(FactionId faction_id) const { return unit_count(faction_id) >= unit_cap_per_player(); }
     void set_unit_faction(EntityId entity, FactionId faction_id);
 
     
@@ -657,7 +657,9 @@ private:
     static constexpr size_t FACTION_COUNT = 3;
     // Recounted every economy phase so deaths free slots; creation increments.
     std::array<int, FACTION_COUNT> unit_counts_{};
-    int unit_cap_per_player_ = MAX_UNITS_PER_PLAYER;
+    // Unset until a host sets one (or a saved state is read): the cap is then the data's. The data
+    // is not read here, because a Simulation may be made before the data folder is known.
+    std::optional<int> unit_cap_override_;
 
     bool running_{false};
     LayoutState layout_;

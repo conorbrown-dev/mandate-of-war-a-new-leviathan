@@ -445,7 +445,7 @@ TEST(a_held_port_is_a_target_and_a_neutral_one_is_not) {
     theater.run(2);
     verify(facility_of(simulation, kHomePort) != INVALID_ENTITY, "a held port has a facility that weapons can hit");
     verify(facility_of(simulation, kNeutralPort) == INVALID_ENTITY, "a neutral port has nothing to shoot at");
-    verify(simulation.port_network().port(kHomePort)->hp == kPortMaxHealth, "it starts undamaged");
+    verify(simulation.port_network().port(kHomePort)->hp == balance_rules().ports.max_health, "it starts undamaged");
     // The facility is not a unit: it is not in the unit list and does not count against the cap.
     for (const auto id : simulation.get_entity_list()) {
         verify(simulation.component_manager().get_component<PortFacility>(id) == nullptr, "the facility stays out of the unit list");
@@ -465,7 +465,7 @@ TEST(enemy_weapons_wear_a_port_down_and_leave_rubble) {
         simulation.stop_unit(gun);
     }
     theater.run(20 * 10);
-    verify(simulation.port_network().port(kHomePort)->hp < kPortMaxHealth, "shells reduce the port's hit points");
+    verify(simulation.port_network().port(kHomePort)->hp < balance_rules().ports.max_health, "shells reduce the port's hit points");
     verify(simulation.port_network().port(kHomePort)->owner == 1, "shelling does not capture it");
     for (int tick = 0; tick < 20 * 240 && !simulation.port_network().port(kHomePort)->destroyed; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kHomePort);
@@ -498,7 +498,7 @@ TEST(a_ship_waits_off_a_port_that_is_destroyed_while_it_sails) {
     theater.run(20 * 150);
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 1, "the cargo is still aboard");
     simulation.port_network().mutable_port(kHomePort)->destroyed = false;
-    simulation.port_network().mutable_port(kHomePort)->hp = kPortMaxHealth;
+    simulation.port_network().mutable_port(kHomePort)->hp = balance_rules().ports.max_health;
     theater.run(20 * 10);
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 0, "it unloads once the port is back in service");
 }
@@ -523,7 +523,7 @@ TEST(engineers_repair_a_ruined_port_and_it_returns_to_service) {
     verify(!simulation.port_network().port(kHomePort)->destroyed, "back in service once past 20%");
     verify(facility_of(simulation, kHomePort) != INVALID_ENTITY, "and a target again");
     theater.run(20 * 60);
-    verify(fl(simulation.port_network().port(kHomePort)->hp) >= fl(kPortMaxHealth) - 0.5f, "repair finishes at full hit points");
+    verify(fl(simulation.port_network().port(kHomePort)->hp) >= fl(balance_rules().ports.max_health) - 0.5f, "repair finishes at full hit points");
     const Amount after = simulation.production_manager().storages().at(theater.player_post).tactical.materials.current;
     verify(before - after > Amount::from_int(250) && before - after < Amount::from_int(350), "repair costs about 300 Materials");
 }
@@ -635,10 +635,10 @@ TEST(the_ai_sends_its_engineer_to_rebuild_a_battered_port) {
     verify(!simulation.port_network().port(kNeutralPort)->destroyed, "the ruin is back in service");
     // This test world has no income; top the AI up as an income would, and the work finishes.
     simulation.production_manager().update_storage(simulation.production_manager().faction_storage(FactionId::MASS_WARFARE), Amount::from_int(600), Amount::zero());
-    for (int tick = 0; tick < 20 * 60 * 2 && fl(simulation.port_network().port(kNeutralPort)->hp) < fl(kPortMaxHealth) - 0.5f; ++tick) simulation.step();
+    for (int tick = 0; tick < 20 * 60 * 2 && fl(simulation.port_network().port(kNeutralPort)->hp) < fl(balance_rules().ports.max_health) - 0.5f; ++tick) simulation.step();
     const Port* port = simulation.port_network().port(kNeutralPort);
     verify(!port->destroyed, "the port is back in service");
-    verify(fl(port->hp) >= fl(kPortMaxHealth) - 0.5f, "and fully rebuilt");
+    verify(fl(port->hp) >= fl(balance_rules().ports.max_health) - 0.5f, "and fully rebuilt");
 }
 
 TEST(the_ai_does_not_repair_a_port_it_does_not_hold) {

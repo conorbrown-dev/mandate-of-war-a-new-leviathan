@@ -258,7 +258,7 @@ TEST(fob_construction_progress_completes_deterministically) {
     }
 
     // Assembly takes one tick more than the nominal ten seconds, as the old float sum of 0.005 a
-    // tick did (kFobBuildTicks). (This test used to pass two 5-second steps, which hid that.)
+    // tick did (forward_base_ready_ticks()). (This test used to pass two 5-second steps, which hid that.)
     for_ms(5000, [&] { manager.update(); });
     const auto nearly = manager.get_installation_at(metres(20), metres(30));
     if (nearly.active || !nearly.constructing ||

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "data/balance_rules.hpp"
 #include "simulation/number_types.hpp"
 #include <cstdint>
 #include <map>
@@ -17,20 +18,13 @@ namespace rts {
 // and supplies in by cargo ship, so holding ports is how a side controls the
 // sea lanes. Capture works like the power stations and depots: a ground unit
 // that stays at the port, with no enemy ground unit there, takes it.
-inline constexpr Fixed kPortCaptureRadius = Fixed::from_int(140);
-inline constexpr uint32_t kPortHoldTicks = 8 * mow::sim::kTicksPerSecond;
-// A cargo ship has reached its port when it is this close to the berth.
-inline constexpr Fixed kPortBerthRadius = Fixed::from_int(80);
+// The figures are data/balance.json's (ports).
 // A port held by a side is a target: it has hit points, can be shot to rubble
 // and then serves nobody until it is repaired. Neutral ports have no owner to
-// attack and cannot be damaged.
-inline constexpr Amount kPortMaxHealth = Amount::from_int(3000);
-// A damaged port works again once repair has brought it back to this: a fifth of full.
-inline constexpr Amount kPortServiceHealth = Amount::from_int(600);
-// Repair: hit points per second for each of the owner's engineers at the quay,
-// and the Materials each hit point costs.
-inline constexpr Amount kPortRepairRate = Amount::from_int(60);   // a second
-inline constexpr Amount kPortRepairCostPerHealth = Amount::from_raw(100000);   // 0.1
+// attack and cannot be damaged. A damaged port works again once repair has
+// brought it back to its service health. Repair is so many hit points a second
+// for each of the owner's engineers at the quay, at a price in Materials for each.
+inline Amount port_max_health() { return balance_rules().ports.max_health; }
 
 struct Port {
     uint32_t id = 0;
@@ -48,8 +42,8 @@ struct Port {
     // The side currently taking it and how long it has held on.
     int claimant = -1;
     uint32_t hold_ticks = 0;
-    Amount hp = kPortMaxHealth;
-    // Rubble: out of service until repaired past kPortServiceFraction.
+    Amount hp = port_max_health();
+    // Rubble: out of service until repaired back to the service health.
     bool destroyed = false;
     // The facility entity that weapons shoot at while the port is held.
     EntityId entity = INVALID_ENTITY;

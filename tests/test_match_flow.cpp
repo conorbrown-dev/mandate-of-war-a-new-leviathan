@@ -1183,8 +1183,8 @@ TEST(the_ai_keeps_the_price_of_a_fuel_shipment_when_short_of_fuel) {
         front.run(20 * 60);
         const auto& production = simulation.production_manager();
         const Amount materials = production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current;
-        if (fuel < fl(AIManager::kLowFuel)) verify(materials >= kFuelShipmentMaterialCost, "short of fuel, the AI keeps a shipment's price");
-        else verify(materials < kFuelShipmentMaterialCost, "with fuel to spare it spends that money on forces");
+        if (fuel < fl(AIManager::kLowFuel)) verify(materials >= balance_rules().fuel.shipment_material_cost, "short of fuel, the AI keeps a shipment's price");
+        else verify(materials < balance_rules().fuel.shipment_material_cost, "with fuel to spare it spends that money on forces");
     }
 }
 
