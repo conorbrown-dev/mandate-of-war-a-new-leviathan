@@ -2391,9 +2391,10 @@ void Simulation::prediction_phase() {
 
         const Fixed previous_x = pos->x;
         const Fixed previous_y = pos->y;
-        // KEPT AT SINGLE PRECISION: a moving thing's place stays on the grid a float had (2 mm at
-        // 28 km). Without it a slow ship far from the middle sails measurably faster, and sea
-        // deliveries and fuel by sea end on other ticks.
+        // KEPT AT SINGLE PRECISION: where each tick's step ends is on the grid a float had (2 mm
+        // at 28 km, 4 mm past 32 km; a parked unit is put back on it too). A slow ship far from
+        // the middle therefore sails a little off its rated speed, about 0.1%, and without this
+        // rounding sea deliveries and fuel by sea end on other ticks.
         pos->x = legacy::held(pos->x + motion::per_tick(vel->x));
         pos->y = legacy::held(pos->y + motion::per_tick(vel->y));
         if (ground_fuel_burn_ && !aircraft && !vessel) {
@@ -2871,7 +2872,7 @@ void Simulation::separate_ground_units() {
             return pathfinding_.is_walkable(pathfinding_.to_grid_x(x), pathfinding_.to_grid_y(y));
         };
         const Fixed x = body.pos->x, y = body.pos->y;
-        const Fixed pushed_x = legacy::held(x + px), pushed_y = legacy::held(y + py);
+        const Fixed pushed_x = x + px, pushed_y = y + py;
         Fixed nx = pushed_x, ny = pushed_y;
         if (open(x, y) && !open(nx, ny)) {
             if (open(pushed_x, y)) ny = y;
@@ -4760,9 +4761,9 @@ void Simulation::evict_ground_units(Fixed x, Fixed y, Fixed half_x, Fixed half_y
                 const Fixed push = cell * Fixed::from_int(ring);
                 // The axis along the side is left exactly as it was.
                 const Fixed out_x = way.side_x == 0 ? position->x
-                    : legacy::held(way.side_x > 0 ? way.exit_x + push : way.exit_x - push);
+                    : way.side_x > 0 ? way.exit_x + push : way.exit_x - push;
                 const Fixed out_y = way.side_y == 0 ? position->y
-                    : legacy::held(way.side_y > 0 ? way.exit_y + push : way.exit_y - push);
+                    : way.side_y > 0 ? way.exit_y + push : way.exit_y - push;
                 if (!pathfinding_.is_walkable(pathfinding_.to_grid_x(out_x),
                                               pathfinding_.to_grid_y(out_y))) continue;
                 position->x = out_x;
