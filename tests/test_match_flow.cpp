@@ -1287,7 +1287,7 @@ TEST(combat_presentation_history_is_bounded) {
     Simulation sim;
     sim.start();
     auto victim = test_access(sim).create_unit_with_type(fx(0), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::MASS_WARFARE);
-    auto& projectiles = test_access(sim).combat_manager().projectile_manager();
+    auto projectiles = test_access(sim).combat_manager().projectile_manager();
     for (size_t i = 0; i < Simulation::MAX_COMBAT_EVENTS + 20; ++i) {
         fire_shell(projectiles, -4, 0, 100, 0, 100, fx_amount(0.001f), 0, 3, FactionId::ELITE_PRECISION);
         const auto report = test_access(sim).combat_event_world();

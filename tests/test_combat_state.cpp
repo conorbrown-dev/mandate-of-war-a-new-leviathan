@@ -1,3 +1,5 @@
+#include <type_traits>
+#include <utility>
 #include <stdexcept>
 #include <vector>
 
@@ -158,3 +160,13 @@ TEST(a_shell_in_flight_changes_the_full_simulation_hash) {
     test_access(firing).component_manager().remove_component<AttackOrder>(1);
     check(with_order != firing.full_state_hash(), "so is an attack order");
 }
+
+// A rig made for one expression (test_access(sim).combat_manager()) dies with it. What it hands
+// out must not be a reference into it: three tests once held one, which MSVC happened to survive
+// and GCC crashed on.
+static_assert(!std::is_reference_v<decltype(std::declval<rts::CombatRig&&>().projectile_manager())>,
+              "a temporary combat rig hands out a reference into itself");
+static_assert(!std::is_reference_v<decltype(rts::test_access(std::declval<rts::Simulation&>())
+                                                .combat_manager()
+                                                .projectile_manager())>,
+              "the seam's combat rig hands out a reference into itself");

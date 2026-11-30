@@ -381,7 +381,7 @@ TEST(a_ground_shot_passes_under_an_aircraft_in_flight) {
     // A ground target further along the line, which the shell must still reach.
     const EntityId behind = static_cast<EntityId>(test_access(theater.simulation).create_unit_with_type(fx(x - 250.0f), fx(y), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     test_access(theater.simulation).stop_unit(behind);
-    auto& shots = test_access(theater.simulation).combat_manager().projectile_manager();
+    auto shots = test_access(theater.simulation).combat_manager().projectile_manager();
     // A shell fired straight through the aircraft's position, ahead of it.
     fire_shell(shots, x + 400.0f, y, -1.0f, 0.0f, 300.0f, fx_amount(500.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, true, false);
     fire_shell(shots, x + 400.0f, y + 0.5f, -1.0f, 0.0f, 300.0f, fx_amount(1.0f), 5.0f, 3.0f, FactionId::MASS_WARFARE, false, true);

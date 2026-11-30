@@ -19,7 +19,8 @@ inline std::uint32_t flight_ticks(float seconds) {
     return ticks;
 }
 
-inline void fire_shell(rts::ShellRig& shells, float x, float y, float velocity_x, float velocity_y, float speed,
+template <class Shells>   // a ShellRig, which may be a view made in the call
+inline void fire_shell(Shells&& shells, float x, float y, float velocity_x, float velocity_y, float speed,
                        rts::Amount damage, float blast_radius, float seconds, rts::FactionId side, bool hits_ground = true,
                        bool hits_air = false, float ceiling = 15000.0f) {
     shells.spawn(fx(x), fx(y), fx(velocity_x), fx(velocity_y), fx(speed), damage,

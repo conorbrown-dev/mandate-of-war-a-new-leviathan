@@ -78,7 +78,10 @@ public:
     void unregister_entity(EntityId entity, ComponentManager& components) {
         combat::release_fire_orders(components, entity);
     }
-    ShellRig& projectile_manager() { return shells_; }
+    ShellRig& projectile_manager() & { return shells_; }
+    // Of a rig made for one expression: a view of its own, so that no reference outlives the rig
+    // (binding `auto&` to it does not compile). Only a match's rig is made that way.
+    ShellRig projectile_manager() && { return ShellRig(shells_.state()); }
 
 private:
     ShellRig shells_;

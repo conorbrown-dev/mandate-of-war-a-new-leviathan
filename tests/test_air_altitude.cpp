@@ -131,7 +131,7 @@ TEST(stray_ground_fire_passes_under_strategic_recon) {
     Simulation s; s.start();
     const EntityId recon = spawn(s, STRATEGIC_RECON, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     auto& cm = test_access(s).component_manager();
-    auto& projectiles = test_access(s).combat_manager().projectile_manager();
+    auto projectiles = test_access(s).combat_manager().projectile_manager();
     fire_shell(projectiles, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, fx_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
     projectiles.update(test_access(s).spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current == cm.get_component<Health>(recon)->max,
