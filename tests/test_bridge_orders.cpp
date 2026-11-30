@@ -9,8 +9,10 @@
 #include <string>
 #include <vector>
 
+#include "bridge/debug_access.hpp"
 #include "bridge/orders.hpp"
 #include "test_framework.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -28,15 +30,15 @@ const double kNoNumbers[] = {std::numeric_limits<double>::quiet_NaN(), std::nume
 // ones, and with any one of them (or all of them) no number it queues nothing.
 void refuses_what_is_no_number(Simulation& simulation, const std::string& order, const std::vector<double>& good,
                                const std::function<bool(const std::vector<double>&)>& give) {
-    simulation.command_manager().clear_local_commands();
-    check(give(good) && simulation.command_manager().local_command_count() > 0, order + " is taken at the middle of the map");
-    simulation.command_manager().clear_local_commands();
+    test_access(simulation).command_manager().clear_local_commands();
+    check(give(good) && test_access(simulation).command_manager().local_command_count() > 0, order + " is taken at the middle of the map");
+    test_access(simulation).command_manager().clear_local_commands();
     for (const double bad : kNoNumbers) {
         for (std::size_t which = 0; which <= good.size(); ++which) {
             std::vector<double> figures = good;
             if (which < good.size()) figures[which] = bad;
             else figures.assign(good.size(), bad);
-            check(!give(figures) && simulation.command_manager().local_command_count() == 0,
+            check(!give(figures) && test_access(simulation).command_manager().local_command_count() == 0,
                   order + " with figure " + std::to_string(which) + " = " + std::to_string(bad));
         }
     }
@@ -48,18 +50,18 @@ constexpr FactionId kBuilder = FactionId::INDUSTRIAL_EXPERIMENTAL;
 
 TEST(an_order_to_a_place_that_is_no_number_queues_nothing) {
     Simulation simulation;
-    simulation.configure_world_size(Fixed::from_int(40000), Fixed::from_int(40000));
+    test_access(simulation).configure_world_size(Fixed::from_int(40000), Fixed::from_int(40000));
     simulation.start();
-    simulation.enable_ai(false);
-    const EntityId post = simulation.create_faction_base(kBuilder, Fixed::from_int(-2000), Fixed::zero());
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(
+    test_access(simulation).enable_ai(false);
+    const EntityId post = test_access(simulation).create_faction_base(kBuilder, Fixed::from_int(-2000), Fixed::zero());
+    const auto engineer = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
         Fixed::from_int(-1900), Fixed::zero(), UnitType::INDUSTRIAL_ENGINEERING, kBuilder));
     const auto tank = static_cast<EntityId>(
-        simulation.create_unit_with_type(Fixed::zero(), Fixed::zero(), UnitType::INDUSTRIAL_MBT, kBuilder));
+        test_access(simulation).create_unit_with_type(Fixed::zero(), Fixed::zero(), UnitType::INDUSTRIAL_MBT, kBuilder));
     check(post != INVALID_ENTITY && engineer != INVALID_ENTITY && tank != INVALID_ENTITY, "a post and two units");
-    simulation.set_reinforcement_resources(kBuilder, Amount::from_int(100000), Amount::from_int(100000));
-    assign_capability(simulation.component_manager(), tank, SeizureCapability::CONSTRUCT_FOB);
-    simulation.production_manager().add_resource_node(
+    test_access(simulation).set_reinforcement_resources(kBuilder, Amount::from_int(100000), Amount::from_int(100000));
+    assign_capability(test_access(simulation).component_manager(), tank, SeizureCapability::CONSTRUCT_FOB);
+    test_access(simulation).production_manager().add_resource_node(
         900, ResourceNode{Fixed::zero(), Fixed::zero(), Amount::from_int(10), Amount::from_int(10), ResourceNode::Type::METAL, false});
     const std::vector<EntityId> units{tank};
 
@@ -92,7 +94,7 @@ TEST(an_order_to_a_place_that_is_no_number_queues_nothing) {
         return bridge::destroy_site(simulation, tank, kBuilder, a[0], a[1]);
     });
     simulation.step();
-    check(simulation.production_manager().resource_nodes().count(900) == 1, "the site stands");
+    check(test_access(simulation).production_manager().resource_nodes().count(900) == 1, "the site stands");
 }
 
 TEST(a_reinforcement_zone_or_a_paradrop_at_no_place_is_refused_with_a_reason) {
@@ -100,13 +102,13 @@ TEST(a_reinforcement_zone_or_a_paradrop_at_no_place_is_refused_with_a_reason) {
     constexpr UnitType scout_car = static_cast<UnitType>(13);   // the Pathfinder Scout Car, dropped by parachute
     {
         Simulation simulation;
-        simulation.configure_world_size(Fixed::from_int(40000), Fixed::from_int(40000));
+        test_access(simulation).configure_world_size(Fixed::from_int(40000), Fixed::from_int(40000));
         simulation.start();
-        simulation.enable_ai(false);
-        check(simulation.create_faction_base(side, Fixed::from_int(-100), Fixed::zero()) != INVALID_ENTITY, "a post");
-        simulation.territorial_control_manager().add_installation(Fixed::zero(), Fixed::zero(), InstallationType::AIRFIELD, side);
-        simulation.territorial_control_manager().add_installation(Fixed::from_int(-4000), Fixed::zero(), InstallationType::AIRFIELD, side);
-        check(simulation.configure_reinforcement_delivery(Fixed::zero(), Fixed::zero(), Fixed::from_int(20), side), "delivery");
+        test_access(simulation).enable_ai(false);
+        check(test_access(simulation).create_faction_base(side, Fixed::from_int(-100), Fixed::zero()) != INVALID_ENTITY, "a post");
+        test_access(simulation).territorial_control_manager().add_installation(Fixed::zero(), Fixed::zero(), InstallationType::AIRFIELD, side);
+        test_access(simulation).territorial_control_manager().add_installation(Fixed::from_int(-4000), Fixed::zero(), InstallationType::AIRFIELD, side);
+        check(test_access(simulation).configure_reinforcement_delivery(Fixed::zero(), Fixed::zero(), Fixed::from_int(20), side), "delivery");
         check(bridge::reinforcement_zone_refusal(simulation, side, 0.0, 0.0).empty(), "the middle of the map would be taken");
         for (const double bad : kNoNumbers) {
             check(bridge::reinforcement_zone_refusal(simulation, side, bad, 0.0) == "SELECT A FRIENDLY AIRFIELD" &&
@@ -118,16 +120,16 @@ TEST(a_reinforcement_zone_or_a_paradrop_at_no_place_is_refused_with_a_reason) {
         });
     }
     Simulation simulation;
-    simulation.configure_world_size(Fixed::from_int(40000), Fixed::from_int(40000));
+    test_access(simulation).configure_world_size(Fixed::from_int(40000), Fixed::from_int(40000));
     simulation.start();
-    simulation.enable_ai(false);
-    const EntityId post = simulation.create_faction_base(side, Fixed::from_int(-3000), Fixed::zero());
-    const EntityId enemy = simulation.create_faction_base(FactionId::MASS_WARFARE, Fixed::from_int(9000), Fixed::zero());
-    simulation.set_forces_by_transport(true);
-    simulation.set_reinforcement_resources(side, Amount::from_int(5000), Amount::from_int(3000));
-    const int spotter = simulation.create_unit_with_type(Fixed::from_int(-100), Fixed::zero(), scout_car, side);
+    test_access(simulation).enable_ai(false);
+    const EntityId post = test_access(simulation).create_faction_base(side, Fixed::from_int(-3000), Fixed::zero());
+    const EntityId enemy = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, Fixed::from_int(9000), Fixed::zero());
+    test_access(simulation).set_forces_by_transport(true);
+    test_access(simulation).set_reinforcement_resources(side, Amount::from_int(5000), Amount::from_int(3000));
+    const int spotter = test_access(simulation).create_unit_with_type(Fixed::from_int(-100), Fixed::zero(), scout_car, side);
     check(post != INVALID_ENTITY && enemy != INVALID_ENTITY && spotter > 0, "two posts and a spotter");
-    simulation.begin_match(post, enemy);
+    test_access(simulation).begin_match(post, enemy);
     for (int tick = 0; tick < 10; ++tick) simulation.step();
     check(bridge::paradrop_refusal(simulation, side, scout_car, 0.0, 0.0, 1).empty(),
           "a drop on the middle of the map would fly: " + bridge::paradrop_refusal(simulation, side, scout_car, 0.0, 0.0, 1));
@@ -145,28 +147,28 @@ TEST(a_reinforcement_zone_or_a_paradrop_at_no_place_is_refused_with_a_reason) {
 TEST(a_spawn_or_a_direct_move_at_no_place_does_nothing) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     const auto tank = static_cast<EntityId>(
-        simulation.create_unit_with_type(Fixed::from_int(20), Fixed::zero(), UnitType::INDUSTRIAL_MBT, kBuilder));
+        test_access(simulation).create_unit_with_type(Fixed::from_int(20), Fixed::zero(), UnitType::INDUSTRIAL_MBT, kBuilder));
     check(tank != INVALID_ENTITY, "a tank");
     const std::size_t before = simulation.entity_count();
     for (const double bad : kNoNumbers) {
-        check(bridge::create_unit(simulation, bad, 0.0) == Entity{}.id && bridge::create_unit(simulation, 0.0, bad) == Entity{}.id,
+        check(bridge::create_unit(rts::bridge::debug_world(simulation), bad, 0.0) == Entity{}.id && bridge::create_unit(rts::bridge::debug_world(simulation), 0.0, bad) == Entity{}.id,
               "no unit");
-        check(bridge::create_faction_base(simulation, kBuilder, bad, 0.0) == INVALID_ENTITY &&
-                  bridge::create_faction_base(simulation, kBuilder, 0.0, bad) == INVALID_ENTITY,
+        check(bridge::create_faction_base(rts::bridge::debug_world(simulation), kBuilder, bad, 0.0) == INVALID_ENTITY &&
+                  bridge::create_faction_base(rts::bridge::debug_world(simulation), kBuilder, 0.0, bad) == INVALID_ENTITY,
               "no base");
-        check(bridge::create_unit_with_type(simulation, bad, 0.0, UnitType::INDUSTRIAL_MBT, kBuilder) == -1 &&
-                  bridge::create_unit_with_type(simulation, 0.0, bad, UnitType::INDUSTRIAL_MBT, kBuilder) == -1,
+        check(bridge::create_unit_with_type(rts::bridge::debug_world(simulation), bad, 0.0, UnitType::INDUSTRIAL_MBT, kBuilder) == -1 &&
+                  bridge::create_unit_with_type(rts::bridge::debug_world(simulation), 0.0, bad, UnitType::INDUSTRIAL_MBT, kBuilder) == -1,
               "no unit of a type");
-        bridge::move_formation(simulation, {tank}, bad, 0.0, 3.0);
-        bridge::move_formation(simulation, {tank}, 0.0, bad, 3.0);
-        bridge::move_formation(simulation, {tank}, 0.0, 0.0, bad);
+        bridge::move_formation(rts::bridge::debug_world(simulation), {tank}, bad, 0.0, 3.0);
+        bridge::move_formation(rts::bridge::debug_world(simulation), {tank}, 0.0, bad, 3.0);
+        bridge::move_formation(rts::bridge::debug_world(simulation), {tank}, 0.0, 0.0, bad);
         check(!simulation.has_move_target(tank), "no move");
     }
     check(simulation.entity_count() == before, "nothing was made");
-    check(bridge::create_unit_with_type(simulation, 0.0, 0.0, UnitType::INDUSTRIAL_MBT, kBuilder) > 0,
+    check(bridge::create_unit_with_type(rts::bridge::debug_world(simulation), 0.0, 0.0, UnitType::INDUSTRIAL_MBT, kBuilder) > 0,
           "the middle of the map takes a unit");
-    bridge::move_formation(simulation, {tank}, 0.0, 0.0, 3.0);
+    bridge::move_formation(rts::bridge::debug_world(simulation), {tank}, 0.0, 0.0, 3.0);
     check(simulation.has_move_target(tank), "and a move");
 }

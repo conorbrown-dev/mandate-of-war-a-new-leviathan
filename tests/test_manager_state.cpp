@@ -20,6 +20,7 @@
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -191,27 +192,27 @@ TEST(sub_manager_state_is_in_the_full_simulation_hash) {
     const auto hash_after = [](const std::function<void(Simulation&)>& change) {
         Simulation simulation;
         simulation.start();
-        simulation.enable_ai(false);
+        test_access(simulation).enable_ai(false);
         change(simulation);
         return simulation.full_state_hash();
     };
     const auto reference = hash_after([](Simulation&) {});
     check(hash_after([](Simulation&) {}) == reference, "an untouched match repeats");
-    check(hash_after([](Simulation& s) { s.power_grid().add_node(node(1, PowerNodeKind::STATION, 0.0f, 0.0f, -1)); }) != reference, "power grid");
-    check(hash_after([](Simulation& s) { Port p; p.id = 1; s.port_network().add(p); }) != reference, "ports");
-    check(hash_after([](Simulation& s) { s.pathfinding().set_cell(5, 5, false); }) != reference, "ground pathfinding grid");
-    check(hash_after([](Simulation& s) { s.naval_pathfinding().set_cell(5, 5, false); }) != reference, "naval pathfinding grid");
-    check(hash_after([](Simulation& s) { s.territorial_control().assign_zone(fx(0.0f), fx(0.0f), fx(40.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
-    check(hash_after([](Simulation& s) { s.logistics_manager().update_intelligence(8, fx(1.0f), fx(1.0f), 1); s.logistics_manager().archive_intelligence(8); }) != reference, "logistics");
-    check(hash_after([](Simulation& s) { s.requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, fx(1.0f), fx(1.0f), INVALID_ENTITY); }) != reference, "requisition");
-    check(hash_after([](Simulation& s) { s.spatial_grid().insert(777, fx(1.0f), fx(1.0f)); }) != reference, "spatial index");
+    check(hash_after([](Simulation& s) { test_access(s).power_grid().add_node(node(1, PowerNodeKind::STATION, 0.0f, 0.0f, -1)); }) != reference, "power grid");
+    check(hash_after([](Simulation& s) { Port p; p.id = 1; test_access(s).port_network().add(p); }) != reference, "ports");
+    check(hash_after([](Simulation& s) { test_access(s).pathfinding().set_cell(5, 5, false); }) != reference, "ground pathfinding grid");
+    check(hash_after([](Simulation& s) { test_access(s).naval_pathfinding().set_cell(5, 5, false); }) != reference, "naval pathfinding grid");
+    check(hash_after([](Simulation& s) { test_access(s).territorial_control().assign_zone(fx(0.0f), fx(0.0f), fx(40.0f), ZoneType::SEIZUREZONE, FactionId::ELITE_PRECISION); }) != reference, "territory");
+    check(hash_after([](Simulation& s) { test_access(s).logistics_manager().update_intelligence(8, fx(1.0f), fx(1.0f), 1); test_access(s).logistics_manager().archive_intelligence(8); }) != reference, "logistics");
+    check(hash_after([](Simulation& s) { test_access(s).requisition_manager().add_requisition_order(FactionId::MASS_WARFARE, UnitType::MASS_SWARM_TANK, fx(1.0f), fx(1.0f), INVALID_ENTITY); }) != reference, "requisition");
+    check(hash_after([](Simulation& s) { test_access(s).spatial_grid().insert(777, fx(1.0f), fx(1.0f)); }) != reference, "spatial index");
 }
 
 TEST(an_ai_match_has_identical_full_hashes_on_every_checkpoint) {
     const auto play = [](std::vector<uint64_t>& hashes) {
         Simulation simulation;
         simulation.start();
-        simulation.enable_ai(true);
+        test_access(simulation).enable_ai(true);
         for (int tick = 1; tick <= 400; ++tick) {
             simulation.step();
             if (tick % 25 == 0) hashes.push_back(simulation.full_state_hash());

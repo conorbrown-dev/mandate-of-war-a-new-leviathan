@@ -14,6 +14,7 @@
 #include "bridge/orders.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -43,10 +44,10 @@ TEST(a_stretch_driven_wears_by_the_exact_product_rounded_once_to_a_millionth) {
 TEST(wear_keeps_adding_up_however_much_has_built_up) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     const auto id = static_cast<EntityId>(
-        simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    auto* wear = simulation.component_manager().get_component<OffRoadWear>(id);
+        test_access(simulation).create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    auto* wear = test_access(simulation).component_manager().get_component<OffRoadWear>(id);
     verify(wear != nullptr, "a tank wears");
     // A floating-point total this large steps by 1/32: a tick's few thousandths would be lost.
     wear->accumulated = Amount::from_int(300000);
@@ -63,7 +64,7 @@ TEST(wear_keeps_adding_up_however_much_has_built_up) {
                                           off_road_unit_factor(UnitType::ELITE_MAIN_BATTLE_TANK));
         expected += step;
         ticks_driven += step > Amount::zero() ? 1 : 0;
-        verify(simulation.component_manager().get_component<OffRoadWear>(id)->accumulated == expected,
+        verify(test_access(simulation).component_manager().get_component<OffRoadWear>(id)->accumulated == expected,
                "every tick's wear is in the total, at tick " + std::to_string(tick));
     }
     verify(ticks_driven > 20, "it did drive");
@@ -72,12 +73,12 @@ TEST(wear_keeps_adding_up_however_much_has_built_up) {
 TEST(a_road_order_at_no_place_builds_nothing_rather_than_a_road_to_the_middle_of_the_map) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    simulation.enable_ai(false);
+    test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
+    test_access(simulation).enable_ai(false);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
-    verify(simulation.create_faction_base(side, fx(-17500.0f), fx(-1500.0f)) != INVALID_ENTITY, "a post");
+    verify(test_access(simulation).create_faction_base(side, fx(-17500.0f), fx(-1500.0f)) != INVALID_ENTITY, "a post");
     const auto engineer = static_cast<EntityId>(
-        simulation.create_unit_with_type(fx(-17500.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
+        test_access(simulation).create_unit_with_type(fx(-17500.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
     const float good[4] = {0.0f, 0.0f, 500.0f, 0.0f};
     verify(simulation.road_order_refusal(engineer, side, fx(good[0]), fx(good[1]), fx(good[2]), fx(good[3])).empty(),
            "a road from the middle of the map would be taken");
@@ -108,8 +109,8 @@ TEST(a_road_may_climb_as_steeply_as_one_in_one_and_no_more) {
     for (const auto& [rise, allowed] : {std::pair<float, bool>{1.0f, true}, std::pair<float, bool>{1.015625f, false}}) {
         Simulation simulation;
         simulation.start();
-        simulation.configure_world_size(fx(319.0f), fx(319.0f));
-        simulation.terrain().load_from_file(ramp("road_ramp_terrain.json", rise));
+        test_access(simulation).configure_world_size(fx(319.0f), fx(319.0f));
+        test_access(simulation).terrain().load_from_file(ramp("road_ramp_terrain.json", rise));
         verify(simulation.validate_road_placement(Fixed::from_int(-50), Fixed::zero(), Fixed::from_int(50), Fixed::zero()) == allowed,
                allowed ? "one in one is allowed" : "steeper is not");
     }

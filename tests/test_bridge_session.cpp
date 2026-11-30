@@ -13,6 +13,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 using namespace rts::bridge;
@@ -28,12 +29,12 @@ struct Battle {
 
 Battle build_battle(Simulation& simulation) {
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     Battle battle;
     for (int i = 0; i < 6; ++i) {
-        const auto a = static_cast<int32_t>(simulation.create_unit_with_type(
+        const auto a = static_cast<int32_t>(test_access(simulation).create_unit_with_type(
             fx(-40.0f + 4.0f * i), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-        const auto b = static_cast<int32_t>(simulation.create_unit_with_type(
+        const auto b = static_cast<int32_t>(test_access(simulation).create_unit_with_type(
             fx(40.0f - 4.0f * i), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
         battle.elite.push_back(a);
         battle.mass.push_back(b);
@@ -172,18 +173,18 @@ TEST(snapshot_changes_accumulate_until_taken) {
     check(buffer.take_added().empty() && buffer.take_removed().empty(), "taking clears the list");
 
     // Two ticks with a unit made in the first and another destroyed in the second, one take.
-    const auto fresh = static_cast<int32_t>(simulation.create_unit_with_type(
+    const auto fresh = static_cast<int32_t>(test_access(simulation).create_unit_with_type(
         fx(0.0f), fx(20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     simulation.step();
     buffer.capture();
-    simulation.destroy_unit(static_cast<EntityId>(battle.mass.front()));
+    test_access(simulation).destroy_unit(static_cast<EntityId>(battle.mass.front()));
     simulation.step();
     buffer.capture();
     check(buffer.take_added() == std::vector<int32_t>{fresh}, "a skipped frame loses no arrival");
     check(buffer.take_removed() == std::vector<int32_t>{battle.mass.front()}, "or departure");
 
     // Made between ticks, with no tick run: refresh() notices the new entity on its own, once.
-    const auto between = static_cast<int32_t>(simulation.create_unit_with_type(
+    const auto between = static_cast<int32_t>(test_access(simulation).create_unit_with_type(
         fx(10.0f), fx(10.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     buffer.refresh();
     check(buffer.take_added() == std::vector<int32_t>{between}, "an entity made between ticks is reported without a tick");
@@ -191,11 +192,11 @@ TEST(snapshot_changes_accumulate_until_taken) {
     check(buffer.take_added().empty(), "and only once");
 
     // Born and gone before anyone asked: it is not reported as new, but its going is reported.
-    const auto brief = static_cast<int32_t>(simulation.create_unit_with_type(
+    const auto brief = static_cast<int32_t>(test_access(simulation).create_unit_with_type(
         fx(0.0f), fx(-20.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     simulation.step();
     buffer.capture();
-    simulation.destroy_unit(static_cast<EntityId>(brief));
+    test_access(simulation).destroy_unit(static_cast<EntityId>(brief));
     simulation.step();
     buffer.capture();
     const auto added = buffer.take_added();
@@ -210,7 +211,7 @@ TEST(poses_for_unknown_and_brand_new_ids_are_answered_honestly) {
     SnapshotHistory buffer(simulation);
     simulation.step();
     buffer.capture();
-    const auto made_after = static_cast<int32_t>(simulation.create_unit_with_type(
+    const auto made_after = static_cast<int32_t>(test_access(simulation).create_unit_with_type(
         fx(5.0f), fx(7.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     PresentedPoses poses;
     const std::vector<int32_t> ids = {battle.all.front(), made_after, 424242, 0, -5};

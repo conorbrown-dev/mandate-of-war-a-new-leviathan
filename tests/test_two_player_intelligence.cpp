@@ -13,6 +13,7 @@
 #include "simulation/world_setup.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -35,11 +36,11 @@ struct Meeting {
         check(content::load_scenario("data/scenarios/broken_strait/scenario.json", definition).empty(), "scenario loads");
         definition.layout.present = false;
         check(simulation.build_world(definition).empty(), "world builds");
-        simulation.enable_ai(false);
+        test_access(simulation).enable_ai(false);
         const EntityId engineer = simulation.world_summary().engineer[0];
         const Fixed x = simulation.get_unit_x(engineer), y = simulation.get_unit_y(engineer);
-        tank[0] = static_cast<EntityId>(simulation.create_unit_with_type(x + Fixed::from_int(30), y, UnitType::ELITE_MAIN_BATTLE_TANK, kFirst));
-        tank[1] = static_cast<EntityId>(simulation.create_unit_with_type(x + Fixed::from_int(90), y, UnitType::MASS_SWARM_TANK, kSecond));
+        tank[0] = static_cast<EntityId>(test_access(simulation).create_unit_with_type(x + Fixed::from_int(30), y, UnitType::ELITE_MAIN_BATTLE_TANK, kFirst));
+        tank[1] = static_cast<EntityId>(test_access(simulation).create_unit_with_type(x + Fixed::from_int(90), y, UnitType::MASS_SWARM_TANK, kSecond));
         check(WorldSetup(simulation).track_players_intelligence(observers), "tracking set before the first tick");
     }
     void run(int ticks) {
@@ -52,7 +53,7 @@ struct Meeting {
     // False for a record of the viewer's own unit. (A record may outlive its unit: a unit
     // destroyed out of sight is still remembered, and has no side to ask any more.)
     bool is_own(FactionId viewer, EntityId entity) {
-        const auto* faction = simulation.component_manager().get_component<Faction>(entity);
+        const auto* faction = test_access(simulation).component_manager().get_component<Faction>(entity);
         return faction && faction->faction_id == viewer;
     }
 };
@@ -104,7 +105,7 @@ TEST(two_peers_with_both_sides_observing_hash_alike_and_a_save_keeps_both_views)
     check(own_side_only.simulation.full_state_hash() != Meeting(0b011).simulation.full_state_hash(), "the setting is state");
 
     // Take one tank away so that a record is a memory, not a live contact.
-    host.simulation.destroy_unit(host.tank[0]);
+    test_access(host.simulation).destroy_unit(host.tank[0]);
     host.run(1);
     const std::vector<uint8_t> save = save_to_bytes(host.simulation);
     Simulation loaded;
@@ -119,8 +120,8 @@ TEST(two_peers_with_both_sides_observing_hash_alike_and_a_save_keeps_both_views)
 
 TEST(intelligence_for_three_sides_or_none_is_refused) {
     Meeting match(0b001);
-    check(!match.simulation.track_players_intelligence(0), "no side");
-    check(!match.simulation.track_players_intelligence(0b111), "three sides would need two records for one unit");
-    check(!match.simulation.track_players_intelligence(0b1000), "no such side");
+    check(!test_access(match.simulation).track_players_intelligence(0), "no side");
+    check(!test_access(match.simulation).track_players_intelligence(0b111), "three sides would need two records for one unit");
+    check(!test_access(match.simulation).track_players_intelligence(0b1000), "no such side");
     check(match.simulation.intelligence_observers() == 0b001, "and nothing changed");
 }

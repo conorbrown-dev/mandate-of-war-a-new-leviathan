@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -50,10 +51,10 @@ std::array<uint32_t, 3> level_ticks(const Level& level) {
 }
 
 void place_unit(Simulation& simulation, EntityId unit, float x, float y) {
-    auto* position = simulation.component_manager().get_component<Position>(unit);
+    auto* position = test_access(simulation).component_manager().get_component<Position>(unit);
     position->x = fx(x);
     position->y = fx(y);
-    simulation.spatial_grid().update(unit, fx(x), fx(y));
+    test_access(simulation).spatial_grid().update(unit, fx(x), fx(y));
 }
 
 const AIDoctrine& doctrine(const char* key) {
@@ -78,35 +79,35 @@ struct Front {
     EntityId enemy_post = INVALID_ENTITY;
 
     explicit Front(const char* style = "balanced", const char* level = "normal") {
-        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
-        simulation.ai_manager().set_doctrine(doctrine(style));
-        simulation.ai_manager().set_difficulty(difficulty(level));
-        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
-        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(kHomeY));
-        simulation.begin_match(player_post, enemy_post);
-        const EntityId engineer = simulation.create_unit_with_type(fx(40.0f), fx(kHomeY + 60.0f),
+        test_access(simulation).ai_manager().set_doctrine(doctrine(style));
+        test_access(simulation).ai_manager().set_difficulty(difficulty(level));
+        player_post = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+        enemy_post = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, fx(0.0f), fx(kHomeY));
+        test_access(simulation).begin_match(player_post, enemy_post);
+        const EntityId engineer = test_access(simulation).create_unit_with_type(fx(40.0f), fx(kHomeY + 60.0f),
             UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
-        simulation.stop_unit(engineer);
+        test_access(simulation).stop_unit(engineer);
     }
     ~Front() { simulation.stop(); }
 
-    AIManager& ai() { return simulation.ai_manager(); }
+    AIManager& ai() { return test_access(simulation).ai_manager(); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     EntityId spawn_tank(float offset) {
-        const EntityId id = simulation.create_unit_with_type(fx(offset), fx(kHomeY - 60.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-        simulation.stop_unit(id);
+        const EntityId id = test_access(simulation).create_unit_with_type(fx(offset), fx(kHomeY - 60.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+        test_access(simulation).stop_unit(id);
         return id;
     }
     void fund(float materials) {
-        auto& production = simulation.production_manager();
+        auto& production = test_access(simulation).production_manager();
         production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = fx_amount(materials);
     }
     std::map<int, int> fighters_by_type() {
         std::map<int, int> counts;
         for (const EntityId unit : simulation.get_entity_list()) {
-            const auto* faction = simulation.component_manager().get_component<Faction>(unit);
-            const auto* data = simulation.component_manager().get_component<UnitData>(unit);
+            const auto* faction = test_access(simulation).component_manager().get_component<Faction>(unit);
+            const auto* data = test_access(simulation).component_manager().get_component<UnitData>(unit);
             if (faction && faction->faction_id == FactionId::MASS_WARFARE && data && (data->unit_type == 3 || data->unit_type == 4 || data->unit_type == 5)) {
                 ++counts[data->unit_type];
             }
@@ -143,10 +144,10 @@ TEST(an_ai_with_no_style_of_its_own_plays_the_datas_defaults) {
     verify(fresh.doctrine().key == style.key && fresh.difficulty().key == level.key, "the defaults are in force");
     Simulation simulation;
     simulation.start();
-    simulation.ai_manager().set_doctrine(doctrine("swarm"));
-    simulation.ai_manager().set_difficulty(difficulty("hard"));
+    test_access(simulation).ai_manager().set_doctrine(doctrine("swarm"));
+    test_access(simulation).ai_manager().set_difficulty(difficulty("hard"));
     simulation.reset();
-    const AiState& state = simulation.ai_manager().state();
+    const AiState& state = test_access(simulation).ai_manager().state();
     verify(state.doctrine.key == style.key && state.doctrine.name == style.name &&
            state.doctrine.scouts_wanted == style.scouts_wanted && state.doctrine.queue_depth == style.queue_depth &&
            state.doctrine.recon_flight_interval_ticks == style.recon_flight_interval_ticks, "a new match starts on the default style");
@@ -211,12 +212,12 @@ TEST(a_broken_ai_style_file_is_refused) {
 TEST(a_new_simulation_puts_the_ai_back_on_the_defaults) {
     Simulation simulation;
     simulation.start();
-    simulation.ai_manager().set_doctrine(doctrine("swarm"));
-    simulation.ai_manager().set_difficulty(difficulty("easy"));
+    test_access(simulation).ai_manager().set_doctrine(doctrine("swarm"));
+    test_access(simulation).ai_manager().set_difficulty(difficulty("easy"));
     simulation.stop();
     simulation.start();
-    verify(simulation.ai_manager().doctrine().key == "balanced", "the style does not leak into the next match");
-    verify(simulation.ai_manager().difficulty().key == "normal", "nor does the difficulty");
+    verify(test_access(simulation).ai_manager().doctrine().key == "balanced", "the style does not leak into the next match");
+    verify(test_access(simulation).ai_manager().difficulty().key == "normal", "nor does the difficulty");
     simulation.stop();
 }
 
@@ -274,8 +275,8 @@ TEST(a_turtle_keeps_a_home_guard_and_waits_until_it_has_found_the_enemy) {
     for (const EntityId tank : tanks) guards += front.ai().is_home_guard(tank) ? 1 : 0;
     verify(guards == doctrine("turtle").home_guard, "the home guard is filled first");
     // Far from home, one of its tanks glimpses a player tank, which then drives off.
-    const EntityId stray = front.simulation.create_unit_with_type(fx(5000.0f), fx(kHomeY + 100.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-    front.simulation.stop_unit(stray);
+    const EntityId stray = test_access(front.simulation).create_unit_with_type(fx(5000.0f), fx(kHomeY + 100.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+    test_access(front.simulation).stop_unit(stray);
     place_unit(front.simulation, tanks.back(), 5000.0f, kHomeY);
     front.run(10);
     verify(front.simulation.last_known(FactionId::MASS_WARFARE).contains(stray), "the turtle sights the enemy");
@@ -296,8 +297,8 @@ TEST(an_easy_ai_takes_time_to_react_to_a_new_contact) {
         front.spawn_tank(0.0f);
         front.run(20 * 4);
         // In sight of the command post, out of reach of any gun.
-        const EntityId raider = front.simulation.create_unit_with_type(fx(0.0f), fx(kHomeY - 350.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-        front.simulation.stop_unit(raider);
+        const EntityId raider = test_access(front.simulation).create_unit_with_type(fx(0.0f), fx(kHomeY - 350.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        test_access(front.simulation).stop_unit(raider);
         front.run(20 * 4);
         const auto early = front.ai().get_enemy_units();
         const bool reacted_early = std::find(early.begin(), early.end(), raider) != early.end();
@@ -335,18 +336,18 @@ TEST(a_slow_commander_orders_only_so_many_units_at_a_time) {
 
 TEST(the_ai_orders_a_paid_paradrop_only_onto_ground_it_currently_watches) {
     Front front;
-    front.simulation.set_forces_by_transport(true);
+    test_access(front.simulation).set_forces_by_transport(true);
     front.ai().configure_assault(fx(-2000.0f), fx(-1000.0f), fx(2000.0f), fx(4000.0f), 100, 4, 200);
     front.fund(20000.0f);
     front.run(20);
     verify(front.ai().paradrops_ordered() == 0, "no blind paradrop before contact");
 
-    const EntityId target = front.simulation.create_unit_with_type(fx(0.0f), fx(750.0f),
+    const EntityId target = test_access(front.simulation).create_unit_with_type(fx(0.0f), fx(750.0f),
         static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
-    const EntityId spotter = front.simulation.create_unit_with_type(fx(0.0f), fx(1050.0f),
+    const EntityId spotter = test_access(front.simulation).create_unit_with_type(fx(0.0f), fx(1050.0f),
         static_cast<UnitType>(15), FactionId::MASS_WARFARE);
-    front.simulation.stop_unit(target);
-    front.simulation.stop_unit(spotter);
+    test_access(front.simulation).stop_unit(target);
+    test_access(front.simulation).stop_unit(spotter);
     front.fund(0.0f);
     front.run(20);
     verify(front.ai().paradrops_ordered() == 0, "visible contact cannot waive the Materials cost");
@@ -382,16 +383,16 @@ namespace {
 // forward, then `materials` in the bank. Returns the AI's first drop in the air.
 std::optional<Simulation::InboundForce> first_ai_drop(const char* style, float materials_per_scout_price) {
     Front front(style);
-    front.simulation.set_forces_by_transport(true);
+    test_access(front.simulation).set_forces_by_transport(true);
     front.ai().configure_assault(fx(-2000.0f), fx(-1000.0f), fx(2000.0f), fx(4000.0f), 100, 4, 200);
     front.fund(0.0f);
     front.run(20);
-    const EntityId target = front.simulation.create_unit_with_type(fx(0.0f), fx(750.0f), static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
-    const EntityId spotter = front.simulation.create_unit_with_type(fx(0.0f), fx(1050.0f), static_cast<UnitType>(15), FactionId::MASS_WARFARE);
-    front.simulation.stop_unit(target);
-    front.simulation.stop_unit(spotter);
+    const EntityId target = test_access(front.simulation).create_unit_with_type(fx(0.0f), fx(750.0f), static_cast<UnitType>(13), FactionId::ELITE_PRECISION);
+    const EntityId spotter = test_access(front.simulation).create_unit_with_type(fx(0.0f), fx(1050.0f), static_cast<UnitType>(15), FactionId::MASS_WARFARE);
+    test_access(front.simulation).stop_unit(target);
+    test_access(front.simulation).stop_unit(spotter);
     front.run(20);
-    const float price = fl(front.simulation.production_manager().get_unit_metal_cost(FactionId::MASS_WARFARE, static_cast<UnitType>(15)));
+    const float price = fl(test_access(front.simulation).production_manager().get_unit_metal_cost(FactionId::MASS_WARFARE, static_cast<UnitType>(15)));
     front.fund(price * materials_per_scout_price);
     front.run(40);
     for (const auto& force : front.simulation.inbound_forces()) {
@@ -432,25 +433,25 @@ struct RecordedBattle {
     // With forces_by_transport, ground forces arrive only at an airfield and
     // each side has a Field Engineer, as on Broken Strait.
     explicit RecordedBattle(bool ai_on, bool forces_by_transport = false) {
-        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-        simulation.terrain().load_from_file("godot/project/scenarios/terrain.json");
-        simulation.terrain().set_world_bounds(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).terrain().load_from_file("godot/project/scenarios/terrain.json");
+        test_access(simulation).terrain().set_world_bounds(fx(40000.0f), fx(40000.0f));
         simulation.start();
-        simulation.enable_ai(ai_on);
-        simulation.ai_manager().set_doctrine(doctrine("swarm"));
-        player_post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-12500.0f), fx(0.0f));
-        enemy_post = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(-15000.0f), fx(-6500.0f));
-        simulation.begin_match(player_post, enemy_post);
-        simulation.ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 6, 4, 24);
+        test_access(simulation).enable_ai(ai_on);
+        test_access(simulation).ai_manager().set_doctrine(doctrine("swarm"));
+        player_post = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(-12500.0f), fx(0.0f));
+        enemy_post = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, fx(-15000.0f), fx(-6500.0f));
+        test_access(simulation).begin_match(player_post, enemy_post);
+        test_access(simulation).ai_manager().configure_assault(fx(-19500.0f), fx(-19000.0f), fx(-5500.0f), fx(19000.0f), 6, 4, 24);
         for (int unit = 0; unit < 6; ++unit) {
-            player_tanks.push_back(simulation.create_unit_with_type(fx(-12500.0f + unit * 30.0f), fx(-400.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-            simulation.create_unit_with_type(fx(-15000.0f + unit * 30.0f), fx(-6200.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+            player_tanks.push_back(test_access(simulation).create_unit_with_type(fx(-12500.0f + unit * 30.0f), fx(-400.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+            test_access(simulation).create_unit_with_type(fx(-15000.0f + unit * 30.0f), fx(-6200.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         }
         if (forces_by_transport) {
-            simulation.set_forces_by_transport(true);
-            simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(5000.0f), fx_amount(5000.0f));
-            const EntityId engineer = simulation.create_unit_with_type(fx(-14900.0f), fx(-6300.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
-            simulation.stop_unit(engineer);
+            test_access(simulation).set_forces_by_transport(true);
+            test_access(simulation).set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(5000.0f), fx_amount(5000.0f));
+            const EntityId engineer = test_access(simulation).create_unit_with_type(fx(-14900.0f), fx(-6300.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::MASS_WARFARE);
+            test_access(simulation).stop_unit(engineer);
         }
     }
     ~RecordedBattle() { simulation.stop(); }
@@ -482,7 +483,7 @@ struct RecordedBattle {
 TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
     RecordedBattle battle(true);
     battle.play(20 * 60, true);
-    const auto& record = battle.simulation.match_record();
+    const auto& record = test_access(battle.simulation).match_record();
     verify(record.recording(), "the record stays open while the match is played");
     verify(record.info().at("ai_doctrine") == "swarm", "the record names the AI style");
     verify(record.commands().size() > 10, "player and AI orders are recorded");
@@ -495,7 +496,7 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
     verify(record.hashes().size() == 60, "a state hash every second");
     verify(record.samples().size() == 6, "a sample every ten seconds");
     verify(record.samples().back().factions[0].fighters == 6, "the samples count the player's army");
-    battle.simulation.apply_damage(battle.enemy_post, fx_amount(1.0e6f));
+    test_access(battle.simulation).apply_damage(battle.enemy_post, fx_amount(1.0e6f));
     battle.play(1, false);
     verify(!record.recording() && record.result() == 0, "the record closes with the result");
     const std::string json = record.to_json();
@@ -521,13 +522,13 @@ TEST(a_match_record_holds_every_order_and_regular_state_hashes) {
 
 TEST(a_match_record_writes_the_sides_figures_and_the_hosts_actions) {
     RecordedBattle battle(false);
-    battle.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(4321.5f), fx_amount(100.0f));
+    test_access(battle.simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(4321.5f), fx_amount(100.0f));
     RecordedBattle::record_action(battle.simulation, "landing_zone_set",
                                   {1, -12500.25, 2000.0, 0.1, std::numeric_limits<float>::quiet_NaN()});
     battle.play(399, false);
-    battle.simulation.apply_damage(battle.enemy_post, fx_amount(1.0e6f));
+    test_access(battle.simulation).apply_damage(battle.enemy_post, fx_amount(1.0e6f));
     battle.play(1, false);
-    const auto record = data::JsonParser::parse(battle.simulation.match_record().to_json());
+    const auto record = data::JsonParser::parse(test_access(battle.simulation).match_record().to_json());
     verify(record.has_value(), "the record is valid JSON");
     const auto near_to = [](const data::JsonValue& value, decltype(1.0e6) wanted, decltype(1.0e6) slack) {
         return value.type() == data::JsonValue::Type::Number && std::abs(value.as_number().to_double() - wanted) <= slack;
@@ -557,12 +558,12 @@ TEST(the_same_match_plays_out_the_same_way_twice) {
     RecordedBattle second(true);
     first.play(20 * 180, true);
     second.play(20 * 180, true);
-    verify(first.simulation.match_record().hashes() == second.simulation.match_record().hashes(), "every state hash agrees");
+    verify(test_access(first.simulation).match_record().hashes() == test_access(second.simulation).match_record().hashes(), "every state hash agrees");
     // The hashes must be able to tell matches apart, or agreement proves nothing.
     RecordedBattle idle(false);
     idle.play(20 * 180, false);
-    const auto& played = first.simulation.match_record().hashes();
-    const auto& quiet = idle.simulation.match_record().hashes();
+    const auto& played = test_access(first.simulation).match_record().hashes();
+    const auto& quiet = test_access(idle.simulation).match_record().hashes();
     verify(played.size() == quiet.size() && played.front() == quiet.front(), "both start from the same state");
     verify(played.back() != quiet.back(), "a match with no orders hashes differently");
 }
@@ -571,12 +572,12 @@ TEST(a_recorded_match_plays_back_exactly_with_the_ai_switched_off) {
     RecordedBattle original(true);
     original.play(20 * 180, true);
     std::vector<InputCommand> orders;
-    verify(content::commands_from_match_record(original.simulation.match_record().to_json(), orders), "the record reads back");
+    verify(content::commands_from_match_record(test_access(original.simulation).match_record().to_json(), orders), "the record reads back");
     RecordedBattle replay(false);
-    replay.simulation.play_back_commands(orders);
+    test_access(replay.simulation).play_back_commands(orders);
     replay.play(20 * 180, false);
-    const auto& expected = original.simulation.match_record().hashes();
-    const auto& actual = replay.simulation.match_record().hashes();
+    const auto& expected = test_access(original.simulation).match_record().hashes();
+    const auto& actual = test_access(replay.simulation).match_record().hashes();
     verify(expected.size() == actual.size(), "the playback is hashed at the same points");
     size_t first_difference = expected.size();
     for (size_t index = 0; index < expected.size(); ++index) {
@@ -589,28 +590,28 @@ TEST(a_recorded_match_plays_back_exactly_with_the_ai_switched_off) {
         fprintf(stderr, "playback diverged at tick %u\n", expected[first_difference].first);
     }
     verify(first_difference == expected.size(), "the playback matches the original at every hash");
-    verify(replay.simulation.match_record().commands().size() == original.simulation.match_record().commands().size(),
+    verify(test_access(replay.simulation).match_record().commands().size() == test_access(original.simulation).match_record().commands().size(),
            "the playback ran exactly the recorded orders");
 }
 
 TEST(an_ai_built_airfield_plays_back_from_the_record) {
     RecordedBattle original(true, true);
     original.play(20 * 180, true);
-    const auto& territory = original.simulation.territorial_control_manager();
-    verify(original.simulation.ai_manager().airfield_orders() == 1, "the AI orders one airfield on the real terrain");
+    const auto& territory = test_access(original.simulation).territorial_control_manager();
+    verify(test_access(original.simulation).ai_manager().airfield_orders() == 1, "the AI orders one airfield on the real terrain");
     verify(territory.has_active_installation(FactionId::MASS_WARFARE, InstallationType::AIRFIELD), "and it is finished within three minutes");
-    const auto& commands = original.simulation.match_record().commands();
+    const auto& commands = test_access(original.simulation).match_record().commands();
     verify(std::any_of(commands.begin(), commands.end(), [](const InputCommand& command) {
         return command.player_id == static_cast<uint8_t>(FactionId::MASS_WARFARE) &&
                command.cmd_type == static_cast<uint8_t>(CommandType::BUILD) && (command.extra & Simulation::STRUCTURE_ORDER_FLAG) != 0;
     }), "the airfield order is in the record like any other order");
     std::vector<InputCommand> orders;
-    verify(content::commands_from_match_record(original.simulation.match_record().to_json(), orders), "the record reads back");
+    verify(content::commands_from_match_record(test_access(original.simulation).match_record().to_json(), orders), "the record reads back");
     RecordedBattle replay(false, true);
-    replay.simulation.play_back_commands(orders);
+    test_access(replay.simulation).play_back_commands(orders);
     replay.play(20 * 180, false);
-    verify(replay.simulation.territorial_control_manager().has_active_installation(FactionId::MASS_WARFARE, InstallationType::AIRFIELD),
+    verify(test_access(replay.simulation).territorial_control_manager().has_active_installation(FactionId::MASS_WARFARE, InstallationType::AIRFIELD),
            "the playback builds the same airfield with the AI switched off");
-    verify(replay.simulation.match_record().hashes() == original.simulation.match_record().hashes(),
+    verify(test_access(replay.simulation).match_record().hashes() == test_access(original.simulation).match_record().hashes(),
            "and matches the original at every hash");
 }

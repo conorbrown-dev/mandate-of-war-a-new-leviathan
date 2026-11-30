@@ -33,6 +33,7 @@
 #include "simulation/simulation.hpp"
 #include "content/skirmish.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -107,7 +108,7 @@ private:
 };
 
 bool is_ground_combat_unit(Simulation& simulation, EntityId id, EntityId base) {
-    auto& cm = simulation.component_manager();
+    auto& cm = test_access(simulation).component_manager();
     return id != base && cm.get_component<UnitData>(id) && !cm.get_component<Aircraft>(id) &&
            !cm.get_component<NavalVessel>(id) && cm.get_component<Faction>(id) &&
            cm.get_component<Faction>(id)->faction_id == FactionId::ELITE_PRECISION;
@@ -131,7 +132,7 @@ Record scenario_ai_match() {
 Record scenario_scripted_assault() {
     Simulation simulation; Skirmish match(simulation);
     if (!match.load("godot/project/scenarios/two_landmass_skirmish.json")) throw std::runtime_error("load: " + match.error());
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     std::vector<EntityId> army;
     for (auto id : simulation.get_entity_list()) if (is_ground_combat_unit(simulation, id, match.base(0))) army.push_back(id);
     const float tx = fl(simulation.get_unit_x(match.base(1))), ty = fl(simulation.get_unit_y(match.base(1)));
@@ -152,11 +153,11 @@ Record scenario_scripted_assault() {
 Record scenario_logistics() {
     Simulation simulation; Skirmish match(simulation);
     if (!match.load("godot/project/scenarios/two_landmass_skirmish.json")) throw std::runtime_error("load: " + match.error());
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     EntityId aircraft = INVALID_ENTITY, vessel = INVALID_ENTITY;
     for (auto id : simulation.get_entity_list()) {
-        if (simulation.component_manager().get_component<Aircraft>(id)) aircraft = id;
-        if (simulation.component_manager().get_component<NavalVessel>(id)) vessel = id;
+        if (test_access(simulation).component_manager().get_component<Aircraft>(id)) aircraft = id;
+        if (test_access(simulation).component_manager().get_component<NavalVessel>(id)) vessel = id;
     }
     if (aircraft == INVALID_ENTITY || vessel == INVALID_ENTITY) throw std::runtime_error("scenario lost its aircraft or vessel");
     Collector c;
@@ -176,12 +177,12 @@ Record scenario_logistics() {
 Record scenario_bare_battle() {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     std::vector<EntityId> a, b;
     for (int i = 0; i < 12; ++i) {
-        const int ia = simulation.create_unit_with_type(fx(-60.0f + 4.0f * (i % 4)), fx(-12.0f + 6.0f * (i / 4)),
+        const int ia = test_access(simulation).create_unit_with_type(fx(-60.0f + 4.0f * (i % 4)), fx(-12.0f + 6.0f * (i / 4)),
             i % 3 == 0 ? UnitType::ELITE_LONG_RANGE_ARTILLERY : UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-        const int ib = simulation.create_unit_with_type(fx(60.0f - 4.0f * (i % 4)), fx(-12.0f + 6.0f * (i / 4)),
+        const int ib = test_access(simulation).create_unit_with_type(fx(60.0f - 4.0f * (i % 4)), fx(-12.0f + 6.0f * (i / 4)),
             i % 3 == 0 ? UnitType::MASS_ASSAULT_VEHICLE : UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         if (ia < 0 || ib < 0) throw std::runtime_error("bare battle could not create its units");
         a.push_back(static_cast<EntityId>(ia)); b.push_back(static_cast<EntityId>(ib));

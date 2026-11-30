@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include "../tests/fx.hpp"
+#include "../tests/support/simulation_test_access.hpp"
 
 namespace {
 
@@ -93,7 +94,7 @@ int parse_positive(const char* value, const char* name, int maximum) {
 CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
     rts::Simulation simulation;
     // This benchmark deliberately probes loads above the gameplay cap.
-    simulation.set_unit_cap_per_player(units_per_faction);
+    test_access(simulation).set_unit_cap_per_player(units_per_faction);
     simulation.start();
 
     constexpr float FACTION_A_X = 50.0f;
@@ -107,13 +108,13 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
         const float offset_x = static_cast<float>((i * 7) % 20) - 10.0f;
         const float offset_y = static_cast<float>((i * 11) % 20) - 10.0f;
         
-        int entity_id = simulation.create_unit_with_type(
+        int entity_id = test_access(simulation).create_unit_with_type(
             fx(FACTION_A_X + offset_x), fx(FACTION_A_Y + offset_y),
             rts::UnitType::ELITE_MAIN_BATTLE_TANK,
             rts::FactionId::ELITE_PRECISION
         );
         if (entity_id >= 0) {
-            auto* weapon = simulation.component_manager().get_component<rts::Weapon>(
+            auto* weapon = test_access(simulation).component_manager().get_component<rts::Weapon>(
                 static_cast<rts::EntityId>(entity_id)
             );
             if (weapon) {
@@ -122,14 +123,14 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
         }
 
 
-        entity_id = simulation.create_unit_with_type(
+        entity_id = test_access(simulation).create_unit_with_type(
             fx(FACTION_B_X + offset_x), fx(FACTION_B_Y + offset_y),
             rts::UnitType::MASS_SWARM_TANK,
             rts::FactionId::MASS_WARFARE
         );
 
         if (entity_id >= 0) {
-            auto* weapon = simulation.component_manager().get_component<rts::Weapon>(
+            auto* weapon = test_access(simulation).component_manager().get_component<rts::Weapon>(
                 static_cast<rts::EntityId>(entity_id)
             );
             if (weapon) {
@@ -169,7 +170,7 @@ CombatResult run_combat_scenario(int units_per_faction, int tick_count) {
     // state-local dead counts cannot measure losses. Live-count reduction is
     // the authoritative destruction signal for this scenario.
     const size_t units_destroyed = initial_live >= final_live ? initial_live - final_live : 0;
-    const size_t projectiles_spawned = simulation.combat_manager().projectile_manager().total_spawned();
+    const size_t projectiles_spawned = test_access(simulation).combat_manager().projectile_manager().total_spawned();
 
      return {
         units_per_faction,

@@ -14,6 +14,7 @@
 #include "logistics/logistics.hpp"
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 using namespace rts::test;
@@ -560,9 +561,9 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     airbase.x = fx(100.0f);
     airbase.y = fx(0.0f);
     airbase.runway_usable = true;
-    simulation.logistics_manager().add_airbase(50, airbase);
+    test_access(simulation).logistics_manager().add_airbase(50, airbase);
 
-    const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
+    const Entity aircraft_entity = test_access(simulation).create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
     aircraft.x = fx(0.0f);
     aircraft.y = fx(0.0f);
@@ -576,15 +577,15 @@ TEST(simulation_updates_aircraft_endurance_and_safe_return_diagnostics) {
     aircraft.max_airborne_ticks = 200;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
-    simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
+    test_access(simulation).component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
 
     frame_ms(simulation, 1000);
-    auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft_entity.id);
+    auto* aircraft_ptr = test_access(simulation).component_manager().get_component<Aircraft>(aircraft_entity.id);
     if (!aircraft_ptr || std::abs(fl(aircraft_ptr->fuel) - 19.5f) > 0.001f ||
         std::abs(fl(aircraft_ptr->material) - 9.75f) > 0.001f ||
         aircraft_ptr->airborne_ticks != 5 ||
         aircraft_ptr->closest_recovery_facility != 50 || !aircraft_ptr->safe_return ||
-        simulation.logistics_manager().safe_return_cache_hits() == 0)
+        test_access(simulation).logistics_manager().safe_return_cache_hits() == 0)
         throw std::runtime_error("simulation_aircraft_range_update_failed");
 
     const float airborne_fuel = fl(aircraft_ptr->fuel);
@@ -601,20 +602,20 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
     Simulation simulation;
     simulation.start();
 
-    const Entity carrier_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
+    const Entity carrier_entity = test_access(simulation).create_unit(fx(0.0f), fx(0.0f));
     Carrier carrier{};
     carrier.x = fx(0.0f);
     carrier.y = fx(0.0f);
     carrier.runway_capacity = 1;
     carrier.runway_usable = true;
     carrier.deck_capacity = 2;
-    simulation.logistics_manager().add_carrier(carrier_entity.id, carrier);
+    test_access(simulation).logistics_manager().add_carrier(carrier_entity.id, carrier);
 
-    simulation.move_unit(carrier_entity.id, fx(100.0f), fx(0.0f));
+    test_access(simulation).move_unit(carrier_entity.id, fx(100.0f), fx(0.0f));
     simulation.step();
 
-    const auto* position = simulation.component_manager().get_component<Position>(carrier_entity.id);
-    const auto* facility = simulation.component_manager().get_component<RecoveryFacility>(carrier_entity.id);
+    const auto* position = test_access(simulation).component_manager().get_component<Position>(carrier_entity.id);
+    const auto* facility = test_access(simulation).component_manager().get_component<RecoveryFacility>(carrier_entity.id);
     if (!position || !facility || position->x <= Fixed::zero() ||
         std::abs(fl(position->x - facility->x)) > 0.0001f ||
         std::abs(fl(position->y - facility->y)) > 0.0001f) {
@@ -652,9 +653,9 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
     airbase.y = fx(0.0f);
     airbase.runway_capacity = 1;
     airbase.runway_usable = true;
-    simulation.logistics_manager().add_airbase(airbase_id, airbase);
+    test_access(simulation).logistics_manager().add_airbase(airbase_id, airbase);
 
-    const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
+    const Entity aircraft_entity = test_access(simulation).create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
     aircraft.x = fx(0.0f);
     aircraft.y = fx(0.0f);
@@ -668,21 +669,21 @@ TEST(unusable_runway_exhaustion_removes_aircraft_and_cleans_queue) {
     aircraft.type = Aircraft::Type::CONVENTIONAL;
     aircraft.target_base = INVALID_ENTITY;
     aircraft.queue_slot = -1;
-    simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
+    test_access(simulation).component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
 
-    if (!simulation.logistics_manager().order_aircraft_return(aircraft_entity.id, airbase_id) ||
-        !simulation.logistics_manager().queue_aircraft_for_landing(aircraft_entity.id, airbase_id) ||
-        simulation.logistics_manager().landing_queue_size(airbase_id) != 1)
+    if (!test_access(simulation).logistics_manager().order_aircraft_return(aircraft_entity.id, airbase_id) ||
+        !test_access(simulation).logistics_manager().queue_aircraft_for_landing(aircraft_entity.id, airbase_id) ||
+        test_access(simulation).logistics_manager().landing_queue_size(airbase_id) != 1)
         throw std::runtime_error("crash_fixture_landing_queue_failed");
-    if (!simulation.logistics_manager().set_airbase_runway_usable(airbase_id, false))
+    if (!test_access(simulation).logistics_manager().set_airbase_runway_usable(airbase_id, false))
         throw std::runtime_error("crash_fixture_runway_disable_failed");
 
     simulation.step();
     if (simulation.entity_count() != 0 ||
-        simulation.component_manager().get_component<Aircraft>(aircraft_entity.id) != nullptr ||
-        simulation.logistics_manager().landing_queue_size(airbase_id) != 0 ||
-        simulation.logistics_manager().active_runway_operations(airbase_id) != 0 ||
-        simulation.logistics_manager().crashed_aircraft_count() != 1)
+        test_access(simulation).component_manager().get_component<Aircraft>(aircraft_entity.id) != nullptr ||
+        test_access(simulation).logistics_manager().landing_queue_size(airbase_id) != 0 ||
+        test_access(simulation).logistics_manager().active_runway_operations(airbase_id) != 0 ||
+        test_access(simulation).logistics_manager().crashed_aircraft_count() != 1)
         throw std::runtime_error("crashed_aircraft_was_not_removed_cleanly");
 }
 
@@ -690,7 +691,7 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
     Simulation simulation;
     simulation.start();
 
-    const Entity aircraft_entity = simulation.create_unit(fx(0.0f), fx(0.0f));
+    const Entity aircraft_entity = test_access(simulation).create_unit(fx(0.0f), fx(0.0f));
     Aircraft aircraft{};
     aircraft.fuel = fx_amount(100.0f);
     aircraft.max_fuel = fx_amount(100.0f);
@@ -700,18 +701,18 @@ TEST(aircraft_without_recovery_crashes_when_time_expires) {
     aircraft.max_airborne_ticks = 2;
     aircraft.status = Aircraft::Status::AIRBORNE;
     aircraft.type = Aircraft::Type::CONVENTIONAL;
-    simulation.component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
+    test_access(simulation).component_manager().add_component<Aircraft>(aircraft_entity.id, aircraft);
 
     simulation.step();
-    auto* aircraft_ptr = simulation.component_manager().get_component<Aircraft>(aircraft_entity.id);
+    auto* aircraft_ptr = test_access(simulation).component_manager().get_component<Aircraft>(aircraft_entity.id);
     if (!aircraft_ptr || aircraft_ptr->safe_return ||
         aircraft_ptr->closest_recovery_facility != INVALID_ENTITY)
         throw std::runtime_error("unreachable_aircraft_was_not_marked_unsafe");
 
     simulation.step();
     if (simulation.entity_count() != 0 ||
-        simulation.component_manager().get_component<Aircraft>(aircraft_entity.id) != nullptr ||
-        simulation.logistics_manager().crashed_aircraft_count() != 1)
+        test_access(simulation).component_manager().get_component<Aircraft>(aircraft_entity.id) != nullptr ||
+        test_access(simulation).logistics_manager().crashed_aircraft_count() != 1)
         throw std::runtime_error("time_exhausted_aircraft_was_not_destroyed");
 }
 
@@ -738,20 +739,20 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
 
     Simulation simulation;
     simulation.start();
-    const int fighter_id = simulation.create_unit_with_type(
+    const int fighter_id = test_access(simulation).create_unit_with_type(
         fx(0.0f),
         fx(0.0f),
         UnitType::ELITE_T1_FIGHTER,
         FactionId::ELITE_PRECISION
     );
-    const int vtol_id = simulation.create_unit_with_type(
+    const int vtol_id = test_access(simulation).create_unit_with_type(
         fx(20.0f),
         fx(0.0f),
         UnitType::ELITE_T1_VTOL,
         FactionId::ELITE_PRECISION
     );
-    auto* fighter_aircraft = simulation.component_manager().get_component<Aircraft>(fighter_id);
-    auto* vtol_aircraft = simulation.component_manager().get_component<Aircraft>(vtol_id);
+    auto* fighter_aircraft = test_access(simulation).component_manager().get_component<Aircraft>(fighter_id);
+    auto* vtol_aircraft = test_access(simulation).component_manager().get_component<Aircraft>(vtol_id);
     if (!fighter_aircraft || !vtol_aircraft ||
         fighter_aircraft->type != Aircraft::Type::CONVENTIONAL ||
         vtol_aircraft->type != Aircraft::Type::VTOL ||
@@ -759,16 +760,16 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
         vtol_aircraft->max_ammunition != vtol.payload)
         throw std::runtime_error("air_prototype_spawn_mapping_failed");
 
-    if (simulation.logistics_manager().launch_vtol(fighter_id) ||
-        !simulation.logistics_manager().launch_vtol(vtol_id) ||
+    if (test_access(simulation).logistics_manager().launch_vtol(fighter_id) ||
+        !test_access(simulation).logistics_manager().launch_vtol(vtol_id) ||
         vtol_aircraft->status != Aircraft::Status::AIRBORNE)
         throw std::runtime_error("vtol_runway_independent_launch_failed");
-    const SafeReturnEstimate estimate = simulation.logistics_manager().estimate_safe_return(
+    const SafeReturnEstimate estimate = test_access(simulation).logistics_manager().estimate_safe_return(
         vtol_id,
-        simulation.pathfinding()
+        test_access(simulation).pathfinding()
     );
     if (!estimate.safe || estimate.facility_id != INVALID_ENTITY ||
-        !simulation.logistics_manager().land_vtol(vtol_id) ||
+        !test_access(simulation).logistics_manager().land_vtol(vtol_id) ||
         vtol_aircraft->status != Aircraft::Status::ON_GROUND)
         throw std::runtime_error("vtol_runway_independent_recovery_failed");
 }

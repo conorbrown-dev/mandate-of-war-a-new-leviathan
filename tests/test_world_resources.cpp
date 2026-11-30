@@ -12,6 +12,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 namespace rts {
 struct WorldResourcesProbe {
@@ -33,14 +34,14 @@ struct Match {
     Simulation simulation;
     EntityId unit = INVALID_ENTITY;
     Match() {
-        simulation.configure_world_size(fx(4000.0f), fx(4000.0f));
+        test_access(simulation).configure_world_size(fx(4000.0f), fx(4000.0f));
         simulation.start();
-        simulation.enable_ai(false);
-        const EntityId west = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-1000.0f), fx(0.0f));
-        const EntityId east = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(1000.0f), fx(0.0f));
-        unit = static_cast<EntityId>(simulation.create_unit_with_type(
+        test_access(simulation).enable_ai(false);
+        const EntityId west = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(-1000.0f), fx(0.0f));
+        const EntityId east = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, fx(1000.0f), fx(0.0f));
+        unit = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(-900.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-        simulation.begin_match(west, east);
+        test_access(simulation).begin_match(west, east);
         for (int tick = 0; tick < 3; ++tick) simulation.step();
     }
     MatchWorld& world() { return WorldResourcesProbe::world(simulation); }

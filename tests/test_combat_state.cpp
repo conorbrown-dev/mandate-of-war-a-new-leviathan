@@ -8,6 +8,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -147,13 +148,13 @@ TEST(a_shell_in_flight_changes_the_full_simulation_hash) {
     Simulation quiet, firing;
     for (Simulation* simulation : {&quiet, &firing}) {
         simulation->start();
-        simulation->enable_ai(false);
+        test_access(*simulation).enable_ai(false);
     }
     check(quiet.full_state_hash() == firing.full_state_hash(), "two fresh matches agree");
-    fire_shell(firing.combat_manager().projectile_manager(), 0.0f, 0.0f, 1.0f, 0.0f, 50.0f, fx_amount(10.0f), 0.0f, 5.0f, FactionId::MASS_WARFARE);
+    fire_shell(test_access(firing).combat_manager().projectile_manager(), 0.0f, 0.0f, 1.0f, 0.0f, 50.0f, fx_amount(10.0f), 0.0f, 5.0f, FactionId::MASS_WARFARE);
     check(quiet.full_state_hash() != firing.full_state_hash(), "a shell in flight is part of the state");
-    firing.component_manager().add_component(1, AttackOrder{});
+    test_access(firing).component_manager().add_component(1, AttackOrder{});
     const auto with_order = firing.full_state_hash();
-    firing.component_manager().remove_component<AttackOrder>(1);
+    test_access(firing).component_manager().remove_component<AttackOrder>(1);
     check(with_order != firing.full_state_hash(), "so is an attack order");
 }

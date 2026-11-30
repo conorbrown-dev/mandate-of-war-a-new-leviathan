@@ -16,6 +16,7 @@
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -30,17 +31,17 @@ struct Drive {
 // One engineering vehicle drives for ten minutes with this much fuel in its side's store.
 Drive drive_with(int fuel_in_store) {
     Simulation s;
-    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    test_access(s).configure_world_size(fx(40000.0f), fx(40000.0f));
     s.start();
-    s.enable_ai(false);
-    s.set_ground_fuel_burn(true);
+    test_access(s).enable_ai(false);
+    test_access(s).set_ground_fuel_burn(true);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
-    const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
-    s.set_reinforcement_resources(side, fx_amount(5000.0f), fx_amount(static_cast<float>(fuel_in_store)));
-    const auto unit = static_cast<EntityId>(s.create_unit_with_type(fx(-17000.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
+    const EntityId post = test_access(s).create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
+    test_access(s).set_reinforcement_resources(side, fx_amount(5000.0f), fx_amount(static_cast<float>(fuel_in_store)));
+    const auto unit = static_cast<EntityId>(test_access(s).create_unit_with_type(fx(-17000.0f), fx(-1500.0f), UnitType::INDUSTRIAL_ENGINEERING, side));
     check(s.issue_move_commands({unit}, side, fx(-9000.0f), fx(-1500.0f), fx(3.0f)) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 600; ++tick) s.step();
-    return {Amount::from_int(fuel_in_store) - s.production_manager().storages().at(post).tactical.fuel.current, fl(s.get_unit_x(unit))};
+    return {Amount::from_int(fuel_in_store) - test_access(s).production_manager().storages().at(post).tactical.fuel.current, fl(s.get_unit_x(unit))};
 }
 }  // namespace
 
@@ -57,42 +58,42 @@ TEST(driving_costs_the_same_fuel_however_full_the_store_is) {
 // into its table of burn rates and read the memory before the table.
 TEST(a_vehicle_with_no_unit_type_burns_no_fuel) {
     Simulation s;
-    s.configure_world_size(fx(40000.0f), fx(40000.0f));
+    test_access(s).configure_world_size(fx(40000.0f), fx(40000.0f));
     s.start();
-    s.enable_ai(false);
-    s.set_ground_fuel_burn(true);
+    test_access(s).enable_ai(false);
+    test_access(s).set_ground_fuel_burn(true);
     const auto side = FactionId::ELITE_PRECISION;
-    const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
-    s.set_reinforcement_resources(side, fx_amount(5000.0f), fx_amount(5000.0f));
-    const EntityId unit = s.create_unit(fx(-17000.0f), fx(-1500.0f)).id;   // an Elite unit
-    s.component_manager().add_component(unit, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
+    const EntityId post = test_access(s).create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
+    test_access(s).set_reinforcement_resources(side, fx_amount(5000.0f), fx_amount(5000.0f));
+    const EntityId unit = test_access(s).create_unit(fx(-17000.0f), fx(-1500.0f)).id;   // an Elite unit
+    test_access(s).component_manager().add_component(unit, UnitData{Fixed::from_int(10), Fixed::from_int(40)});
     check(s.issue_move_commands({unit}, side, fx(-16000.0f), fx(-1500.0f), fx(3.0f)) == 1, "the vehicle sets off");
     for (int tick = 0; tick < 20 * 120; ++tick) s.step();
     check(fl(s.get_unit_x(unit)) > -16900.0f, "it drives");
-    check(s.production_manager().storages().at(post).tactical.fuel.current == Amount::from_int(5000), "and takes no fuel");
+    check(test_access(s).production_manager().storages().at(post).tactical.fuel.current == Amount::from_int(5000), "and takes no fuel");
 }
 
 TEST(a_structure_paid_for_as_it_is_built_costs_exactly_its_price) {
     Simulation s;
-    s.configure_world_size(fx(40000.0f), fx(40000.0f));
-    s.configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
+    test_access(s).configure_world_size(fx(40000.0f), fx(40000.0f));
+    test_access(s).configure_theater_landmasses(fx(-12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f), fx(12500.0f), fx(0.0f), fx(14000.0f), fx(38000.0f));
     s.start();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     const auto side = FactionId::ELITE_PRECISION;
-    const EntityId post = s.create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
-    auto& store = s.production_manager().storages().at(post).tactical;
+    const EntityId post = test_access(s).create_faction_base(side, fx(-17500.0f), fx(-1500.0f));
+    auto& store = test_access(s).production_manager().storages().at(post).tactical;
     // A large store, where floating point could no longer hold the small charges.
     store.materials.max = Amount::from_int(100000);
     store.materials.current = Amount::from_int(31000);
-    check(s.production_manager().queue_structure(post, side, 2, fx(-15000.0f), fx(-1500.0f)), "an airfield is queued");   // 600 Materials, 36 s
+    check(test_access(s).production_manager().queue_structure(post, side, 2, fx(-15000.0f), fx(-1500.0f)), "an airfield is queued");   // 600 Materials, 36 s
     Amount previous = store.materials.current;
     for (int tick = 0; tick < 20 * 40; ++tick) {
         s.step();
-        const Amount now = s.production_manager().storages().at(post).tactical.materials.current;
+        const Amount now = test_access(s).production_manager().storages().at(post).tactical.materials.current;
         check(now <= previous, "never a refund part way");
         previous = now;
     }
-    check(s.production_manager().production_lines().at(post).queue.empty(), "it is built");
+    check(test_access(s).production_manager().production_lines().at(post).queue.empty(), "it is built");
     check(previous == Amount::from_int(31000 - 600), "and has cost 600 Materials exactly");
 }
 

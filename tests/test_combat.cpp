@@ -10,6 +10,7 @@
 #include "simulation/simulation.hpp"
 #include "ecs/entity.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 namespace {
 rts::Fixed whole(int metres) { return rts::Fixed::from_int(metres); }
@@ -165,22 +166,22 @@ TEST(combat_manager_integration) {
     Simulation sim;
     sim.start();
     
-    Entity e1 = sim.create_unit(fx(100.0f), fx(100.0f));
-    Entity e2 = sim.create_unit(fx(200.0f), fx(200.0f));
+    Entity e1 = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
+    Entity e2 = test_access(sim).create_unit(fx(200.0f), fx(200.0f));
     
-    sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
+    test_access(sim).combat_manager().update(test_access(sim).spatial_grid(), test_access(sim).component_manager());
     
     size_t entity_count = sim.entity_count();
     if (entity_count != 2) {
         throw std::runtime_error("Should have 2 entities after combat phase");
     }
 
-    auto* weapon = sim.component_manager().get_component<Weapon>(e1.id);
+    auto* weapon = test_access(sim).component_manager().get_component<Weapon>(e1.id);
     if (!weapon || weapon->cooldown_ticks != 0) {
         throw std::runtime_error("Single-faction combat should clamp ready cooldowns at zero");
     }
 
-    if (sim.combat_manager().projectile_manager().active_count() != 0) {
+    if (test_access(sim).combat_manager().projectile_manager().active_count() != 0) {
         throw std::runtime_error("Single-faction combat should not spawn projectiles");
     }
 }
@@ -191,18 +192,18 @@ TEST(combat_manager_opposing_units_fire_automatically) {
     Simulation sim;
     sim.start();
     
-    Entity e1 = sim.create_unit(fx(100.0f), fx(100.0f));
-    Entity e2 = sim.create_unit(fx(150.0f), fx(150.0f));
-    sim.set_unit_faction(e2.id, FactionId::MASS_WARFARE);
+    Entity e1 = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
+    Entity e2 = test_access(sim).create_unit(fx(150.0f), fx(150.0f));
+    test_access(sim).set_unit_faction(e2.id, FactionId::MASS_WARFARE);
     
-    ComponentManager& cm = sim.component_manager();
+    ComponentManager& cm = test_access(sim).component_manager();
     
     cm.add_component<Health>(e1.id, Health{fx_amount(100.0f), fx_amount(100.0f), false});
     cm.add_component<Health>(e2.id, Health{fx_amount(100.0f), fx_amount(100.0f), false});
     
-    sim.combat_manager().update(sim.spatial_grid(), cm);
+    test_access(sim).combat_manager().update(test_access(sim).spatial_grid(), cm);
     
-    size_t projectile_count = sim.combat_manager().projectile_manager().active_count();
+    size_t projectile_count = test_access(sim).combat_manager().projectile_manager().active_count();
     
     if (projectile_count != 2) {
         throw std::runtime_error("Opposing ready units should each spawn one projectile");
@@ -213,35 +214,35 @@ TEST(airborne_fighter_fires_at_ground_and_air_targets) {
     using namespace rts;
     for (const bool airborne_target : {false, true}) {
         Simulation sim;
-        sim.configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(sim).configure_world_size(fx(40000.0f), fx(40000.0f));
         sim.start();
-        sim.enable_ai(false);
-        const auto fighter = sim.create_unit_with_type(fx(0.0f), fx(0.0f),
+        test_access(sim).enable_ai(false);
+        const auto fighter = test_access(sim).create_unit_with_type(fx(0.0f), fx(0.0f),
             UnitType::ELITE_T1_FIGHTER, FactionId::ELITE_PRECISION);
-        const auto target = sim.create_unit_with_type(fx(70.0f), fx(0.0f),
+        const auto target = test_access(sim).create_unit_with_type(fx(70.0f), fx(0.0f),
             airborne_target ? static_cast<UnitType>(18) : UnitType::MASS_SWARM_TANK,
             FactionId::MASS_WARFARE);
         if (fighter == INVALID_ENTITY || target == INVALID_ENTITY)
             throw std::runtime_error("Fighter combat fixture failed to spawn");
-        auto* fighter_aircraft = sim.component_manager().get_component<Aircraft>(fighter);
+        auto* fighter_aircraft = test_access(sim).component_manager().get_component<Aircraft>(fighter);
         if (!fighter_aircraft) throw std::runtime_error("Fighter lacks aircraft state");
         fighter_aircraft->status = Aircraft::Status::AIRBORNE;
-        auto* weapon = sim.component_manager().get_component<Weapon>(fighter);
+        auto* weapon = test_access(sim).component_manager().get_component<Weapon>(fighter);
         if (!weapon || !weapon->hits_ground || !weapon->hits_air)
             throw std::runtime_error("Fighter weapon is not configured for both domains");
         weapon->cooldown_ticks = 0;
         if (airborne_target) {
-            auto* target_aircraft = sim.component_manager().get_component<Aircraft>(target);
+            auto* target_aircraft = test_access(sim).component_manager().get_component<Aircraft>(target);
             if (!target_aircraft) throw std::runtime_error("Air target lacks aircraft state");
             target_aircraft->status = Aircraft::Status::AIRBORNE;
         }
-        auto* health = sim.component_manager().get_component<Health>(target);
+        auto* health = test_access(sim).component_manager().get_component<Health>(target);
         const float before = fl(health->current);
-        sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
-        if (sim.combat_manager().projectile_manager().total_spawned() == 0)
+        test_access(sim).combat_manager().update(test_access(sim).spatial_grid(), test_access(sim).component_manager());
+        if (test_access(sim).combat_manager().projectile_manager().total_spawned() == 0)
             throw std::runtime_error(airborne_target ? "Fighter did not fire at an aircraft" : "Fighter did not fire at a ground unit");
         for (int tick = 0; tick < 20 && fl(health->current) == before; ++tick)
-            sim.combat_manager().projectile_manager().update(sim.spatial_grid(), sim.component_manager());
+            test_access(sim).combat_manager().projectile_manager().update(test_access(sim).spatial_grid(), test_access(sim).component_manager());
         if (fl(health->current) >= before)
             throw std::runtime_error(airborne_target ? "Fighter did not damage an aircraft" : "Fighter did not damage a ground unit");
         sim.stop();
@@ -254,11 +255,11 @@ TEST(combat_manager_empty_after_update) {
     Simulation sim;
     sim.start();
     
-    Entity e1 = sim.create_unit(fx(100.0f), fx(100.0f));
+    Entity e1 = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
     
-    sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
+    test_access(sim).combat_manager().update(test_access(sim).spatial_grid(), test_access(sim).component_manager());
     
-    size_t projectile_count = sim.combat_manager().projectile_manager().active_count();
+    size_t projectile_count = test_access(sim).combat_manager().projectile_manager().active_count();
     
     if (projectile_count != 0) {
         throw std::runtime_error("Projectile count should be 0 after combat update");
@@ -431,9 +432,9 @@ TEST(combat_manager_updates_projectiles) {
     Simulation sim;
     sim.start();
     
-    sim.combat_manager().update(sim.spatial_grid(), sim.component_manager());
+    test_access(sim).combat_manager().update(test_access(sim).spatial_grid(), test_access(sim).component_manager());
     
-    size_t count = sim.combat_manager().projectile_manager().active_count();
+    size_t count = test_access(sim).combat_manager().projectile_manager().active_count();
     
     if (count < 0) {
         throw std::runtime_error("Active projectile count should be >= 0");
@@ -535,22 +536,22 @@ TEST(command_manager_process_attack) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+    test_access(sim).initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity shooter = sim.create_unit(fx(100.0f), fx(100.0f));
-    sim.set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
+    Entity shooter = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
     
-    Entity target = sim.create_unit(fx(150.0f), fx(100.0f));
-    sim.set_unit_faction(target.id, FactionId::MASS_WARFARE);
+    Entity target = test_access(sim).create_unit(fx(150.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(target.id, FactionId::MASS_WARFARE);
     
-    auto* shooter_weap = sim.component_manager().get_component<Weapon>(shooter.id);
+    auto* shooter_weap = test_access(sim).component_manager().get_component<Weapon>(shooter.id);
     if (!shooter_weap) {
         throw std::runtime_error("Shooter should have weapon component");
     }
     
-    auto* target_pos = sim.component_manager().get_component<Position>(target.id);
-    auto* target_faction = sim.component_manager().get_component<Faction>(target.id);
-    auto* target_health = sim.component_manager().get_component<Health>(target.id);
+    auto* target_pos = test_access(sim).component_manager().get_component<Position>(target.id);
+    auto* target_faction = test_access(sim).component_manager().get_component<Faction>(target.id);
+    auto* target_health = test_access(sim).component_manager().get_component<Health>(target.id);
     
     if (!target_pos || !target_faction || !target_health) {
         throw std::runtime_error("Target should have position, faction, and health components");
@@ -559,7 +560,7 @@ TEST(command_manager_process_attack) {
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
     sim.step();
     
-    auto pending = collect_combat_state(sim.component_manager(), {}).pending_fire;
+    auto pending = collect_combat_state(test_access(sim).component_manager(), {}).pending_fire;
     if (pending.find(shooter.id) == pending.end() || !pending.find(shooter.id)->second.valid) {
         throw std::runtime_error("Attack command should create pending fire solution");
     }
@@ -574,29 +575,29 @@ TEST(command_manager_reject_invalid_attack) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+    test_access(sim).initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity shooter = sim.create_unit(fx(100.0f), fx(100.0f));
-    sim.set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
+    Entity shooter = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
     
-    Entity alive_target = sim.create_unit(fx(150.0f), fx(100.0f));
-    sim.set_unit_faction(alive_target.id, FactionId::ELITE_PRECISION);
+    Entity alive_target = test_access(sim).create_unit(fx(150.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(alive_target.id, FactionId::ELITE_PRECISION);
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, alive_target.id);
     sim.step();
     
-    auto pending = collect_combat_state(sim.component_manager(), {}).pending_fire;
+    auto pending = collect_combat_state(test_access(sim).component_manager(), {}).pending_fire;
     if (pending.find(shooter.id) != pending.end()) {
         throw std::runtime_error("Invalid attack should be rejected (same faction)");
     }
     
-    for (const auto& [id, shot] : pending) sim.component_manager().remove_component<PendingFire>(id);
+    for (const auto& [id, shot] : pending) test_access(sim).component_manager().remove_component<PendingFire>(id);
     
     EntityId nonexistent_target = EntityId{9999};
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, nonexistent_target);
     sim.step();
     
-    auto pending2 = collect_combat_state(sim.component_manager(), {}).pending_fire;
+    auto pending2 = collect_combat_state(test_access(sim).component_manager(), {}).pending_fire;
     if (pending2.find(shooter.id) != pending2.end()) {
         throw std::runtime_error("Invalid attack should be rejected (nonexistent target)");
     }
@@ -608,24 +609,24 @@ TEST(command_manager_unregister_clears_attack_target) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+    test_access(sim).initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity shooter = sim.create_unit(fx(100.0f), fx(100.0f));
-    sim.set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
+    Entity shooter = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(shooter.id, FactionId::ELITE_PRECISION);
     
-    Entity target = sim.create_unit(fx(150.0f), fx(100.0f));
-    sim.set_unit_faction(target.id, FactionId::MASS_WARFARE);
+    Entity target = test_access(sim).create_unit(fx(150.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(target.id, FactionId::MASS_WARFARE);
     
     sim.issue_attack_commands({shooter.id}, FactionId::ELITE_PRECISION, target.id);
     sim.step();
     
-    if (!sim.component_manager().get_component<AttackOrder>(shooter.id)) {
+    if (!test_access(sim).component_manager().get_component<AttackOrder>(shooter.id)) {
         throw std::runtime_error("Attack target should be registered");
     }
     
-    sim.destroy_unit(shooter.id);
+    test_access(sim).destroy_unit(shooter.id);
     
-    if (sim.component_manager().get_component<AttackOrder>(shooter.id)) {
+    if (test_access(sim).component_manager().get_component<AttackOrder>(shooter.id)) {
         throw std::runtime_error("Attack target should be cleared on unit death");
     }
 }
@@ -636,10 +637,10 @@ TEST(combatsystem_visibility_faction_id) {
     Simulation sim;
     sim.start();
     
-    sim.initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+    test_access(sim).initialize_faction(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
     
-    Entity unit1 = sim.create_unit(fx(100.0f), fx(100.0f));
-    sim.set_unit_faction(unit1.id, FactionId::ELITE_PRECISION);
+    Entity unit1 = test_access(sim).create_unit(fx(100.0f), fx(100.0f));
+    test_access(sim).set_unit_faction(unit1.id, FactionId::ELITE_PRECISION);
     
     FactionId faction_out;
     if (!sim.get_unit_faction_id(unit1.id, faction_out)) {
@@ -649,8 +650,8 @@ TEST(combatsystem_visibility_faction_id) {
         throw std::runtime_error(" Faction should be ELITE_PRECISION");
     }
     
-    Entity unit2 = sim.create_unit(fx(200.0f), fx(200.0f));
-    sim.set_unit_faction(unit2.id, FactionId::MASS_WARFARE);
+    Entity unit2 = test_access(sim).create_unit(fx(200.0f), fx(200.0f));
+    test_access(sim).set_unit_faction(unit2.id, FactionId::MASS_WARFARE);
     
     if (!sim.get_unit_faction_id(unit2.id, faction_out)) {
         throw std::runtime_error("get_unit_faction_id should return true for second unit");

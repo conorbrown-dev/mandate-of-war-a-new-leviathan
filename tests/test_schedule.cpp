@@ -7,6 +7,7 @@
 #include "simulation/schedule.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -84,7 +85,7 @@ TEST(orders_come_in_before_the_world_moves_and_decisions_come_last) {
 TEST(step_runs_every_system_once_in_schedule_order_each_tick) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     std::vector<SystemId> seen;
     simulation.set_system_observer([&seen](SystemId id) { seen.push_back(id); });
     for (int tick = 0; tick < 3; ++tick) {
@@ -109,7 +110,7 @@ TEST(switching_the_ai_off_changes_what_the_ai_system_does_not_the_schedule) {
     const auto trace = [](bool ai) {
         Simulation simulation;
         simulation.start();
-        simulation.enable_ai(ai);
+        test_access(simulation).enable_ai(ai);
         std::vector<SystemId> seen;
         simulation.set_system_observer([&seen](SystemId id) { seen.push_back(id); });
         simulation.step();

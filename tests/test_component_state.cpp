@@ -25,6 +25,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -299,13 +300,13 @@ TEST(every_component_in_a_real_match_is_covered_by_the_writer) {
     Simulation s;
     check(s.build_world(definition).empty(), "world builds");
     for (int tick = 0; tick < 400; ++tick) s.step();
-    check(unserialized_component_mask(s.component_manager()) == 0,
+    check(unserialized_component_mask(test_access(s).component_manager()) == 0,
           "no entity holds a component the writer does not know (add it to component_state.cpp)");
-    check(!s.component_manager().all_entities().empty(), "and there are components to cover");
+    check(!test_access(s).component_manager().all_entities().empty(), "and there are components to cover");
     // The whole-state hash sees a component change.
     const uint64_t before = s.full_state_hash();
-    const auto ids = s.component_manager().entities_with<Health>();
+    const auto ids = test_access(s).component_manager().entities_with<Health>();
     check(!ids.empty(), "units have health");
-    s.component_manager().get_component<Health>(ids.front())->current += fx_amount(1.0f);
+    test_access(s).component_manager().get_component<Health>(ids.front())->current += fx_amount(1.0f);
     check(s.full_state_hash() != before, "a change to a component changes the full-state hash");
 }

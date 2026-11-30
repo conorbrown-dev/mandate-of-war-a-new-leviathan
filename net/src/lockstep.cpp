@@ -397,7 +397,7 @@ bool LockstepSession::run_tick(std::uint32_t tick) {
     }
     // Player id order, the same on every peer.
     const auto queue = [this](const std::vector<rts::InputCommand>& commands) {
-        if (!commands.empty()) simulation_.command_manager().inject_local_commands(commands);
+        if (!commands.empty()) simulation_.queue_received_commands(commands);
     };
     auto peer = peers_.begin();
     for (std::uint8_t player = 0; player < kMaxPlayers; ++player) {

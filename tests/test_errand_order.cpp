@@ -8,6 +8,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -27,11 +28,11 @@ struct Pair {
     EntityId east_base = INVALID_ENTITY;
 
     Pair() {
-        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
-        simulation.enable_ai(false);
-        west_base = simulation.create_faction_base(kWest, fx(-4000.0f), fx(0.0f));
-        east_base = simulation.create_faction_base(kEast, fx(4000.0f), fx(0.0f));
+        test_access(simulation).enable_ai(false);
+        west_base = test_access(simulation).create_faction_base(kWest, fx(-4000.0f), fx(0.0f));
+        east_base = test_access(simulation).create_faction_base(kEast, fx(4000.0f), fx(0.0f));
         west = unit(kSiteX - 2.0f, kWest);
         east = unit(kSiteX + 2.0f, kEast);
         check(west < east, "the western unit has the lower id");
@@ -39,14 +40,14 @@ struct Pair {
     ~Pair() { simulation.stop(); }
 
     EntityId unit(float x, FactionId side) {
-        const int id = simulation.create_unit_with_type(fx(x), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING, side);
+        const int id = test_access(simulation).create_unit_with_type(fx(x), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING, side);
         check(id >= 0, "a unit");
         return static_cast<EntityId>(id);
     }
 };
 
 void add_node(Pair& pair, EntityId id, ResourceNode::Type type) {
-    pair.simulation.production_manager().add_resource_node(id,
+    test_access(pair.simulation).production_manager().add_resource_node(id,
         ResourceNode{fx(kSiteX), fx(0.0f), Amount::from_int(1500), Amount::from_int(1500), type, false});
 }
 
@@ -91,14 +92,14 @@ TEST(two_units_taking_a_materials_site_on_one_tick_act_in_the_order_they_were_se
 TEST(two_units_taking_a_power_station_on_one_tick_act_in_the_order_they_were_sent) {
     for (const bool west_first : {true, false}) {
         Pair pair;
-        PowerGrid& grid = pair.simulation.power_grid();
+        PowerGrid& grid = test_access(pair.simulation).power_grid();
         check(grid.add_node({1, PowerNodeKind::STATION, fx(kSiteX), fx(0.0f), -1, Amount::from_int(120), Amount::zero()}),
               "a station");
         const int holder = holder_after(pair, west_first,
             [&](EntityId unit, FactionId side) {
                 return pair.simulation.issue_power_command(unit, side, Simulation::PowerOrder::CAPTURE_STATION, 1) == 1;
             },
-            [&] { return pair.simulation.power_grid().node(1)->owner; });
+            [&] { return test_access(pair.simulation).power_grid().node(1)->owner; });
         check(holder == static_cast<int>(west_first ? kEast : kWest), "the side sent last holds the station");
     }
 }

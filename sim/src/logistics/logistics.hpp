@@ -64,6 +64,9 @@ public:
     void update_intelligence(EntityId entity_id, Fixed x, Fixed y, uint32_t tick,
                              FactionId observer = FactionId::ELITE_PRECISION);
     Intelligence* get_intelligence(EntityId entity_id);
+    const Intelligence* get_intelligence(EntityId entity_id) const {
+        return const_cast<LogisticsManager*>(this)->get_intelligence(entity_id);   // reads only
+    }
     std::vector<Intelligence> intelligence_snapshot() const;
     std::vector<EntityId> get_stale_intelligence(uint32_t current_tick, uint32_t stale_threshold);
     void archive_intelligence(EntityId entity_id);

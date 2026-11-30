@@ -59,6 +59,7 @@
 #include "ecs/components/naval_vessel.hpp"
 #include "simulation/save_game.hpp"
 #include "simulation/simulation.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -140,7 +141,7 @@ private:
             tally(std::string("command.") + command_name(command.cmd_type) + ".side" + std::to_string(command.player_id));
         }
 
-        for (const auto& [id, port] : s.port_network().ports()) {
+        for (const auto& [id, port] : test_access(s).port_network().ports()) {
             const auto before = ports_.find(id);
             if (before != ports_.end()) {
                 if (before->second.first != port.owner) tally("port.changed_hands");
@@ -150,12 +151,12 @@ private:
             ports_[id] = {port.owner, port.destroyed};
         }
 
-        for (const auto& [id, node] : s.power_grid().nodes()) {
+        for (const auto& [id, node] : test_access(s).power_grid().nodes()) {
             const auto before = stations_.find(id);
             if (before != stations_.end() && before->second != node.owner) tally("power.station_changed_hands");
             stations_[id] = node.owner;
         }
-        for (const auto& [id, line] : s.power_grid().lines()) {
+        for (const auto& [id, line] : test_access(s).power_grid().lines()) {
             const auto before = lines_.find(id);
             if (before != lines_.end()) {
                 if (before->second.first != line.owner) tally("power.line_changed_hands");
@@ -226,23 +227,23 @@ private:
         }
         for (int side = 0; side < 3; ++side) {
             for (const InstallationType type : {InstallationType::FORWARD_OPERATING_BASE, InstallationType::AIRFIELD}) {
-                if (s.territorial_control_manager().has_active_installation(static_cast<FactionId>(side), type) &&
+                if (test_access(s).territorial_control_manager().has_active_installation(static_cast<FactionId>(side), type) &&
                     installations_.insert({side, static_cast<int>(type)}).second) {
                     tally(type == InstallationType::AIRFIELD ? "construction.airfield_working" : "construction.forward_base_working");
                 }
             }
         }
 
-        for (const EntityId id : s.component_manager().view<ReconFlight>()) {
+        for (const EntityId id : test_access(s).component_manager().view<ReconFlight>()) {
             if (recon_flights_.insert(id).second) tally("recon.flight");
         }
-        for (const EntityId id : s.component_manager().view<FerryFlight>()) {
-            const FerryFlight& flight = *s.component_manager().get_component<FerryFlight>(id);
+        for (const EntityId id : test_access(s).component_manager().view<FerryFlight>()) {
+            const FerryFlight& flight = *test_access(s).component_manager().get_component<FerryFlight>(id);
             if (flight.landed && landed_ferries_.insert(id).second) tally("air.ferry_landed");
             if (flight.sortie && sorties_home_.insert(id).second) tally("air.sortie_home");
         }
 
-        ComponentManager& components = s.component_manager();
+        ComponentManager& components = test_access(s).component_manager();
         std::set<EntityId> alive;
         for (const EntityId id : s.get_entity_list()) {
             const auto* health = components.get_component<Health>(id);
@@ -307,7 +308,7 @@ struct Match {
     EntityId post(int index) const { return world->world_summary().base[index]; }
 
     EntityId place(const std::string& name, int x, int y, UnitType type, int side_index) {
-        const int id = world->create_unit_with_type(m(x), m(y), type, side(side_index));
+        const int id = test_access(*world).create_unit_with_type(m(x), m(y), type, side(side_index));
         if (id <= 0) throw std::runtime_error("the opening could not place " + name);
         unit[name] = static_cast<EntityId>(id);
         return static_cast<EntityId>(id);
@@ -333,7 +334,7 @@ struct Match {
         std::vector<EntityId> ids;
         for (const auto& name : names) {
             const EntityId id = at_name(name);
-            const auto* health = world->component_manager().get_component<Health>(id);
+            const auto* health = test_access(*world).component_manager().get_component<Health>(id);
             if (health && !health->is_dead) ids.push_back(id);
         }
         return ids;
@@ -343,9 +344,9 @@ struct Match {
     EntityId newest(int side_index, UnitType type) {
         EntityId found = INVALID_ENTITY;
         for (const EntityId id : world->get_entity_list()) {
-            const auto* data = world->component_manager().get_component<UnitData>(id);
-            const auto* owner = world->component_manager().get_component<Faction>(id);
-            const auto* health = world->component_manager().get_component<Health>(id);
+            const auto* data = test_access(*world).component_manager().get_component<UnitData>(id);
+            const auto* owner = test_access(*world).component_manager().get_component<Faction>(id);
+            const auto* health = test_access(*world).component_manager().get_component<Health>(id);
             if (data && owner && owner->faction_id == side(side_index) && static_cast<UnitType>(data->unit_type) == type &&
                 !(health && health->is_dead)) {
                 if (found == INVALID_ENTITY || id > found) found = id;
@@ -384,7 +385,7 @@ void ai_against_ai(Match& match, const char* player_style, const char* player_di
     const AIDifficulty* difficulty = find_ai_difficulty(player_difficulty);
     if (!doctrine || !difficulty) throw std::runtime_error("the AI style or difficulty is not in the data");
     match.second_ai = std::make_unique<AIManager>();
-    match.second_ai->set_player(&match.sim().ai_player());
+    match.second_ai->set_player(&test_access(match.sim()).ai_player());
     match.second_ai->set_faction_id(match.side(0));
     match.second_ai->set_doctrine(*doctrine);
     match.second_ai->set_difficulty(*difficulty);
@@ -395,8 +396,8 @@ void ai_against_ai(Match& match, const char* player_style, const char* player_di
 // arrive, building, roads, power, ports, sites, aircraft and warships.
 void logistics_opening(Match& match) {
     Simulation& s = match.sim();
-    s.enable_ai(false);
-    s.set_reinforcement_resources(match.side(0), Amount::from_int(250000), Amount::from_int(1500));
+    test_access(s).enable_ai(false);
+    test_access(s).set_reinforcement_resources(match.side(0), Amount::from_int(250000), Amount::from_int(1500));
     // Units a scenario would start with, near the places the script sends them.
     match.place("harbour_tank", -6300, 2500, UnitType::ELITE_MAIN_BATTLE_TANK, 0);
     match.place("north_tank", -6300, 10800, UnitType::ELITE_MAIN_BATTLE_TANK, 0);
@@ -522,7 +523,7 @@ void logistics_opening(Match& match) {
 // Two forces a few hundred metres apart ordered into each other, with every combat order.
 void ground_combat_opening(Match& match) {
     Simulation& s = match.sim();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     std::vector<std::string> blue, red;
     for (int i = 0; i < 18; ++i) {
         const std::string b = "blue" + std::to_string(i), r = "red" + std::to_string(i);
@@ -578,10 +579,10 @@ void ground_combat_opening(Match& match) {
 // The control-point rule over three points, fought over by command.
 void control_point_opening(Match& match) {
     Simulation& s = match.sim();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     const std::vector<ControlPointDefinition> points = {
         {m(-13600), m(1200), m(60)}, {m(-13600), m(1600), m(60)}, {m(-13600), m(2000), m(60)}};
-    if (!s.begin_control_point_battle(points, match.side(0), match.side(1), 400)) {
+    if (!test_access(s).begin_control_point_battle(points, match.side(0), match.side(1), 400)) {
         throw std::runtime_error("the control-point rule was refused");
     }
     for (int i = 0; i < 3; ++i) {
@@ -701,7 +702,7 @@ void reload(const std::string& scenario, Match& match) {
     std::unique_ptr<AIManager> second;
     if (match.second_ai) {
         second = std::make_unique<AIManager>();
-        second->set_player(&loaded->ai_player());
+        second->set_player(&test_access(*loaded).ai_player());
         second->state() = match.second_ai->state();
     }
     match.second_ai = std::move(second);

@@ -8,6 +8,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -149,7 +150,7 @@ TEST(buildings_block_the_ground_they_stand_on) {
     const auto& buildings = with_layout.simulation.layout().buildings;
     int blocked = 0;
     for (const GeneratedBuilding& building : buildings) {
-        const auto& nav = with_layout.simulation.pathfinding();
+        const auto& nav = test_access(with_layout.simulation).pathfinding();
         if (!nav.is_walkable(nav.to_grid_x(building.x), nav.to_grid_y(building.y))) ++blocked;
     }
     check(blocked > static_cast<int>(buildings.size()) / 2, "most buildings sit on ground that units can no longer cross");
@@ -157,7 +158,7 @@ TEST(buildings_block_the_ground_they_stand_on) {
 
 TEST(village_feeders_each_join_the_grid_by_one_line_and_open_no_new_route) {
     World world;
-    const auto& grid = world.simulation.power_grid();
+    const auto& grid = test_access(world.simulation).power_grid();
     check(grid.nodes().size() == 12 + world.simulation.layout().feeders_built, "one new node per feeder");
     check(grid.lines().size() == 10 + world.simulation.layout().feeders_built, "and one new line per feeder");
     check(world.simulation.layout().feeders_built >= 5, "villages are fed");

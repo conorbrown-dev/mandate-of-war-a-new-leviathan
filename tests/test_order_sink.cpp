@@ -10,6 +10,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -25,7 +26,7 @@ void shipped_world(Simulation& simulation, bool ai) {
     check(content::load_scenario("data/scenarios/broken_strait/scenario.json", definition).empty(), "scenario loads");
     definition.layout.present = false;
     check(simulation.build_world(definition).empty(), "world builds");
-    simulation.enable_ai(ai);
+    test_access(simulation).enable_ai(ai);
 }
 
 }  // namespace
@@ -45,20 +46,20 @@ TEST(an_encoded_order_is_what_would_have_been_queued_and_changes_nothing) {
         check(simulation.issue_stop_commands({engineer}, FactionId::ELITE_PRECISION) == 1, "stop");
     });
     check(encoded.size() == 2, "both orders were encoded");
-    check(simulation.command_manager().local_command_count() == 0, "nothing was queued");
+    check(test_access(simulation).command_manager().local_command_count() == 0, "nothing was queued");
     check(simulation.full_state_hash() == before, "encoding changes no state at all");
 
     check(twin.issue_move_commands({engineer}, FactionId::ELITE_PRECISION, x, y, Fixed::from_int(4)) == 1, "move");
     check(twin.issue_stop_commands({engineer}, FactionId::ELITE_PRECISION) == 1, "stop");
-    check(simulation.command_manager().inject_local_commands(encoded), "the encoded commands go into the queue");
+    check(test_access(simulation).command_manager().inject_local_commands(encoded), "the encoded commands go into the queue");
     check(simulation.full_state_hash() == twin.full_state_hash(), "and the queue is exactly what issuing would have made");
 
     // The sink is gone again: the next order is queued as usual.
     check(twin.issue_stop_commands({engineer}, FactionId::ELITE_PRECISION) == 1 &&
-          twin.command_manager().local_command_count() == 3, "queued as usual");
-    simulation.command_manager().clear_local_commands();
+          test_access(twin).command_manager().local_command_count() == 3, "queued as usual");
+    test_access(simulation).command_manager().clear_local_commands();
     check(simulation.issue_stop_commands({engineer}, FactionId::ELITE_PRECISION) == 1 &&
-          simulation.command_manager().local_command_count() == 1, "queued as usual after encoding");
+          test_access(simulation).command_manager().local_command_count() == 1, "queued as usual after encoding");
 }
 
 TEST(an_order_sink_takes_every_host_order_and_may_refuse_it) {
@@ -82,11 +83,11 @@ TEST(an_order_sink_takes_every_host_order_and_may_refuse_it) {
     sent += simulation.issue_queue_unit_command(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, x, y);
     sent += simulation.issue_fuel_shipment_command(FactionId::ELITE_PRECISION, false);
     check(sent >= 3 && taken.size() == sent, "the sink was handed " + std::to_string(taken.size()) + " of " + std::to_string(sent));
-    check(simulation.command_manager().local_command_count() == 0, "and nothing was queued");
+    check(test_access(simulation).command_manager().local_command_count() == 0, "and nothing was queued");
 
     accept = false;
     check(simulation.issue_stop_commands({engineer}, FactionId::ELITE_PRECISION) == 0, "a refused order says so");
-    check(simulation.command_manager().local_command_count() == 0, "and is not queued either");
+    check(test_access(simulation).command_manager().local_command_count() == 0, "and is not queued either");
 
     // A new match keeps the host's setting.
     simulation.stop();   // no other world may take the place of a match under way

@@ -4,6 +4,7 @@
 #include "ecs/components/factions.hpp"
 #include "ecs/components/weapon.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -54,9 +55,9 @@ TEST(unit_data_drives_spawned_weapons_and_keys) {
     require(type.has_value(), "keys resolve to data ids");
     const auto& prototype = get_unit_prototypes().at(*type);
     Simulation s; s.start();
-    const int id = s.create_unit_with_type(fx(0), fx(0), *type, FactionId::MASS_WARFARE);
+    const int id = test_access(s).create_unit_with_type(fx(0), fx(0), *type, FactionId::MASS_WARFARE);
     require(id >= 0, "the unit spawns");
-    const auto* weapon = s.component_manager().get_component<Weapon>(static_cast<EntityId>(id));
+    const auto* weapon = test_access(s).component_manager().get_component<Weapon>(static_cast<EntityId>(id));
     require(weapon && weapon->damage == prototype.weapon.damage && weapon->range == prototype.weapon.range &&
             weapon->aoe_radius == prototype.weapon.aoe_radius, "spawned weapons copy unit data");
 }
@@ -80,8 +81,8 @@ TEST(unit_data_intel_range_is_optional_validated_and_copied_to_sensors) {
     }
     Simulation sim; sim.start();
     for (const auto& [type, prototype] : get_unit_prototypes()) {
-        const auto id = sim.create_unit_with_type(fx(0),fx(0),type,prototype.faction);
-        const auto* sensor = sim.component_manager().get_component<UnitData>(static_cast<EntityId>(id));
+        const auto id = test_access(sim).create_unit_with_type(fx(0),fx(0),type,prototype.faction);
+        const auto* sensor = test_access(sim).component_manager().get_component<UnitData>(static_cast<EntityId>(id));
         require(sensor && sensor->intel_range == prototype.intel_range && prototype.intel_range > prototype.view_range,
                 "authored intel coverage is independent from sight and reaches farther");
     }

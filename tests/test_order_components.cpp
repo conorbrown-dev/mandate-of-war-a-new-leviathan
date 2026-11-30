@@ -9,6 +9,7 @@
 #include "test_framework.hpp"
 #include "ecs/components/capabilities.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -16,7 +17,7 @@ namespace {
 void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
 
 EntityId unit(Simulation& s, float x, UnitType type) {
-    const int id = s.create_unit_with_type(fx(x), fx(0.0f), type, FactionId::INDUSTRIAL_EXPERIMENTAL);
+    const int id = test_access(s).create_unit_with_type(fx(x), fx(0.0f), type, FactionId::INDUSTRIAL_EXPERIMENTAL);
     check(id >= 0, "a unit");
     return static_cast<EntityId>(id);
 }
@@ -42,13 +43,13 @@ void give_every_order(ComponentManager& c, EntityId id) {
 TEST(ending_a_unit_takes_its_orders_but_leaves_its_flight_plan_and_builds_to_their_systems) {
     Simulation s;
     s.start();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     const EntityId ended = unit(s, 0.0f, UnitType::INDUSTRIAL_ENGINEERING);
     unit(s, 500.0f, UnitType::INDUSTRIAL_MBT);
-    give_every_order(s.component_manager(), ended);
-    s.destroy_unit(ended);
+    give_every_order(test_access(s).component_manager(), ended);
+    test_access(s).destroy_unit(ended);
 
-    const ComponentManager& c = s.component_manager();
+    const ComponentManager& c = test_access(s).component_manager();
     // (A unit's capability list is never taken off: it lasted the match when it was territory's table.)
     const ComponentMask kept = component_mask<UnitCapabilities>();
     check(c.get_mask(ended) == (component_mask<ReconFlight>() | component_mask<EngineerBuilds>() | kept),
@@ -73,18 +74,18 @@ TEST(ending_a_unit_takes_its_orders_but_leaves_its_flight_plan_and_builds_to_the
 TEST(every_order_component_is_part_of_the_full_state_and_round_trips) {
     Simulation s;
     s.start();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     const EntityId holder = unit(s, 0.0f, UnitType::INDUSTRIAL_ENGINEERING);
     const uint64_t bare = s.full_state_hash();
-    give_every_order(s.component_manager(), holder);
+    give_every_order(test_access(s).component_manager(), holder);
     Simulation loaded;
     check(loaded.read_full_state(saved(s), s.full_state_hash()), loaded.load_error().c_str());
-    check(loaded.component_manager().get_mask(holder) == s.component_manager().get_mask(holder),
+    check(test_access(loaded).component_manager().get_mask(holder) == test_access(s).component_manager().get_mask(holder),
           "the loaded entity has the same components");
     const auto drops = [&](auto remove) {
         Simulation other;
         check(other.read_full_state(saved(s)), "a copy");
-        remove(other.component_manager());
+        remove(test_access(other).component_manager());
         return other.full_state_hash() != s.full_state_hash() && other.full_state_hash() != bare;
     };
     check(drops([&](ComponentManager& c) { c.remove_component<MoveTarget>(holder); }), "the move target is hashed");

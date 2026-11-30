@@ -13,6 +13,7 @@
 #include "bridge/orders.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -25,7 +26,7 @@ void verify(bool condition, const std::string& what) {
 constexpr FactionId kSide = FactionId::ELITE_PRECISION;
 
 void fill(Simulation& simulation, EntityId post) {
-    auto& store = simulation.production_manager().storages().at(post).tactical;
+    auto& store = test_access(simulation).production_manager().storages().at(post).tactical;
     store.materials = {Amount::from_int(100000), Amount::from_int(100000), Amount::zero()};
     store.fuel = {Amount::from_int(100000), Amount::from_int(100000)};
 }
@@ -43,10 +44,10 @@ struct HalfSlope {
         const std::string path = temp_file("half_slope_terrain.json");
         write_heightfield(path, 320, 320, data);
         simulation.start();
-        simulation.enable_ai(false);
-        simulation.configure_world_size(fx(319.0f), fx(319.0f));
-        post = simulation.create_faction_base(kSide, fx(-120.0f), fx(-120.0f));
-        simulation.terrain().load_from_file(path);
+        test_access(simulation).enable_ai(false);
+        test_access(simulation).configure_world_size(fx(319.0f), fx(319.0f));
+        post = test_access(simulation).create_faction_base(kSide, fx(-120.0f), fx(-120.0f));
+        test_access(simulation).terrain().load_from_file(path);
         fill(simulation, post);
     }
 };
@@ -69,22 +70,22 @@ TEST(finished_earthworks_find_their_site_between_whole_metres) {
     auto& simulation = ground.simulation;
     // Coordinates no float holds exactly in metres: the finished job must still find its own claim.
     const Fixed x = Fixed::from_raw(7 * Fixed::kOneRaw + 12345), y = Fixed::from_raw(-3 * Fixed::kOneRaw - 54321);
-    verify(simulation.queue_structure(ground.post, kSide, 0, x, y), "the outpost is queued");
-    const auto& queue = simulation.production_manager().production_lines().at(ground.post).queue;
+    verify(test_access(simulation).queue_structure(ground.post, kSide, 0, x, y), "the outpost is queued");
+    const auto& queue = test_access(simulation).production_manager().production_lines().at(ground.post).queue;
     verify(queue.size() == 2 && queue.front().target_x == x && queue.front().target_y == y, "the job keeps the exact place");
-    const std::uint32_t revision = simulation.terrain().revision();
+    const std::uint32_t revision = test_access(simulation).terrain().revision();
     for (int tick = 0; tick < 20 * 30; ++tick) simulation.step();
-    verify(simulation.terrain().revision() == revision + 1, "the ground is levelled");
-    verify(simulation.terrain().height_at(x - Fixed::from_int(20), y) == simulation.terrain().height_at(x + Fixed::from_int(20), y),
+    verify(test_access(simulation).terrain().revision() == revision + 1, "the ground is levelled");
+    verify(test_access(simulation).terrain().height_at(x - Fixed::from_int(20), y) == test_access(simulation).terrain().height_at(x + Fixed::from_int(20), y),
            "and is level across the pad");
 }
 
 TEST(a_structure_order_at_no_place_is_refused_not_moved_to_the_middle_of_the_map) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    const EntityId post = simulation.create_faction_base(kSide, fx(-12000.0f), fx(0.0f));
+    test_access(simulation).enable_ai(false);
+    test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
+    const EntityId post = test_access(simulation).create_faction_base(kSide, fx(-12000.0f), fx(0.0f));
     fill(simulation, post);
     verify(simulation.validate_structure_placement(0, Fixed::zero(), Fixed::zero()), "the middle of the map would take it");
     const double none = std::numeric_limits<double>::quiet_NaN();
@@ -94,18 +95,18 @@ TEST(a_structure_order_at_no_place_is_refused_not_moved_to_the_middle_of_the_map
         verify(!bridge::queue_structure(simulation, kSide, 0, 0.0, bad), "no order for a bad y");
     }
     simulation.step();
-    verify(simulation.production_manager().production_lines().at(post).queue.empty(), "nothing is queued");
+    verify(test_access(simulation).production_manager().production_lines().at(post).queue.empty(), "nothing is queued");
 }
 
 TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_from) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));   // 125 m navigation cells
-    const EntityId post = simulation.create_faction_base(kSide, fx(-17500.0f), fx(-1500.0f));
+    test_access(simulation).enable_ai(false);
+    test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));   // 125 m navigation cells
+    const EntityId post = test_access(simulation).create_faction_base(kSide, fx(-17500.0f), fx(-1500.0f));
     fill(simulation, post);
     const auto engineer = static_cast<EntityId>(
-        simulation.create_unit_with_type(fx(-17000.0f), fx(-3000.0f), UnitType::INDUSTRIAL_ENGINEERING, kSide));
+        test_access(simulation).create_unit_with_type(fx(-17000.0f), fx(-3000.0f), UnitType::INDUSTRIAL_ENGINEERING, kSide));
     const auto approach_to = [&](std::uint16_t build, float x, float y) {
         verify(simulation.issue_engineer_build_command(engineer, kSide, build, fx(x), fx(y)) == 1, "the build is ordered");
         simulation.step();
@@ -129,14 +130,14 @@ TEST(an_engineer_stands_ten_metres_beyond_the_clearance_on_the_side_it_comes_fro
 TEST(a_unit_caught_inside_a_finished_building_leaves_by_the_nearest_side_the_first_on_a_tie) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
-    const EntityId post = simulation.create_faction_base(kSide, fx(-12000.0f), fx(0.0f));
+    test_access(simulation).enable_ai(false);
+    test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
+    const EntityId post = test_access(simulation).create_faction_base(kSide, fx(-12000.0f), fx(0.0f));
     fill(simulation, post);
-    verify(simulation.queue_structure(post, kSide, 0, Fixed::from_int(1000), Fixed::zero()), "an outpost is queued");
+    verify(test_access(simulation).queue_structure(post, kSide, 0, Fixed::from_int(1000), Fixed::zero()), "an outpost is queued");
     // At the centre every side is equally near: the unit goes east, the side listed first, one
     // footprint half (30 m) and two 125 m cells out.
-    const int caught = simulation.create_unit_with_type(fx(1000.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, kSide);
+    const int caught = test_access(simulation).create_unit_with_type(fx(1000.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, kSide);
     verify(caught > 0, "a tank stands on the site");
     for (int tick = 0; tick < 400; ++tick) simulation.step();
     verify(fl(simulation.get_unit_x(static_cast<EntityId>(caught))) == 1280.0f &&

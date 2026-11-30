@@ -23,6 +23,7 @@
 #include <string>
 #include <thread>
 
+#include "bridge/debug_access.hpp"
 #include "bridge/session.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
@@ -184,7 +185,9 @@ int main(int argc, char** argv) {
         session.advance(seconds);
         if (options.tamper_at != 0 && !tampered && simulation.simulation_tick() >= options.tamper_at) {
             tampered = true;
-            simulation.apply_damage(simulation.world_summary().engineer[side], rts::Amount::from_int(1));
+            // A deliberate fault in this machine's world, to show the desync report.
+            rts::bridge::debug_world(simulation).apply_damage(simulation.world_summary().engineer[side],
+                                                              rts::Amount::from_int(1));
             std::printf("tampered after tick %u\n", simulation.simulation_tick());
         }
         const rts::bridge::NetStatus status = session.network_status();

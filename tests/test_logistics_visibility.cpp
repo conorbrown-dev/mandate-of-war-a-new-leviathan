@@ -8,6 +8,7 @@
 #include "logistics/logistics.hpp"
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -156,7 +157,7 @@ TEST(logistics_visibility_stale_intelligence) {
     
     simulation.step();
     
-    LogisticsManager& manager = simulation.logistics_manager();
+    LogisticsManager& manager = test_access(simulation).logistics_manager();
     
     int entity_id = 1;
     float x = 100.0f;
@@ -185,7 +186,7 @@ TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
     Simulation simulation;
     simulation.start();
     simulation.step();
-    simulation.logistics_manager().update_intelligence(7, fx(100.0f), fx(100.0f), simulation.simulation_tick());
+    test_access(simulation).logistics_manager().update_intelligence(7, fx(100.0f), fx(100.0f), simulation.simulation_tick());
     const auto expect = [&](int age, bool stale, const char* reason) {
         if (simulation.intelligence_age_ticks(FactionId::ELITE_PRECISION, 7) != age || simulation.is_intelligence_stale(FactionId::ELITE_PRECISION, 7) != stale) {
             throw std::runtime_error(reason);
@@ -196,7 +197,7 @@ TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
     expect(100, false, "100 ticks old is not yet stale");
     simulation.step();
     expect(101, true, "101 ticks old is stale");
-    simulation.logistics_manager().update_intelligence(7, fx(100.0f), fx(100.0f), simulation.simulation_tick());
+    test_access(simulation).logistics_manager().update_intelligence(7, fx(100.0f), fx(100.0f), simulation.simulation_tick());
     expect(0, false, "seeing it again makes it fresh");
 }
 

@@ -2,6 +2,7 @@
 #include "test_framework.hpp"
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -26,16 +27,16 @@ struct RadioTheater {
     EntityId engineer = INVALID_ENTITY;
 
     explicit RadioTheater(bool match = true) {
-        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
-        simulation.enable_ai(false);
-        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(0.0f));
-        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(2000.0f), fx(0.0f));
-        engineer = simulation.create_unit(fx(0.0f), fx(0.0f)).id;
-        simulation.set_unit_faction(engineer, FactionId::ELITE_PRECISION);
-        simulation.production_manager().add_resource_node(kRadioDepot,
+        test_access(simulation).enable_ai(false);
+        player_base = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(0.0f));
+        enemy_base = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, fx(2000.0f), fx(0.0f));
+        engineer = test_access(simulation).create_unit(fx(0.0f), fx(0.0f)).id;
+        test_access(simulation).set_unit_faction(engineer, FactionId::ELITE_PRECISION);
+        test_access(simulation).production_manager().add_resource_node(kRadioDepot,
             ResourceNode{fx(kRadioDepotX), fx(0.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
-        if (match) simulation.begin_match(player_base, enemy_base);
+        if (match) test_access(simulation).begin_match(player_base, enemy_base);
     }
     ~RadioTheater() { simulation.stop(); }
 
@@ -47,16 +48,16 @@ struct RadioTheater {
         verify(simulation.fuel_depots().at(0).owner == 0, "the depot is captured");
     }
     EntityId fighter(float x, float y, FactionId owner, bool flying = true) {
-        const EntityId plane = simulation.create_unit_with_type(fx(x), fx(y), UnitType::ELITE_T1_FIGHTER, owner);
-        simulation.component_manager().remove_component<Weapon>(plane);
-        auto* aircraft = simulation.component_manager().get_component<Aircraft>(plane);
+        const EntityId plane = test_access(simulation).create_unit_with_type(fx(x), fx(y), UnitType::ELITE_T1_FIGHTER, owner);
+        test_access(simulation).component_manager().remove_component<Weapon>(plane);
+        auto* aircraft = test_access(simulation).component_manager().get_component<Aircraft>(plane);
         verify(aircraft != nullptr, "the fighter is an aircraft");
         aircraft->status = flying ? Aircraft::Status::AIRBORNE : Aircraft::Status::ON_GROUND;
         return plane;
     }
     void post_watcher() {
-        const EntityId tank = simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-        simulation.component_manager().remove_component<Weapon>(tank);
+        const EntityId tank = test_access(simulation).create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        test_access(simulation).component_manager().remove_component<Weapon>(tank);
         run(10);
         verify(simulation.can_see_sky(FactionId::ELITE_PRECISION, fx(10.0f), fx(10.0f)), "the listener watches the sky overhead");
     }
@@ -67,7 +68,7 @@ struct RadioTheater {
 TEST(radio_taking_an_enemy_fuel_depot_tells_each_side_once) {
     RadioTheater theater;
     auto& sim = theater.simulation;
-    verify(sim.assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE), "enemy holds the depot");
+    verify(test_access(sim).assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE), "enemy holds the depot");
     theater.run(20);
     verify(theater.heard(FactionId::ELITE_PRECISION).empty() && theater.heard(FactionId::MASS_WARFARE).empty(),
            "scenario setup and an order alone report nothing");
@@ -96,8 +97,8 @@ TEST(radio_an_unclaimed_depot_is_secured_without_a_loss_report) {
 
 TEST(radio_reads_do_not_consume_or_change_the_match) {
     RadioTheater queried, control;
-    queried.simulation.assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE);
-    control.simulation.assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE);
+    test_access(queried.simulation).assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE);
+    test_access(control.simulation).assign_fuel_depot(kRadioDepot, FactionId::MASS_WARFARE);
     queried.simulation.issue_harvest_commands({queried.engineer}, FactionId::ELITE_PRECISION, fx(kRadioDepotX), fx(0.0f));
     control.simulation.issue_harvest_commands({control.engineer}, FactionId::ELITE_PRECISION, fx(kRadioDepotX), fx(0.0f));
     for (int tick = 0; tick < 1500; ++tick) {
@@ -144,7 +145,7 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
     for (int tick = 0; tick < 200; ++tick) {
         sim.step();
         for (const EntityId plane : wave) {
-            auto* position = sim.component_manager().get_component<Position>(plane);
+            auto* position = test_access(sim).component_manager().get_component<Position>(plane);
             if (position) { position->x = fx(10.0f); position->y = fx(10.0f); }
         }
     }
@@ -154,13 +155,13 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
     verify(std::hypot(fl(heard[0].x), fl(heard[0].y)) < 2000.0f, "and where the listener saw them");
     verify(count_kind(theater.heard(FactionId::MASS_WARFARE), RadioEventKind::AIR_HOSTILE_INBOUND) == 0, "their owner is not warned about its own aircraft");
 
-    for (const EntityId plane : wave) sim.destroy_unit(plane);
+    for (const EntityId plane : wave) test_access(sim).destroy_unit(plane);
     theater.run(100);
     const EntityId returning = theater.fighter(10.0f, 10.0f, FactionId::MASS_WARFARE);
     theater.run(10);
     verify(count_kind(theater.heard(FactionId::ELITE_PRECISION), RadioEventKind::AIR_HOSTILE_INBOUND) == 1,
            "aircraft back within the clear time are the same raid");
-    sim.destroy_unit(returning);
+    test_access(sim).destroy_unit(returning);
     theater.run(static_cast<int>(kAirThreatClearTicks) + 20);
     theater.fighter(10.0f, 10.0f, FactionId::MASS_WARFARE);
     theater.run(10);
@@ -171,13 +172,13 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
 TEST(radio_history_is_bounded) {
     RadioTheater theater(false);
     auto& sim = theater.simulation;
-    auto& production = sim.production_manager();
+    auto& production = test_access(sim).production_manager();
     for (size_t round = 0; round < Simulation::MAX_RADIO_EVENTS + 10; ++round) {
         production.assign_fuel_depot(kRadioDepot, INVALID_ENTITY, false);
-        auto* position = sim.component_manager().get_component<Position>(theater.engineer);
+        auto* position = test_access(sim).component_manager().get_component<Position>(theater.engineer);
         position->x = fx(0.0f);
         position->y = fx(0.0f);
-        sim.spatial_grid().update(theater.engineer, fx(0.0f), fx(0.0f));
+        test_access(sim).spatial_grid().update(theater.engineer, fx(0.0f), fx(0.0f));
         theater.capture();
     }
     const auto heard = theater.heard(FactionId::ELITE_PRECISION);

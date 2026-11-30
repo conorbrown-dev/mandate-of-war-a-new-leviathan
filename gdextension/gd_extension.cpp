@@ -29,6 +29,7 @@
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
 #include "bridge/arguments.hpp"
+#include "bridge/debug_access.hpp"
 #include "bridge/debug_mode.hpp"
 #include "bridge/orders.hpp"
 #include "bridge/session.hpp"
@@ -319,7 +320,7 @@ protected:
             if (!x || !y || !radius) return false;
             points.push_back({*x, *y, *radius});
         }
-        return rts::runtime_simulation()->begin_control_point_battle(
+        return rts::bridge::debug_world(*rts::runtime_simulation()).begin_control_point_battle(
             points, static_cast<rts::FactionId>(player_faction),
             static_cast<rts::FactionId>(enemy_faction), rts::edge::ticks_covering(hold_ms));
     }
@@ -384,7 +385,7 @@ protected:
         const auto materials = rts::edge::amount_from(static_cast<float>(material));
         const auto fuel = rts::edge::amount_from(static_cast<float>(energy));
         if (!materials || !fuel) return;
-        rts::runtime_simulation()->set_reinforcement_resources(static_cast<rts::FactionId>(faction_id), *materials, *fuel);
+        rts::bridge::debug_world(*rts::runtime_simulation()).set_reinforcement_resources(static_cast<rts::FactionId>(faction_id), *materials, *fuel);
     }
 
     bool match_configure_key_sites(const Array& site_ids, int64_t required, int64_t hold_seconds) const {
@@ -397,7 +398,7 @@ protected:
             if (id < 0 || id > std::numeric_limits<rts::EntityId>::max()) return false;
             ids.push_back(static_cast<rts::EntityId>(id));
         }
-        return rts::runtime_simulation()->configure_key_site_victory(ids, static_cast<int>(required),
+        return rts::bridge::debug_world(*rts::runtime_simulation()).configure_key_site_victory(ids, static_cast<int>(required),
             static_cast<uint32_t>(hold_seconds * kTicksPerSecond));
     }
 
@@ -547,7 +548,7 @@ protected:
     }
 
     void match_record_set_info(const String& key, const String& value) const {
-        rts::runtime_simulation()->match_record().set_info(key.utf8().get_data(), value.utf8().get_data());
+        rts::runtime_simulation()->set_match_record_info(key.utf8().get_data(), value.utf8().get_data());
     }
 
     Dictionary match_record_state() const {
@@ -590,14 +591,14 @@ protected:
         if (!debug_allowed("economy_assign_material_site")) return false;
         if (site_id <= 0 || faction_id < 0 || faction_id > 2) return false;
         record_action("economy_assign_material_site", {static_cast<double>(site_id), static_cast<double>(faction_id)});
-        return rts::runtime_simulation()->assign_material_site(static_cast<rts::EntityId>(site_id), static_cast<rts::FactionId>(faction_id));
+        return rts::bridge::debug_world(*rts::runtime_simulation()).assign_material_site(static_cast<rts::EntityId>(site_id), static_cast<rts::FactionId>(faction_id));
     }
 
     bool economy_assign_fuel_depot(int64_t depot_id, int64_t faction_id) const {
         if (!debug_allowed("economy_assign_fuel_depot")) return false;
         if (depot_id <= 0 || faction_id < 0 || faction_id > 2) return false;
         record_action("economy_assign_fuel_depot", {static_cast<double>(depot_id), static_cast<double>(faction_id)});
-        return rts::runtime_simulation()->assign_fuel_depot(
+        return rts::bridge::debug_world(*rts::runtime_simulation()).assign_fuel_depot(
             static_cast<rts::EntityId>(depot_id), static_cast<rts::FactionId>(faction_id));
     }
 
@@ -1027,12 +1028,12 @@ public:
 
     void configure_world_size(double width, double height) const {
         if (!debug_allowed("configure_world_size")) return;
-        rts::bridge::configure_world_size(*rts::runtime_simulation(), width, height);
+        rts::bridge::configure_world_size(rts::bridge::debug_world(*rts::runtime_simulation()), width, height);
     }
 
     void skirmish_set_ai_enabled(bool enabled) {
         if (!debug_allowed("skirmish_set_ai_enabled")) return;
-        rts::runtime_simulation()->enable_ai(enabled);
+        rts::bridge::debug_world(*rts::runtime_simulation()).enable_ai(enabled);
     }
 
     bool is_land_position(double x, double y) const {
@@ -1041,7 +1042,7 @@ public:
 
     void block_civilian_area(double x, double y, double radius) const {
         if (!debug_allowed("block_civilian_area")) return;
-        rts::bridge::block_civilian_area(*rts::runtime_simulation(), x, y, radius);
+        rts::bridge::block_civilian_area(rts::bridge::debug_world(*rts::runtime_simulation()), x, y, radius);
     }
 
     // Real time in, whole ticks out: the frame clock (src/bridge/frame_clock.hpp) owns the
@@ -1054,13 +1055,13 @@ public:
 
     int64_t create_unit(double x, double y) const {
         if (!debug_allowed("create_unit")) return -1;
-        return static_cast<int>(rts::bridge::create_unit(*rts::runtime_simulation(), x, y));
+        return static_cast<int>(rts::bridge::create_unit(rts::bridge::debug_world(*rts::runtime_simulation()), x, y));
     }
 
     int64_t create_faction_base(int64_t faction_id, double x, double y) const {
         if (!debug_allowed("create_faction_base")) return -1;
         if (faction_id < 0 || faction_id > 2) return -1;
-        const auto id = rts::bridge::create_faction_base(*rts::runtime_simulation(),
+        const auto id = rts::bridge::create_faction_base(rts::bridge::debug_world(*rts::runtime_simulation()),
             static_cast<rts::FactionId>(faction_id), x, y);
         return id == rts::INVALID_ENTITY ? -1 : static_cast<int64_t>(id);
     }
@@ -1570,7 +1571,7 @@ public:
         const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
         const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
         if (!at_x || !at_y) return false;
-        return rts::runtime_simulation()->set_landing_zone(static_cast<rts::FactionId>(faction_id), *at_x, *at_y);
+        return rts::bridge::debug_world(*rts::runtime_simulation()).set_landing_zone(static_cast<rts::FactionId>(faction_id), *at_x, *at_y);
     }
 
     // Empty when this unit can be dropped at this point now, else why not.
@@ -1769,7 +1770,7 @@ public:
         record_action("move_units_formation", std::move(args));
         const auto ids = rts::bridge::formation_ids(ids_of(entity_ids));
         if (!ids) return;
-        rts::bridge::move_formation(*rts::runtime_simulation(), *ids, center_x, center_y, spacing);
+        rts::bridge::move_formation(rts::bridge::debug_world(*rts::runtime_simulation()), *ids, center_x, center_y, spacing);
     }
 
     int64_t issue_move_commands(
@@ -1842,14 +1843,14 @@ public:
     int64_t create_unit_with_type(double x, double y, int64_t unit_type, int64_t faction_id) {
         if (!debug_allowed("create_unit_with_type")) return -1;
         record_action("create_unit_with_type", {x, y, static_cast<double>(unit_type), static_cast<double>(faction_id)});
-        return rts::bridge::create_unit_with_type(*rts::runtime_simulation(), x, y,
+        return rts::bridge::create_unit_with_type(rts::bridge::debug_world(*rts::runtime_simulation()), x, y,
             static_cast<rts::UnitType>(static_cast<int>(unit_type)),
             static_cast<rts::FactionId>(static_cast<int>(faction_id)));
     }
 
     void destroy_unit(int64_t entity_id) const {
         if (!debug_allowed("destroy_unit")) return;
-        rts::runtime_simulation()->destroy_unit(static_cast<rts::EntityId>(entity_id));
+        rts::bridge::debug_world(*rts::runtime_simulation()).destroy_unit(static_cast<rts::EntityId>(entity_id));
     }
 
     int64_t get_entity_count() const {

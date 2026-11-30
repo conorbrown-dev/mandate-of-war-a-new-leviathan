@@ -121,8 +121,9 @@ def guard_problems(source_text, entries):
 # queue itself and the lockstep session.
 QUEUE_WRITERS = ("sim/src/simulation/command_issue.cpp", "sim/src/simulation/playback_system.cpp",
                  "sim/src/simulation/simulation_state.cpp", "sim/src/simulation/command_manager.cpp",
-                 "sim/src/simulation/command_manager.hpp", "net/src/lockstep.cpp")
-QUEUE_WRITE = re.compile(r"\binject_local_commands?\b")
+                 "sim/src/simulation/command_manager.hpp", "sim/src/simulation/simulation.hpp",
+                 "net/src/lockstep.cpp")
+QUEUE_WRITE = re.compile(r"\b(inject_local_commands?|queue_received_commands)\b")
 # What the bridge may not do, and the one file that may.
 BRIDGE_FORBIDDEN = (
     (re.compile(r"\bcommand_manager\s*\("), None, "reaches into the command queue"),
@@ -174,6 +175,20 @@ def method_body(source_text, name):
     return body_of(source_text, re.compile(r"\n[ \t]+(?:[\w:<>]+[ \t]+)+%s[ \t]*\([^;{}]*\)[ \t]*(?:const[ \t]*)?\{" % name))
 
 
+def debug_seam_problems(source, entries):
+    """The debug write seam (src/bridge/debug_access.hpp) is used by DEBUG methods only.
+    `source` has no comments."""
+    rest = source
+    for name, (cls, _) in entries.items():
+        if cls == "DEBUG":
+            body = method_body(rest, name)
+            if body is not None:
+                rest = rest.replace(body, "{}", 1)
+    if "debug_world(" not in rest.replace(" ", ""):
+        return []
+    return ["debug_world() is used outside a DEBUG method, so a normal game could change a world directly"]
+
+
 def routing_problems(source_text, entries):
     """The bridge methods: orders reach an issuer, and nothing but DEBUG changes the world."""
     problems = []
@@ -194,6 +209,7 @@ def routing_problems(source_text, entries):
                     problems.append(f"'{name}' calls the mutator '{mutator}', which would change this machine's world alone")
         if name in STEPS_ALONE and not NETWORK_GUARD.search(body):
             problems.append(f"'{name}' steps the simulation by itself and must do nothing during a network match")
+    problems += debug_seam_problems(source, entries)
     guard = body_of(source, re.compile(r"\bbool debug_allowed\s*\([^)]*\)\s*\{"))
     if guard is None or not NETWORK_GUARD.search(guard):
         problems.append("debug_allowed must refuse during a network match")
@@ -272,9 +288,14 @@ def routing_self_test():
         ({"src/bridge/session.cpp": "simulation_.step();"}, 1),
         ({"src/bridge/frame_clock.cpp": "simulation_.step();  // inject_local_command in a comment"}, 0),
         ({"gdextension/gd_extension.cpp": "s.set_order_sink({});"}, 1),
+        ({"src/bridge/session.cpp": "simulation_.queue_received_commands(orders);"}, 1),
         ({"sim/src/simulation/command_issue.cpp":
               "size_t Simulation::issue_a(int x) { return issue_commands({x}); }\n"
               "size_t Simulation::issue_b(int x) { return world_.commands.inject(x); }\n"}, 1),
+    ]
+    method_cases += [
+        (good.replace("sim().destroy_unit(1);", "debug_world(sim()).destroy_unit(1);"), 0),
+        (good.replace("sim().unit_count(0)", "(debug_world(sim()).enable_ai(false), 0)"), 2),   # a query uses the seam
     ]
     failures = 0
     for index, (text, expected) in enumerate(method_cases):

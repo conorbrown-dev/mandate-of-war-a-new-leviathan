@@ -10,6 +10,7 @@
 #include "fx.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -24,10 +25,10 @@ struct Orderer {
     EntityId tank = INVALID_ENTITY;
 
     explicit Orderer(float world) {
-        simulation.enable_ai(false);
-        if (world > 0) simulation.configure_world_size(fx(world), fx(world));
+        test_access(simulation).enable_ai(false);
+        if (world > 0) test_access(simulation).configure_world_size(fx(world), fx(world));
         simulation.start();
-        tank = static_cast<EntityId>(simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK,
+        tank = static_cast<EntityId>(test_access(simulation).create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK,
                                                                       FactionId::ELITE_PRECISION));
         check(tank != INVALID_ENTITY, "a tank");
     }
@@ -35,9 +36,9 @@ struct Orderer {
     // The one command an order for this place queues, or false if the order is refused. (A defend
     // order is not asked whether the place is walkable, so any place on the wire can be given.)
     bool defend(float x, float y, InputCommand& out) {
-        simulation.command_manager().clear_local_commands();
+        test_access(simulation).command_manager().clear_local_commands();
         if (simulation.issue_commands({tank}, FactionId::ELITE_PRECISION, CommandType::DEFEND, fx(x), fx(y)) != 1) return false;
-        out = simulation.command_manager().get_local_commands().at(0);
+        out = test_access(simulation).command_manager().get_local_commands().at(0);
         return true;
     }
 };
@@ -119,11 +120,11 @@ TEST(a_formation_spacing_is_carried_at_the_same_scale_as_a_position) {
                            Row{40000.0f, 3.0f, 3u}, Row{40000.0f, 3.5f, 4u}, Row{40000.0f, 99.4f, 99u}}) {
         Orderer orderer(row.world);
         for (const bool queued : {false, true}) {
-            orderer.simulation.command_manager().clear_local_commands();
+            test_access(orderer.simulation).command_manager().clear_local_commands();
             check(orderer.simulation.issue_move_commands({orderer.tank}, FactionId::ELITE_PRECISION, fx(10.0f), fx(10.0f),
                                                          fx(row.spacing), queued) == 1,
                   "a move with spacing " + std::to_string(row.spacing));
-            const InputCommand command = orderer.simulation.command_manager().get_local_commands().at(0);
+            const InputCommand command = test_access(orderer.simulation).command_manager().get_local_commands().at(0);
             check(command.extra == (row.steps | (queued ? Simulation::MOVE_QUEUE_FLAG : 0u)),
                   std::to_string(row.spacing) + " gave " + std::to_string(command.extra));
         }
@@ -138,15 +139,15 @@ TEST(a_formation_spacing_is_carried_at_the_same_scale_as_a_position) {
 TEST(a_road_order_carries_its_far_end_as_two_more_such_numbers) {
     Orderer orderer(40000.0f);
     Simulation& simulation = orderer.simulation;
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(
+    const auto engineer = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
         fx(100.0f), fx(100.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::ELITE_PRECISION));
     check(engineer != INVALID_ENTITY, "an engineer");
-    check(simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(500.0f)) != INVALID_ENTITY, "a base");
-    simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, Amount::from_int(100000), Amount::from_int(100000));
-    simulation.command_manager().clear_local_commands();
+    check(test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(500.0f)) != INVALID_ENTITY, "a base");
+    test_access(simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, Amount::from_int(100000), Amount::from_int(100000));
+    test_access(simulation).command_manager().clear_local_commands();
     check(simulation.issue_queue_road_command(engineer, FactionId::ELITE_PRECISION, fx(100.4f), fx(-200.5f), fx(-1234.5f), fx(777.25f)) == 1,
           "the road order: " + simulation.road_order_refusal(engineer, FactionId::ELITE_PRECISION, fx(100.4f), fx(-200.5f), fx(-1234.5f), fx(777.25f)));
-    const InputCommand command = simulation.command_manager().get_local_commands().at(0);
+    const InputCommand command = test_access(simulation).command_manager().get_local_commands().at(0);
     check(command.target_x == 100 && command.target_y == -201, "the near end");
     check(static_cast<std::int16_t>(command.extra >> 16) == -1235 && static_cast<std::int16_t>(command.extra & 0xFFFFu) == 777,
           "the far end");
@@ -163,14 +164,14 @@ TEST(a_command_is_read_back_as_its_steps_over_the_scale) {
         Orderer orderer(row.world);
         check(orderer.simulation.issue_commands({orderer.tank}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(row.x), fx(row.y)) == 1,
               "the move");
-        const InputCommand command = orderer.simulation.command_manager().get_local_commands().at(0);
+        const InputCommand command = test_access(orderer.simulation).command_manager().get_local_commands().at(0);
         check(command.target_x == row.steps_x && command.target_y == row.steps_y, "its steps");
         orderer.simulation.step();
         const Fixed x = Fixed::from_ratio(row.steps_x, row.scale);
         const Fixed y = Fixed::from_ratio(row.steps_y, row.scale);
         // The order as movement holds it, to the last raw count, and as it is shown.
-        const auto targets = orderer.simulation.component_manager().entities_with<MoveTarget>();
-        const auto* sent = orderer.simulation.component_manager().get_component<MoveTarget>(orderer.tank);
+        const auto targets = test_access(orderer.simulation).component_manager().entities_with<MoveTarget>();
+        const auto* sent = test_access(orderer.simulation).component_manager().get_component<MoveTarget>(orderer.tank);
         check(targets.size() == 1 && sent && sent->arrival.x == x && sent->arrival.y == y,
               "where the unit is sent");
         const auto waypoints = orderer.simulation.get_unit_waypoints(orderer.tank);

@@ -8,6 +8,7 @@
 #include "simulation/world_setup.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -19,7 +20,7 @@ const char* kSkirmish = "godot/project/scenarios/two_landmass_skirmish.json";
 
 EntityId first_aircraft(Simulation& s) {
     for (const EntityId id : s.get_entity_list()) {
-        if (s.component_manager().get_component<Aircraft>(id)) return id;
+        if (test_access(s).component_manager().get_component<Aircraft>(id)) return id;
     }
     return INVALID_ENTITY;
 }
@@ -39,7 +40,7 @@ TEST(the_set_up_path_builds_a_world_before_the_first_tick) {
     check(base != INVALID_ENTITY, "a base");
     const int plane = setup.create_unit(fx(-100.0f), fx(0.0f), UnitType::ELITE_T1_FIGHTER, FactionId::ELITE_PRECISION);
     check(plane > 0 && setup.set_aircraft_tank(static_cast<EntityId>(plane), Amount::from_int(90)), "a plane with its tank");
-    const auto* aircraft = s.component_manager().get_component<Aircraft>(static_cast<EntityId>(plane));
+    const auto* aircraft = test_access(s).component_manager().get_component<Aircraft>(static_cast<EntityId>(plane));
     check(aircraft->fuel == Amount::from_int(90) && aircraft->max_fuel == Amount::from_int(90), "which starts full");
     check(!setup.set_aircraft_tank(base, Amount::from_int(90)), "a base has no tank");
     check(setup.hold_position(static_cast<EntityId>(plane)) && setup.set_ground(0, 0, false) && setup.enable_theater_water_rules(), "the rest");
@@ -91,7 +92,7 @@ TEST(the_native_skirmish_is_set_up_with_its_values) {
     Skirmish skirmish(s);
     check(skirmish.load(kSkirmish), "it loads");
     const EntityId plane = first_aircraft(s);
-    const auto* aircraft = s.component_manager().get_component<Aircraft>(plane);
+    const auto* aircraft = test_access(s).component_manager().get_component<Aircraft>(plane);
     check(aircraft && aircraft->fuel == aircraft->max_fuel && aircraft->fuel > Amount::zero() &&
           aircraft->fuel <= Amount::from_int(120), "its aircraft start with the scenario's fuel");
     check(s.tracking_player_intelligence() && s.simulation_tick() == 0, "before the first tick");

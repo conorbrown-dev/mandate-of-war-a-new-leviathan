@@ -6,6 +6,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -202,10 +203,10 @@ TEST(the_ai_memory_is_part_of_the_full_simulation_hash) {
     Simulation a, b;
     for (Simulation* simulation : {&a, &b}) {
         simulation->start();
-        simulation->enable_ai(true);
+        test_access(*simulation).enable_ai(true);
     }
     for (int tick = 0; tick < 60; ++tick) { a.step(); b.step(); }
     check(a.full_state_hash() == b.full_state_hash(), "two identical AI matches agree");
-    b.ai_manager().state().waves_launched += 1;
+    test_access(b).ai_manager().state().waves_launched += 1;
     check(a.full_state_hash() != b.full_state_hash(), "a change in the AI's memory changes the hash");
 }

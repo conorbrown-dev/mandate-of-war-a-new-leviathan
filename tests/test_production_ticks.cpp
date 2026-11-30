@@ -15,6 +15,7 @@
 #include "bridge/orders.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -152,18 +153,18 @@ TEST(of_two_sites_equally_near_a_click_each_rule_keeps_the_one_it_took_before) {
 TEST(a_site_order_at_no_place_leaves_the_site_at_the_middle_of_the_map_alone) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    simulation.production_manager().add_resource_node(
+    test_access(simulation).enable_ai(false);
+    test_access(simulation).production_manager().add_resource_node(
         900, ResourceNode{Fixed::zero(), Fixed::zero(), Amount::from_int(10), Amount::from_int(10), ResourceNode::Type::METAL, false});
-    const EntityId unit = simulation.create_unit(fx(0.0f), fx(0.0f)).id;
-    simulation.set_unit_faction(unit, kSide);
+    const EntityId unit = test_access(simulation).create_unit(fx(0.0f), fx(0.0f)).id;
+    test_access(simulation).set_unit_faction(unit, kSide);
     verify(simulation.destroy_site_refusal(unit, Fixed::zero(), Fixed::zero()).empty(), "an order for the middle would be taken");
     const double none = std::numeric_limits<double>::quiet_NaN();
     verify(!bridge::destroy_site(simulation, unit, kSide, none, 0.0) && !bridge::destroy_site(simulation, unit, kSide, 0.0, none) &&
                !bridge::destroy_site(simulation, unit, kSide, none, none),
            "no order for a place that is no number");
     simulation.step();
-    verify(simulation.production_manager().resource_nodes().count(900) == 1, "the site stands");
+    verify(test_access(simulation).production_manager().resource_nodes().count(900) == 1, "the site stands");
 }
 
 TEST(a_job_with_more_work_done_than_it_holds_is_not_read) {

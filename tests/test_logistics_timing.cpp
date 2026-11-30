@@ -24,6 +24,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using rts::edge::ms_of_ticks;
 
@@ -347,15 +348,15 @@ TEST(a_plane_turns_for_home_on_the_same_tick) {
     std::string got;
     for (const auto& start : starts) {
         Simulation simulation;
-        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
-        simulation.enable_ai(false);
+        test_access(simulation).enable_ai(false);
         const FactionId elite = FactionId::ELITE_PRECISION;
-        simulation.create_faction_base(elite, fx(-15000.0f), fx(-15000.0f));
-        simulation.territorial_control_manager().add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, elite);
-        const int id = simulation.create_unit_with_type(fx(start.x), fx(start.y), UnitType::ELITE_T1_FIGHTER, elite);
+        test_access(simulation).create_faction_base(elite, fx(-15000.0f), fx(-15000.0f));
+        test_access(simulation).territorial_control_manager().add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, elite);
+        const int id = test_access(simulation).create_unit_with_type(fx(start.x), fx(start.y), UnitType::ELITE_T1_FIGHTER, elite);
         verify(id >= 0, "a fighter");
-        Aircraft& plane = *simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id));
+        Aircraft& plane = *test_access(simulation).component_manager().get_component<Aircraft>(static_cast<EntityId>(id));
         plane.status = Aircraft::Status::AIRBORNE;
         plane.mission = Aircraft::Mission::PATROL;
         plane.fuel = fx_amount(start.fuel);
@@ -365,8 +366,8 @@ TEST(a_plane_turns_for_home_on_the_same_tick) {
         plane.airborne_ticks = 0;
         plane.max_airborne_ticks = start.airborne_left;
         int ticks = 0;
-        while (!simulation.component_manager().get_component<FerryFlight>(static_cast<EntityId>(id)) && ticks < 20 * 600 &&
-               simulation.component_manager().get_component<Aircraft>(static_cast<EntityId>(id))) {
+        while (!test_access(simulation).component_manager().get_component<FerryFlight>(static_cast<EntityId>(id)) && ticks < 20 * 600 &&
+               test_access(simulation).component_manager().get_component<Aircraft>(static_cast<EntityId>(id))) {
             simulation.step();
             ++ticks;
         }
@@ -388,17 +389,17 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
     }
     for (const auto& start : starts) {
         Simulation simulation;
-        simulation.configure_world_size(fx(4000.0f), fx(4000.0f));
+        test_access(simulation).configure_world_size(fx(4000.0f), fx(4000.0f));
         simulation.start();
-        simulation.enable_ai(false);
-        const EntityId field = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
-        add_base(simulation.logistics_manager(), field, 0.0f, 0.0f);
-        const int id = simulation.create_unit_with_type(fx(start.first), fx(start.second), UnitType::ELITE_T1_FIGHTER,
+        test_access(simulation).enable_ai(false);
+        const EntityId field = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+        add_base(test_access(simulation).logistics_manager(), field, 0.0f, 0.0f);
+        const int id = test_access(simulation).create_unit_with_type(fx(start.first), fx(start.second), UnitType::ELITE_T1_FIGHTER,
                                                         FactionId::ELITE_PRECISION);
         verify(id >= 0, "a fighter");
         const auto plane_id = static_cast<EntityId>(id);
         {
-            Aircraft& plane = *simulation.component_manager().get_component<Aircraft>(plane_id);
+            Aircraft& plane = *test_access(simulation).component_manager().get_component<Aircraft>(plane_id);
             plane.status = Aircraft::Status::RETURNING;
             plane.mission = Aircraft::Mission::REFUEL;
             plane.target_base = field;
@@ -407,7 +408,7 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
         Aircraft::Status last = Aircraft::Status::RETURNING;
         for (int tick = 1; tick <= 2000; ++tick) {
             simulation.step();
-            const Aircraft* plane = simulation.component_manager().get_component<Aircraft>(plane_id);
+            const Aircraft* plane = test_access(simulation).component_manager().get_component<Aircraft>(plane_id);
             if (!plane) {
                 got += "lost@" + std::to_string(tick);
                 break;
@@ -438,18 +439,18 @@ TEST(ferried_and_returning_aircraft_come_to_rest_and_park_on_the_same_ticks) {
                               Field{40000, -11000.55, -9000.12, -9876.54, -8765.43},
                               Field{64000, -29200.31, 28100.52, -28601.193, 28410.431}}) {
         Simulation simulation;
-        simulation.enable_ai(false);
-        simulation.configure_world_size(at(place.world), at(place.world));
+        test_access(simulation).enable_ai(false);
+        test_access(simulation).configure_world_size(at(place.world), at(place.world));
         simulation.start();
-        verify(simulation.create_faction_base(FactionId::ELITE_PRECISION, at(place.base_x), at(place.base_y)) != INVALID_ENTITY, "a base");
-        simulation.territorial_control().add_installation(at(place.field_x), at(place.field_y), InstallationType::AIRFIELD,
+        verify(test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, at(place.base_x), at(place.base_y)) != INVALID_ENTITY, "a base");
+        test_access(simulation).territorial_control().add_installation(at(place.field_x), at(place.field_y), InstallationType::AIRFIELD,
                                                           FactionId::ELITE_PRECISION);
         const Amount plenty = Amount::from_int(1000000);
         std::map<EntityId, std::pair<int, bool>> rest;   // the tick it came to rest, and whether it is parked
         std::vector<EntityId> parked;
         int sent = 0;
         for (int tick = 1; tick <= 14000; ++tick) {
-            simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, plenty, plenty);
+            test_access(simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, plenty, plenty);
             if (tick % 650 == 3 && tick < 650 * 8) {
                 simulation.issue_queue_unit_command(FactionId::ELITE_PRECISION, UnitType::ELITE_T1_FIGHTER,
                                                     at(place.field_x + 211.3), at(place.field_y - 97.9));
@@ -457,19 +458,19 @@ TEST(ferried_and_returning_aircraft_come_to_rest_and_park_on_the_same_ticks) {
             if ((tick == 9000 || tick == 9040) && parked.size() > 4) {
                 const EntityId plane = parked[sent == 0 ? 1 : 4];
                 ++sent;
-                simulation.move_unit(plane, at(place.field_x + 3100.4 * sent), at(place.field_y - 2250.7));
+                test_access(simulation).move_unit(plane, at(place.field_x + 3100.4 * sent), at(place.field_y - 2250.7));
             }
             if (tick == 9600) {
                 for (const std::size_t index : {std::size_t{1}, std::size_t{4}}) {
                     if (index >= parked.size()) continue;
-                    if (Aircraft* plane = simulation.component_manager().get_component<Aircraft>(parked[index])) {
+                    if (Aircraft* plane = test_access(simulation).component_manager().get_component<Aircraft>(parked[index])) {
                         plane->fuel = Amount::from_int(60);
                     }
                 }
             }
             simulation.step();
-            for (const EntityId id : simulation.component_manager().view<FerryFlight>()) {
-                const FerryFlight& flight = *simulation.component_manager().get_component<FerryFlight>(id);
+            for (const EntityId id : test_access(simulation).component_manager().view<FerryFlight>()) {
+                const FerryFlight& flight = *test_access(simulation).component_manager().get_component<FerryFlight>(id);
                 auto found = rest.find(id);
                 if (flight.taxiing && (found == rest.end() || found->second.second)) rest[id] = {tick, false};
                 found = rest.find(id);

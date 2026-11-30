@@ -1,6 +1,7 @@
 #include "content/file_host_io.hpp"
 #include "../tests/fx.hpp"
 #include "simulation/simulation.hpp"
+#include "../tests/support/simulation_test_access.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -147,16 +148,16 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
     // representative work instead of pointing directly at every destination.
     for (int y = 0; y < GRID_SIZE; ++y) {
         if (y % 20 != 0) {
-            simulation.pathfinding().set_cell(160, y, false);
+            test_access(simulation).pathfinding().set_cell(160, y, false);
         }
     }
 
     std::vector<rts::EntityId> entities;
     entities.reserve(static_cast<std::size_t>(unit_count));
     for (int index = 0; index < unit_count; ++index) {
-        const float x = rts::edge::to_float(simulation.pathfinding().to_world_x(40 + index % 100));
-        const float y = rts::edge::to_float(simulation.pathfinding().to_world_y(100 + (index / 100) % 100));
-        entities.push_back(simulation.create_unit(fx(x), fx(y)).id);
+        const float x = rts::edge::to_float(test_access(simulation).pathfinding().to_world_x(40 + index % 100));
+        const float y = rts::edge::to_float(test_access(simulation).pathfinding().to_world_y(100 + (index / 100) % 100));
+        entities.push_back(test_access(simulation).create_unit(fx(x), fx(y)).id);
     }
 
     const rts::SimulationState initial_state = simulation.get_state();
@@ -166,21 +167,21 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
 
     const auto fields_start = Clock::now();
     for (int group = 0; group < unique_destinations; ++group) {
-        const auto destination = destination_for(simulation.pathfinding(), group);
-        if (!simulation.pathfinding().prewarm_flow_field(rts::edge::clamped_fixed_floor(destination.first),
+        const auto destination = destination_for(test_access(simulation).pathfinding(), group);
+        if (!test_access(simulation).pathfinding().prewarm_flow_field(rts::edge::clamped_fixed_floor(destination.first),
                                                          rts::edge::clamped_fixed_floor(destination.second))) {
             throw std::runtime_error("Flow-field generation rejected a valid destination");
         }
     }
     const double field_generation_ms = elapsed_ms(fields_start, Clock::now());
-    if (simulation.pathfinding().cached_flow_field_count() != static_cast<std::size_t>(unique_destinations)) {
+    if (test_access(simulation).pathfinding().cached_flow_field_count() != static_cast<std::size_t>(unique_destinations)) {
         throw std::runtime_error("Prewarmed flow-field count does not match the scenario");
     }
 
     const auto enqueue_start = Clock::now();
     for (int index = 0; index < unit_count; ++index) {
-        const auto destination = destination_for(simulation.pathfinding(), index % unique_destinations);
-        simulation.move_unit(entities[static_cast<std::size_t>(index)], fx(destination.first), fx(destination.second));
+        const auto destination = destination_for(test_access(simulation).pathfinding(), index % unique_destinations);
+        test_access(simulation).move_unit(entities[static_cast<std::size_t>(index)], fx(destination.first), fx(destination.second));
     }
     const double command_enqueue_ms = elapsed_ms(enqueue_start, Clock::now());
 
@@ -231,9 +232,9 @@ ScenarioResult run_scenario(int unit_count, int tick_count, int unique_destinati
             throw std::runtime_error("Movement produced a non-finite position");
         }
 
-        const int grid_x = simulation.pathfinding().to_grid_x(rts::edge::clamped_fixed_floor(final_x));
-        const int grid_y = simulation.pathfinding().to_grid_y(rts::edge::clamped_fixed_floor(final_y));
-        if (!simulation.pathfinding().is_walkable(grid_x, grid_y)) {
+        const int grid_x = test_access(simulation).pathfinding().to_grid_x(rts::edge::clamped_fixed_floor(final_x));
+        const int grid_y = test_access(simulation).pathfinding().to_grid_y(rts::edge::clamped_fixed_floor(final_y));
+        if (!test_access(simulation).pathfinding().is_walkable(grid_x, grid_y)) {
             throw std::runtime_error("Movement ended in a blocked or out-of-bounds cell");
         }
 
@@ -308,7 +309,7 @@ void print_result(const ScenarioResult& result) {
 FormationResult run_formation_scenario(int unit_count, int tick_count) {
     rts::Simulation simulation;
     simulation.start();
-    auto& pathfinding = simulation.pathfinding();
+    auto& pathfinding = test_access(simulation).pathfinding();
     for (int y = 0; y < 320; ++y) {
         if (y % 20 != 0) {
             pathfinding.set_cell(160, y, false);
@@ -318,7 +319,7 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     std::vector<rts::EntityId> entities;
     entities.reserve(static_cast<std::size_t>(unit_count));
     for (int index = 0; index < unit_count; ++index) {
-        entities.push_back(simulation.create_unit(
+        entities.push_back(test_access(simulation).create_unit(
             fx(rts::edge::to_float(pathfinding.to_world_x(40 + index % 100))),
             fx(rts::edge::to_float(pathfinding.to_world_y(100 + (index / 100) % 100)))
         ).id);
@@ -326,7 +327,7 @@ FormationResult run_formation_scenario(int unit_count, int tick_count) {
     const auto initial_state = simulation.get_state();
 
     const auto enqueue_start = Clock::now();
-    simulation.move_units_formation(
+    test_access(simulation).move_units_formation(
         entities,
         fx(rts::edge::to_float(pathfinding.to_world_x(220))),
         fx(rts::edge::to_float(pathfinding.to_world_y(160))),

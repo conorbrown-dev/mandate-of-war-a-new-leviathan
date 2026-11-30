@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "bridge/debug_access.hpp"
 #include "bridge/arguments.hpp"
 #include "content/file_host_io.hpp"
 #include "content/scenario_loader.hpp"
@@ -15,6 +16,7 @@
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
 #include "test_framework.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -77,12 +79,12 @@ std::string describe(const Grid& g, const Cells& land, const Cells& sea) {
 
 // Both grids of a finished world, as one line. The naval grid is always the same size.
 std::string describe(Simulation& simulation) {
-    const Grid land = grid_of(simulation.pathfinding()), sea = grid_of(simulation.naval_pathfinding());
+    const Grid land = grid_of(test_access(simulation).pathfinding()), sea = grid_of(test_access(simulation).naval_pathfinding());
     if (land.width != sea.width || land.height != sea.height || land.cell != sea.cell || land.west != sea.west ||
         land.north != sea.north) {
         throw std::runtime_error("the land and sea grids differ in shape");
     }
-    return describe(land, cells_of(simulation.pathfinding()), cells_of(simulation.naval_pathfinding()));
+    return describe(land, cells_of(test_access(simulation).pathfinding()), cells_of(test_access(simulation).naval_pathfinding()));
 }
 
 void expect(const std::string& actual, const std::string& wanted, const std::string& what) {
@@ -160,8 +162,8 @@ TEST(nav_grid_dimensions_at_sizes_that_do_and_do_not_divide) {
     std::string all;
     for (const Row& size : sizes) {
         Simulation simulation;
-        simulation.configure_world_size(fx(size.width), fx(size.height));
-        const Pathfinding& grid = simulation.pathfinding();
+        test_access(simulation).configure_world_size(fx(size.width), fx(size.height));
+        const Pathfinding& grid = test_access(simulation).pathfinding();
         int columns = 0, rows = 0;
         while (columns < 2000 && grid.is_walkable(columns, 0)) ++columns;
         while (rows < 2000 && grid.is_walkable(0, rows)) ++rows;
@@ -181,7 +183,7 @@ TEST(grid_questions_about_a_position_round_it_down) {
     };
     Simulation simulation;
     // Land from x = 0 east, so the cells west of the line x = 0 are water.
-    simulation.configure_theater_landmasses(fx(50.0f), fx(0.0f), fx(100.0f), fx(100.0f), fx(-150.0f), fx(0.0f), fx(10.0f), fx(10.0f));
+    test_access(simulation).configure_theater_landmasses(fx(50.0f), fx(0.0f), fx(100.0f), fx(100.0f), fx(-150.0f), fx(0.0f), fx(10.0f), fx(10.0f));
     const float hair = -1.0e-20f;   // to the nearest 1/65536 this is 0, which is land
     check(fx(hair) == Fixed::zero() && fx_down(hair) < Fixed::zero(), "the two roundings differ here");
     // The host's question (src/bridge/arguments.hpp), which is where a number that is not Fixed yet arrives.
@@ -191,12 +193,12 @@ TEST(grid_questions_about_a_position_round_it_down) {
           "the simulation is asked about the cell the position was rounded down into");
     // The nearest Fixed west of the line, which is where such a position is when it is rounded down.
     const Fixed west = fx_down(hair);
-    check(simulation.create_faction_base(FactionId::ELITE_PRECISION, west, fx(0.5f)) == INVALID_ENTITY, "no base on that water");
-    check(simulation.create_unit_with_type(west, fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) < 0,
+    check(test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, west, fx(0.5f)) == INVALID_ENTITY, "no base on that water");
+    check(test_access(simulation).create_unit_with_type(west, fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) < 0,
           "no tank on that water");
-    const int tank = simulation.create_unit_with_type(fx(5.0f), fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+    const int tank = test_access(simulation).create_unit_with_type(fx(5.0f), fx(0.5f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     check(tank > 0, "a tank on the land");
-    check(!simulation.queue_unit_move_with_route(static_cast<EntityId>(tank), west, fx(0.5f), fx(5.0f), fx(0.5f)), "no move onto the water");
+    check(!test_access(simulation).queue_unit_move_with_route(static_cast<EntityId>(tank), west, fx(0.5f), fx(5.0f), fx(0.5f)), "no move onto the water");
     const float no_number = std::numeric_limits<float>::quiet_NaN();
     const float endless = std::numeric_limits<float>::infinity();
     check(!bridge::is_land_position(simulation, no_number, 0.5f) && !bridge::is_land_position(simulation, 5.0f, endless), "not a place");
@@ -206,10 +208,10 @@ TEST(grid_questions_about_a_position_round_it_down) {
 TEST(a_civilian_area_needs_a_real_radius) {
     const auto open_cells = [](float radius) {
         Simulation simulation;
-        bridge::block_civilian_area(simulation, 0.5f, 0.5f, radius);
+        bridge::block_civilian_area(rts::bridge::debug_world(simulation), 0.5f, 0.5f, radius);
         int open = 0;
         for (int y = 0; y < 320; ++y) {
-            for (int x = 0; x < 320; ++x) open += simulation.pathfinding().is_walkable(x, y) ? 1 : 0;
+            for (int x = 0; x < 320; ++x) open += test_access(simulation).pathfinding().is_walkable(x, y) ? 1 : 0;
         }
         return open;
     };

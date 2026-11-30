@@ -21,6 +21,7 @@
 #include "simulation/world_setup.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 namespace rts {
 struct WorldReuseProbe {
@@ -242,7 +243,7 @@ TEST(a_reused_simulation_starts_clean_whatever_any_resource_held) {
     Simulation fresh;
     set_up(fresh);
     const std::vector<uint8_t> clean = saved(fresh);
-    const std::string clean_record = fresh.match_record().to_json();
+    const std::string clean_record = test_access(fresh).match_record().to_json();
 
     const auto known = spoils();
     std::string left_behind;
@@ -261,7 +262,7 @@ TEST(a_reused_simulation_starts_clean_whatever_any_resource_held) {
         set_up(reused);
         MatchWorld& world = WorldReuseProbe::world(reused);
         bool clean_again = saved(reused) == clean && reused.full_state_hash() == fresh.full_state_hash() &&
-                           reused.match_record().to_json() == clean_record;
+                           test_access(reused).match_record().to_json() == clean_record;
         // What no save holds must be gone too.
         clean_again = clean_again && world.playback.orders.empty() && world.playback.cursor == 0 &&
                       world.events.combat.empty() && world.events.radio[0].empty() && !world.events.air_threats[0].active &&
@@ -280,7 +281,7 @@ void give_orders(Simulation& simulation) {
     const uint32_t tick = simulation.simulation_tick();
     const auto& summary = simulation.world_summary();
     const auto side = static_cast<FactionId>(summary.faction[0]);
-    const auto* home = simulation.component_manager().get_component<Position>(summary.base[0]);
+    const auto* home = test_access(simulation).component_manager().get_component<Position>(summary.base[0]);
     if (!home) return;
     if (tick == 3) simulation.issue_move_commands({summary.engineer[0]}, side, home->x + fx(120.0f), home->y + fx(40.0f), fx(4.0f));
     if (tick == 40) simulation.issue_stop_commands({summary.engineer[0]}, side);

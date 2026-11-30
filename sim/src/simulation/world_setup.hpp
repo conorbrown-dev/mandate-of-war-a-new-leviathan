@@ -7,13 +7,17 @@
 // different world is a new match, which build and new_world start only when no match is under way
 // (stop or reset the old one first).
 //
-// Simulation's own mutators stay public for the simulation's tests, which stage worlds directly.
-// A host does not call them.
+// Simulation's own direct writes are private. This class is the hosts' way to them, and only
+// before the first tick; the tests have a seam of their own (tests/support/
+// simulation_test_access.hpp), and the bridge's debug methods one more (src/bridge/debug_access.hpp).
 
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "ecs/components/faction.hpp"
+#include "spatial/spatial_grid.hpp"
+#include "ecs/components/weapon.hpp"
 #include "simulation/simulation.hpp"
 
 namespace rts {
@@ -80,6 +84,22 @@ public:
     bool hold_position(EntityId unit) {
         if (!open()) return false;
         simulation_.stop_unit(unit);
+        return true;
+    }
+    // A unit's figures as given, for a unit that has no type of its own (a mod's). The unit must
+    // have health, a weapon and a side already, as create_blank_unit leaves it.
+    bool set_unit_figures(EntityId unit, const Health& health, const Weapon& weapon, FactionId side,
+                          const UnitData& data) {
+        if (!open()) return false;
+        ComponentManager& components = simulation_.world_.components;
+        auto* old_health = components.get_component<Health>(unit);
+        auto* old_weapon = components.get_component<Weapon>(unit);
+        auto* old_side = components.get_component<Faction>(unit);
+        if (!old_health || !old_weapon || !old_side) return false;
+        *old_health = health;
+        *old_weapon = weapon;
+        old_side->faction_id = side;
+        components.add_component(unit, data);
         return true;
     }
     bool add_airbase(EntityId base, const Airbase& airbase) {

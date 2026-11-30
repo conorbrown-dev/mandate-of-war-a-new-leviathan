@@ -23,6 +23,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -115,7 +116,7 @@ TEST(every_shipped_heightfield_is_stored_as_the_same_heights_at_every_scale) {
     for (const Row& row : rows) {
         Simulation simulation;
         build(simulation, broken_strait(row.map_scale));
-        const std::string heights = heights_of(simulation.terrain()), layout = layout_of(simulation);
+        const std::string heights = heights_of(test_access(simulation).terrain()), layout = layout_of(simulation);
         if (heights != row.heights || layout != row.layout) {
             all += "\n" + std::to_string(row.map_scale) + " [" + heights + "] [" + layout + "]";
         }
@@ -135,7 +136,7 @@ TEST(every_shipped_heightfield_is_stored_as_the_same_heights_at_every_scale) {
         definition.layout.present = false;
         Simulation simulation;
         build(simulation, definition);
-        const std::string heights = heights_of(simulation.terrain());
+        const std::string heights = heights_of(test_access(simulation).terrain());
         if (heights != row.heights) all += std::string("\n") + row.file + " x" + std::to_string(row.scale) + " [" + heights + "]";
     }
     require(all.empty(), "changed:" + all);
@@ -212,12 +213,12 @@ TEST(the_sight_grid_samples_and_sees_the_same_over_real_ground) {
 TEST(sight_questions_about_a_position_round_it_down) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    simulation.configure_world_size(fx(8000.0f), fx(8000.0f));
-    const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(400.0f), fx(50.0f));
-    const EntityId other = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(-3000.0f), fx(-3000.0f));
+    test_access(simulation).enable_ai(false);
+    test_access(simulation).configure_world_size(fx(8000.0f), fx(8000.0f));
+    const EntityId post = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(400.0f), fx(50.0f));
+    const EntityId other = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, fx(-3000.0f), fx(-3000.0f));
     require(post != INVALID_ENTITY && other != INVALID_ENTITY, "two command posts");
-    simulation.begin_match(post, other);
+    test_access(simulation).begin_match(post, other);
     const float hair = -1.0e-20f;
     require(fx(hair) == Fixed::zero(), "to the nearest 1/65536 the hair is on the line");
     // The host's question (src/bridge/arguments.hpp), which is where a number that is not Fixed yet arrives.
@@ -264,19 +265,19 @@ TEST(earthworks_at_places_no_binary_fraction_holds_leave_the_same_ground) {
     for (const Row& row : rows) {
         Simulation simulation;
         simulation.start();
-        simulation.enable_ai(false);
-        simulation.configure_world_size(fx(319.0f), fx(319.0f));
-        const EntityId post = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-120.0f), fx(120.0f));
-        simulation.terrain().load_from_file(path);
-        auto& store = simulation.production_manager().storages().at(post).tactical;
+        test_access(simulation).enable_ai(false);
+        test_access(simulation).configure_world_size(fx(319.0f), fx(319.0f));
+        const EntityId post = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(-120.0f), fx(120.0f));
+        test_access(simulation).terrain().load_from_file(path);
+        auto& store = test_access(simulation).production_manager().storages().at(post).tactical;
         store.materials = {Amount::from_int(100000), Amount::from_int(100000), Amount::zero()};
         store.fuel = {Amount::from_int(100000), Amount::from_int(100000)};
         require(simulation.issue_faction_structure_command(FactionId::ELITE_PRECISION, 0, fx(row.x), fx(row.y)) == 1,
                 "the order is accepted");
-        const std::uint32_t revision = simulation.terrain().revision();
-        for (int tick = 0; tick < 20 * 90 && simulation.terrain().revision() == revision; ++tick) simulation.step();
-        require(simulation.terrain().revision() == revision + 1, "the ground is levelled");
-        const std::string actual = heights_of(simulation.terrain());
+        const std::uint32_t revision = test_access(simulation).terrain().revision();
+        for (int tick = 0; tick < 20 * 90 && test_access(simulation).terrain().revision() == revision; ++tick) simulation.step();
+        require(test_access(simulation).terrain().revision() == revision + 1, "the ground is levelled");
+        const std::string actual = heights_of(test_access(simulation).terrain());
         if (actual != row.wanted) all += "\n" + std::to_string(row.x) + " [" + actual + "]";
     }
     require(all.empty(), "changed:" + all);

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <string>
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -24,12 +25,12 @@ void require(bool condition, const std::string& message) {
 }
 
 EntityId spawn(Simulation& s, UnitType type, FactionId faction, float x, float y) {
-    const int id = s.create_unit_with_type(fx(x), fx(y), type, faction);
+    const int id = test_access(s).create_unit_with_type(fx(x), fx(y), type, faction);
     require(id >= 0, "unit " + std::to_string(static_cast<int>(type)) + " spawns");
     const auto entity = static_cast<EntityId>(id);
-    if (auto* aircraft = s.component_manager().get_component<Aircraft>(entity))
+    if (auto* aircraft = test_access(s).component_manager().get_component<Aircraft>(entity))
         aircraft->status = Aircraft::Status::AIRBORNE;
-    if (auto* weapon = s.component_manager().get_component<Weapon>(entity))
+    if (auto* weapon = test_access(s).component_manager().get_component<Weapon>(entity))
         weapon->cooldown_ticks = 0;
     return entity;
 }
@@ -41,14 +42,14 @@ Duel duel(UnitType target_type, UnitType shooter_type) {
     Simulation s; s.start();
     const EntityId target = spawn(s, target_type, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     spawn(s, shooter_type, FactionId::MASS_WARFARE, 60.0f, 0.0f);
-    auto& combat = s.combat_manager();
+    auto& combat = test_access(s).combat_manager();
     size_t shots = 0;
     for (int step = 0; step < 100; ++step) {
         const size_t before = combat.projectile_manager().total_spawned();
-        combat.update(s.spatial_grid(), s.component_manager());
+        combat.update(test_access(s).spatial_grid(), test_access(s).component_manager());
         shots += combat.projectile_manager().total_spawned() - before;
     }
-    const auto* health = s.component_manager().get_component<Health>(target);
+    const auto* health = test_access(s).component_manager().get_component<Health>(target);
     return {shots, fl(health->current), fl(health->max)};
 }
 } // namespace
@@ -71,9 +72,9 @@ TEST(strategic_recon_unit_data_flies_above_the_default_ceiling) {
 
 TEST(strategic_recon_altitude_applies_only_in_flight) {
     Simulation s; s.start();
-    const int id = s.create_unit_with_type(fx(0.0f), fx(0.0f), STRATEGIC_RECON, FactionId::ELITE_PRECISION);
+    const int id = test_access(s).create_unit_with_type(fx(0.0f), fx(0.0f), STRATEGIC_RECON, FactionId::ELITE_PRECISION);
     require(id >= 0, "strategic recon spawns");
-    auto& cm = s.component_manager();
+    auto& cm = test_access(s).component_manager();
     const auto entity = static_cast<EntityId>(id);
     require(engagement_altitude(entity, cm) == Fixed::zero(), "a plane on the ground is at zero altitude");
     cm.get_component<Aircraft>(entity)->status = Aircraft::Status::AIRBORNE;
@@ -115,8 +116,8 @@ TEST(explicit_attack_order_on_strategic_recon_is_out_of_reach) {
     Simulation s; s.start();
     const EntityId recon = spawn(s, STRATEGIC_RECON, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     const EntityId fighter = spawn(s, UnitType::ELITE_T1_FIGHTER, FactionId::MASS_WARFARE, 60.0f, 0.0f);
-    auto& cm = s.component_manager();
-    auto& combat = s.combat_manager();
+    auto& cm = test_access(s).component_manager();
+    auto& combat = test_access(s).combat_manager();
     const Fixed fighter_ceiling = cm.get_component<Weapon>(fighter)->max_target_altitude;
     const Fixed from = Fixed::from_int(60), sight = Fixed::from_int(120);
     combat.start_attack(fighter, recon, cm);
@@ -129,14 +130,14 @@ TEST(explicit_attack_order_on_strategic_recon_is_out_of_reach) {
 TEST(stray_ground_fire_passes_under_strategic_recon) {
     Simulation s; s.start();
     const EntityId recon = spawn(s, STRATEGIC_RECON, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
-    auto& cm = s.component_manager();
-    auto& projectiles = s.combat_manager().projectile_manager();
+    auto& cm = test_access(s).component_manager();
+    auto& projectiles = test_access(s).combat_manager().projectile_manager();
     fire_shell(projectiles, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, fx_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true);
-    projectiles.update(s.spatial_grid(), cm);
+    projectiles.update(test_access(s).spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current == cm.get_component<Health>(recon)->max,
             "an anti-air burst with the default ceiling does not hit strategic recon overhead");
     fire_shell(projectiles, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, fx_amount(50.0f), 5.0f, 1.0f, FactionId::MASS_WARFARE, true, true, 30000.0f);
-    projectiles.update(s.spatial_grid(), cm);
+    projectiles.update(test_access(s).spatial_grid(), cm);
     require(cm.get_component<Health>(recon)->current < cm.get_component<Health>(recon)->max,
             "a burst from advanced anti-air does hit it");
 }
@@ -146,10 +147,10 @@ TEST(stray_ground_fire_passes_under_strategic_recon) {
 // the flight plan (tests/test_match_flow.cpp).
 TEST(recon_plane_move_order_replots_its_flight) {
     Simulation s;
-    s.configure_world_size(fx(8000.0f), fx(8000.0f));
+    test_access(s).configure_world_size(fx(8000.0f), fx(8000.0f));
     s.start();
-    require(s.create_faction_base(FactionId::ELITE_PRECISION, fx(3000.0f), fx(3000.0f)) != INVALID_ENTITY, "the command post is placed");
-    require(s.order_unit(FactionId::ELITE_PRECISION, LONGSIGHT_RECON, fx(1000.0f), fx(1000.0f)), "a recon flight is ordered");
+    require(test_access(s).create_faction_base(FactionId::ELITE_PRECISION, fx(3000.0f), fx(3000.0f)) != INVALID_ENTITY, "the command post is placed");
+    require(test_access(s).order_unit(FactionId::ELITE_PRECISION, LONGSIGHT_RECON, fx(1000.0f), fx(1000.0f)), "a recon flight is ordered");
     EntityId plane = INVALID_ENTITY;
     for (int tick = 0; tick < 2000 && plane == INVALID_ENTITY; ++tick) {
         s.step();

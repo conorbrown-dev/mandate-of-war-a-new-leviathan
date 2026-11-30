@@ -15,6 +15,7 @@
 #include "simulation/transport_timing.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -120,12 +121,12 @@ TEST(unit_numbers_every_amount_in_the_catalog_is_the_datas_figure) {
 TEST(unit_numbers_a_new_unit_carries_the_datas_figures) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     size_t ground = 0, air = 0, sea = 0;
     for_each_unit([&](const Entry& entry, UnitType type, const UnitPrototype& prototype) {
-        const int id = simulation.create_unit_with_type(fx(0), fx(0), type, prototype.faction);
+        const int id = test_access(simulation).create_unit_with_type(fx(0), fx(0), type, prototype.faction);
         verify(id >= 0, entry.key + " spawns");
-        auto& components = simulation.component_manager();
+        auto& components = test_access(simulation).component_manager();
         const auto entity = static_cast<EntityId>(id);
 
         const auto* health = components.get_component<Health>(entity);

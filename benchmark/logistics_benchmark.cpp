@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "../tests/fx.hpp"
+#include "../tests/support/simulation_test_access.hpp"
 
 namespace {
 
@@ -106,22 +107,22 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
     for (int i = 0; i < unit_count; ++i) {
         const float offset_x = static_cast<float>((i * 7) % 50) - 25.0f;
         const float offset_y = static_cast<float>((i * 11) % 50) - 25.0f;
-        const rts::Entity aircraft = simulation.create_unit(fx(offset_x), fx(offset_y));
-        simulation.component_manager().remove_component<rts::Weapon>(aircraft.id);
-        simulation.logistics_manager().add_aircraft(aircraft.id, fx(offset_x), fx(offset_y), rts::edge::clamped_amount(100.0f));
+        const rts::Entity aircraft = test_access(simulation).create_unit(fx(offset_x), fx(offset_y));
+        test_access(simulation).component_manager().remove_component<rts::Weapon>(aircraft.id);
+        test_access(simulation).logistics_manager().add_aircraft(aircraft.id, fx(offset_x), fx(offset_y), rts::edge::clamped_amount(100.0f));
         aircraft_ids.push_back(aircraft.id);
     }
 
     // A stationary conventional recovery point ensures the lookup has both
     // fixed and mobile compatible facilities to compare.
-    const rts::Entity airbase_entity = simulation.create_unit(fx(-250.0f), fx(0.0f));
-    simulation.component_manager().remove_component<rts::Weapon>(airbase_entity.id);
+    const rts::Entity airbase_entity = test_access(simulation).create_unit(fx(-250.0f), fx(0.0f));
+    test_access(simulation).component_manager().remove_component<rts::Weapon>(airbase_entity.id);
     rts::Airbase airbase{};
     airbase.x = rts::edge::clamped_fixed(-250.0f);
     airbase.y = rts::edge::clamped_fixed(0.0f);
     airbase.runway_capacity = 2;
     airbase.runway_usable = true;
-    simulation.logistics_manager().add_airbase(airbase_entity.id, airbase);
+    test_access(simulation).logistics_manager().add_airbase(airbase_entity.id, airbase);
 
     // Spawn carriers in a ring pattern using the logistics manager API
     std::vector<rts::EntityId> carrier_ids;
@@ -132,7 +133,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         const float y = std::sin(angle) * carrier_radius;
         
         // Create a generic entity first, then add as carrier via logistics manager
-        rts::Entity entity = simulation.create_unit(fx(x), fx(y));
+        rts::Entity entity = test_access(simulation).create_unit(fx(x), fx(y));
         rts::EntityId carrier_id = entity.id;
         
         // Add carrier component to the entity
@@ -151,7 +152,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         carrier.current_munitions = rts::Amount::from_int(100);
         carrier.max_speed = rts::edge::clamped_fixed(50.0f);
         
-        simulation.logistics_manager().add_carrier(carrier_id, carrier);
+        test_access(simulation).logistics_manager().add_carrier(carrier_id, carrier);
         carrier_ids.push_back(carrier_id);
     }
 
@@ -170,14 +171,14 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         if (!carrier_ids.empty()) {
             float move_angle = static_cast<float>(tick) * 0.01f;
             for (size_t i = 0; i < carrier_ids.size(); ++i) {
-                if (simulation.component_manager().get_component<rts::Carrier>(carrier_ids[i])) {
+                if (test_access(simulation).component_manager().get_component<rts::Carrier>(carrier_ids[i])) {
                     const float base_radius = 100.0f + static_cast<float>(i * 5);
                     const float new_x = std::cos(move_angle + static_cast<float>(i) * 0.5f) * base_radius;
                     const float new_y = std::sin(move_angle + static_cast<float>(i) * 0.5f) * base_radius;
-                    simulation.logistics_manager().update_recovery_facility_position(
+                    test_access(simulation).logistics_manager().update_recovery_facility_position(
                         carrier_ids[i], rts::edge::clamped_fixed(new_x), rts::edge::clamped_fixed(new_y)
                     );
-                    if (auto* position = simulation.component_manager().get_component<rts::Position>(carrier_ids[i])) {
+                    if (auto* position = test_access(simulation).component_manager().get_component<rts::Position>(carrier_ids[i])) {
                         position->x = rts::edge::clamped_fixed(new_x);
                         position->y = rts::edge::clamped_fixed(new_y);
                     }
@@ -188,18 +189,18 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
         // Test intelligence updates against a real benchmark aircraft.
         if (tick % 10 == 0 && unit_count > 0) {
             const rts::EntityId unit_id = aircraft_ids.front();
-            auto* unit_pos = simulation.component_manager().get_component<rts::Position>(unit_id);
+            auto* unit_pos = test_access(simulation).component_manager().get_component<rts::Position>(unit_id);
             if (unit_pos) {
-                simulation.logistics_manager().update_intelligence(unit_id, unit_pos->x,
+                test_access(simulation).logistics_manager().update_intelligence(unit_id, unit_pos->x,
                     unit_pos->y,
                     static_cast<uint32_t>(tick));
             }
         }
 
         const auto tick_start = Clock::now();
-        simulation.logistics_manager().update_all();
-        simulation.logistics_manager().batch_safe_return_check(
-            aircraft_ids, simulation.navigation_for(aircraft_ids.front())
+        test_access(simulation).logistics_manager().update_all();
+        test_access(simulation).logistics_manager().batch_safe_return_check(
+            aircraft_ids, test_access(simulation).navigation_for(aircraft_ids.front())
         );
         tick_samples.push_back(elapsed_ms(tick_start, Clock::now()));
     }
@@ -207,7 +208,7 @@ LogisticsResult run_logistics_scenario(int unit_count, int carrier_count, int ti
     const rts::SimulationState final_state = simulation.get_state();
     const std::uint64_t final_hash = state_hash(final_state);
 
-    const auto& logistics = simulation.logistics_manager();
+    const auto& logistics = test_access(simulation).logistics_manager();
     
     return {
         unit_count,

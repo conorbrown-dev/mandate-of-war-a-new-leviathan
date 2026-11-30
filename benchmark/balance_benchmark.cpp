@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 #include "../tests/fx.hpp"
+#include "../tests/support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -68,10 +69,10 @@ std::vector<Fielded> deploy(Simulation& simulation, const Army& army, float budg
                 if (spent + price > budget) continue;
                 const float row = static_cast<float>(position / 30);
                 const float column = static_cast<float>(position % 30) - 14.5f;
-                const int id = simulation.create_unit_with_type(fx(x + (x < 0 ? -row : row) * 12.0f), fx(column * 12.0f),
+                const int id = test_access(simulation).create_unit_with_type(fx(x + (x < 0 ? -row : row) * 12.0f), fx(column * 12.0f),
                                                                 entry.type, army.faction);
                 if (id < 0) throw std::runtime_error("Balance unit spawn rejected");
-                simulation.stop_unit(static_cast<EntityId>(id));
+                test_access(simulation).stop_unit(static_cast<EntityId>(id));
                 force.push_back({static_cast<EntityId>(id), price});
                 spent += price;
                 ++position;
@@ -87,7 +88,7 @@ double assess(Simulation& simulation, std::vector<Fielded>& force) {
     double value = 0.0;
     std::vector<Fielded> alive;
     for (const auto& unit : force) {
-        const auto* health = simulation.component_manager().get_component<Health>(unit.id);
+        const auto* health = test_access(simulation).component_manager().get_component<Health>(unit.id);
         if (!health || health->is_dead) continue;
         value += static_cast<double>(unit.price) * rts::edge::to_float(health->current) / rts::edge::to_float(health->max);
         alive.push_back(unit);
@@ -98,7 +99,7 @@ double assess(Simulation& simulation, std::vector<Fielded>& force) {
 
 void order(Simulation& simulation, const std::vector<Fielded>& force, const std::vector<Fielded>& enemies,
            FactionId faction, size_t first, size_t count) {
-    auto& components = simulation.component_manager();
+    auto& components = test_access(simulation).component_manager();
     for (size_t index = first; index < std::min(force.size(), first + count); ++index) {
         const auto id = force[index].id;
         const auto* position = components.get_component<Position>(id);
@@ -129,9 +130,9 @@ void order(Simulation& simulation, const std::vector<Fielded>& force, const std:
 
 Outcome fight(const Army& first, const Army& second, float budget, float separation, int maximum_ticks) {
     Simulation simulation;
-    simulation.configure_world_size(fx(6000.0f), fx(6000.0f));
-    simulation.set_unit_cap_per_player(100000);
-    simulation.enable_ai(false);
+    test_access(simulation).configure_world_size(fx(6000.0f), fx(6000.0f));
+    test_access(simulation).set_unit_cap_per_player(100000);
+    test_access(simulation).enable_ai(false);
     simulation.start();
     auto first_force = deploy(simulation, first, budget, -separation * 0.5f);
     auto second_force = deploy(simulation, second, budget, separation * 0.5f);

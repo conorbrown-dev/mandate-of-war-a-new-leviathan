@@ -6,9 +6,11 @@
 #include <stdexcept>
 #include <vector>
 
+#include "bridge/debug_access.hpp"
 #include "bridge/arguments.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 using namespace rts::bridge;
@@ -55,14 +57,14 @@ TEST(an_attack_target_is_a_positive_32_bit_id) {
 TEST(a_player_sees_the_route_and_waypoints_of_its_own_units_only) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    const auto unit = static_cast<std::int32_t>(simulation.create_unit_with_type(
+    test_access(simulation).enable_ai(false);
+    const auto unit = static_cast<std::int32_t>(test_access(simulation).create_unit_with_type(
         fx(-40.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     check(unit > 0, "the unit exists");
     check(visible_route(simulation, unit, 0, 128).empty() && visible_waypoints(simulation, unit, 0, 32).empty(),
           "a unit with no order has neither");
-    simulation.move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(0.0f), fx(5.0f));
-    simulation.move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(40.0f), fx(5.0f), true);
+    test_access(simulation).move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(0.0f), fx(5.0f));
+    test_access(simulation).move_units_formation({static_cast<EntityId>(unit)}, fx(40.0f), fx(40.0f), fx(5.0f), true);
 
     Points whole;
     check(simulation.get_unit_route(static_cast<EntityId>(unit), whole) && whole.size() >= 2, "the unit has a route");
@@ -93,10 +95,10 @@ TEST(the_theatre_calls_refuse_numbers_that_are_none) {
     {
         Simulation simulation;
         for (const double bad : {nan, endless, -endless, 1.0e300, 0.999, 0.0, -40000.0}) {
-            check(!configure_world_size(simulation, bad, 40000.0) && !configure_world_size(simulation, 40000.0, bad), "no size");
+            check(!configure_world_size(rts::bridge::debug_world(simulation), bad, 40000.0) && !configure_world_size(rts::bridge::debug_world(simulation), 40000.0, bad), "no size");
         }
-        check(simulation.pathfinding().cell_extent() == Fixed::one(), "the theatre is as it was");
-        check(configure_world_size(simulation, 40000.0, 40000.0) && simulation.pathfinding().cell_extent() == Fixed::from_int(125),
+        check(test_access(simulation).pathfinding().cell_extent() == Fixed::one(), "the theatre is as it was");
+        check(configure_world_size(rts::bridge::debug_world(simulation), 40000.0, 40000.0) && test_access(simulation).pathfinding().cell_extent() == Fixed::from_int(125),
               "a size is taken");
     }
     Simulation simulation;
@@ -107,19 +109,19 @@ TEST(the_theatre_calls_refuse_numbers_that_are_none) {
     const auto open_cells = [&simulation] {
         int open = 0;
         for (int y = 0; y < 320; ++y) {
-            for (int x = 0; x < 320; ++x) open += simulation.pathfinding().is_walkable(x, y) ? 1 : 0;
+            for (int x = 0; x < 320; ++x) open += test_access(simulation).pathfinding().is_walkable(x, y) ? 1 : 0;
         }
         return open;
     };
     const int all = 320 * 320;
     for (const double bad : {nan, endless, -endless, 1.0e300}) {
-        check(!block_civilian_area(simulation, bad, 0.5, 2.0) && !block_civilian_area(simulation, 0.5, bad, 2.0) &&
-                  !block_civilian_area(simulation, 0.5, 0.5, bad),
+        check(!block_civilian_area(rts::bridge::debug_world(simulation), bad, 0.5, 2.0) && !block_civilian_area(rts::bridge::debug_world(simulation), 0.5, bad, 2.0) &&
+                  !block_civilian_area(rts::bridge::debug_world(simulation), 0.5, 0.5, bad),
               "refused");
     }
     // A radius a hair below nothing, which rounding up would make nothing.
-    check(!block_civilian_area(simulation, 0.5, 0.5, -1.0e-9) && !block_civilian_area(simulation, 0.5, 0.5, -1.0),
+    check(!block_civilian_area(rts::bridge::debug_world(simulation), 0.5, 0.5, -1.0e-9) && !block_civilian_area(rts::bridge::debug_world(simulation), 0.5, 0.5, -1.0),
           "a negative radius is refused");
     check(open_cells() == all, "none of them closed a cell");
-    check(block_civilian_area(simulation, 0.5, 0.5, 0.0) && open_cells() == all - 1, "a radius of nothing closes the one cell");
+    check(block_civilian_area(rts::bridge::debug_world(simulation), 0.5, 0.5, 0.0) && open_cells() == all - 1, "a radius of nothing closes the one cell");
 }

@@ -10,6 +10,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 using rts::bridge::FrameClock;
@@ -20,12 +21,12 @@ void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reas
 
 void build_battle(Simulation& simulation) {
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     std::vector<EntityId> elite, mass;
     for (int i = 0; i < 6; ++i) {
-        elite.push_back(static_cast<EntityId>(simulation.create_unit_with_type(
+        elite.push_back(static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(-40.0f + 4.0f * i), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION)));
-        mass.push_back(static_cast<EntityId>(simulation.create_unit_with_type(
+        mass.push_back(static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(40.0f - 4.0f * i), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE)));
     }
     simulation.issue_commands(elite, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(0), fx(0));
@@ -145,7 +146,7 @@ struct Gate final : rts::bridge::TickGate {
 TEST(frame_clock_refuses_invalid_speeds_and_locks_a_gated_match_to_normal) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     FrameClock clock(simulation);
     check(clock.set_speed(0.75), "a valid speed is accepted");
     for (const double invalid : {0.0, -1.0, 0.24, 1.76, std::numeric_limits<double>::infinity(),
@@ -167,7 +168,7 @@ TEST(frame_clock_refuses_invalid_speeds_and_locks_a_gated_match_to_normal) {
 TEST(frame_clock_runs_no_tick_a_gate_holds_back_and_does_not_burst_afterwards) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
+    test_access(simulation).enable_ai(false);
     FrameClock clock(simulation);
     Gate gate(simulation);
     clock.set_gate(&gate);

@@ -4,6 +4,7 @@
 #include "ecs/components/factions.hpp"
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 namespace {
 // Whole metres and eighths of a metre, which every number in these tests is.
@@ -216,23 +217,23 @@ TEST(unit_capabilities_are_assigned_from_prototypes) {
     Simulation simulation;
     simulation.start();
     const Entity combat_unit{
-        static_cast<EntityId>(simulation.create_unit_with_type(
+        static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION))};
     const Entity engineer{
-        static_cast<EntityId>(simulation.create_unit_with_type(
+        static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(10.0f), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING,
             FactionId::INDUSTRIAL_EXPERIMENTAL))};
 
-    if (!has_capability(simulation.component_manager(), combat_unit.id, SeizureCapability::SEIZURE) ||
-        !has_capability(simulation.component_manager(), combat_unit.id, SeizureCapability::DEFEND)) {
+    if (!has_capability(test_access(simulation).component_manager(), combat_unit.id, SeizureCapability::SEIZURE) ||
+        !has_capability(test_access(simulation).component_manager(), combat_unit.id, SeizureCapability::DEFEND)) {
         throw std::runtime_error("combat prototype should receive combat territorial capabilities");
     }
-    if (has_capability(simulation.component_manager(), combat_unit.id, SeizureCapability::CONSTRUCT_FOB)) {
+    if (has_capability(test_access(simulation).component_manager(), combat_unit.id, SeizureCapability::CONSTRUCT_FOB)) {
         throw std::runtime_error("combat prototype should not construct FOBs");
     }
-    if (!has_capability(simulation.component_manager(), engineer.id, SeizureCapability::CONSTRUCT_FOB) ||
-        !has_capability(simulation.component_manager(), engineer.id, SeizureCapability::CONSTRUCT_LOGISTICS) ||
-        !has_capability(simulation.component_manager(), engineer.id, SeizureCapability::HARVEST_SECURED)) {
+    if (!has_capability(test_access(simulation).component_manager(), engineer.id, SeizureCapability::CONSTRUCT_FOB) ||
+        !has_capability(test_access(simulation).component_manager(), engineer.id, SeizureCapability::CONSTRUCT_LOGISTICS) ||
+        !has_capability(test_access(simulation).component_manager(), engineer.id, SeizureCapability::HARVEST_SECURED)) {
         throw std::runtime_error("Industrial engineering prototype should receive construction capabilities");
     }
 }
@@ -277,9 +278,9 @@ TEST(fob_install_command_requires_construction_capability) {
 
     Simulation simulation;
     simulation.start();
-    const auto combat = static_cast<EntityId>(simulation.create_unit_with_type(
+    const auto combat = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
         fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(
+    const auto engineer = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
         fx(5.0f), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::INDUSTRIAL_EXPERIMENTAL));
 
     if (simulation.issue_install_commands({combat}, FactionId::ELITE_PRECISION, fx(20.0f), fx(30.0f),
@@ -299,15 +300,15 @@ TEST(fob_ordered_in_play_is_usable_on_the_201st_tick_of_construction) {
 
     Simulation simulation;
     simulation.start();
-    simulation.initialize_faction(FactionId::INDUSTRIAL_EXPERIMENTAL, fx(0.0f), fx(0.0f));
-    const auto engineer = static_cast<EntityId>(simulation.create_unit_with_type(
+    test_access(simulation).initialize_faction(FactionId::INDUSTRIAL_EXPERIMENTAL, fx(0.0f), fx(0.0f));
+    const auto engineer = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
         fx(5.0f), fx(0.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::INDUSTRIAL_EXPERIMENTAL));
     if (simulation.issue_install_commands({engineer}, FactionId::INDUSTRIAL_EXPERIMENTAL, fx(20.0f), fx(30.0f),
                                           InstallationType::FORWARD_OPERATING_BASE) != 1) {
         throw std::runtime_error("the install order should be accepted");
     }
     const auto active = [&] {
-        return simulation.territorial_control_manager().has_active_installation(
+        return test_access(simulation).territorial_control_manager().has_active_installation(
             FactionId::INDUSTRIAL_EXPERIMENTAL, InstallationType::FORWARD_OPERATING_BASE);
     };
     int ticks = 0;

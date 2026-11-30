@@ -23,6 +23,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace mow::net;
 using rts::CommandType;
@@ -42,7 +43,7 @@ void build_world(Simulation& simulation, bool ai = false) {
     check(rts::content::load_scenario("data/scenarios/broken_strait/scenario.json", definition).empty(), "scenario loads");
     definition.layout.present = false;
     check(simulation.build_world(definition).empty(), "world builds");
-    simulation.enable_ai(ai);
+    test_access(simulation).enable_ai(ai);
     // Peers are players 0 and 1, which are this scenario's two factions.
     check(simulation.world_summary().faction[0] == 0 && simulation.world_summary().faction[1] == 1, "factions");
 }
@@ -260,7 +261,7 @@ TEST(lockstep_two_matches_with_orders_from_both_players_stay_identical_over_unev
     build_world(alone);
     for (uint32_t t = 1; t <= kLast; ++t) {
         for (const auto& commands : scheduled[t]) {
-            if (!commands.empty()) check(alone.command_manager().inject_local_commands(commands), "queued");
+            if (!commands.empty()) check(test_access(alone).command_manager().inject_local_commands(commands), "queued");
         }
         alone.step();
         check(alone.full_state_hash() == pair.hashes[0].at(t), "a lone simulation differs at tick " + std::to_string(t));
@@ -409,7 +410,7 @@ TEST(lockstep_a_corrupted_state_is_reported_once_with_its_tick_and_stops_the_mat
     pair.run_to(100);
     pair.settle();
     check(pair.session[0]->confirmed_tick() == 100 && pair.session[1]->confirmed_tick() == 100, "agreed up to tick 100");
-    pair.sim[1]->destroy_unit(pair.engineer(0));  // one peer's world is now wrong
+    test_access(*pair.sim[1]).destroy_unit(pair.engineer(0));  // one peer's world is now wrong
     pair.rounds(200);
 
     DesyncReport report[2];
@@ -439,7 +440,7 @@ TEST(lockstep_a_desync_is_named_at_the_first_checkpoint_after_it) {
     pair.link.set_delay(1, uneven({5, 0}));
     pair.start();
     pair.run_to(105);
-    pair.sim[0]->set_unit_cap_per_player(pair.sim[0]->unit_cap_per_player() - 1);  // part of the state, changes nothing visible
+    test_access(*pair.sim[0]).set_unit_cap_per_player(pair.sim[0]->unit_cap_per_player() - 1);  // part of the state, changes nothing visible
     pair.rounds(2000);
     for (int side = 0; side < 2; ++side) {
         const auto report = pair.session[side]->take_desync_report();
@@ -461,7 +462,7 @@ TEST(lockstep_checkpoints_are_compared_in_order_even_when_hashes_arrive_out_of_o
     pair.run_to(100);
     pair.settle();
     pair.link.set_delay(0, delay_only(is_hash, 6));
-    pair.sim[1]->destroy_unit(pair.engineer(0));
+    test_access(*pair.sim[1]).destroy_unit(pair.engineer(0));
     pair.rounds(100);
     const auto& seen = pair.spy[0]->hash_ticks;
     check(std::find_if(seen.begin(), seen.end(), [](uint32_t t) { return t > 101; }) != seen.end(), "later hashes did arrive");
@@ -490,8 +491,8 @@ TEST(lockstep_a_mismatched_handshake_is_refused_before_any_tick_runs) {
         {"visual pack", [](LockstepConfig& c) { c.identity.build.visual_pack_version = 1; }, no_world, "visual pack differs"},
         {"input delay", [](LockstepConfig& c) { c.input_delay_ticks = 4; }, no_world, "input delay differs"},
         {"hash interval", [](LockstepConfig& c) { c.hash_interval_ticks = 6; }, no_world, "hash interval differs"},
-        {"world", no_config, [](Simulation& s) { s.set_unit_cap_per_player(7); }, "starting world differs"},
-        {"a setting in the state", no_config, [](Simulation& s) { s.enable_ai(true); }, "starting world differs"},
+        {"world", no_config, [](Simulation& s) { test_access(s).set_unit_cap_per_player(7); }, "starting world differs"},
+        {"a setting in the state", no_config, [](Simulation& s) { test_access(s).enable_ai(true); }, "starting world differs"},
         {"starting tick", no_config, [](Simulation& s) { s.step(); }, "starting tick differs"},
     };
     for (const Case& test : cases) {
@@ -755,7 +756,7 @@ TEST(lockstep_a_command_queue_with_no_room_stops_every_peer_at_that_tick_and_dro
     for (int side = 0; side < 2; ++side) {
         InputCommand own = order(CommandType::STOP, pair.engineer(1), 1);
         own.tick_id = 8;
-        check(pair.sim[side]->command_manager().inject_local_command(own), "queued");
+        check(test_access(*pair.sim[side]).command_manager().inject_local_command(own), "queued");
     }
     pair.rounds(20);
     for (int side = 0; side < 2; ++side) {
@@ -779,7 +780,7 @@ TEST(lockstep_a_queue_overflow_on_one_peer_alone_never_lets_it_go_on) {
     pair.run_to(7);
     InputCommand stray = order(CommandType::STOP, pair.engineer(1), 1);
     stray.tick_id = 8;
-    check(pair.sim[1]->command_manager().inject_local_command(stray), "queued on one peer alone");
+    check(test_access(*pair.sim[1]).command_manager().inject_local_command(stray), "queued on one peer alone");
     pair.rounds(400);
     check(pair.session[1]->state() == SessionState::Failed && pair.tick(1) == 7, "the peer with no room stopped: " +
           pair.session[1]->failure_reason());

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -35,7 +36,7 @@ float max_distance_to(Simulation& s, const std::vector<EntityId>& ids, float x, 
 std::vector<EntityId> spawn_tanks(Simulation& s, int count, float x0, float y0, float step) {
     std::vector<EntityId> ids;
     for (int i = 0; i < count; ++i) {
-        const int id = s.create_unit_with_type(fx(x0 + step * float(i)), fx(y0), UnitType::ELITE_MAIN_BATTLE_TANK,
+        const int id = test_access(s).create_unit_with_type(fx(x0 + step * float(i)), fx(y0), UnitType::ELITE_MAIN_BATTLE_TANK,
                                                FactionId::ELITE_PRECISION);
         expect(id >= 0, "tank spawns");
         ids.push_back(static_cast<EntityId>(id));
@@ -109,12 +110,12 @@ TEST(separation_never_pushes_units_into_blocked_cells) {
     // A wall of blocked cells just east of the spawn point.
     for (int gx = 0; gx < 320; ++gx)
         for (int gy = 0; gy < 320; ++gy)
-            if (s.pathfinding().to_world_x(gx) >= Fixed::from_int(2)) s.pathfinding().set_cell(gx, gy, false);
+            if (test_access(s).pathfinding().to_world_x(gx) >= Fixed::from_int(2)) test_access(s).pathfinding().set_cell(gx, gy, false);
     auto ids = spawn_tanks(s, 6, 0.0f, 0.0f, 0.0f);
     for (int tick = 0; tick < 200; ++tick) {
         s.step();
         for (const auto id : ids) {
-            const auto& nav = s.pathfinding();
+            const auto& nav = test_access(s).pathfinding();
             expect(nav.is_walkable(nav.to_grid_x(fx_floor(fl(s.get_unit_x(id)))), nav.to_grid_y(fx_floor(fl(s.get_unit_y(id))))),
                    "separation pushed a unit into a blocked cell");
         }
@@ -150,7 +151,7 @@ struct StepWatcher {
         last_y = y;
         if (length < 0.05f) return;
         path += length;
-        const auto* steering = s.component_manager().get_component<GroundSteering>(id);
+        const auto* steering = test_access(s).component_manager().get_component<GroundSteering>(id);
         const float along = std::abs(dx * std::sin(fl(steering->heading)) + dy * std::cos(fl(steering->heading)));
         if (std::sqrt(std::max(0.0f, length * length - along * along)) > 0.5f * length) ++slide_steps;
     }
@@ -164,7 +165,7 @@ struct ThroughTraffic {
     std::vector<std::pair<float, float>> homes;
     ThroughTraffic() {
         s.start();
-        s.enable_ai(false);
+        test_access(s).enable_ai(false);
         parked = spawn_tanks(s, 6, 40.0f, 0.0f, 9.0f);
         mover = spawn_tanks(s, 1, 0.0f, 0.5f, 0.0f).front();
         for (int tick = 0; tick < 20; ++tick) s.step();
@@ -204,7 +205,7 @@ TEST(separation_parked_tanks_drive_aside_and_back_instead_of_sliding) {
 
 TEST(separation_two_stopped_tanks_resolve_by_one_driving_away) {
     Simulation s; s.start();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     const auto ids = spawn_tanks(s, 2, 50.0f, 50.0f, 3.0f);
     const float held_x = fl(s.get_unit_x(ids[0])), held_y = fl(s.get_unit_y(ids[0]));
     s.step();
@@ -224,7 +225,7 @@ TEST(separation_two_stopped_tanks_resolve_by_one_driving_away) {
 
 TEST(separation_a_new_order_while_making_room_is_obeyed) {
     Simulation s; s.start();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     const auto ids = spawn_tanks(s, 2, 50.0f, 50.0f, 3.0f);
     s.step();
     expect(s.has_move_target(ids[1]), "the tank is making room");

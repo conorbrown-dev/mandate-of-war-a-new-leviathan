@@ -23,6 +23,7 @@
 #include "bridge/session.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -70,9 +71,9 @@ Weapon shipped_weapon(const char* key) {
     Simulation s;
     s.start();
     const UnitType type = type_of(key);
-    const int id = s.create_unit_with_type(fx(0), fx(0), type, get_unit_prototypes().at(type).faction);
+    const int id = test_access(s).create_unit_with_type(fx(0), fx(0), type, get_unit_prototypes().at(type).faction);
     check(id >= 0, std::string("spawns ") + key);
-    const auto* weapon = s.component_manager().get_component<Weapon>(static_cast<EntityId>(id));
+    const auto* weapon = test_access(s).component_manager().get_component<Weapon>(static_cast<EntityId>(id));
     check(weapon != nullptr, "has a weapon component");
     return *weapon;
 }
@@ -286,9 +287,9 @@ TEST(every_first_shot_delay_is_the_one_single_precision_gave_for_all_97_id_remai
         std::vector<uint32_t> by_remainder(97, 0);
         std::vector<bool> covered(97, false);
         for (int i = 0; i < 97; ++i) {
-            const int id = s.create_unit_with_type(fx(0), fx(0), type, side);
+            const int id = test_access(s).create_unit_with_type(fx(0), fx(0), type, side);
             check(id >= 0, std::string("spawns ") + pinned.key);
-            const auto* weapon = s.component_manager().get_component<Weapon>(static_cast<EntityId>(id));
+            const auto* weapon = test_access(s).component_manager().get_component<Weapon>(static_cast<EntityId>(id));
             const auto entity = static_cast<uint32_t>(id);
             check(weapon->cooldown_ticks == old_first_shot_ticks(pinned.reload_seconds, entity),
                   std::string(pinned.key) + ": first shot of id " + std::to_string(id) + " waits " +
@@ -467,11 +468,11 @@ TEST(defending_a_spot_stands_30_metres_off_it_toward_the_nearest_enemy_within_80
     const auto defend = [](float x, float y, const std::vector<std::pair<float, float>>& enemies) {
         Simulation s;
         s.start();
-        const EntityId defender = s.create_unit(fx(x - 200.0f), fx(y)).id;
+        const EntityId defender = test_access(s).create_unit(fx(x - 200.0f), fx(y)).id;
         for (const auto& [ex, ey] : enemies) {
-            check(s.create_unit_with_type(fx(x + ex), fx(y + ey), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
+            check(test_access(s).create_unit_with_type(fx(x + ex), fx(y + ey), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
         }
-        s.defend_area(defender, fx(x), fx(y));
+        test_access(s).defend_area(defender, fx(x), fx(y));
         return fl(s.get_unit_waypoints(defender));
     };
     using Path = std::vector<std::pair<float, float>>;
@@ -498,7 +499,7 @@ TEST(without_fog_a_side_sees_exactly_as_far_as_its_units_look) {
         // A plain unit has no sensor of its own and looks as far as its 100 m gun reaches.
         Simulation plain;
         plain.start();
-        plain.create_unit(fx(at), fx(at));
+        test_access(plain).create_unit(fx(at), fx(at));
         const auto sees = [](const Simulation& s, float x, float y) {
             return s.is_position_visible_to(FactionId::ELITE_PRECISION, fx(x), fx(y));
         };
@@ -507,7 +508,7 @@ TEST(without_fog_a_side_sees_exactly_as_far_as_its_units_look) {
         // A unit from the data looks as far as its view range: 150 m for this tank.
         Simulation typed;
         typed.start();
-        check(typed.create_unit_with_type(fx(at), fx(at), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION) >= 0, "tank");
+        check(test_access(typed).create_unit_with_type(fx(at), fx(at), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION) >= 0, "tank");
         check(sees(typed, at + 150.0f, at) && sees(typed, at + 90.0f, at + 120.0f), "150 m is seen");
         check(!sees(typed, at + 150.0078125f, at) && !sees(typed, at + 90.0f, at + 120.0078125f), "beyond it is not");
     }
@@ -517,15 +518,15 @@ TEST(defending_a_spot_that_is_not_a_number_only_stops_the_unit) {
     // A converted not-a-number reads as zero: an enemy by (0, 0) must not draw the unit there.
     Simulation s;
     s.start();
-    const EntityId defender = s.create_unit(fx(-100.0f), fx(0.0f)).id;
-    check(s.create_unit_with_type(fx(30.0f), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
+    const EntityId defender = test_access(s).create_unit(fx(-100.0f), fx(0.0f)).id;
+    check(test_access(s).create_unit_with_type(fx(30.0f), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE) >= 0, "enemy");
     // Such an order never gets in: the edge it arrives at queues nothing for it.
     bridge::Session session(s);
     const std::int32_t ids[] = {static_cast<std::int32_t>(defender)};
     const double nan = std::numeric_limits<double>::quiet_NaN();
     check(session.submit_command(0, static_cast<std::uint8_t>(CommandType::DEFEND), ids, nan, nan, 0) == 0, "refused");
     check(session.submit_command(0, static_cast<std::uint8_t>(CommandType::DEFEND), ids, nan, 0.0, 0) == 0, "either way");
-    check(s.command_manager().local_command_count() == 0, "nothing is queued");
+    check(test_access(s).command_manager().local_command_count() == 0, "nothing is queued");
     s.step();
     check(fl(s.get_unit_waypoints(defender)).empty(), "no destination is made out of nonsense");
 }

@@ -114,26 +114,4 @@ inline std::size_t issue_paradrop(Simulation& simulation, FactionId side, UnitTy
     return at ? simulation.issue_paradrop_command(side, type, at->x, at->y, count) : 0;
 }
 
-// Calls that change the world at once, which only the engine's test scripts use.
-inline void move_formation(Simulation& simulation, const std::vector<EntityId>& ids, double x, double y, double spacing) {
-    const auto at = order_place(x, y);
-    const auto apart = order_metres(spacing);
-    if (at && apart) simulation.move_units_formation(ids, at->x, at->y, *apart);
-}
-
-inline EntityId create_unit(Simulation& simulation, double x, double y) {
-    const auto at = order_place(x, y);
-    return at ? simulation.create_unit(at->x, at->y).id : Entity{}.id;
-}
-
-inline EntityId create_faction_base(Simulation& simulation, FactionId side, double x, double y) {
-    const auto at = order_place(x, y);
-    return at ? simulation.create_faction_base(side, at->x, at->y) : INVALID_ENTITY;
-}
-
-inline int create_unit_with_type(Simulation& simulation, double x, double y, UnitType type, FactionId side) {
-    const auto at = order_place(x, y);
-    return at ? simulation.create_unit_with_type(at->x, at->y, type, side) : -1;
-}
-
 }  // namespace rts::bridge

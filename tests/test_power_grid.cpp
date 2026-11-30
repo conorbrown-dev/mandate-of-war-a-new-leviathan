@@ -4,6 +4,7 @@
 #include "simulation/motion_math.hpp"
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -42,21 +43,21 @@ struct PowerTheater {
     EntityId raider = INVALID_ENTITY;
 
     PowerTheater() {
-        simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+        test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
         simulation.start();
-        simulation.enable_ai(false);
-        player_base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(-500.0f));
-        enemy_base = simulation.create_faction_base(FactionId::MASS_WARFARE, fx(4000.0f), fx(500.0f));
-        engineer = static_cast<EntityId>(simulation.create_unit_with_type(
+        test_access(simulation).enable_ai(false);
+        player_base = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(-2000.0f), fx(-500.0f));
+        enemy_base = test_access(simulation).create_faction_base(FactionId::MASS_WARFARE, fx(4000.0f), fx(500.0f));
+        engineer = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(900.0f), fx(-400.0f), UnitType::INDUSTRIAL_ENGINEERING, FactionId::ELITE_PRECISION));
-        tank = static_cast<EntityId>(simulation.create_unit_with_type(
+        tank = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(900.0f), fx(-300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-        raider = static_cast<EntityId>(simulation.create_unit_with_type(
+        raider = static_cast<EntityId>(test_access(simulation).create_unit_with_type(
             fx(1100.0f), fx(-300.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
-        simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(kStartMaterials), fx_amount(0.0f));
-        simulation.set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(kStartMaterials), fx_amount(0.0f));
+        test_access(simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(kStartMaterials), fx_amount(0.0f));
+        test_access(simulation).set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(kStartMaterials), fx_amount(0.0f));
 
-        PowerGrid& grid = simulation.power_grid();
+        PowerGrid& grid = test_access(simulation).power_grid();
         verify(grid.add_node({kStation, PowerNodeKind::STATION, at(0.0f), at(0.0f), -1, kStationOutput, mw(0)}), "station");
         verify(grid.add_node({kJunction, PowerNodeKind::JUNCTION, at(1000.0f), at(0.0f), -1, mw(0), mw(0)}), "junction");
         verify(grid.add_node({kPlayerLoad, PowerNodeKind::LOAD, at(-2000.0f), at(-500.0f), 0, mw(0), kPostDemand}), "player load");
@@ -68,9 +69,9 @@ struct PowerTheater {
 
     ~PowerTheater() { simulation.stop(); }
 
-    const Power& power(EntityId base) { return simulation.production_manager().tactical_resources(base)->power; }
-    float materials(EntityId base) { return fl(simulation.production_manager().tactical_resources(base)->materials.current); }
-    const PowerLine& line(uint32_t id) { return *simulation.power_grid().line(id); }
+    const Power& power(EntityId base) { return test_access(simulation).production_manager().tactical_resources(base)->power; }
+    float materials(EntityId base) { return fl(test_access(simulation).production_manager().tactical_resources(base)->materials.current); }
+    const PowerLine& line(uint32_t id) { return *test_access(simulation).power_grid().line(id); }
     void run(int ticks) { for (int tick = 0; tick < ticks; ++tick) simulation.step(); }
     bool order(EntityId unit, FactionId side, Simulation::PowerOrder work, uint32_t target) {
         return simulation.issue_power_command(unit, side, work, target) == 1;
@@ -80,7 +81,7 @@ struct PowerTheater {
         return done();
     }
     float gap_to_line(EntityId unit, uint32_t id) {
-        return fl(*simulation.power_grid().distance_to_line(id, at(fl(simulation.get_unit_x(unit))), at(fl(simulation.get_unit_y(unit)))));
+        return fl(*test_access(simulation).power_grid().distance_to_line(id, at(fl(simulation.get_unit_x(unit))), at(fl(simulation.get_unit_y(unit)))));
     }
 };
 }
@@ -92,18 +93,18 @@ TEST(power_reaches_each_side_through_an_unbroken_line_from_a_station) {
     verify(theater.power(theater.player_base).demand_mw == kPostDemand, "the player's post is the demand");
     verify(theater.power(theater.enemy_base).generation_mw == kStationOutput, "a civilian station feeds both sides");
     verify(!theater.power(theater.player_base).in_deficit(), "a supplied side has a reserve");
-    verify(theater.simulation.power_grid().load_powered(kPlayerLoad), "the player's post is powered");
+    verify(test_access(theater.simulation).power_grid().load_powered(kPlayerLoad), "the player's post is powered");
 }
 
 TEST(a_side_with_no_grid_keeps_the_power_state_it_was_given) {
     Simulation simulation;
-    simulation.configure_world_size(fx(40000.0f), fx(40000.0f));
+    test_access(simulation).configure_world_size(fx(40000.0f), fx(40000.0f));
     simulation.start();
-    simulation.enable_ai(false);
-    const EntityId base = simulation.create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
-    simulation.production_manager().set_tactical_power(base, mw(12), mw(3));
+    test_access(simulation).enable_ai(false);
+    const EntityId base = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
+    test_access(simulation).production_manager().set_tactical_power(base, mw(12), mw(3));
     for (int tick = 0; tick < 5; ++tick) simulation.step();
-    verify(simulation.production_manager().tactical_resources(base)->power.generation_mw == mw(12),
+    verify(test_access(simulation).production_manager().tactical_resources(base)->power.generation_mw == mw(12),
         "a match without a grid does not touch Power");
     simulation.stop();
 }
@@ -120,16 +121,16 @@ TEST(power_line_is_cut_on_arrival_and_the_side_loses_its_power) {
     theater.run(2);
     verify(theater.power(theater.player_base).generation_mw == mw(0), "the player loses power income");
     verify(theater.power(theater.player_base).in_deficit(), "the player's post is now in deficit");
-    verify(!theater.simulation.power_grid().load_powered(kPlayerLoad), "the player's post is dark");
+    verify(!test_access(theater.simulation).power_grid().load_powered(kPlayerLoad), "the player's post is dark");
     verify(theater.power(theater.enemy_base).generation_mw == kStationOutput, "the enemy keeps its own supply");
     const PowerLine& cut = theater.line(kPlayerFeed);
-    verify(*theater.simulation.power_grid().distance_to_line(kPlayerFeed, cut.cut_x, cut.cut_y) < Fixed::from_ratio(1, 100),
+    verify(*test_access(theater.simulation).power_grid().distance_to_line(kPlayerFeed, cut.cut_x, cut.cut_y) < Fixed::from_ratio(1, 100),
         "the break is reported at a point on the line");
 }
 
 TEST(only_an_engineer_repairs_a_power_line_and_it_costs_materials) {
     PowerTheater theater;
-    PowerGrid& grid = theater.simulation.power_grid();
+    PowerGrid& grid = test_access(theater.simulation).power_grid();
     verify(!theater.order(theater.engineer, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "an intact line needs no repair");
     verify(grid.sever_line(kPlayerFeed, at(0.0f), at(-500.0f)), "the line is cut a kilometre from the engineer");
@@ -159,7 +160,7 @@ TEST(only_an_engineer_repairs_a_power_line_and_it_costs_materials) {
 
 TEST(wooden_power_lines_cost_less_than_steel_ones) {
     PowerTheater theater;
-    PowerGrid& grid = theater.simulation.power_grid();
+    PowerGrid& grid = test_access(theater.simulation).power_grid();
     // The same 1,000 m route in each kind.
     verify(grid.add_node({20, PowerNodeKind::JUNCTION, at(0.0f), at(3000.0f)}), "a");
     verify(grid.add_node({21, PowerNodeKind::JUNCTION, at(1000.0f), at(3000.0f)}), "b");
@@ -171,8 +172,8 @@ TEST(wooden_power_lines_cost_less_than_steel_ones) {
 
 TEST(power_line_repair_is_refused_without_the_materials) {
     PowerTheater theater;
-    verify(theater.simulation.power_grid().sever_line(kPlayerFeed, at(1000.0f), at(-250.0f)), "the line is cut");
-    theater.simulation.set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(5.0f), fx_amount(0.0f));
+    verify(test_access(theater.simulation).power_grid().sever_line(kPlayerFeed, at(1000.0f), at(-250.0f)), "the line is cut");
+    test_access(theater.simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(5.0f), fx_amount(0.0f));
     verify(!theater.order(theater.engineer, FactionId::ELITE_PRECISION, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed),
         "a side that cannot pay is refused");
     verify(theater.simulation.power_order_refusal(theater.engineer, Simulation::PowerOrder::REPAIR_LINE, kPlayerFeed) ==
@@ -201,8 +202,8 @@ TEST(a_captured_power_station_stops_feeding_the_other_side) {
     verify(theater.order(theater.raider, FactionId::MASS_WARFARE, Simulation::PowerOrder::CAPTURE_STATION, kStation),
         "the enemy is sent to take the station");
     theater.run(2);
-    verify(theater.simulation.power_grid().node(kStation)->owner == -1, "the station is not taken on the order");
-    verify(theater.run_until([&] { return theater.simulation.power_grid().node(kStation)->owner == 1; }),
+    verify(test_access(theater.simulation).power_grid().node(kStation)->owner == -1, "the station is not taken on the order");
+    verify(theater.run_until([&] { return test_access(theater.simulation).power_grid().node(kStation)->owner == 1; }),
         "the station changes hands when the unit arrives");
     theater.run(2);
     verify(theater.power(theater.player_base).generation_mw == mw(0), "the player's lines now lead to an enemy station");
@@ -211,7 +212,7 @@ TEST(a_captured_power_station_stops_feeding_the_other_side) {
 
 TEST(power_lines_always_draw_from_a_power_station) {
     PowerTheater theater;
-    PowerGrid& grid = theater.simulation.power_grid();
+    PowerGrid& grid = test_access(theater.simulation).power_grid();
     // A second load joined only to a junction: lines, but no station behind them.
     verify(grid.add_node({40, PowerNodeKind::JUNCTION, at(-6000.0f), at(6000.0f)}), "dead junction");
     verify(grid.add_node({41, PowerNodeKind::LOAD, at(-7000.0f), at(6000.0f), 2, mw(0), mw(10)}), "third side's load");
@@ -228,14 +229,14 @@ TEST(a_redirected_or_dead_unit_abandons_power_line_work) {
     verify(redirected.order(redirected.raider, FactionId::MASS_WARFARE, Simulation::PowerOrder::SEVER_LINE, kPlayerFeed), "ordered");
     redirected.run(2);
     verify(redirected.simulation.power_tasks().size() == 1, "the work is pending");
-    redirected.simulation.move_unit(redirected.raider, fx(2500.0f), fx(1500.0f));
+    test_access(redirected.simulation).move_unit(redirected.raider, fx(2500.0f), fx(1500.0f));
     redirected.run(600);
     verify(redirected.line(kPlayerFeed).intact && redirected.simulation.power_tasks().empty(), "a redirected unit cuts nothing");
 
     PowerTheater killed;
     verify(killed.order(killed.raider, FactionId::MASS_WARFARE, Simulation::PowerOrder::SEVER_LINE, kPlayerFeed), "ordered");
     killed.run(2);
-    killed.simulation.component_manager().get_component<Health>(killed.raider)->is_dead = true;
+    test_access(killed.simulation).component_manager().get_component<Health>(killed.raider)->is_dead = true;
     killed.run(2);
     verify(killed.line(kPlayerFeed).intact && killed.simulation.power_tasks().empty(), "a dead unit cuts nothing");
 }
@@ -243,7 +244,7 @@ TEST(a_redirected_or_dead_unit_abandons_power_line_work) {
 TEST(finished_structures_add_to_a_sides_power_demand) {
     PowerTheater theater;
     theater.run(2);
-    theater.simulation.power_grid().add_structure_demand(0, structure_power_demand(1));
+    test_access(theater.simulation).power_grid().add_structure_demand(0, structure_power_demand(1));
     theater.run(2);
     verify(theater.power(theater.player_base).demand_mw == kPostDemand + structure_power_demand(1),
         "a radar mast draws from the grid");
@@ -366,7 +367,7 @@ TEST(power_grid_orders_play_back_from_the_command_log) {
         orders = live.simulation.command_log();
     }
     PowerTheater replay;
-    replay.simulation.play_back_commands(orders);
+    test_access(replay.simulation).play_back_commands(orders);
     size_t sample = 0;
     for (int tick = 0; tick < 1200; ++tick) {
         replay.simulation.step();

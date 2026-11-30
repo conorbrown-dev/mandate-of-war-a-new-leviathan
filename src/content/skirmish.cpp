@@ -265,7 +265,7 @@ bool Skirmish::replay(const std::string& path) {
         size_t command=0;
         for(size_t tick=1;tick<=ticks;++tick) {
             while(command<commands.size() && commands[command].tick_id==tick) {
-                if(!replay_simulation.command_manager().inject_local_command(commands[command++])) throw std::runtime_error("Replay queue overflow");
+                if(!replay_simulation.queue_received_commands({commands[command++]})) throw std::runtime_error("Replay queue overflow");
             }
             playback.update(50);
             if(playback.checksums_.size()!=tick || playback.checksums_.back()!=hashes[tick-1]) throw std::runtime_error("Replay state diverged at tick "+std::to_string(tick));

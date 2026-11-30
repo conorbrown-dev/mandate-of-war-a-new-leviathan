@@ -11,6 +11,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -39,21 +40,21 @@ std::vector<data::JsonValue> arr(const data::JsonValue& v, const char* key) { re
 void the_old_way(Simulation& s) {
     const auto src = read(kGodotScenarios + "commander_start_skirmish.json");
     const auto theater = *src.get("theater");
-    s.configure_world_size(fx(f(*theater.get("width"))), fx(f(*theater.get("height"))));
+    test_access(s).configure_world_size(fx(f(*theater.get("width"))), fx(f(*theater.get("height"))));
     const auto lands = arr(theater, "landmasses");
     const auto cx = [&](size_t i, const char* k, size_t j) { return pt(*lands[i].get(k), j); };
-    s.configure_theater_landmasses(fx(cx(0, "center", 0)), fx(cx(0, "center", 1)), fx(cx(0, "size", 0)), fx(cx(0, "size", 1)),
+    test_access(s).configure_theater_landmasses(fx(cx(0, "center", 0)), fx(cx(0, "center", 1)), fx(cx(0, "size", 0)), fx(cx(0, "size", 1)),
                                    fx(cx(1, "center", 0)), fx(cx(1, "center", 1)), fx(cx(1, "size", 0)), fx(cx(1, "size", 1)));
-    s.terrain().load_from_file(kGodotScenarios + "terrain.json", rts::Fixed::one());
+    test_access(s).terrain().load_from_file(kGodotScenarios + "terrain.json", rts::Fixed::one());
     s.start();
     // _setup_economy_for_player_1: overwritten again when the first base takes entity id 1.
     Storage early{};
     early.tactical.materials = {Amount::zero(), Amount::from_int(5000), Amount::zero()};
     early.tactical.fuel = {Amount::zero(), Amount::from_int(5000)};
-    s.production_manager().add_storage(1, early);
+    test_access(s).production_manager().add_storage(1, early);
     ProductionLine early_line{};
     early_line.storage_id = 1; early_line.build_speed_metal = Amount::from_int(100); early_line.build_speed_energy = Amount::from_int(100); early_line.max_jobs = 5;
-    s.production_manager().add_production_line(1, early_line);
+    test_access(s).production_manager().add_production_line(1, early_line);
 
     EntityId bases[2] = {};
     WorldSummary summary;
@@ -63,7 +64,7 @@ void the_old_way(Simulation& s) {
         const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number().to_double()));
         const auto spawn = *side.get("spawn");
         const float sx = pt(spawn, 0), sy = pt(spawn, 1);
-        bases[index] = s.create_faction_base(faction, fx(sx), fx(sy));
+        bases[index] = test_access(s).create_faction_base(faction, fx(sx), fx(sy));
         summary.faction[index] = static_cast<int>(faction);
         summary.base[index] = bases[index];
         // _find_engineer_spawn
@@ -73,29 +74,29 @@ void the_old_way(Simulation& s) {
             for (const auto& d : dirs) offsets.push_back({d[0] * radius * 500.0f, d[1] * radius * 500.0f});
         for (const auto& [ox, oy] : offsets) {
             if (!s.validate_engineer_placement(fx(sx + ox), fx(sy + oy))) continue;
-            summary.engineer[index] = static_cast<uint32_t>(s.create_unit_with_type(fx(sx + ox), fx(sy + oy), UnitType::INDUSTRIAL_ENGINEERING, faction));
+            summary.engineer[index] = static_cast<uint32_t>(test_access(s).create_unit_with_type(fx(sx + ox), fx(sy + oy), UnitType::INDUSTRIAL_ENGINEERING, faction));
             break;
         }
     }
     for (const char* name : {"player", "ai"}) {
         const auto faction = static_cast<FactionId>(static_cast<int>(src.get(name)->get("faction_id")->as_number().to_double()));
-        s.set_reinforcement_resources(faction, fx_amount(5000.0f), fx_amount(5000.0f));
+        test_access(s).set_reinforcement_resources(faction, fx_amount(5000.0f), fx_amount(5000.0f));
     }
     // _spawn_material_sites
     struct Site { uint32_t id; float x, y; int owner; };
     for (const Site& site : {Site{900, -10500, -3500, -1}, Site{901, -15500, 4000, -1}, Site{902, -17500, -8500, 1}, Site{903, -12500, -9500, 1}}) {
         ResourceNode node{fx(site.x), fx(site.y), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false};
-        s.production_manager().add_resource_node(site.id, node);
-        if (site.owner >= 0) s.assign_material_site(site.id, static_cast<FactionId>(site.owner));
+        test_access(s).production_manager().add_resource_node(site.id, node);
+        if (site.owner >= 0) test_access(s).assign_material_site(site.id, static_cast<FactionId>(site.owner));
     }
     // _spawn_fuel_depots
     for (const auto& d : arr(read(kGodotScenarios + "fuel_depots.json"), "depots")) {
         const auto position = *d.get("position");
         const float stock = f(*d.get("stock"));
         const auto id = static_cast<uint32_t>(d.get("id")->as_number().to_double());
-        s.production_manager().add_resource_node(id, ResourceNode{fx(pt(position, 0)), fx(pt(position, 1)), fx_amount(stock), fx_amount(stock), ResourceNode::Type::ENERGY, false});
+        test_access(s).production_manager().add_resource_node(id, ResourceNode{fx(pt(position, 0)), fx(pt(position, 1)), fx_amount(stock), fx_amount(stock), ResourceNode::Type::ENERGY, false});
         const int owner = d.get("owner") ? static_cast<int>(d.get("owner")->as_number().to_double()) : -1;
-        if (owner >= 0) s.assign_fuel_depot(id, static_cast<FactionId>(owner));
+        if (owner >= 0) test_access(s).assign_fuel_depot(id, static_cast<FactionId>(owner));
     }
     // _spawn_power_grid
     const auto grid = read(kGodotScenarios + "power_grid.json");
@@ -108,48 +109,48 @@ void the_old_way(Simulation& s) {
         node.owner = n.get("owner") ? static_cast<int>(n.get("owner")->as_number().to_double()) : -1;
         node.output_mw = fx_amount(n.get("output_mw") ? f(*n.get("output_mw")) : 0.0f);
         node.demand_mw = fx_amount(n.get("demand_mw") ? f(*n.get("demand_mw")) : 0.0f);
-        s.power_grid().add_node(node);
+        test_access(s).power_grid().add_node(node);
     }
     for (const auto& l : arr(grid, "lines")) {
         std::vector<std::array<Fixed, 2>> via;
         if (l.get("via")) for (const auto& b : arr(l, "via")) via.push_back({fx(pt(b, 0)), fx(pt(b, 1))});
         const int owner = l.get("owner") ? static_cast<int>(l.get("owner")->as_number().to_double()) : -1;
-        s.power_grid().add_line(static_cast<uint32_t>(l.get("id")->as_number().to_double()), static_cast<uint32_t>(l.get("from")->as_number().to_double()),
+        test_access(s).power_grid().add_line(static_cast<uint32_t>(l.get("id")->as_number().to_double()), static_cast<uint32_t>(l.get("from")->as_number().to_double()),
                                 static_cast<uint32_t>(l.get("to")->as_number().to_double()),
                                 l.get("kind")->as_string() == "steel" ? PowerLineKind::STEEL : PowerLineKind::WOOD, owner, via);
     }
     // _spawn_ports
     for (const auto& p : arr(src, "ports")) {
         const auto place = [&](const char* name, int axis) { return fx(pt(*p.get(name), axis)); };
-        s.add_port(static_cast<uint32_t>(p.get("id")->as_number().to_double()), place("quay", 0), place("quay", 1),
+        test_access(s).add_port(static_cast<uint32_t>(p.get("id")->as_number().to_double()), place("quay", 0), place("quay", 1),
                    place("berth", 0), place("berth", 1), place("entry", 0), place("entry", 1),
                    static_cast<int>(p.get("owner")->as_number().to_double()));
     }
     summary.built = true;
-    s.record_world_summary(summary);
-    s.set_delivery_rule(DeliveryRule{true, summary.faction[0], fx(1200.0f)});  // main.gd opened the delivery when an airfield stood
+    test_access(s).record_world_summary(summary);
+    test_access(s).set_delivery_rule(DeliveryRule{true, summary.faction[0], fx(1200.0f)});  // main.gd opened the delivery when an airfield stood
     // _begin_battle
-    s.ai_manager().set_doctrine(*find_ai_doctrine("balanced"));
-    s.ai_manager().set_difficulty(*find_ai_difficulty("normal"));
-    s.begin_match(bases[0], bases[1]);
+    test_access(s).ai_manager().set_doctrine(*find_ai_doctrine("balanced"));
+    test_access(s).ai_manager().set_difficulty(*find_ai_difficulty("normal"));
+    test_access(s).begin_match(bases[0], bases[1]);
     const auto victory = *src.get("victory");
     std::vector<EntityId> key_sites;
     for (const auto& id : arr(victory, "key_sites")) key_sites.push_back(static_cast<EntityId>(id.as_number().to_double()));
-    s.configure_key_site_victory(key_sites, static_cast<int>(victory.get("required")->as_number().to_double()),
+    test_access(s).configure_key_site_victory(key_sites, static_cast<int>(victory.get("required")->as_number().to_double()),
                                  static_cast<uint32_t>(victory.get("hold_seconds")->as_number().to_double()) * 20u);
-    s.set_ground_fuel_burn(true);
-    s.set_forces_by_transport(true);
+    test_access(s).set_ground_fuel_burn(true);
+    test_access(s).set_forces_by_transport(true);
     for (const auto& side : arr(src, "transport_routes")) {
         const auto faction = static_cast<FactionId>(static_cast<int>(side.get("faction_id")->as_number().to_double()));
         for (const char* mode : {"road", "rail"}) {
             const auto route = *side.get(mode);
-            s.configure_transport_route(faction, std::string(mode) == "road" ? Simulation::GroundTransport::ROAD : Simulation::GroundTransport::RAIL,
+            test_access(s).configure_transport_route(faction, std::string(mode) == "road" ? Simulation::GroundTransport::ROAD : Simulation::GroundTransport::RAIL,
                                         fx(pt(*route.get("entry"), 0)), fx(pt(*route.get("entry"), 1)),
                                         fx(pt(*route.get("terminal"), 0)), fx(pt(*route.get("terminal"), 1)));
         }
     }
     const auto area = arr(*src.get("ai")->get("assault"), "search_area");
-    s.ai_manager().configure_assault(fx(f(area[0])), fx(f(area[1])), fx(f(area[2])), fx(f(area[3])), 6, 4, 24);
+    test_access(s).ai_manager().configure_assault(fx(f(area[0])), fx(f(area[1])), fx(f(area[2])), fx(f(area[3])), 6, 4, 24);
 }
 
 ScenarioDefinition load(double scale = 1.0, bool with_layout = true) {
@@ -303,14 +304,14 @@ TEST(the_delivery_opens_by_itself_when_the_players_first_airfield_stands) {
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::REJECTED &&
               s.reinforcement_delivery().reason() == "AIRFIELD REQUIRED FOR REINFORCEMENTS",
           "without an airfield the delivery says one is required");
-    s.territorial_control_manager().add_installation(fx(-12500.0f), fx(0.0f), InstallationType::AIRFIELD, static_cast<FactionId>(0));
+    test_access(s).territorial_control_manager().add_installation(fx(-12500.0f), fx(0.0f), InstallationType::AIRFIELD, static_cast<FactionId>(0));
     s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::SELECTED &&
               s.reinforcement_delivery().zone_radius() == fx(1200.0f) && s.reinforcement_delivery().owner() == static_cast<FactionId>(0),
           "one tick after the airfield stands, the delivery is open and anchored to it");
     // Left alone once open: a delivery under way is not cancelled by the next tick.
-    s.set_reinforcement_resources(static_cast<FactionId>(0), fx_amount(600.0f), fx_amount(400.0f));
-    check(s.request_reinforcement_delivery(static_cast<FactionId>(0)), "a funded request is accepted");
+    test_access(s).set_reinforcement_resources(static_cast<FactionId>(0), fx_amount(600.0f), fx_amount(400.0f));
+    check(test_access(s).request_reinforcement_delivery(static_cast<FactionId>(0)), "a funded request is accepted");
     for (int tick = 0; tick < 3; ++tick) s.step();
     check(s.reinforcement_delivery().state() == ReinforcementDeliveryState::INCOMING, "and stays under way");
     Simulation no_rule;

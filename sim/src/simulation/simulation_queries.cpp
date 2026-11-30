@@ -281,12 +281,12 @@ std::vector<Intelligence> Simulation::intelligence_records(FactionId viewer) con
     return records;
 }
 
-int Simulation::intelligence_age_ticks(FactionId viewer, EntityId entity) {
+int Simulation::intelligence_age_ticks(FactionId viewer, EntityId entity) const {
     const Intelligence* record = logistics_manager_.get_intelligence(entity);
     return record && record->observer == viewer ? static_cast<int>(world_.run.tick - record->last_seen_tick) : -1;
 }
 
-bool Simulation::is_intelligence_stale(FactionId viewer, EntityId entity) {
+bool Simulation::is_intelligence_stale(FactionId viewer, EntityId entity) const {
     const Intelligence* record = logistics_manager_.get_intelligence(entity);
     return record && record->observer == viewer && world_.run.tick - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
 }
@@ -296,7 +296,7 @@ bool Simulation::get_unit_is_dead(EntityId entity) const {
     return health ? health->is_dead : true;
 }
 
-bool Simulation::get_unit_faction_id(EntityId entity, FactionId& faction_id) {
+bool Simulation::get_unit_faction_id(EntityId entity, FactionId& faction_id) const {
     auto* faction = world_.components.get_component<Faction>(entity);
     if (!faction) return false;
     faction_id = faction->faction_id;

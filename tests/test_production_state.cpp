@@ -5,6 +5,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -114,9 +115,9 @@ TEST(the_full_simulation_state_covers_production_and_repeats_between_runs) {
     const auto play = [](bool disturb) {
         Simulation simulation;
         simulation.start();
-        simulation.enable_ai(false);
+        test_access(simulation).enable_ai(false);
         for (int tick = 0; tick < 40; ++tick) simulation.step();
-        if (disturb) simulation.production_manager().state().next_extractor_id += 1;
+        if (disturb) test_access(simulation).production_manager().state().next_extractor_id += 1;
         return simulation.full_state_hash();
     };
     check(play(false) == play(false), "two identical runs have the same full-state hash");

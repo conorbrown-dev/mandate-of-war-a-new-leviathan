@@ -26,6 +26,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "util/host_io.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 namespace fs = std::filesystem;
@@ -531,7 +532,7 @@ TEST(lockstep_peers_that_hold_other_content_are_refused_at_the_handshake) {
         for (int side = 0; side < 2; ++side) {
             sim[side] = std::make_unique<Simulation>();
             check(content::start_world(*sim[side], setup).empty(), "the world builds");
-            sim[side]->enable_ai(false);
+            test_access(*sim[side]).enable_ai(false);
             LockstepConfig config;
             config.local_player = static_cast<uint8_t>(side);
             config.player_mask = 0b011;

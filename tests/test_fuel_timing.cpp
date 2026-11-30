@@ -15,6 +15,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using rts::edge::ticks_covering;
 
@@ -58,27 +59,27 @@ struct Trail {
 
 struct Theater {
     Simulation simulation;
-    explicit Theater(float size) { simulation.configure_world_size(fx(size), fx(size)); }
+    explicit Theater(float size) { test_access(simulation).configure_world_size(fx(size), fx(size)); }
     ~Theater() { simulation.stop(); }
     EntityId renew() {
         simulation.reset();
-        simulation.enable_ai(false);
-        const EntityId post = simulation.create_faction_base(kElite, fx(-1200.0f), fx(-1300.0f));
+        test_access(simulation).enable_ai(false);
+        const EntityId post = test_access(simulation).create_faction_base(kElite, fx(-1200.0f), fx(-1300.0f));
         verify(post != INVALID_ENTITY, "a command post");
-        simulation.set_reinforcement_resources(kElite, Amount::from_int(100000), Amount::zero());
+        test_access(simulation).set_reinforcement_resources(kElite, Amount::from_int(100000), Amount::zero());
         return post;
     }
     float entry_x() {
-        return fl(simulation.pathfinding().west_centre()) - fl(simulation.pathfinding().cell_extent());
+        return fl(test_access(simulation).pathfinding().west_centre()) - fl(test_access(simulation).pathfinding().cell_extent());
     }
     void airfield(float x, float y) {
-        simulation.territorial_control_manager().add_installation(fx(x), fx(y), InstallationType::AIRFIELD, kElite);
+        test_access(simulation).territorial_control_manager().add_installation(fx(x), fx(y), InstallationType::AIRFIELD, kElite);
     }
     void port(float entry_y) {
-        verify(simulation.add_port(1, Fixed::from_int(-620), Fixed::zero(), Fixed::from_int(-600), Fixed::zero(),
+        verify(test_access(simulation).add_port(1, Fixed::from_int(-620), Fixed::zero(), Fixed::from_int(-600), Fixed::zero(),
                    Fixed::from_int(-600), fx(entry_y), static_cast<int>(kElite)), "a port");
     }
-    float fuel(EntityId post) { return fl(simulation.production_manager().tactical_resources(post)->fuel.current); }
+    float fuel(EntityId post) { return fl(test_access(simulation).production_manager().tactical_resources(post)->fuel.current); }
 };
 
 }  // namespace
@@ -94,7 +95,7 @@ TEST(a_fuel_shipment_is_first_estimated_at_the_same_ticks) {
         for (const float x : {whole, std::nextafter(whole, 1.0e9f), whole + 0.7f}) {
             air.renew();
             air.airfield(x, 100.0f);
-            const bool flown = air.simulation.request_fuel_shipment(kElite);
+            const bool flown = test_access(air.simulation).request_fuel_shipment(kElite);
             verify(flown, "ordered by air: " + air.simulation.fuel_supply_reason(kElite));
             const FuelShipment& shipment = *air.simulation.fuel_shipment(kElite);
             const float field = fl(fx(x));
@@ -116,7 +117,7 @@ TEST(a_fuel_shipment_is_first_estimated_at_the_same_ticks) {
     for (const float lane : lanes) {
         sea.renew();
         sea.port(lane);
-        const bool sailed = sea.simulation.request_sea_fuel_shipment(kElite);
+        const bool sailed = test_access(sea.simulation).request_sea_fuel_shipment(kElite);
         verify(sailed, "ordered by sea, lane " + std::to_string(lane) + ": " + sea.simulation.fuel_supply_reason(kElite));
         const FuelShipment& shipment = *sea.simulation.fuel_shipment(kElite);
         const float measured = old_length(-600.0f, fl(fx(lane)), -600.0f, 0.0f);
@@ -141,7 +142,7 @@ std::string run_shipment(Theater& theater, EntityId post, float destination_x, f
         const FuelShipment* shipment = simulation.fuel_shipment(kElite);
         if (!shipment) break;
         verify(eta_total(*shipment) == total, "the whole trip's estimate does not change");
-        const Position& at = *simulation.component_manager().get_component<Position>(shipment->transport);
+        const Position& at = *test_access(simulation).component_manager().get_component<Position>(shipment->transport);
         const std::uint32_t old = old_left(old_length(fl(at.x), fl(at.y), destination_x, destination_y));
         verify(eta_left(*shipment) == old, "on tick " + std::to_string(tick) + " the estimate is " +
                std::to_string(eta_left(*shipment)) + " for " + std::to_string(old));
@@ -157,7 +158,7 @@ TEST(a_fuel_shipment_by_air_is_delivered_on_the_same_tick) {
     Theater theater(40000.0f);
     const EntityId post = theater.renew();
     theater.airfield(-14321.3f, 777.7f);
-    verify(theater.simulation.request_fuel_shipment(kElite), "ordered");
+    verify(test_access(theater.simulation).request_fuel_shipment(kElite), "ordered");
     const std::string got = run_shipment(theater, post, fl(fx(-14321.3f)), fl(fx(777.7f)), old_flight_left);
     verify(got == "total 1232, delivered after 1232, estimates 12813815748788937539", got);
 }
@@ -167,7 +168,7 @@ TEST(a_fuel_shipment_by_sea_is_delivered_on_the_same_tick) {
     const EntityId post = theater.renew();
     theater.port(1517.3f);
     theater.simulation.step();
-    const bool sailed = theater.simulation.request_sea_fuel_shipment(kElite);
+    const bool sailed = test_access(theater.simulation).request_sea_fuel_shipment(kElite);
     verify(sailed, "ordered: " + theater.simulation.fuel_supply_reason(kElite));
     const std::string got = run_shipment(theater, post, -600.0f, 0.0f, old_voyage_left);
     verify(got == "total 1380, delivered after 1307, estimates 5646050378061167891", got);
@@ -193,8 +194,8 @@ TEST(a_unit_takes_a_depot_or_a_materials_site_on_the_same_tick) {
             Simulation& simulation = theater.simulation;
             ResourceNode node{fx(start.site_x), fx(start.site_y), Amount::from_int(1500), Amount::from_int(1500),
                               materials ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY, false};
-            simulation.production_manager().add_resource_node(910, node);
-            const int unit = simulation.create_unit_with_type(fx(start.from_x), fx(start.from_y), UnitType::INDUSTRIAL_ENGINEERING, kElite);
+            test_access(simulation).production_manager().add_resource_node(910, node);
+            const int unit = test_access(simulation).create_unit_with_type(fx(start.from_x), fx(start.from_y), UnitType::INDUSTRIAL_ENGINEERING, kElite);
             verify(unit >= 0, "a unit");
             verify(simulation.issue_harvest_commands({static_cast<EntityId>(unit)}, kElite, fx(start.site_x), fx(start.site_y)) == 1,
                    "ordered to the site");

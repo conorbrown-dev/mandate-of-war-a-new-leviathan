@@ -26,6 +26,7 @@
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -35,14 +36,14 @@ void check(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reas
 
 EntityId unit_at(Simulation& s, float x, float y, UnitType type = UnitType::ELITE_MAIN_BATTLE_TANK,
                  FactionId side = FactionId::ELITE_PRECISION) {
-    const int id = s.create_unit_with_type(fx(x), fx(y), type, side);
+    const int id = test_access(s).create_unit_with_type(fx(x), fx(y), type, side);
     check(id > 0, "the unit is made");
     return static_cast<EntityId>(id);
 }
 
 Simulation& quiet(Simulation& s) {
     s.start();
-    s.enable_ai(false);
+    test_access(s).enable_ai(false);
     return s;
 }
 
@@ -95,12 +96,12 @@ TEST(system_casualties_ends_units_with_no_health_left_and_their_orders) {
     quiet(s);
     const EntityId lost = unit_at(s, 0.0f, 0.0f);
     const EntityId kept = unit_at(s, 3000.0f, 0.0f);
-    s.component_manager().add_component(lost, PatrolOrder{});
-    s.component_manager().get_component<Health>(lost)->current = Amount::zero();   // not yet marked dead
+    test_access(s).component_manager().add_component(lost, PatrolOrder{});
+    test_access(s).component_manager().get_component<Health>(lost)->current = Amount::zero();   // not yet marked dead
     s.step();
-    check(!s.component_manager().get_component<Position>(lost) && !s.component_manager().get_component<Health>(lost) &&
-              !s.component_manager().get_component<PatrolOrder>(lost), "the unit and its order are gone");
-    check(s.component_manager().get_component<Position>(kept) != nullptr && s.entity_count() == 1, "the other stays");
+    check(!test_access(s).component_manager().get_component<Position>(lost) && !test_access(s).component_manager().get_component<Health>(lost) &&
+              !test_access(s).component_manager().get_component<PatrolOrder>(lost), "the unit and its order are gone");
+    check(test_access(s).component_manager().get_component<Position>(kept) != nullptr && s.entity_count() == 1, "the other stays");
 }
 
 TEST(system_roads_makes_ground_cheaper_only_when_the_road_is_finished) {
@@ -142,11 +143,11 @@ TEST(system_aircraft_crashes_ends_every_crashed_plane) {
     quiet(s);
     const EntityId crashed = unit_at(s, 0.0f, 0.0f, UnitType::ELITE_T1_FIGHTER);
     const EntityId other = unit_at(s, 3000.0f, 0.0f, UnitType::ELITE_T1_FIGHTER);
-    s.component_manager().get_component<Aircraft>(crashed)->status = Aircraft::Status::CRASHED;
+    test_access(s).component_manager().get_component<Aircraft>(crashed)->status = Aircraft::Status::CRASHED;
     s.step();
-    check(!s.component_manager().get_component<Aircraft>(crashed) && !s.component_manager().get_component<Position>(crashed),
+    check(!test_access(s).component_manager().get_component<Aircraft>(crashed) && !test_access(s).component_manager().get_component<Position>(crashed),
           "the wreck is taken away");
-    check(s.component_manager().get_component<Aircraft>(other) != nullptr, "the other plane stays");
+    check(test_access(s).component_manager().get_component<Aircraft>(other) != nullptr, "the other plane stays");
 }
 
 TEST(system_safe_return_check_keeps_each_planes_way_home) {
@@ -156,13 +157,13 @@ TEST(system_safe_return_check_keeps_each_planes_way_home) {
     Airbase airbase{};
     airbase.runway_capacity = 1;
     airbase.runway_usable = true;
-    s.logistics_manager().add_airbase(strip, airbase);
+    test_access(s).logistics_manager().add_airbase(strip, airbase);
     const EntityId plane = unit_at(s, 2000.0f, 0.0f, UnitType::ELITE_T1_FIGHTER);
-    s.component_manager().add_component(plane, flying(2000.0f, 0.0f));
-    check(!s.component_manager().get_component<SafeReturnCacheEntry>(plane), "no way home worked out yet");
+    test_access(s).component_manager().add_component(plane, flying(2000.0f, 0.0f));
+    check(!test_access(s).component_manager().get_component<SafeReturnCacheEntry>(plane), "no way home worked out yet");
     s.step();
-    const auto* aircraft = s.component_manager().get_component<Aircraft>(plane);
-    const auto* way = s.component_manager().get_component<SafeReturnCacheEntry>(plane);
+    const auto* aircraft = test_access(s).component_manager().get_component<Aircraft>(plane);
+    const auto* way = test_access(s).component_manager().get_component<SafeReturnCacheEntry>(plane);
     check(aircraft && way && way->estimate.facility_id == strip, "the way home is kept on the plane");
     check(aircraft->closest_recovery_facility == strip && aircraft->safe_return, "and the plane says it can get there");
 }
@@ -254,18 +255,18 @@ TEST(system_harvest_works_the_extractor_of_every_living_harvester) {
 TEST(system_player_intelligence_records_what_the_observer_sees_and_keeps_it_when_lost) {
     Simulation s;
     quiet(s);
-    s.track_player_intelligence(FactionId::ELITE_PRECISION, true);
+    test_access(s).track_player_intelligence(FactionId::ELITE_PRECISION, true);
     const EntityId watcher = unit_at(s, 0.0f, 0.0f);
     const EntityId enemy = unit_at(s, 40.0f, 0.0f, UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
-    s.component_manager().remove_component<Weapon>(watcher);
-    s.component_manager().remove_component<Weapon>(enemy);
+    test_access(s).component_manager().remove_component<Weapon>(watcher);
+    test_access(s).component_manager().remove_component<Weapon>(enemy);
     s.step();
-    const auto* seen = s.component_manager().get_component<Intelligence>(enemy);
+    const auto* seen = test_access(s).component_manager().get_component<Intelligence>(enemy);
     check(seen && seen->currently_observed && seen->last_seen_tick == 1 && seen->last_x == fx(40.0f), "the enemy in view is recorded");
-    check(!s.component_manager().get_component<Intelligence>(watcher), "one's own units are not");
-    s.destroy_unit(watcher);
+    check(!test_access(s).component_manager().get_component<Intelligence>(watcher), "one's own units are not");
+    test_access(s).destroy_unit(watcher);
     s.step();
-    const Intelligence* kept = s.logistics_manager().get_intelligence(enemy);
+    const Intelligence* kept = test_access(s).logistics_manager().get_intelligence(enemy);
     check(kept && !kept->currently_observed && kept->last_seen_tick == 1, "out of sight, the last record is kept");
 }
 
@@ -273,16 +274,16 @@ TEST(system_recon_flights_takes_up_its_station_loiters_and_leaves) {
     Simulation s;
     quiet(s);
     const EntityId plane = unit_at(s, 100.0f, 20.0f, UnitType::ELITE_T1_FIGHTER);
-    s.component_manager().add_component(plane, ReconFlight{fx(100.0f), fx(20.0f), 3});
+    test_access(s).component_manager().add_component(plane, ReconFlight{fx(100.0f), fx(20.0f), 3});
     s.step();
-    const auto* flight = s.component_manager().get_component<ReconFlight>(plane);
+    const auto* flight = test_access(s).component_manager().get_component<ReconFlight>(plane);
     check(flight && flight->on_station && flight->loiter_ticks_left == 2 && flight->leg == 1 && !flight->leaving,
           "on station it flies its first leg and its time runs");
     s.step();
     s.step();
-    flight = s.component_manager().get_component<ReconFlight>(plane);
-    const auto* move = s.component_manager().get_component<MoveTarget>(plane);
+    flight = test_access(s).component_manager().get_component<ReconFlight>(plane);
+    const auto* move = test_access(s).component_manager().get_component<MoveTarget>(plane);
     check(flight && flight->leaving && flight->loiter_ticks_left == 0, "when its time is up it leaves");
-    check(move && move->arrival.x < fx(0.0f) && move->arrival.y == s.component_manager().get_component<Position>(plane)->y,
+    check(move && move->arrival.x < fx(0.0f) && move->arrival.y == test_access(s).component_manager().get_component<Position>(plane)->y,
           "making for the west edge of the map");
 }

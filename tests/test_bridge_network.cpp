@@ -21,6 +21,7 @@
 #include "simulation/world_setup.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 using rts::bridge::NetPhase;
@@ -157,7 +158,7 @@ size_t give_orders(Machine& machine, int side, uint32_t tick) {
     }
     if (tick == 90u + side) sent += bridge::queue_road(s, engineer, faction, home_x, home_y + 100, home_x + 600, home_y + 100) ? 1 : 0;
     if (tick == 120u + side) sent += bridge::issue_harvest(s, {engineer}, faction, home_x + 100, home_y);
-    check(s.command_manager().local_command_count() == 0,
+    check(test_access(s).command_manager().local_command_count() == 0,
           "an order given in a network match waits in the session, not in this machine's queue (tick " + std::to_string(tick) + ")");
     return sent;
 }
@@ -195,7 +196,7 @@ void look_around(Machine& machine, int side) {
     // What the bridge writes outside the rules state.
     s.note_fuel_supply_reason(faction, "a refusal one player was shown");
     s.record_external_action("a_view_only_note", {});
-    s.match_record().set_info("viewer", std::to_string(side));
+    test_access(s).match_record().set_info("viewer", std::to_string(side));
 }
 
 bool logged(const Simulation& simulation, uint8_t player, CommandType type) {
@@ -254,12 +255,12 @@ TEST(an_order_for_the_other_player_or_outside_a_running_match_is_refused_and_que
     check(match.machine[0].session.begin_network(std::make_unique<LoopbackEnd>(match.link.end(0)), settings_for(0)).empty(), "attaches");
     Simulation& host = match.machine[0].simulation;
     check(host.issue_stop_commands({match.machine[0].engineer(0)}, FactionId::ELITE_PRECISION) == 0, "refused while handshaking");
-    check(host.command_manager().local_command_count() == 0, "and not queued");
+    check(test_access(host).command_manager().local_command_count() == 0, "and not queued");
     check(match.machine[1].session.begin_network(std::make_unique<LoopbackEnd>(match.link.end(1)), settings_for(1)).empty(), "attaches");
     match.run_to(5);
     check(host.issue_stop_commands({match.machine[0].engineer(1)}, FactionId::MASS_WARFARE) == 0, "not the other player's units");
     check(host.issue_stop_commands({match.machine[0].engineer(0)}, FactionId::ELITE_PRECISION) == 1, "its own, yes");
-    check(host.command_manager().local_command_count() == 0, "never into the local queue");
+    check(test_access(host).command_manager().local_command_count() == 0, "never into the local queue");
 
     // Leaving stops the world and gives orders back to a new one.
     match.machine[0].session.leave_network();
@@ -268,7 +269,7 @@ TEST(an_order_for_the_other_player_or_outside_a_running_match_is_refused_and_que
     match.machine[0].build(shipped_definition());
     check(match.machine[0].session.clock().set_speed(1.5), "speed is free again");
     check(host.issue_stop_commands({match.machine[0].engineer(0)}, FactionId::ELITE_PRECISION) == 1 &&
-          host.command_manager().local_command_count() == 1, "an offline order is queued as ever");
+          test_access(host).command_manager().local_command_count() == 1, "an offline order is queued as ever");
 }
 
 TEST(a_state_that_differs_on_one_machine_is_reported_by_both_with_the_checkpoint_tick) {
@@ -278,7 +279,7 @@ TEST(a_state_that_differs_on_one_machine_is_reported_by_both_with_the_checkpoint
     // One machine's state alone is changed, between two checkpoints (every 10 ticks).
     Simulation& guest = match.machine[1].simulation;
     const uint32_t changed_after = guest.simulation_tick();
-    check(guest.apply_damage(match.machine[1].engineer(0), Amount::from_int(1)), "damage applied on one machine");
+    check(test_access(guest).apply_damage(match.machine[1].engineer(0), Amount::from_int(1)), "damage applied on one machine");
     const uint32_t expected = (changed_after / 10 + 1) * 10;
     for (int i = 0; i < 400; ++i) match.frame();
     match.settle();
@@ -293,7 +294,7 @@ TEST(a_state_that_differs_on_one_machine_is_reported_by_both_with_the_checkpoint
     for (int i = 0; i < 20; ++i) match.frame();
     check(match.machine[0].tick() == stopped, "a desynced match runs no further tick");
     check(match.machine[0].simulation.issue_stop_commands({match.machine[0].engineer(0)}, FactionId::ELITE_PRECISION) == 0 &&
-          match.machine[0].simulation.command_manager().local_command_count() == 0, "and takes no order");
+          test_access(match.machine[0].simulation).command_manager().local_command_count() == 0, "and takes no order");
 }
 
 TEST(a_peer_with_other_content_map_visual_pack_or_settings_is_refused_with_a_message) {
@@ -311,7 +312,7 @@ TEST(a_peer_with_other_content_map_visual_pack_or_settings_is_refused_with_a_mes
          "visual pack differs"},
         {"input delay", {}, {}, [](NetSettings& s) { s.input_delay_ticks = 4; }, "input delay differs"},
         {"hash interval", {}, {}, [](NetSettings& s) { s.hash_interval_ticks = 5; }, "hash interval differs"},
-        {"world", {}, [](Machine& m) { check(m.simulation.apply_damage(m.engineer(0), Amount::from_int(1)), "changed"); }, {},
+        {"world", {}, [](Machine& m) { check(test_access(m.simulation).apply_damage(m.engineer(0), Amount::from_int(1)), "changed"); }, {},
          "starting world differs"},
     };
     for (const Case& test : cases) {

@@ -18,6 +18,7 @@
 #include "simulation/terrain.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -157,41 +158,41 @@ std::vector<Job> earthworks_jobs(const std::string& terrain_path, std::uint8_t t
                                  const std::vector<std::pair<int, int>>& sites, bool step_through) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(fx(kWorld), fx(kWorld));
-    simulation.enable_ai(false);
+    test_access(simulation).configure_world_size(fx(kWorld), fx(kWorld));
+    test_access(simulation).enable_ai(false);
     const auto side = FactionId::ELITE_PRECISION;
-    const EntityId post = simulation.create_faction_base(side, fx(-19000.0f), fx(-19000.0f));
+    const EntityId post = test_access(simulation).create_faction_base(side, fx(-19000.0f), fx(-19000.0f));
     verify(post != INVALID_ENTITY, "the command post is placed");
-    simulation.terrain().load_from_file(terrain_path);
+    test_access(simulation).terrain().load_from_file(terrain_path);
     std::vector<Job> jobs;
     for (const auto& [x, y] : sites) {
-        auto& store = simulation.production_manager().storages().at(post).tactical;
+        auto& store = test_access(simulation).production_manager().storages().at(post).tactical;
         store.materials = {Amount::from_int(1000000), Amount::from_int(1000000), Amount::zero()};
         store.fuel = {Amount::from_int(1000000), Amount::from_int(1000000)};
-        const float seconds = old_earthworks_seconds(simulation.terrain(), static_cast<float>(x), static_cast<float>(y),
+        const float seconds = old_earthworks_seconds(test_access(simulation).terrain(), static_cast<float>(x), static_cast<float>(y),
                                                      footprint_x, footprint_y);
-        const std::uint32_t revision = simulation.terrain().revision();
+        const std::uint32_t revision = test_access(simulation).terrain().revision();
         if (simulation.issue_faction_structure_command(side, type, fx(static_cast<float>(x)), fx(static_cast<float>(y))) != 1) continue;
         simulation.step();   // the command is carried out and the job takes its first tick
-        auto& queue = simulation.production_manager().production_lines().at(post).queue;
+        auto& queue = test_access(simulation).production_manager().production_lines().at(post).queue;
         if (queue.empty() || queue.front().structure_type != EARTHWORKS_JOB) {
             queue = {};
             continue;
         }
         int ticks = 1;
         if (step_through) {
-            while (simulation.terrain().revision() == revision && ticks < 5000) {
+            while (test_access(simulation).terrain().revision() == revision && ticks < 5000) {
                 simulation.step();
                 ++ticks;
             }
-            verify(simulation.terrain().revision() == revision + 1, "the ground is levelled when the earthworks finish");
+            verify(test_access(simulation).terrain().revision() == revision + 1, "the ground is levelled when the earthworks finish");
             verify(queue.size() == 1, "and the structure is next");
         } else {
             while (queue.size() == 2 && ticks < 5000) {
-                simulation.production_manager().update_all();
+                test_access(simulation).production_manager().update_all();
                 ++ticks;
             }
-            simulation.production_manager().clear_completed_constructions();
+            test_access(simulation).production_manager().clear_completed_constructions();
         }
         queue = {};
         jobs.push_back({ticks, seconds});
@@ -267,13 +268,13 @@ int old_road_ticks(float sx, float sy, float ex, float ey) {
 TEST(a_road_of_any_length_is_finished_on_the_same_tick_as_before) {
     Simulation simulation;
     simulation.start();
-    simulation.configure_world_size(fx(kWorld), fx(kWorld));
-    simulation.enable_ai(false);
+    test_access(simulation).configure_world_size(fx(kWorld), fx(kWorld));
+    test_access(simulation).enable_ai(false);
     const auto side = FactionId::INDUSTRIAL_EXPERIMENTAL;
-    const EntityId post = simulation.create_faction_base(side, fx(-19000.0f), fx(-19000.0f));
-    const int engineer = simulation.create_unit_with_type(fx(-19000.0f), fx(-18900.0f), UnitType::INDUSTRIAL_ENGINEERING, side);
+    const EntityId post = test_access(simulation).create_faction_base(side, fx(-19000.0f), fx(-19000.0f));
+    const int engineer = test_access(simulation).create_unit_with_type(fx(-19000.0f), fx(-18900.0f), UnitType::INDUSTRIAL_ENGINEERING, side);
     verify(post != INVALID_ENTITY && engineer > 0, "a post and an engineer");
-    auto& store = simulation.production_manager().storages().at(post).tactical;
+    auto& store = test_access(simulation).production_manager().storages().at(post).tactical;
     store.materials = {Amount::from_int(1000000), Amount::from_int(1000000), Amount::zero()};
     struct Order { float sx, sy, ex, ey; };
     std::vector<Order> orders;

@@ -5,6 +5,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -137,16 +138,16 @@ TEST(standing_orders_are_part_of_the_full_simulation_hash) {
     Simulation a, b;
     for (Simulation* simulation : {&a, &b}) {
         simulation->start();
-        simulation->enable_ai(false);
+        test_access(*simulation).enable_ai(false);
     }
-    const auto unit_a = static_cast<EntityId>(a.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
-    const auto unit_b = static_cast<EntityId>(b.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const auto unit_a = static_cast<EntityId>(test_access(a).create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
+    const auto unit_b = static_cast<EntityId>(test_access(b).create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION));
     check(a.full_state_hash() == b.full_state_hash(), "two identical matches agree");
     a.issue_commands({unit_a}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(120.0f), fx(80.0f));
     b.issue_commands({unit_b}, FactionId::ELITE_PRECISION, CommandType::MOVE, fx(120.0f), fx(80.0f));
     for (int tick = 0; tick < 3; ++tick) { a.step(); b.step(); }
-    check(a.component_manager().get_component<MoveTarget>(unit_a) != nullptr, "the move order is standing state");
+    check(test_access(a).component_manager().get_component<MoveTarget>(unit_a) != nullptr, "the move order is standing state");
     check(a.full_state_hash() == b.full_state_hash(), "the same orders give the same hash");
-    b.component_manager().remove_component<MoveTarget>(unit_b);
+    test_access(b).component_manager().remove_component<MoveTarget>(unit_b);
     check(a.full_state_hash() != b.full_state_hash(), "dropping a standing order changes the hash");
 }

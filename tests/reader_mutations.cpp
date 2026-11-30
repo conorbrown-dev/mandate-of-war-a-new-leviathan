@@ -53,6 +53,7 @@
 #include "simulation/save_game.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
+#include "support/simulation_test_access.hpp"
 
 #if defined(__SANITIZE_ADDRESS__)
 #define MOW_WATCH_ALLOCATIONS 0
@@ -179,13 +180,13 @@ void busy_match(Simulation& s, int ticks) {
     if (!problem.empty()) throw std::runtime_error(problem);
     const WorldSummary& world = s.world_summary();
     const auto player = static_cast<FactionId>(world.faction[0]);
-    s.set_reinforcement_resources(player, Amount::from_int(100000), Amount::from_int(1500));
-    if (!s.begin_control_point_battle({{fx(-12600.0f), fx(600.0f), fx(60.0f)}}, player, static_cast<FactionId>(world.faction[1]), 400)) {
+    test_access(s).set_reinforcement_resources(player, Amount::from_int(100000), Amount::from_int(1500));
+    if (!test_access(s).begin_control_point_battle({{fx(-12600.0f), fx(600.0f), fx(60.0f)}}, player, static_cast<FactionId>(world.faction[1]), 400)) {
         throw std::runtime_error("the control-point rule was refused");
     }
-    const auto tank = static_cast<EntityId>(s.create_unit_with_type(fx(-12100.0f), fx(4300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, player));
-    const auto second = static_cast<EntityId>(s.create_unit_with_type(fx(-10600.0f), fx(-3300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, player));
-    s.create_unit_with_type(fx(-12400.0f), fx(300.0f), UnitType::ELITE_T1_VTOL, player);
+    const auto tank = static_cast<EntityId>(test_access(s).create_unit_with_type(fx(-12100.0f), fx(4300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, player));
+    const auto second = static_cast<EntityId>(test_access(s).create_unit_with_type(fx(-10600.0f), fx(-3300.0f), UnitType::ELITE_MAIN_BATTLE_TANK, player));
+    test_access(s).create_unit_with_type(fx(-12400.0f), fx(300.0f), UnitType::ELITE_T1_VTOL, player);
     for (int tick = 0; tick < ticks; ++tick) {
         switch (tick) {
             case 1: s.issue_engineer_build_command(world.engineer[0], player, 102, fx(-12500.0f), fx(900.0f)); break;
@@ -252,9 +253,9 @@ Bytes written(const Section& section) {
 Regions regions_of(Simulation& s, const Bytes& save) {
     Regions regions;
     const std::size_t size = save.size();
-    const Bytes terrain = written(s.terrain());
+    const Bytes terrain = written(test_access(s).terrain());
     const std::size_t terrain_at = offset_of(save, terrain);
-    const std::size_t grids_at = offset_of(save, written(s.pathfinding()));
+    const std::size_t grids_at = offset_of(save, written(test_access(s).pathfinding()));
     const std::size_t head = std::min<std::size_t>(terrain_at, size);
     regions.spans.push_back({kSaveHeader, kSaveHeader + 600});                            // clock, switches, entities
     regions.spans.push_back({kSaveHeader, head});                                         // orders, transport, managers
@@ -276,7 +277,7 @@ struct Target {
     void reset() {
         world = std::make_unique<Simulation>();
         world->start();
-        world->create_unit_with_type(Fixed::from_int(5), Fixed::from_int(5), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+        test_access(*world).create_unit_with_type(Fixed::from_int(5), Fixed::from_int(5), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
         for (int i = 0; i < 3; ++i) world->step();
         hash = world->full_state_hash();
     }
@@ -445,7 +446,7 @@ TEST(a_save_with_entity_ids_no_match_hands_out_is_refused) {
     must_be_refused("a live id the allocator never gave", with_field(good, kLiveIdsAt + 4, 4, second, next + 5));
 
     // The index of places is a table by id: the last entry's id is the section's last twenty bytes but sixteen.
-    const Bytes grid = written(source.spatial_grid());
+    const Bytes grid = written(test_access(source).spatial_grid());
     const std::size_t last_id_at = offset_of(good, grid) + grid.size() - 20;
     // Sixteen million made a table of hundreds of megabytes; two million, one of a hundred.
     for (const std::uint32_t far : {(1u << 24) - 1, (1u << 21) - 1}) {
@@ -457,7 +458,7 @@ TEST(a_save_with_a_power_line_to_nowhere_is_refused) {
     Simulation source;
     busy_match(source, 30);
     const Bytes good = save_to_bytes(source);
-    const PowerGrid& grid = source.power_grid();
+    const PowerGrid& grid = test_access(source).power_grid();
     check(!grid.nodes().empty() && !grid.lines().empty(), "the match has a grid");
     const std::size_t section = offset_of(good, written(grid));
     // The nodes (45 bytes each), the count of lines, then the first line's key, id and two ends.
@@ -480,7 +481,7 @@ TEST(a_save_with_a_cost_of_crossing_the_setter_never_gives_is_refused) {
     Simulation source;
     busy_match(source, 30);
     const Bytes good = save_to_bytes(source);
-    const Bytes grid = written(source.pathfinding());
+    const Bytes grid = written(test_access(source).pathfinding());
     // Width, height, cell and origin, the count of cells, the walkable bits, the count of costs.
     const std::size_t cells = static_cast<std::size_t>(get_le(grid, 32, 4));
     const std::size_t first_cost_at = offset_of(good, grid) + 36 + (cells + 7) / 8 + 4;
@@ -528,10 +529,10 @@ TEST(a_save_with_an_attack_order_and_no_shot_for_it_loads_and_plays_on) {
     busy_match(source, 30);
     int ordered = 0;
     for (const EntityId id : source.get_entity_list()) {
-        const auto* weapon = source.component_manager().get_component<Weapon>(id);
-        if (!weapon || weapon->damage <= Amount::zero() || source.component_manager().get_component<Aircraft>(id)) continue;
-        source.component_manager().remove_component<PendingFire>(id);
-        source.component_manager().add_component(id, AttackOrder{});   // combat looked the shot up, and threw
+        const auto* weapon = test_access(source).component_manager().get_component<Weapon>(id);
+        if (!weapon || weapon->damage <= Amount::zero() || test_access(source).component_manager().get_component<Aircraft>(id)) continue;
+        test_access(source).component_manager().remove_component<PendingFire>(id);
+        test_access(source).component_manager().add_component(id, AttackOrder{});   // combat looked the shot up, and threw
         ++ordered;
     }
     check(ordered > 0, "something in the match has a weapon");
@@ -553,14 +554,14 @@ TEST(a_save_that_names_a_side_there_is_not_is_refused) {
         must_be_refused(what, save_to_bytes(source));
     };
     // The sight maps hold one table a side and are asked by the AI's own number: outside them.
-    refused_after("an AI of no side", [&](Simulation& s) { s.ai_manager().state().faction_id = no_side; });
+    refused_after("an AI of no side", [&](Simulation& s) { test_access(s).ai_manager().state().faction_id = no_side; });
     refused_after("a shell of no side", [&](Simulation& s) {
         Projectile shell{};
         shell.faction_id = no_side;
-        s.combat_manager().projectile_manager().state().projectiles.push_back(shell);
+        test_access(s).combat_manager().projectile_manager().state().projectiles.push_back(shell);
     });
     refused_after("a job for no side", [&](Simulation& s) {
-        for (auto& [id, line] : s.production_manager().state().production_lines) {
+        for (auto& [id, line] : test_access(s).production_manager().state().production_lines) {
             if (!line.queue.empty()) {
                 line.queue.front().faction_id = no_side;
                 return;
@@ -571,10 +572,10 @@ TEST(a_save_that_names_a_side_there_is_not_is_refused) {
     refused_after("a finished building of no side", [&](Simulation& s) {
         CompletedConstruction done{};
         done.faction_id = no_side;
-        s.production_manager().state().completed_constructions.push_back(done);
+        test_access(s).production_manager().state().completed_constructions.push_back(done);
     });
-    refused_after("a production line of no side", [&](Simulation& s) { s.production_manager().state().faction_production_lines[no_side] = 1; });
-    refused_after("unit places for no side", [&](Simulation& s) { s.production_manager().state().unit_slots[no_side] = 1; });
+    refused_after("a production line of no side", [&](Simulation& s) { test_access(s).production_manager().state().faction_production_lines[no_side] = 1; });
+    refused_after("unit places for no side", [&](Simulation& s) { test_access(s).production_manager().state().unit_slots[no_side] = 1; });
 }
 
 // Several holders are whole numbers, -1 for nobody, and become a side where they are used: a held
@@ -589,20 +590,20 @@ TEST(a_save_whose_holder_is_neither_a_side_nor_nobody_is_refused) {
     for (const int nobody_at_all : {-2, 3, 65535}) {
         const std::string value = std::to_string(nobody_at_all);
         refused_after("a port held by " + value, [&](Simulation& s) {
-            s.port_network().mutable_port(s.port_network().ports().begin()->first)->owner = nobody_at_all;
+            test_access(s).port_network().mutable_port(test_access(s).port_network().ports().begin()->first)->owner = nobody_at_all;
         });
         refused_after("a port claimed by " + value, [&](Simulation& s) {
-            s.port_network().mutable_port(s.port_network().ports().begin()->first)->claimant = nobody_at_all;
+            test_access(s).port_network().mutable_port(test_access(s).port_network().ports().begin()->first)->claimant = nobody_at_all;
         });
         refused_after("a delivery rule for " + value, [&](Simulation& s) {
             DeliveryRule rule = s.delivery_rule();
             rule.faction = nobody_at_all;
-            s.set_delivery_rule(rule);
+            test_access(s).set_delivery_rule(rule);
         });
         refused_after("a world with a side numbered " + value, [&](Simulation& s) {
             WorldSummary world = s.world_summary();
             world.faction[1] = nobody_at_all;
-            s.record_world_summary(world);
+            test_access(s).record_world_summary(world);
         });
     }
     // The grid has no way in from outside, so its bytes are changed: a node is 45 bytes, its owner
@@ -610,7 +611,7 @@ TEST(a_save_whose_holder_is_neither_a_side_nor_nobody_is_refused) {
     Simulation source;
     busy_match(source, 30);
     const Bytes good = save_to_bytes(source);
-    const PowerGrid& grid = source.power_grid();
+    const PowerGrid& grid = test_access(source).power_grid();
     const std::size_t section = offset_of(good, written(grid));
     const auto as_bytes = [](int value) { return static_cast<std::uint64_t>(static_cast<std::uint32_t>(value)); };
     must_be_refused("a station held by 9",
@@ -632,12 +633,12 @@ TEST(a_save_with_a_kind_of_thing_there_is_not_is_refused) {
         must_be_refused(what, save_to_bytes(source));
     };
     refused_after("a site of an unknown kind", [](Simulation& s) {
-        auto& nodes = s.production_manager().state().resource_nodes;
+        auto& nodes = test_access(s).production_manager().state().resource_nodes;
         check(!nodes.empty(), "there are sites");
         for (auto& [id, node] : nodes) node.type = static_cast<ResourceNode::Type>(2);
     });
     refused_after("a job of an unknown kind", [](Simulation& s) {
-        for (auto& [id, line] : s.production_manager().state().production_lines) {
+        for (auto& [id, line] : test_access(s).production_manager().state().production_lines) {
             if (!line.queue.empty()) {
                 line.queue.front().type = static_cast<ConstructionQueueEntry::Type>(2);
                 return;
@@ -648,10 +649,10 @@ TEST(a_save_with_a_kind_of_thing_there_is_not_is_refused) {
     refused_after("a transport in an unknown state", [](Simulation& s) {
         Transport transport{};
         transport.state = static_cast<Transport::State>(4);
-        s.production_manager().state().transports[1] = transport;
+        test_access(s).production_manager().state().transports[1] = transport;
     });
     refused_after("an AI style with an unknown unit preference", [](Simulation& s) {
-        s.ai_manager().state().doctrine.unit_preference = static_cast<AIDoctrine::UnitPreference>(3);
+        test_access(s).ai_manager().state().doctrine.unit_preference = static_cast<AIDoctrine::UnitPreference>(3);
     });
 }
 
@@ -664,15 +665,15 @@ TEST(a_save_with_ground_or_an_eye_higher_than_any_is_refused) {
     const WorldSummary& world = source.world_summary();
     const auto player = static_cast<FactionId>(world.faction[0]);
     const Fixed site_x = fx(-12500.0f), site_y = fx(3000.0f);
-    check(source.queue_structure(source.production_manager().faction_line(player), player, 0, site_x, site_y), "a site is claimed");
+    check(test_access(source).queue_structure(test_access(source).production_manager().faction_line(player), player, 0, site_x, site_y), "a site is claimed");
     // Ground that has changed since the sight maps last looked: they then keep their own heights.
-    check(source.terrain().flatten_rect(fx(-12500.0f), fx(0.0f), fx(400.0f), fx(400.0f), fx(250.0f)), "the ground changes");
+    check(test_access(source).terrain().flatten_rect(fx(-12500.0f), fx(0.0f), fx(400.0f), fx(400.0f), fx(250.0f)), "the ground changes");
     const Bytes good = save_to_bytes(source);
     const auto raw = [](Fixed value) { return static_cast<std::uint64_t>(value.raw()); };
     const auto bad_heights = {Fixed::from_int(5000000), Fixed::from_int(-5000000), VisionMap::highest_ground() + Fixed::one()};
 
     // The terrain: its width, height, revision and count of heights, then the heights.
-    const Bytes terrain = written(source.terrain());
+    const Bytes terrain = written(test_access(source).terrain());
     const std::size_t ground_at = offset_of(good, terrain) + 24;
 
     // The older heights of the sight maps are the last thing before the components.
@@ -724,8 +725,8 @@ TEST(a_save_with_a_road_or_a_cell_no_match_has_is_refused) {
     must_be_refused("a road wider than any", with_field(good, ends_at + 32, 8, raw(road.width), raw(metres(1001))));
     must_be_refused("a road narrower than none", with_field(good, ends_at + 32, 8, raw(road.width), raw(metres(-1))));
     // The ground grid: width, height, then the cell.
-    const std::size_t cell_at = offset_of(good, written(source.pathfinding())) + 8;
-    const std::uint64_t cell = raw(source.pathfinding().cell_extent());
+    const std::size_t cell_at = offset_of(good, written(test_access(source).pathfinding())) + 8;
+    const std::uint64_t cell = raw(test_access(source).pathfinding().cell_extent());
     must_be_refused("cells of a sixty-thousandth of a metre", with_field(good, cell_at, 8, cell, 1));
     must_be_refused("cells under a metre", with_field(good, cell_at, 8, cell, raw(Fixed::one()) - 1));
 }
@@ -983,7 +984,7 @@ Fed feed_commands(int ticks, int each_tick) {
             // Half through the checked door, one at a time, and the rest straight into the queue.
             const std::size_t half = batch.size() / 2;
             for (std::size_t i = 0; i < half; ++i) s.submit_commands({batch[i]});
-            s.command_manager().inject_local_commands(std::vector<InputCommand>(batch.begin() + static_cast<std::ptrdiff_t>(half), batch.end()));
+            test_access(s).command_manager().inject_local_commands(std::vector<InputCommand>(batch.begin() + static_cast<std::ptrdiff_t>(half), batch.end()));
             s.step();
         });
         if (tick % 100 == 99) {
@@ -1100,9 +1101,9 @@ TEST(a_lockstep_session_survives_whatever_its_peer_sends) {
         Simulation host_world, peer_world;
         for (Simulation* world : {&host_world, &peer_world}) {
             world->start();
-            world->enable_ai(false);
-            world->create_unit_with_type(Fixed::from_int(5), Fixed::from_int(5), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-            world->create_unit_with_type(Fixed::from_int(40), Fixed::from_int(5), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+            test_access(*world).enable_ai(false);
+            test_access(*world).create_unit_with_type(Fixed::from_int(5), Fixed::from_int(5), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+            test_access(*world).create_unit_with_type(Fixed::from_int(40), Fixed::from_int(5), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
         }
         net::LoopbackLink link;
         net::LockstepConfig config;

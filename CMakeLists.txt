@@ -354,12 +354,25 @@ add_executable(rts_integration_tests
     tests/test_lockstep_wire.cpp
     tests/test_lockstep.cpp
     tests/test_determinism.cpp
+    tests/test_host_access.cpp
     tests/test_framework.hpp
 )
 target_link_libraries(rts_integration_tests rts_bridge_core rts_content rts_network rts_replay rts_simulation mow_net)
 target_include_directories(rts_integration_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+# Who may write to a match directly (tools/check_host_access.py). The compiler's half is
+# tests/test_host_access.cpp, in rts_integration_tests.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME host_write_access
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_host_access.py)
+    add_test(NAME host_write_access_self_test
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_host_access.py --self-test)
+else()
+    message(WARNING "Python 3 not found: the host_write_access checks were not registered. They are required in CI.")
+endif()
 
 # Seeded mutation tests for every reader of untrusted bytes: saves, replays, commands, the
 # lockstep wire and the older replay reader. A program of its own because it watches

@@ -6,6 +6,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/simulation_test_access.hpp"
 
 using namespace rts;
 
@@ -21,9 +22,9 @@ std::vector<uint8_t> bytes_of(const EntityManager& manager) {
 // A fresh match with no AI and one tank each, so the hash has something in it.
 void start_match(Simulation& simulation) {
     simulation.start();
-    simulation.enable_ai(false);
-    simulation.create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-    simulation.create_unit_with_type(fx(50.0f), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+    test_access(simulation).enable_ai(false);
+    test_access(simulation).create_unit_with_type(fx(0.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
+    test_access(simulation).create_unit_with_type(fx(50.0f), fx(0.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
 }
 }  // namespace
 
@@ -82,18 +83,18 @@ TEST(full_simulation_hash_covers_the_simulations_own_state) {
     const auto reference = hash_after([](Simulation&) {});
     check(hash_after([](Simulation&) {}) == reference, "an untouched match repeats");
     check(hash_after([](Simulation& s) { s.step(); }) != reference, "the tick counter");
-    check(hash_after([](Simulation& s) { s.enable_ai(true); }) != reference, "the AI switch");
-    check(hash_after([](Simulation& s) { s.set_unit_cap_per_player(7); }) != reference, "the unit cap");
-    check(hash_after([](Simulation& s) { s.set_forces_by_transport(true); }) != reference, "transport rule");
-    check(hash_after([](Simulation& s) { s.set_ground_fuel_burn(true); }) != reference, "fuel burn rule");
-    check(hash_after([](Simulation& s) { check(s.set_landing_zone(FactionId::MASS_WARFARE, Fixed::from_int(20), Fixed::from_int(20)), "the zone was accepted"); }) != reference, "a landing zone");
-    check(hash_after([](Simulation& s) { check(s.configure_transport_route(FactionId::MASS_WARFARE, Simulation::GroundTransport::ROAD, Fixed::zero(), Fixed::zero(), Fixed::from_int(200), Fixed::zero()), "the route was accepted"); }) != reference, "a transport route");
-    check(hash_after([](Simulation& s) { s.create_unit_with_type(fx(9.0f), fx(9.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE); }) != reference, "who exists");
+    check(hash_after([](Simulation& s) { test_access(s).enable_ai(true); }) != reference, "the AI switch");
+    check(hash_after([](Simulation& s) { test_access(s).set_unit_cap_per_player(7); }) != reference, "the unit cap");
+    check(hash_after([](Simulation& s) { test_access(s).set_forces_by_transport(true); }) != reference, "transport rule");
+    check(hash_after([](Simulation& s) { test_access(s).set_ground_fuel_burn(true); }) != reference, "fuel burn rule");
+    check(hash_after([](Simulation& s) { check(test_access(s).set_landing_zone(FactionId::MASS_WARFARE, Fixed::from_int(20), Fixed::from_int(20)), "the zone was accepted"); }) != reference, "a landing zone");
+    check(hash_after([](Simulation& s) { check(test_access(s).configure_transport_route(FactionId::MASS_WARFARE, Simulation::GroundTransport::ROAD, Fixed::zero(), Fixed::zero(), Fixed::from_int(200), Fixed::zero()), "the route was accepted"); }) != reference, "a transport route");
+    check(hash_after([](Simulation& s) { test_access(s).create_unit_with_type(fx(9.0f), fx(9.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE); }) != reference, "who exists");
     check(hash_after([](Simulation& s) {
-        const auto id = static_cast<EntityId>(s.create_unit_with_type(fx(9.0f), fx(9.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
+        const auto id = static_cast<EntityId>(test_access(s).create_unit_with_type(fx(9.0f), fx(9.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE));
         s.issue_commands({id}, FactionId::MASS_WARFARE, CommandType::MOVE, fx(5.0f), fx(5.0f));
     }) != hash_after([](Simulation& s) {
-        s.create_unit_with_type(fx(9.0f), fx(9.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
+        test_access(s).create_unit_with_type(fx(9.0f), fx(9.0f), UnitType::MASS_SWARM_TANK, FactionId::MASS_WARFARE);
     }), "an order given");
 }
 
@@ -123,8 +124,8 @@ TEST(a_match_replayed_from_the_same_commands_has_the_same_full_hash_every_tick) 
 TEST(the_match_digest_mixes_figures_not_the_bytes_that_hold_them) {
     Simulation simulation;
     simulation.start();
-    simulation.enable_ai(false);
-    const EntityId unit = simulation.create_unit(Fixed::from_ratio(3, 2), Fixed::from_ratio(-9, 4)).id;
+    test_access(simulation).enable_ai(false);
+    const EntityId unit = test_access(simulation).create_unit(Fixed::from_ratio(3, 2), Fixed::from_ratio(-9, 4)).id;
     const std::int64_t figures[] = {
         0,                                   // the tick
         static_cast<std::int64_t>(unit), 0,  // the one entity and its side
