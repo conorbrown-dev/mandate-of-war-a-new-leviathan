@@ -451,6 +451,16 @@ add_test(NAME scripted_golden_survives_save_and_load COMMAND mow_scripted_golden
 set_tests_properties(scripted_golden_survives_save_and_load PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     TIMEOUT 1800 PASS_REGULAR_EXPRESSION "scripted_golden: MATCH")
 
+# The same for what those matches do not reach: the native skirmish (its 320 m world, its own
+# match checksum, which skirmish replays are checked against) and a bare Simulation with no
+# scenario. One checked-in file, tests/golden/skirmish_match.hashes.
+add_executable(mow_skirmish_golden tests/skirmish_golden.cpp)
+target_link_libraries(mow_skirmish_golden rts_content rts_simulation)
+target_include_directories(mow_skirmish_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME skirmish_golden COMMAND mow_skirmish_golden)
+set_tests_properties(skirmish_golden PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800
+    PASS_REGULAR_EXPRESSION "skirmish_golden: MATCH")
+
 # The headless runner (migration S13): runs the simulation with no Godot, and saves, loads,
 # records and replays. Lands in build/tools/ (and build/tools/<config>/ with a multi-config generator).
 add_executable(mow_runner tools/mow_runner.cpp)
@@ -488,6 +498,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME scripted_golden_detects_a_change
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_scripted_golden.py $<TARGET_FILE:mow_scripted_golden> ${CMAKE_SOURCE_DIR})
     set_tests_properties(scripted_golden_detects_a_change PROPERTIES TIMEOUT 1800)
+    add_test(NAME skirmish_golden_detects_a_change
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_scripted_golden.py $<TARGET_FILE:mow_skirmish_golden> ${CMAKE_SOURCE_DIR} skirmish)
+    set_tests_properties(skirmish_golden_detects_a_change PROPERTIES TIMEOUT 1800)
     # Two processes play a network match over loopback TCP: identical hashes, a reported desync,
     # refused content and a silent peer given up.
     add_test(NAME netplay_two_processes

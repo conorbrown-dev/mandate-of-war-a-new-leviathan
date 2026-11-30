@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The cross-platform golden's comparison can fail, and says what it should when it does.
+"""A cross-platform golden's comparison can fail, and says what it should when it does.
 
-    check_scripted_golden.py <mow_scripted_golden> <repo root>
+    check_scripted_golden.py <golden program> <repo root> [scripted|skirmish]
 
-Runs the comparison against damaged copies of tests/golden/scripted_match.hashes (never against
+Runs the comparison against damaged copies of tests/golden/<scripted|skirmish>_match.hashes (never against
 the file itself) and checks that each one fails, that the message names the match and the first
 differing tick and says how to record again, and that no copy was rewritten.
 """
@@ -13,7 +13,10 @@ import sys
 import tempfile
 
 program, root = sys.argv[1], pathlib.Path(sys.argv[2])
-golden = root / "tests" / "golden" / "scripted_match.hashes"
+kind = sys.argv[3] if len(sys.argv) > 3 else "scripted"
+if kind not in ("scripted", "skirmish"):
+    sys.exit(f"unknown golden: {kind}")
+golden = root / "tests" / "golden" / f"{kind}_match.hashes"
 original = golden.read_bytes()
 lines = original.decode("utf-8").replace("\r\n", "\n").split("\n")
 failures = []
@@ -66,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix="mow_golden_check_") as folder:
     expect("a changed hash fails", code == 1 and "MATCH (" not in out.replace("MISMATCH", ""), out)
     expect("the message names the match", f"scenario '{name}'" in out, out)
     expect("and the first differing tick", f"first differing tick {tick} " in out, out)
-    expect("and says how to record again", "mow_scripted_golden --record" in out, out)
+    expect("and says how to record again", f"mow_{kind}_golden --record" in out, out)
     expect("and that a new recording is committed with its cause",
            "TOGETHER WITH the change that caused it" in out, out)
     expect("the damaged copy was not rewritten", path.read_bytes() == before)
