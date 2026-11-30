@@ -150,8 +150,13 @@ public:
     std::uint8_t waiting_for() const { return waiting_for_; }
     // The newest checkpoint every peer has agreed on; the starting tick before the first.
     std::uint32_t confirmed_tick() const { return confirmed_tick_; }
-    // Commands the simulation's command queue had no room for. The same on every peer.
-    std::uint64_t dropped_commands() const { return dropped_commands_; }
+    // The most commands one player's batch for one tick may hold: an equal share of the
+    // simulation's command queue, and never more than a batch on the wire. With every player
+    // sending a full batch they all fit, so a tick's orders are never dropped. The queue also
+    // takes the orders the tick gives itself (the AI's); if those and the batches do not fit,
+    // the session ends (Failed) before the tick runs, saying at which tick: dropping orders
+    // would be silent, and peers whose queues differed would drop different ones.
+    std::size_t max_commands_per_batch() const;
 
 private:
     struct Peer {
@@ -179,7 +184,8 @@ private:
     void begin_running();
     void seal_next_batch();
     void broadcast(const std::vector<std::uint8_t>& message);
-    void run_tick(std::uint32_t tick);
+    // False when the tick's orders do not fit the queue: the session has ended and no tick ran.
+    bool run_tick(std::uint32_t tick);
     void compare_checkpoints();
     bool simulation_is_ours();
 
@@ -196,7 +202,6 @@ private:
     std::uint32_t sealed_through_ = 0;  // the newest tick our batch has been sent for
     std::uint32_t confirmed_tick_ = 0;
     std::uint8_t waiting_for_ = 0;
-    std::uint64_t dropped_commands_ = 0;
 
     std::deque<std::vector<rts::InputCommand>> open_batches_;  // local orders not yet sent
     std::map<std::uint32_t, std::vector<rts::InputCommand>> local_batches_;  // sent, not yet run

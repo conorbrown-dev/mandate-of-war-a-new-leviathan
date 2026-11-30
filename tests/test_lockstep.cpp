@@ -240,7 +240,6 @@ TEST(lockstep_two_matches_with_orders_from_both_players_stay_identical_over_unev
         check(pair.session[side]->state() == SessionState::Running, "still running: " + pair.session[side]->failure_reason());
         check(!pair.session[side]->take_desync_report(), "no desync");
         check(pair.session[side]->confirmed_tick() == kLast, "every checkpoint was agreed");
-        check(pair.session[side]->dropped_commands() == 0, "nothing was dropped");
         check(pair.waits[side] > 0, "the delays did stall this peer at times");
         check(!std::is_sorted(pair.spy[side]->batch_ticks.begin(), pair.spy[side]->batch_ticks.end()),
               "and its batches did arrive out of order");
@@ -326,6 +325,10 @@ TEST(lockstep_three_players_in_a_mesh_stay_identical) {
         check(session[p]->confirmed_tick() == 100, "agreed to the end");
     }
     check(sim[2]->command_log().size() == 2, "both orders reached the third player");
+    // Three players share the queue's 512 places: 170 each.
+    check(session[0]->max_commands_per_batch() == 170, "a third of the queue each");
+    const std::vector<InputCommand> too_many(171, order(CommandType::STOP, engineers[0], 0));
+    check(session[0]->submit(too_many) == 0 && session[0]->submit(std::span(too_many).first(170)) != 0, "and no more");
 }
 
 TEST(lockstep_an_order_runs_exactly_the_input_delay_later_on_every_peer) {
@@ -719,7 +722,7 @@ TEST(lockstep_setup_and_orders_are_checked) {
     pair.run_to(40);
     pair.settle();
     pair.check_identical_every_tick(40);
-    check(pair.session[0]->dropped_commands() == 0, "nothing lost");
+    check(pair.session[0]->state() == SessionState::Running, "still running");
 }
 
 TEST(lockstep_two_full_batches_in_one_tick_fit_the_simulation_queue) {
@@ -732,8 +735,57 @@ TEST(lockstep_two_full_batches_in_one_tick_fit_the_simulation_queue) {
     }
     pair.run_to(12);
     check(pair.sim[0]->command_log().size() == 2 * kMaxCommandsPerBatch, "all ran");
-    check(pair.session[0]->dropped_commands() == 0 && pair.session[1]->dropped_commands() == 0, "none dropped");
+    check(pair.session[0]->state() == SessionState::Running && pair.session[1]->state() == SessionState::Running,
+          "and nothing stopped the match");
     pair.check_identical_every_tick(12);
+}
+
+// The queue holds 512: two players' batches and whatever orders the tick gave itself (the AI's).
+// When they do not all fit, no peer drops any of them: the match stops, saying at which tick.
+TEST(lockstep_a_command_queue_with_no_room_stops_every_peer_at_that_tick_and_drops_nothing) {
+    Pair pair(3, 5);
+    pair.start();
+    pair.run_to(5);
+    for (int side = 0; side < 2; ++side) {
+        const std::vector<InputCommand> full(kMaxCommandsPerBatch, order(CommandType::STOP, pair.engineer(side), static_cast<uint8_t>(side)));
+        check(pair.session[side]->submit(full) == 8, "both for tick 8");
+    }
+    pair.run_to(7);
+    // One order the simulation queued for itself, the same on both peers, as the AI's would be.
+    for (int side = 0; side < 2; ++side) {
+        InputCommand own = order(CommandType::STOP, pair.engineer(1), 1);
+        own.tick_id = 8;
+        check(pair.sim[side]->command_manager().inject_local_command(own), "queued");
+    }
+    pair.rounds(20);
+    for (int side = 0; side < 2; ++side) {
+        check(pair.session[side]->state() == SessionState::Failed, "stopped: " + pair.session[side]->failure_reason());
+        check(pair.session[side]->failure_reason().find("overflowed at tick 8") != std::string::npos,
+              "and says where: " + pair.session[side]->failure_reason());
+        check(pair.tick(side) == 7, "tick 8 never ran");
+        check(pair.sim[side]->command_log().empty(), "and none of its orders ran either");
+    }
+}
+
+// A queue that differs on one peer alone cannot make the two drop different orders.
+TEST(lockstep_a_queue_overflow_on_one_peer_alone_never_lets_it_go_on) {
+    Pair pair(3, 5);
+    pair.start();
+    pair.run_to(5);
+    for (int side = 0; side < 2; ++side) {
+        const std::vector<InputCommand> full(kMaxCommandsPerBatch, order(CommandType::STOP, pair.engineer(side), static_cast<uint8_t>(side)));
+        check(pair.session[side]->submit(full) == 8, "both for tick 8");
+    }
+    pair.run_to(7);
+    InputCommand stray = order(CommandType::STOP, pair.engineer(1), 1);
+    stray.tick_id = 8;
+    check(pair.sim[1]->command_manager().inject_local_command(stray), "queued on one peer alone");
+    pair.rounds(400);
+    check(pair.session[1]->state() == SessionState::Failed && pair.tick(1) == 7, "the peer with no room stopped: " +
+          pair.session[1]->failure_reason());
+    // The other runs what it was sent and then waits for a peer that will send no more.
+    check(pair.session[0]->state() == SessionState::Running && pair.tick(0) < 20, "the other stalls within the delay");
+    check(pair.session[0]->waiting_for() == 0b010, "waiting for that peer");
 }
 
 // --- The TCP adapter (src/network/tcp_link.hpp), on this machine's loopback interface. ---

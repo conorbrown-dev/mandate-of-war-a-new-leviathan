@@ -19,6 +19,8 @@ public:
     bool inject_local_command(const InputCommand& cmd);
     bool inject_local_commands(const std::vector<InputCommand>& commands);
     
+    // The most commands that may wait for the next tick.
+    size_t capacity() const { return input_buffer_capacity_; }
     bool has_local_commands() const;
     size_t local_command_count() const;
     std::vector<InputCommand> get_local_commands() const;

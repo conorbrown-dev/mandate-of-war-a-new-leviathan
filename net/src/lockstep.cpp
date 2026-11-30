@@ -1,6 +1,7 @@
 #include "mow/net/lockstep.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <utility>
 #include <variant>
@@ -9,6 +10,7 @@
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
 #endif
+#include "simulation/command_manager.hpp"
 #include "simulation/simulation.hpp"
 #if defined(_MSC_VER)
 #pragma warning(pop)
@@ -224,6 +226,11 @@ void LockstepSession::on_batch(Peer& peer, CommandBatch&& batch) {
         end(SessionState::Failed, player_name(peer.player) + " sent a batch as " + player_name(batch.player));
         return;
     }
+    if (batch.commands.size() > max_commands_per_batch()) {
+        end(SessionState::Failed, player_name(peer.player) + " sent " + std::to_string(batch.commands.size()) +
+                                      " orders for one tick, more than a player's share");
+        return;
+    }
     const std::uint64_t newest = static_cast<std::uint64_t>(sealed_through_) + config_.input_delay_ticks;
     if (batch.tick <= tick_ || batch.tick > newest) {
         end(SessionState::Failed, player_name(peer.player) + " sent a batch for tick " + std::to_string(batch.tick) +
@@ -317,12 +324,19 @@ void LockstepSession::seal_next_batch() {
     broadcast(message);
 }
 
+std::size_t LockstepSession::max_commands_per_batch() const {
+    const auto players = static_cast<std::size_t>(std::popcount(config_.player_mask));
+    const std::size_t share = simulation_.command_manager().capacity() / std::max<std::size_t>(players, 1);
+    return std::min(share, kMaxCommandsPerBatch);
+}
+
 std::uint32_t LockstepSession::submit(std::span<const rts::InputCommand> commands) {
-    if (state_ != SessionState::Running || commands.empty() || commands.size() > kMaxCommandsPerBatch) return 0;
+    const std::size_t limit = max_commands_per_batch();
+    if (state_ != SessionState::Running || commands.empty() || commands.size() > limit) return 0;
     for (const rts::InputCommand& command : commands) {
         if (command.player_id != config_.local_player) return 0;
     }
-    if (open_batches_.empty() || open_batches_.back().size() + commands.size() > kMaxCommandsPerBatch) {
+    if (open_batches_.empty() || open_batches_.back().size() + commands.size() > limit) {
         if (open_batches_.size() >= kMaxPendingBatches) return 0;
         open_batches_.emplace_back();
     }
@@ -365,18 +379,26 @@ AdvanceResult LockstepSession::advance() {
     }
     if (waiting_for_ != 0) return AdvanceResult::Waiting;
 
-    run_tick(next);
+    if (!run_tick(next)) return AdvanceResult::Stopped;
     return simulation_.simulation_tick() == next ? AdvanceResult::Advanced : AdvanceResult::Stopped;
 }
 
-void LockstepSession::run_tick(std::uint32_t tick) {
-    // Player id order, the same on every peer. Each batch goes in whole or not at all, and
-    // the queue holds the same things everywhere, so a batch that does not fit is left out
-    // everywhere.
+bool LockstepSession::run_tick(std::uint32_t tick) {
+    // All of the tick's orders go in, or the tick is not run (max_commands_per_batch).
+    std::size_t incoming = local_batches_.at(tick).size();
+    for (const Peer& other : peers_) incoming += other.batches.at(tick).size();
+    const std::size_t waiting = simulation_.command_manager().local_command_count();
+    const std::size_t capacity = simulation_.command_manager().capacity();
+    if (waiting + incoming > capacity) {
+        end(SessionState::Failed, "the command queue overflowed at tick " + std::to_string(tick) + ": " +
+                                      std::to_string(waiting) + " orders were waiting and " + std::to_string(incoming) +
+                                      " more arrived, and it holds " + std::to_string(capacity) +
+                                      "; the match stops rather than drop any");
+        return false;
+    }
+    // Player id order, the same on every peer.
     const auto queue = [this](const std::vector<rts::InputCommand>& commands) {
-        if (!commands.empty() && !simulation_.command_manager().inject_local_commands(commands)) {
-            dropped_commands_ += commands.size();
-        }
+        if (!commands.empty()) simulation_.command_manager().inject_local_commands(commands);
     };
     auto peer = peers_.begin();
     for (std::uint8_t player = 0; player < kMaxPlayers; ++player) {
@@ -392,11 +414,12 @@ void LockstepSession::run_tick(std::uint32_t tick) {
     local_batches_.erase(tick);
     for (Peer& other : peers_) other.batches.erase(tick);
 
-    if ((tick - start_tick_) % config_.hash_interval_ticks != 0) return;
+    if ((tick - start_tick_) % config_.hash_interval_ticks != 0) return true;
     const std::uint64_t hash = simulation_.full_state_hash();
     unconfirmed_.push_back({tick, hash});
     broadcast(encode(StateHash{tick, config_.local_player, hash}));
     compare_checkpoints();
+    return true;
 }
 
 }  // namespace mow::net
