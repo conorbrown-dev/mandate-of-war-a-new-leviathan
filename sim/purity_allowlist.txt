@@ -49,8 +49,8 @@ src/production/production_manager.hpp | legacy::Single | 2 | a job's build time 
 src/production/production_manager.cpp | legacy::Single | 15 | build_ticks runs the old progress sum, which decides every finishing tick | kept until the user decides
 src/logistics/logistics.hpp | legacy::Single | 3 | airborne time as the safe-return sums take it | kept until the user decides
 src/logistics/logistics.hpp | single-helper | 1 | the definition of single_ms_of_ticks | kept until the user decides
-src/logistics/logistics.cpp | legacy::Single | 7 | the safe-return time and its comparison with the airborne limit, which decide some ticks | kept until the user decides
-src/logistics/logistics.cpp | single-helper | 2 | that comparison's airborne times | kept until the user decides
+src/logistics/safe_return.cpp | legacy::Single | 7 | the safe-return time and its comparison with the airborne limit, which decide some ticks | kept until the user decides
+src/logistics/safe_return.cpp | single-helper | 2 | that comparison's airborne times | kept until the user decides
 src/combat/legacy_timing.hpp | legacy::Single | 15 | weapon reloads and first-shot delays counted the old way (the user's decision in S18) | kept until the user decides
 src/combat/legacy_timing.hpp | single-helper | 2 | the definitions of data_seconds and held_single | kept until the user decides
 src/combat/fire_pass.cpp | single-helper | 4 | aim points and muzzle velocities: which tick a shell strikes on can turn on the last millimetre (pinned) | kept until the user decides

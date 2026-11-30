@@ -10,7 +10,7 @@ namespace rts::air {
 struct ReturnLegWorld {
     ComponentManager& components;
     const EntityManager& entities;
-    LogisticsManager& logistics;
+    air::LogisticsWorld logistics;
 };
 
 void return_leg_system(const ReturnLegWorld& w);

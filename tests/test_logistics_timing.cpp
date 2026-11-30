@@ -25,6 +25,7 @@
 #include "test_framework.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/logistics_rig.hpp"
 
 using rts::edge::ms_of_ticks;
 
@@ -45,10 +46,10 @@ float return_ms(const Aircraft& aircraft) {
                                              : std::numeric_limits<float>::infinity();
 }
 float freshness_of(const Intelligence& record) { return fl(record.freshness()); }
-void see(LogisticsManager& logistics, EntityId id, std::uint32_t tick) {
+void see(LogisticsRig& logistics, EntityId id, std::uint32_t tick) {
     logistics.update_intelligence(id, Fixed::from_int(12), Fixed::from_int(-7), tick);
 }
-void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
+void add_base(LogisticsRig& logistics, EntityId id, float x, float y) {
     Airbase base{};
     base.x = fx(x);
     base.y = fx(y);
@@ -60,7 +61,7 @@ void add_base(LogisticsManager& logistics, EntityId id, float x, float y) {
     base.runway_usable = true;
     logistics.add_airbase(id, base);
 }
-void add_deck(LogisticsManager& logistics, EntityId id, float x, float y) {
+void add_deck(LogisticsRig& logistics, EntityId id, float x, float y) {
     Carrier deck{};
     deck.x = fx(x);
     deck.y = fx(y);
@@ -91,7 +92,7 @@ bool old_has_time(std::uint32_t airborne, std::uint32_t most, float flight_ms) {
 // One aircraft, and one airfield at the origin if asked.
 struct Yard {
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     Pathfinding pathfinding{320, 320, Fixed::one(), Fixed::from_int(-160), Fixed::from_int(-160)};
     static constexpr EntityId kPlane = 7, kBase = 3;
     Yard(float x, float y, float cruise, bool with_base) {
@@ -280,7 +281,7 @@ TEST(a_long_flight_burns_the_same_totals_and_ends_on_the_same_tick) {
                std::to_string(yard.plane().material.raw()) + "; ";
     }
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     logistics.set_component_manager(&components);
     NavalVessel boat{};
     boat.fuel = boat.max_fuel = Amount::from_int(500);
@@ -298,7 +299,7 @@ TEST(a_long_flight_burns_the_same_totals_and_ends_on_the_same_tick) {
 
 TEST(an_unseen_contact_stays_fresh_for_the_same_ticks) {
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     logistics.set_component_manager(&components);
     see(logistics, 5, 1);
     logistics.update_all();
@@ -328,7 +329,7 @@ TEST(a_new_sighting_has_a_set_confidence) {
     verify(made->confidence == Intelligence::Confidence::HIGH,
            "a new record has confidence " + std::to_string(static_cast<int>(made->confidence)));
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     logistics.set_component_manager(&components);
     see(logistics, 5, 1);
     verify(logistics.get_intelligence(5)->confidence == Intelligence::Confidence::HIGH, "and so has a sighting");
@@ -393,7 +394,8 @@ TEST(a_return_lands_and_is_serviced_on_the_same_ticks) {
         simulation.start();
         test_access(simulation).enable_ai(false);
         const EntityId field = test_access(simulation).create_faction_base(FactionId::ELITE_PRECISION, fx(0.0f), fx(0.0f));
-        add_base(test_access(simulation).logistics_manager(), field, 0.0f, 0.0f);
+        LogisticsRig bases = test_access(simulation).logistics_manager();
+        add_base(bases, field, 0.0f, 0.0f);
         const int id = test_access(simulation).create_unit_with_type(fx(start.first), fx(start.second), UnitType::ELITE_T1_FIGHTER,
                                                         FactionId::ELITE_PRECISION);
         verify(id >= 0, "a fighter");
@@ -521,7 +523,7 @@ TEST(the_saved_return_and_lookup_caches_answer_on_the_same_ticks) {
 
 TEST(of_two_facilities_as_near_the_lower_id_is_taken_and_a_base_before_a_deck) {
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     logistics.set_component_manager(&components);
     add_base(logistics, 12, 100.0f, 0.0f);
     add_base(logistics, 11, -100.0f, 0.0f);

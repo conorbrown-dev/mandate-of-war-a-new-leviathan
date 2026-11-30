@@ -299,7 +299,7 @@ void movement_system(const MovementSystemWorld& w) {
         w.spatial.update(entity_id, pos->x, pos->y);
         if (vessel) { vessel->x = pos->x; vessel->y = pos->y; }
         if (w.moves.components.get_component<Carrier>(entity_id)) {
-            w.moves.logistics.update_recovery_facility_position(entity_id, pos->x, pos->y);
+            air::update_recovery_facility_position(w.moves.logistics, entity_id, pos->x, pos->y);
         }
         auto* patrol = w.moves.components.get_component<PatrolOrder>(entity_id);
         if (patrol && !w.moves.components.get_component<MoveTarget>(entity_id)) {

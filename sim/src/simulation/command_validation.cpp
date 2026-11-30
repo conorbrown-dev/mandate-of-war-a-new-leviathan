@@ -109,7 +109,10 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
                 log_message("VALIDATE_FAIL: RETURN naval base check failed (entity=%u base=%u)\n", cmd.entity_id, base);
                 return false;
             }
-            const EntityId naval_base=const_cast<LogisticsManager&>(logistics_manager_).find_nearest_recovery_facility(
+            const EntityId naval_base=air::find_nearest_recovery_facility(
+                // The lookup remembers its answer, so this check writes the cache it asks, as it
+                // always has (docs/architecture/README.md, "Where the code does not yet meet").
+                {const_cast<ComponentManager&>(world_.components), const_cast<LogisticsState&>(world_.logistics)},
                 vessel->x, vessel->y, RecoveryFacility::Type::NAVAL_BASE, cmd.entity_id
             );
             const auto* facility=world_.components.get_component<RecoveryFacility>(naval_base);

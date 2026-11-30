@@ -17,7 +17,7 @@ struct UnitRemovalWorld {
     ComponentManager& components;
     SpatialGrid& spatial;
     ProductionManager& production;
-    LogisticsManager& logistics;
+    air::LogisticsWorld logistics;
     presentation::CombatEventWorld events;
 };
 

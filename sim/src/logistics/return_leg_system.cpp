@@ -29,7 +29,7 @@ void return_leg_system(const ReturnLegWorld& w) {
             plane->x = (legacy::Single::from_fixed(plane->x) + legacy::Single::from_fixed(dx) / distance * step).to_fixed();
             plane->y = (legacy::Single::from_fixed(plane->y) + legacy::Single::from_fixed(dy) / distance * step).to_fixed();
         }
-        w.logistics.queue_aircraft_for_landing(id,plane->target_base);
+        queue_aircraft_for_landing(w.logistics, id,plane->target_base);
     }
 }
 

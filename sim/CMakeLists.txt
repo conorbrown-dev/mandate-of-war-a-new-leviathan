@@ -83,7 +83,10 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/command_manager.cpp
     src/simulation/control_point_battle.cpp
     src/simulation/reinforcement_delivery.cpp
-    src/logistics/logistics.cpp
+    src/logistics/facility_lookup.cpp
+    src/logistics/safe_return.cpp
+    src/logistics/flight_deck_orders.cpp
+    src/logistics/intelligence_records.cpp
     src/combat/shell_system.cpp
     src/combat/fire_pass.cpp
     src/combat/combat_state.cpp

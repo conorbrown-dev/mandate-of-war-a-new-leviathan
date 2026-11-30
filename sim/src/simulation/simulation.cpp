@@ -46,7 +46,6 @@ Simulation* runtime_simulation() {
 }
 
 Simulation::Simulation() {
-    logistics_manager_.set_component_manager(&world_.components);
 
     ai_manager_ = std::make_unique<AIManager>(world_.ai);
     ai_player_ = make_ai_player(*this);
@@ -207,14 +206,14 @@ void Simulation::run_system(SystemId id) {
         case SystemId::VisionRefresh: fog::vision_refresh_system(vision_refresh_world()); break;
         case SystemId::PlayerIntelligence:
             if (world_.run.intelligence_tracking)
-                fog::player_intelligence_system(logistics_manager_, sight_view(), world_.run.observer_mask(), world_.run.tick);
+                fog::player_intelligence_system(logistics_world(), sight_view(), world_.run.observer_mask(), world_.run.tick);
             break;
-        case SystemId::ReturnLegs: air::return_leg_system({world_.components, world_.entities, logistics_manager_}); break;
+        case SystemId::ReturnLegs: air::return_leg_system({world_.components, world_.entities, logistics_world()}); break;
         case SystemId::Logistics: air::logistics_system({world_.components, world_.logistics}); break;
         case SystemId::SafeReturnCheck:
             // In the allocator's order, which is the order the lookups fill their caches in.
             for (const EntityId plane : world_.components.view<Aircraft>(world_.entities.get_entities()))
-                logistics_manager_.is_safe_return(plane, world_.grids.ground);
+                air::estimate_safe_return(logistics_world(), plane, world_.grids.ground);
             break;
         case SystemId::GroundedAircraft:
             air::grounded_aircraft_system(world_.components, world_.entities, world_.spatial);

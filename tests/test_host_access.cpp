@@ -107,7 +107,6 @@ MOW_CAN(navigation_for, id);
 
 MOW_READ_ONLY(pathfinding);
 MOW_READ_ONLY(naval_pathfinding);
-MOW_READ_ONLY(logistics_manager);
 MOW_READ_ONLY(spatial_grid);
 MOW_READ_ONLY(production_manager);
 MOW_READ_ONLY(requisition_manager);

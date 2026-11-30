@@ -13,7 +13,7 @@ namespace rts::air {
 
 void return_unit(const ReturnOrderWorld& w, EntityId entity) {
     ComponentManager& components = w.movement.components;
-    LogisticsManager& logistics = w.movement.logistics;
+    const LogisticsWorld& logistics = w.movement.logistics;
     const auto* owner = components.get_component<Faction>(entity);
     if (!owner) return;
     const auto base = w.production.faction_line(owner->faction_id);
@@ -23,7 +23,7 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
     if (!base_pos) return;
 
     if (auto* vessel = components.get_component<NavalVessel>(entity)) {
-        const EntityId naval_base = logistics.find_nearest_recovery_facility(
+        const EntityId naval_base = find_nearest_recovery_facility(logistics, 
             vessel->x, vessel->y, RecoveryFacility::Type::NAVAL_BASE, entity
         );
         const auto* facility = components.get_component<RecoveryFacility>(naval_base);
@@ -41,17 +41,17 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
             // legacy logistics budget, so preserve the canonical Materials
             // snapshot until the logistics fuel migration removes this path.
             funds->second.tactical.materials.current = funds->second.metal_storage;
-            logistics.resupply_naval_vessel(entity, fuel_cost);
+            resupply_naval_vessel(logistics.components, entity, fuel_cost);
         }
         movement::stop_unit(components, entity);
         return;
     }
 
     if (components.get_component<Aircraft>(entity)) {
-        auto estimate = logistics.estimate_safe_return(entity, w.movement.grids.ground);
+        auto estimate = estimate_safe_return(logistics, entity, w.movement.grids.ground);
         if (estimate.facility_id != INVALID_ENTITY) {
             movement::stop_unit(components, entity);
-            logistics.order_aircraft_return(entity, estimate.facility_id);
+            order_aircraft_return(logistics, entity, estimate.facility_id);
         } else {
             begin_airfield_return(w.movement, entity);
         }

@@ -190,7 +190,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     world_.control_points.write(out);
     world_.reinforcement_delivery.write(out);
     requisition_manager_.write(out);
-    logistics_manager_.write(out);
+    write_logistics(out, world_.logistics, &world_.components);
 
     // Movement grids and the spatial index.
     world_.grids.ground.write(out);
@@ -544,7 +544,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     stage = "control points"; if (!world_.control_points.read(in)) return fail();
     stage = "reinforcement delivery"; if (!world_.reinforcement_delivery.read(in)) return fail();
     stage = "requisition"; if (!requisition_manager_.read(in)) return fail();
-    stage = "logistics"; if (!logistics_manager_.read(in, logistics)) return fail();
+    stage = "logistics"; if (!read_logistics(in, world_.logistics, logistics)) return fail();
 
     // Movement grids and the spatial index.
     stage = "movement grids";
@@ -623,7 +623,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     place_orders(std::move(orders), world_.components, world_.build_log.placed);
     place_combat_state(std::move(combat), world_.components, world_.damaged_entities);
     place_capabilities(std::move(capabilities), world_.components);
-    logistics_manager_.place_tables(std::move(logistics));
+    place_logistics_tables(world_.components, std::move(logistics));
 
     // What is not state is put back the way the code that made it would have: the match record,
     // which starts again here.

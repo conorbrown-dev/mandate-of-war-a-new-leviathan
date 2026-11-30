@@ -53,9 +53,9 @@ bool begin_airfield_return(const movement::MovementWorld& w, EntityId entity) {
 void launch_if_parked(const movement::MovementWorld& w, EntityId entity) {
     auto* aircraft = w.components.get_component<Aircraft>(entity);
     if (!aircraft || aircraft->status != Aircraft::Status::ON_GROUND) return;
-    if (aircraft->type == Aircraft::Type::VTOL) w.logistics.launch_vtol(entity);
-    else w.logistics.queue_aircraft_for_takeoff(entity,
-             w.logistics.find_nearest_aircraft_recovery_facility(aircraft->x, aircraft->y, entity));
+    if (aircraft->type == Aircraft::Type::VTOL) air::launch_vtol(w.components, entity);
+    else air::queue_aircraft_for_takeoff(w.logistics, entity,
+             air::find_nearest_aircraft_recovery_facility(w.logistics, aircraft->x, aircraft->y, entity));
 }
 
 void retask_recon_flight(const movement::MovementWorld& w, EntityId plane, Fixed x, Fixed y) {

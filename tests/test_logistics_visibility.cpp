@@ -9,11 +9,12 @@
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/logistics_rig.hpp"
 
 using namespace rts;
 
 TEST(logistics_visibility_carrier_occupancy) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager component_manager;
     manager.set_component_manager(&component_manager);
     
@@ -62,7 +63,7 @@ TEST(logistics_visibility_carrier_occupancy) {
 }
 
 TEST(logistics_visibility_is_safe_return) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager component_manager;
     manager.set_component_manager(&component_manager);
     
@@ -101,7 +102,7 @@ TEST(logistics_visibility_is_safe_return) {
 }
 
 TEST(logistics_visibility_safe_return_uses_detour_route) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager components;
     manager.set_component_manager(&components);
     Carrier carrier{};
@@ -126,7 +127,7 @@ TEST(logistics_visibility_safe_return_uses_detour_route) {
 }
 
 TEST(logistics_visibility_intelligence_age) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager component_manager;
     manager.set_component_manager(&component_manager);
     
@@ -157,7 +158,7 @@ TEST(logistics_visibility_stale_intelligence) {
     
     simulation.step();
     
-    LogisticsManager& manager = test_access(simulation).logistics_manager();
+    LogisticsRig manager = test_access(simulation).logistics_manager();
     
     int entity_id = 1;
     float x = 100.0f;
@@ -202,7 +203,7 @@ TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
 }
 
 TEST(logistics_visibility_takeoff_queue) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager component_manager;
     manager.set_component_manager(&component_manager);
     
@@ -236,7 +237,7 @@ TEST(logistics_visibility_takeoff_queue) {
 }
 
 TEST(logistics_visibility_landing_queue) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager component_manager;
     manager.set_component_manager(&component_manager);
     
@@ -270,7 +271,7 @@ TEST(logistics_visibility_landing_queue) {
 }
 
 TEST(logistics_visibility_active_runway_operations) {
-    LogisticsManager manager;
+    LogisticsRig manager;
     ComponentManager component_manager;
     manager.set_component_manager(&component_manager);
     

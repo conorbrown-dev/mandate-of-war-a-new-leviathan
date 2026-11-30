@@ -9,6 +9,7 @@
 
 #include "simulation/simulation.hpp"
 #include "combat_rig.hpp"
+#include "logistics_rig.hpp"
 
 namespace rts {
 
@@ -24,7 +25,8 @@ struct SimulationTestAccess {
     // The managers and resources, writable.
     Pathfinding& pathfinding() const { return simulation.world_.grids.ground; }
     Pathfinding& naval_pathfinding() const { return simulation.world_.grids.naval; }
-    LogisticsManager& logistics_manager() const { return simulation.logistics_manager_; }
+    // Logistics' functions on the match's state, for a test that stages or runs a piece of it.
+    LogisticsRig logistics_manager() const { return {simulation.world_.logistics, simulation.world_.components}; }
     // Combat's functions on the match's shells, for a test that runs a piece of combat by itself.
     CombatRig combat_manager() const { return {simulation.world_.projectiles, simulation.target_index_}; }
     SpatialGrid& spatial_grid() const { return simulation.world_.spatial; }

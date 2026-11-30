@@ -276,18 +276,18 @@ bool Simulation::may_see_orders(FactionId viewer, EntityId entity) const {
 }
 
 std::vector<Intelligence> Simulation::intelligence_records(FactionId viewer) const {
-    std::vector<Intelligence> records = logistics_manager_.intelligence_snapshot();
+    std::vector<Intelligence> records = air::intelligence_snapshot(world_.components, world_.logistics);
     std::erase_if(records, [viewer](const Intelligence& record) { return record.observer != viewer; });
     return records;
 }
 
 int Simulation::intelligence_age_ticks(FactionId viewer, EntityId entity) const {
-    const Intelligence* record = logistics_manager_.get_intelligence(entity);
+    const Intelligence* record = air::find_intelligence(world_.components, world_.logistics, entity);
     return record && record->observer == viewer ? static_cast<int>(world_.run.tick - record->last_seen_tick) : -1;
 }
 
 bool Simulation::is_intelligence_stale(FactionId viewer, EntityId entity) const {
-    const Intelligence* record = logistics_manager_.get_intelligence(entity);
+    const Intelligence* record = air::find_intelligence(world_.components, world_.logistics, entity);
     return record && record->observer == viewer && world_.run.tick - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
 }
 

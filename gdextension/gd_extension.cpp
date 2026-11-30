@@ -876,10 +876,10 @@ public:
         auto& simulation = *rts::runtime_simulation();
         state["result"] = skirmish_->result(); state["tick"] = simulation.simulation_tick();
         state["base"] = skirmish_->base(0);
-        auto& logistics=simulation.logistics_manager();
-        state["takeoff_queue"]=static_cast<int64_t>(logistics.takeoff_queue_size(skirmish_->base(0)));
-        state["landing_queue"]=static_cast<int64_t>(logistics.landing_queue_size(skirmish_->base(0)));
-        state["runway_active"]=static_cast<int64_t>(logistics.active_runway_operations(skirmish_->base(0)));
+        const auto& components = simulation.component_manager();
+        state["takeoff_queue"]=static_cast<int64_t>(rts::air::takeoff_queue_size(components, skirmish_->base(0)));
+        state["landing_queue"]=static_cast<int64_t>(rts::air::landing_queue_size(components, skirmish_->base(0)));
+        state["runway_active"]=static_cast<int64_t>(rts::air::active_runway_operations(components, skirmish_->base(0)));
         // The fog-of-war memory is kept by the simulation (a system in the tick schedule),
         // not by whoever happens to poll: this only reads it.
         Array intelligence;

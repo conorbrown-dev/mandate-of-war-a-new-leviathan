@@ -21,8 +21,8 @@ void destroy_unit(const UnitRemovalWorld& w, EntityId entity) {
     w.components.remove_component<MoveTarget>(entity);
     w.components.remove_component<MoveQueue>(entity);
     w.components.remove_component<PatrolOrder>(entity);
-    w.logistics.archive_intelligence(entity);
-    w.logistics.remove_aircraft(entity);
+    air::archive_intelligence(w.logistics, entity);
+    air::remove_aircraft(w.logistics, entity);
     w.components.remove_entity(entity);
     w.spatial.remove(entity);
 }

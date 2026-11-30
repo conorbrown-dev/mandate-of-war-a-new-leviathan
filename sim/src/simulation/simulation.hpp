@@ -293,7 +293,8 @@ public:
 
     // The match's resources, to read. A host has no writable way in: what changes a running
     // match is a command.
-    const LogisticsManager& logistics_manager() const { return logistics_manager_; }
+    // What logistics remembers between ticks.
+    const LogisticsState& logistics_state() const { return world_.logistics; }
     // Shells in flight.
     const std::vector<Projectile>& projectiles() const { return world_.projectiles.projectiles; }
     std::size_t shells_fired() const { return world_.projectiles.total_spawned; }
@@ -706,7 +707,6 @@ private:
 
     // Systems and managers. None of these holds any of a match's state: each manager is bound to
     // its resource in world_.
-    LogisticsManager logistics_manager_{world_.logistics};
     combat::TargetIndex target_index_;   // scratch of the fire pass, rebuilt by every pass that fires: not state
     ProductionManager production_manager_{world_.production};
     RequisitionManager requisition_manager_{world_.requisitions};
@@ -730,6 +730,7 @@ private:
     bool retasks_recon_flight(const InputCommand& cmd) const;
     bool retask_recon_flight(const InputCommand& cmd);
     // What each module is given of the world: each struct names what it reads and writes.
+    air::LogisticsWorld logistics_world();
     movement::MovementWorld movement_world();
     fog::VisionRefreshWorld vision_refresh_world();
     matchflow::MatchDigestView match_digest_view() const;

@@ -15,13 +15,14 @@
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/logistics_rig.hpp"
 
 using namespace rts;
 using namespace rts::test;
 
 TEST(airbase_component_registration) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId airbase_id = 1;
@@ -39,7 +40,7 @@ TEST(airbase_component_registration) {
 
 TEST(aircraft_component_registration) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId aircraft_id = 2;
@@ -58,7 +59,7 @@ TEST(aircraft_component_registration) {
 
 TEST(carrier_component_registration) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId carrier_id = 3;
@@ -76,7 +77,7 @@ TEST(carrier_component_registration) {
 
 TEST(naval_vessel_component_registration) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId naval_vessel_id = 4;
@@ -94,7 +95,7 @@ TEST(naval_vessel_component_registration) {
 
 TEST(intelligence_component_registration) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId intelligence_id = 5;
@@ -119,7 +120,7 @@ TEST(intelligence_component_registration) {
 
 TEST(recovery_facility_component_registration) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId recovery_id = 6;
@@ -138,7 +139,7 @@ TEST(recovery_facility_component_registration) {
 
 TEST(logistics_entities_with_filter) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     component_manager.add_component<Aircraft>(1, Aircraft{});
@@ -154,7 +155,7 @@ TEST(logistics_entities_with_filter) {
 
 TEST(aircraft_endurance_update) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId aircraft_id = 2;
@@ -179,7 +180,7 @@ TEST(aircraft_endurance_update) {
 
 TEST(aircraft_endurance_crash) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId aircraft_id = 2;
@@ -204,7 +205,7 @@ TEST(aircraft_endurance_crash) {
 
 TEST(naval_vessel_endurance_stranded) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId naval_vessel_id = 4;
@@ -227,7 +228,7 @@ TEST(naval_vessel_endurance_stranded) {
 
 TEST(naval_vessel_resupply) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId naval_vessel_id = 4;
@@ -252,7 +253,7 @@ TEST(naval_vessel_resupply) {
 
 TEST(intelligence_decay) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId intelligence_id = 5;
@@ -270,7 +271,7 @@ TEST(intelligence_decay) {
 
 TEST(multiple_facility_types) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId recovery_id = 6;
@@ -298,7 +299,7 @@ TEST(multiple_facility_types) {
 
 TEST(recovery_facility_supports_air_and_naval_capabilities) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
 
     Airbase airbase{};
@@ -318,7 +319,7 @@ TEST(recovery_facility_supports_air_and_naval_capabilities) {
 
 TEST(component_removal) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId aircraft_id = 2;
@@ -335,7 +336,7 @@ TEST(component_removal) {
 
 TEST(component_mask_update_on_removal) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     
     EntityId aircraft_id = 2;
@@ -353,7 +354,7 @@ TEST(component_mask_update_on_removal) {
 
 TEST(fixed_wing_airbase_lifecycle) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
 
     constexpr EntityId airbase_id = 20;
@@ -448,7 +449,7 @@ TEST(fixed_wing_airbase_lifecycle) {
 
 TEST(airbase_runway_capacity_is_fifo) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
 
     constexpr EntityId airbase_id = 30;
@@ -487,7 +488,7 @@ TEST(airbase_runway_capacity_is_fifo) {
 
 TEST(safe_return_tracks_multi_resource_endurance_and_cache) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     Pathfinding pathfinding(32, 32, Fixed::from_int(10));
 
@@ -625,7 +626,7 @@ TEST(simulation_movement_keeps_carrier_recovery_position_in_sync) {
 
 TEST(intelligence_memory_does_not_leak_across_entity_id_reuse) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
     constexpr EntityId reused_id = 7;
     manager.update_intelligence(reused_id, fx(10.0f), fx(20.0f), 7);
@@ -776,7 +777,7 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
 
 TEST(t1_carrier_is_a_bounded_mobile_airbase) {
     ComponentManager component_manager;
-    LogisticsManager manager;
+    LogisticsRig manager;
     manager.set_component_manager(&component_manager);
 
     constexpr EntityId carrier_id = 70;

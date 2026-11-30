@@ -17,6 +17,7 @@
 #include "test_framework.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/logistics_rig.hpp"
 
 using namespace rts;
 
@@ -101,7 +102,7 @@ TEST(a_ship_with_a_huge_bunker_still_burns_its_fuel) {
     // Freighters carry 100,000 and burn 0.001 a second. A floating-point tank that large could not
     // record so small a burn, so they never used any.
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     logistics.set_component_manager(&components);
     const Amount bunker = Amount::from_int(100000);
     components.add_component<NavalVessel>(7, NavalVessel{rts::Fixed::zero(), rts::Fixed::zero(), bunker, bunker, fx_amount(0.001f), false});
@@ -111,7 +112,7 @@ TEST(a_ship_with_a_huge_bunker_still_burns_its_fuel) {
 
 TEST(an_aircraft_runs_dry_on_the_exact_tick) {
     ComponentManager components;
-    LogisticsManager logistics;
+    LogisticsRig logistics;
     logistics.set_component_manager(&components);
     Aircraft craft{};
     craft.fuel = fx_amount(3.7f);                      // exactly a hundred seconds of flying

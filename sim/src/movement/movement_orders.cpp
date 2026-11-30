@@ -38,9 +38,9 @@ bool assign_move_target(const MovementWorld& w, EntityId entity, Fixed x, Fixed 
 
     if(auto* aircraft=w.components.get_component<Aircraft>(entity);
        aircraft && aircraft->status==Aircraft::Status::ON_GROUND) {
-        if(aircraft->type==Aircraft::Type::VTOL) w.logistics.launch_vtol(entity);
-        else w.logistics.queue_aircraft_for_takeoff(entity,
-            w.logistics.find_nearest_aircraft_recovery_facility(aircraft->x,aircraft->y,entity));
+        if(aircraft->type==Aircraft::Type::VTOL) air::launch_vtol(w.components, entity);
+        else air::queue_aircraft_for_takeoff(w.logistics, entity,
+            air::find_nearest_aircraft_recovery_facility(w.logistics, aircraft->x,aircraft->y,entity));
     }
     if (auto* aircraft = w.components.get_component<Aircraft>(entity);
         aircraft && aircraft->status == Aircraft::Status::ON_GROUND && aircraft->type == Aircraft::Type::CONVENTIONAL) {

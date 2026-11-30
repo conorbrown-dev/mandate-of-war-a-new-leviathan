@@ -15,6 +15,6 @@
 namespace rts::fog {
 
 // `observers`: a bit for each observing side (1 << FactionId), one or two of them.
-void player_intelligence_system(LogisticsManager& logistics, const SightView& view, uint8_t observers, uint32_t tick);
+void player_intelligence_system(const air::LogisticsWorld& logistics, const SightView& view, uint8_t observers, uint32_t tick);
 
 }  // namespace rts::fog

@@ -5,13 +5,11 @@
 
 #include "ecs/component_manager.hpp"
 #include "logistics/logistics_state.hpp"
+#include "logistics/logistics_world.hpp"
 
 namespace rts::air {
 
-struct LogisticsSystemWorld {
-    ComponentManager& components;
-    LogisticsState& state;
-};
+using LogisticsSystemWorld = LogisticsWorld;
 
 // The four passes, in this order: it decides, for one, that an aircraft which runs dry on the tick
 // it would have landed is lost.

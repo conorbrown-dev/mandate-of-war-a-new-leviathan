@@ -24,7 +24,7 @@ inline constexpr std::size_t kMaxMoveWaypoints = 32;
 struct MovementWorld {
     ComponentManager& components;
     NavigationGrids& grids;
-    LogisticsManager& logistics;
+    air::LogisticsWorld logistics;
     const TerritorialControlManager& territory;
 };
 

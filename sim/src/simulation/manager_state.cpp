@@ -10,7 +10,7 @@
 // Not written, and why:
 //  - Pathfinding flow-field cache: a pure function of the walkable grid and
 //    costs, regenerated on demand; eviction never changes a result.
-//  - LogisticsManager hit and miss counters: diagnostics.
+//  - The logistics caches' hit and miss counters: diagnostics.
 //  - VisionMap terrain heights: resampled from Terrain whenever its revision
 //    changes. The visible cells ARE written: they are only refreshed every
 //    few ticks, so between refreshes they decide what units may target.
@@ -214,20 +214,20 @@ void TerritorialControlManager::write(ByteWriter& out, const CapabilityTable& un
     }
 }
 
-void LogisticsManager::write(ByteWriter& out) const {
+void write_logistics(ByteWriter& out, const LogisticsState& state, const ComponentManager* components) {
     const auto put_queue = [&out](const std::deque<EntityId>& queue) {
         out.u32(static_cast<uint32_t>(queue.size()));
         for (const EntityId id : queue) out.u32(id);
     };
     // The entities that have each of the two components, ascending by id.
     std::vector<EntityId> decks, returns;
-    if (component_manager_) {
-        for (const EntityId id : component_manager_->view<FlightDeckOperations>()) decks.push_back(id);
-        for (const EntityId id : component_manager_->view<SafeReturnCacheEntry>()) returns.push_back(id);
+    if (components) {
+        for (const EntityId id : components->view<FlightDeckOperations>()) decks.push_back(id);
+        for (const EntityId id : components->view<SafeReturnCacheEntry>()) returns.push_back(id);
     }
     out.u32(static_cast<uint32_t>(decks.size()));
     for (const EntityId facility : decks) {
-        const FlightDeckOperations& operations = *component_manager_->get_component<FlightDeckOperations>(facility);
+        const FlightDeckOperations& operations = *components->get_component<FlightDeckOperations>(facility);
         out.u32(facility);
         put_queue(operations.takeoff_queue);
         put_queue(operations.landing_queue);
@@ -240,13 +240,13 @@ void LogisticsManager::write(ByteWriter& out) const {
         state_io::put_ids(out, operations.recovering);
         state_io::put_ids(out, operations.stored_aircraft);
     }
-    out.u32(static_cast<uint32_t>(state_.recovery_facilities_by_type.size()));
-    for (const auto& [type, facilities] : state_.recovery_facilities_by_type) {
+    out.u32(static_cast<uint32_t>(state.recovery_facilities_by_type.size()));
+    for (const auto& [type, facilities] : state.recovery_facilities_by_type) {
         out.i32(static_cast<int32_t>(type));
         state_io::put_ids(out, facilities);
     }
-    out.u32(static_cast<uint32_t>(state_.intelligence_memory.size()));
-    for (const auto& [id, intel] : state_.intelligence_memory) {
+    out.u32(static_cast<uint32_t>(state.intelligence_memory.size()));
+    for (const auto& [id, intel] : state.intelligence_memory) {
         out.u32(id);
         out.u32(intel.entity_id);
         put_fixed(out, intel.last_x); put_fixed(out, intel.last_y);
@@ -255,15 +255,15 @@ void LogisticsManager::write(ByteWriter& out) const {
         out.i32(static_cast<int32_t>(intel.saved_confidence()));
         out.boolean(intel.currently_observed);
     }
-    out.u64(state_.facility_revision);
-    out.u64(state_.crashed_aircraft_count);
-    out.u64(state_.stranded_naval_count);
+    out.u64(state.facility_revision);
+    out.u64(state.crashed_aircraft_count);
+    out.u64(state.stranded_naval_count);
     // These two caches are NOT pure memoization: an estimate is reused while
     // the aircraft stays within SAFE_RETURN_CACHE_DISTANCE, so a cold cache can
     // answer differently from a warm one. Until that is removed or made exact
     // they are state.
-    out.u32(static_cast<uint32_t>(state_.facility_lookup_cache.size()));
-    for (const auto& [key, entry] : state_.facility_lookup_cache) {
+    out.u32(static_cast<uint32_t>(state.facility_lookup_cache.size()));
+    for (const auto& [key, entry] : state.facility_lookup_cache) {
         out.i32(key.x); out.i32(key.y);
         out.i32(static_cast<int32_t>(key.type));
         out.i32(key.faction);
@@ -274,7 +274,7 @@ void LogisticsManager::write(ByteWriter& out) const {
     }
     out.u32(static_cast<uint32_t>(returns.size()));
     for (const EntityId id : returns) {
-        const SafeReturnCacheEntry& entry = *component_manager_->get_component<SafeReturnCacheEntry>(id);
+        const SafeReturnCacheEntry& entry = *components->get_component<SafeReturnCacheEntry>(id);
         out.u32(id);
         put_fixed(out, entry.x); put_fixed(out, entry.y);
         put_fixed(out, entry.facility_x); put_fixed(out, entry.facility_y);
@@ -581,24 +581,21 @@ bool TerritorialControlManager::read(ByteReader& in, CapabilityTable& unit_capab
     return in.ok();
 }
 
-void LogisticsManager::place_tables(LogisticsTables&& tables) {
-    if (!component_manager_) return;
+void place_logistics_tables(ComponentManager& components, LogisticsTables&& tables) {
     // What is read replaces what was there.
-    for (const EntityId id : component_manager_->view<FlightDeckOperations>())
-        component_manager_->remove_component<FlightDeckOperations>(id);
-    for (const EntityId id : component_manager_->view<SafeReturnCacheEntry>())
-        component_manager_->remove_component<SafeReturnCacheEntry>(id);
-    for (const auto& [id, operations] : tables.flight_decks) component_manager_->add_component(id, operations);
-    for (const auto& [id, entry] : tables.safe_returns) component_manager_->add_component(id, entry);
+    for (const EntityId id : components.view<FlightDeckOperations>()) components.remove_component<FlightDeckOperations>(id);
+    for (const EntityId id : components.view<SafeReturnCacheEntry>()) components.remove_component<SafeReturnCacheEntry>(id);
+    for (const auto& [id, operations] : tables.flight_decks) components.add_component(id, operations);
+    for (const auto& [id, entry] : tables.safe_returns) components.add_component(id, entry);
 }
 
-bool LogisticsManager::read(ByteReader& in, LogisticsTables& tables) {
+bool read_logistics(ByteReader& in, LogisticsState& state, LogisticsTables& tables) {
     tables = LogisticsTables{};
-    state_.recovery_facilities_by_type.clear();
-    state_.intelligence_memory.clear();
-    state_.facility_lookup_cache.clear();
-    state_.safe_return_cache_hits = state_.safe_return_cache_misses = 0;
-    state_.facility_lookup_cache_hits = state_.facility_lookup_cache_misses = 0;
+    state.recovery_facilities_by_type.clear();
+    state.intelligence_memory.clear();
+    state.facility_lookup_cache.clear();
+    state.safe_return_cache_hits = state.safe_return_cache_misses = 0;
+    state.facility_lookup_cache_hits = state.facility_lookup_cache_misses = 0;
     const auto get_queue = [&in](std::deque<EntityId>& queue) {
         queue.clear();
         const uint32_t size = in.u32();
@@ -632,7 +629,7 @@ bool LogisticsManager::read(ByteReader& in, LogisticsTables& tables) {
         if (raw < 0 || raw > 2) return false;
         std::vector<EntityId> facilities;
         if (!get_ids(in, facilities)) return false;
-        if (!state_.recovery_facilities_by_type.emplace(static_cast<RecoveryFacility::Type>(raw), std::move(facilities)).second) return false;
+        if (!state.recovery_facilities_by_type.emplace(static_cast<RecoveryFacility::Type>(raw), std::move(facilities)).second) return false;
     }
     const uint32_t memories = in.u32();
     if (!plausible(in, memories, 37)) return false;
@@ -646,11 +643,11 @@ bool LogisticsManager::read(ByteReader& in, LogisticsTables& tables) {
         if (intel.fresh_ticks_left > Intelligence::kFreshTicks) return false;
         if (!intel.restore_confidence(static_cast<uint32_t>(in.i32()))) return false;
         intel.currently_observed = in.boolean();
-        if (!in.ok() || !state_.intelligence_memory.emplace(key, intel).second) return false;
+        if (!in.ok() || !state.intelligence_memory.emplace(key, intel).second) return false;
     }
-    state_.facility_revision = in.u64();
-    state_.crashed_aircraft_count = static_cast<size_t>(in.u64());
-    state_.stranded_naval_count = static_cast<size_t>(in.u64());
+    state.facility_revision = in.u64();
+    state.crashed_aircraft_count = static_cast<size_t>(in.u64());
+    state.stranded_naval_count = static_cast<size_t>(in.u64());
     const uint32_t lookups = in.u32();
     if (!plausible(in, lookups, 53)) return false;
     for (uint32_t i = 0; i < lookups; ++i) {
@@ -665,7 +662,7 @@ bool LogisticsManager::read(ByteReader& in, LogisticsTables& tables) {
         entry.facility_revision = in.u64();
         entry.origin_x = get_fixed(in); entry.origin_y = get_fixed(in);
         entry.stable_radius = state_io::get_optional_fixed(in);
-        if (!in.ok() || !state_.facility_lookup_cache.emplace(key, entry).second) return false;
+        if (!in.ok() || !state.facility_lookup_cache.emplace(key, entry).second) return false;
     }
     const uint32_t returns = in.u32();
     if (!plausible(in, returns, 107)) return false;

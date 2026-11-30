@@ -11,8 +11,10 @@ presentation::CombatEventWorld Simulation::combat_event_world() { return {world_
 
 presentation::RadioEventWorld Simulation::radio_event_world() { return {world_.events, world_.components, world_.match, world_.run.tick}; }
 
+air::LogisticsWorld Simulation::logistics_world() { return {world_.components, world_.logistics}; }
+
 movement::MovementWorld Simulation::movement_world() {
-    return {world_.components, world_.grids, logistics_manager_, world_.territory};
+    return {world_.components, world_.grids, logistics_world(), world_.territory};
 }
 
 construction::MapView Simulation::map_view() const { return {world_.grids, world_.terrain, world_.theater}; }
@@ -31,7 +33,7 @@ units::SpawnWorld Simulation::spawn_world() {
 
 units::UnitRemovalWorld Simulation::removal_world() {
     return {world_.entities, world_.components, world_.spatial, production_manager_,
-            logistics_manager_, combat_event_world()};
+            logistics_world(), combat_event_world()};
 }
 
 environment::PowerOrderView Simulation::power_order_view() const {

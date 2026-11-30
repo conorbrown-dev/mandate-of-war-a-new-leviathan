@@ -21,6 +21,7 @@
 #include "test_framework.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/logistics_rig.hpp"
 
 using namespace rts;
 
@@ -146,7 +147,7 @@ TEST(road_terrain_and_territory_state_are_fully_written) {
 TEST(logistics_pathfinding_spatial_and_vision_state_are_fully_written) {
     // Archived sightings live in the manager; live ones are components (S13).
     ComponentManager components_a, components_b;
-    LogisticsManager blank, archived;
+    LogisticsRig blank, archived;
     blank.set_component_manager(&components_a);
     archived.set_component_manager(&components_b);
     check(bytes_of(blank) == bytes_of(archived), "two blank managers match");

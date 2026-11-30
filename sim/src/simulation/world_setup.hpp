@@ -104,12 +104,12 @@ public:
     }
     bool add_airbase(EntityId base, const Airbase& airbase) {
         if (!open()) return false;
-        simulation_.logistics_manager_.add_airbase(base, airbase);
+        air::add_airbase(simulation_.logistics_world(), base, airbase);
         return true;
     }
     bool add_naval_base(EntityId base, Fixed x, Fixed y, Fixed radius) {
         if (!open()) return false;
-        simulation_.logistics_manager_.add_naval_base(base, x, y, radius);
+        air::add_naval_base(simulation_.logistics_world(), base, x, y, radius);
         return true;
     }
     // The aircraft's tank holds this much and starts full.

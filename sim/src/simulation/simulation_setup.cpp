@@ -28,7 +28,7 @@ Entity Simulation::create_unit(Fixed x, Fixed y) {
     if (world_.theater.water_rules && !is_land_position(x, y)) return Entity{};
 
     Entity entity = world_.entities.create_entity();
-    logistics_manager_.clear_intelligence_memory(entity.id);
+    air::clear_intelligence_memory(world_.logistics, entity.id);
     
     Position pos = {x, y, Fixed::zero()};
     Velocity vel{};
