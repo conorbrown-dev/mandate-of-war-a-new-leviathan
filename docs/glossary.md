@@ -12,14 +12,14 @@ code.
 
 | Term | Meaning | Code |
 |---|---|---|
-| Economy | A side's Materials, fuel and Power: where they are stored, how they arrive and what spends them | `economy/` (the `site_captures`, `fuel_depot_captures`, `fuel_shipments`, `unit_slots` and `harvest` systems, fuel and site orders), `production/` (`ProductionManager`, `ProductionState`), `ecs/components/resources.hpp`, `FuelState` and `SiteState` (`simulation/world_state.hpp`) |
-| Production | Orders that are paid for, take time and produce something: units, structures, earthworks, roads | `production/` (`ProductionLine`, `ConstructionQueueEntry`, `CompletedConstruction`, `RequisitionManager`, the `engineer_builds` and `construction` systems, `construction_sites`) |
-| Combat | Target choice, firing, shells, damage and destruction | `combat/` (the `combat` and `casualties` systems, `CombatManager`, `ProjectileManager`, `ProjectileState`; a unit's `PendingFire` and `AttackOrder`, `CombatState` being their shape in a save) |
+| Economy | A side's Materials, fuel and Power: where they are stored, how they arrive and what spends them | `economy/` (the `site_captures`, `fuel_depot_captures`, `fuel_shipments`, `unit_slots` and `harvest` systems, fuel and site orders), `production/` (`ProductionState`), `economy/resource_sites`, `economy/stores`, `ecs/components/resources.hpp`, `FuelState` and `SiteState` (`simulation/world_state.hpp`) |
+| Production | Orders that are paid for, take time and produce something: units, structures, earthworks, roads | `production/` (`ProductionLine`, `ConstructionQueueEntry`, `CompletedConstruction`, `queue_orders`, `requisition_system`, the `engineer_builds` and `construction` systems, `construction_sites`) |
+| Combat | Target choice, firing, shells, damage and destruction | `combat/` (the `combat` and `casualties` systems, `fire_pass`, `shell_system`, `ProjectileState`; a unit's `PendingFire` and `AttackOrder`, `CombatState` being their shape in a save) |
 | Pathfinding | Where a unit can go and which way | `pathfinding/` (`Pathfinding`: A*, flow fields, line of sight; one grid each for ground, sea and air) |
 | FogOfWar | What each side can see now, and what it remembers | `fog_of_war/` (`sight`, the `vision_refresh` and `player_intelligence` systems), `simulation/vision_map.hpp` (`VisionMap`), `simulation/sighting_log.hpp` (`Sighting`, `FactionSightings`), `SightState`; `Simulation::can_see`, `seen_enemies`, `last_known` |
 | AI | The computer player. It orders units through the same command issuers as a player | `ai/` (`AIManager`, `AiPlayer`, `AiState`, `AIDoctrine`, `AIDifficulty`) |
-| Logistics | Aircraft and ship supplies, airfields and carriers, runways, safe return and recovery | `logistics/` (`LogisticsManager`, `SafeReturnEstimate`, `flight_orders`, the flight and aircraft-recovery systems); `ecs/components/{airbase,aircraft,carrier,naval_vessel,recovery_facility,recovery}.hpp` |
-| Territory | The installations built to hold ground. Zones remain as saved state that only tests add to | `ecs/components/territorial_control.{hpp,cpp}` (`TerritorialControlManager`, `ZoneData`, `InstallationState`), `territory/` (the `control_points` system) |
+| Logistics | Aircraft and ship supplies, airfields and carriers, runways, safe return and recovery | `logistics/` (`facility_lookup`, `safe_return`, `flight_deck_orders`, `intelligence_records`, `LogisticsState`, `SafeReturnEstimate`, `flight_orders`, the flight and aircraft-recovery systems); `ecs/components/{airbase,aircraft,carrier,naval_vessel,recovery_facility,recovery}.hpp` |
+| Territory | The installations built to hold ground. Zones remain as saved state that only tests add to | `ecs/components/territorial_control.hpp` (`TerritoryState`, `ZoneData`, `InstallationData`, `InstallationState`), `territory/` (`installations`, `zones`, the `control_points` and `territory` systems) |
 | Orders and movement | Giving, queueing and ending moves, and moving units | `movement/` (`movement_orders`, the `contact_grid`, `movement` and `separation` systems), the order components (`ecs/components/orders.hpp`) |
 | Transport | Ordering forces to arrive and bringing them in | `transport/` (`transport_rules`, `delivery_orders`, `carrier_launch`, the `deliveries` and `reinforcements` systems), `TransportState` |
 | Environment | Roads, the power grid and ports | `environment/` (their systems and the road and power orders) |
@@ -40,7 +40,12 @@ code.
 | Table component | What a module keeps for a unit or facility, which a save writes as a table in the module's own section | `TableComponents` (`ecs/component_types.hpp`): `PendingFire`, `AttackOrder`, `FlightDeckOperations`, `SafeReturnCacheEntry`, `UnitCapabilities` |
 | Clean start | What `Simulation::start()` does: every resource as in a new world, keeping only what a host set up before it | `simulation/simulation.cpp`, `tests/test_world_reuse.cpp` |
 | AI player | What an AI may ask about a match and the orders it may give | `AiPlayer` (`ai/ai_player.hpp`) |
-| Combat pass | What one combat pass is given besides the units: the sight rule and where to report | `CombatPass` (`combat/combat_manager.hpp`) |
+| Test seam | The one way a test writes to a match directly: `test_access(sim)`. No host may use it | `SimulationTestAccess` (`tests/support/simulation_test_access.hpp`) |
+| Debug seam | The bridge's direct writes, for DEBUG methods only: `debug_world(sim)` | `SimulationDebugAccess` (`src/bridge/debug_access.hpp`) |
+| Target index | The fire pass's scratch list of living units by cell, rebuilt by each pass; not state | `combat::TargetIndex` |
+| Logistics world | What logistics' rules read and write: the components and `LogisticsState` | `air::LogisticsWorld` |
+| Build identity | The number two builds must share to play over a network, made from the rule sources | `kNetworkBuildVersion` (generated `bridge/build_identity.hpp`) |
+| Combat pass | What one combat pass is given besides the units: the sight rule and where to report | `CombatPass` (`combat/fire_pass.hpp`) |
 | Errand order | The order errands were given in, which is the order they are acted on | `FuelCapture`, `SiteCapture`, `PowerTask` lists |
 | Module context | A struct naming the state a system or a module's order reads and writes, such as `MovementWorld` or `SightView` | filled in by `simulation/world_access.cpp` and `Simulation::run_system` |
 | Entity | An id. A match does not reuse ids | `EntityId`, `EntityManager` (`ecs/entity.hpp`) |

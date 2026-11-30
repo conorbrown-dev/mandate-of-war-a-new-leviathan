@@ -8,10 +8,11 @@ against the source on 2026-11-28 (networking again on 2026-11-30, step R4; dead 
 **In short:** the rules run in a deterministic C++ simulation that builds and
 tests with no Godot, and a match can be hashed, saved, replayed and compared
 across compilers. The restructure is not complete as `CLAUDE.md` describes the
-target: some rules are still methods of manager classes, C++ does not stop a host
-writing to a running match. The game can play a two-player lockstep match from
-developer tools, but has no multiplayer menu and its view plays one side only
-([Multiplayer](#multiplayer)).
+target: the AI and a few resources are still classes that hold their rules, much
+state is in ordered tables rather than components, and the old recording
+(`legacy_golden`) waits for a decision. The game can play a two-player lockstep
+match from developer tools, but has no multiplayer menu and its view plays one
+side only ([Multiplayer](#multiplayer)).
 
 Related: `audit.md` (what was wrong at the start, with each finding's status),
 `migration-plan.md` (each step and what is left), `../glossary.md` (words),
@@ -37,8 +38,8 @@ Related: `audit.md` (what was wrong at the start, with each finding's status),
 `src/` include path), kept so that older target names link. The module folders in
 `sim/src/` are `ai`, `combat`, `data`, `ecs`, `logistics`, `network` (the command,
 its byte codec and the handshake record), `pathfinding`, `production`
-(building ground, engineer builds, construction, and the older production and
-requisition managers), `spatial`, `util`, and, made in step R3a, `economy`,
+(building ground, engineer builds, construction, queueing and the requisition
+system), `spatial`, `util`, and, made in step R3a, `economy`,
 `environment` (roads, power, ports), `fog_of_war`, `match`, `movement`,
 `territory`, `transport`, `units`. `simulation` keeps the facade, the schedule,
 the world-state structs, world building, saves, replays and the older classes for
@@ -97,12 +98,12 @@ their include path, so a wrong header include compiles.
     `AIManager`'s own code.
   - `process_commands` is command application,
     members of the facade (`command_application.cpp`).
-  - `safe_return_check` asks `LogisticsManager` about each aircraft (the estimate
-    and the facility lookups are still its), `requisition` is one call into
-    `RequisitionManager`, and `ai` into `AIManager` (their state is in the world);
-    `advance_tick` is one line.
-  - `combat` runs `CombatManager`, which is given a `CombatPass` each time: the
-    sight view (while sight is on) and where shots and hits are told to the view.
+  - `safe_return_check` asks `air::estimate_safe_return` about each aircraft,
+    `requisition` is `construction::requisition_system`, and `ai` is one call into
+    `AIManager` (its state is in the world); `advance_tick` is one line.
+  - `combat` runs `combat::resolve_fire` and `combat::shell_system`, given a
+    `CombatPass` each time: the sight view (while sight is on) and where shots and
+    hits are told to the view.
 - `movement`, `separation`, `ferry_flights` and `deliveries` are still long
   functions: each does one pass whose steps interleave per unit.
 - `Simulation` is a facade over the world. `simulation.cpp` has the lifecycle,
@@ -162,8 +163,10 @@ can do:
   `Skirmish::update`) and `read_full_state` (loading a save). The bridge's
   `scenario_start` and `skirmish_load` end a match under way and start the next;
   they replace a match, they cannot edit one.
-- **Recorded commands:** replay playback (`play_back_commands`, and in
-  `Skirmish::replay` `command_manager().inject_local_command`).
+- **Commands already issued:** `queue_received_commands` puts them in the queue
+  for the next tick, past the order sink. The lockstep session uses it for the
+  agreed orders and `Skirmish::replay` for the recording it checks on a world of
+  its own; `tools/check_bridge_methods.py` keeps it from the bridge.
 - **Debug bridge methods.** 14 of the 117 bound methods are `DEBUG` (all refused
   during a network match): they change
   the world directly and a replay does not contain them. They do nothing unless
@@ -177,19 +180,38 @@ can do:
   each one's first line, limits which GDScript files may call them and stops
   their number rising. `BYPASS` is 0.
 - **Not rules state:** `note_fuel_supply_reason` (HUD text),
-  `record_external_action` and `match_record().set_info` (the match record).
-- **Host wiring:** the order sink, which changes no state.
+  `record_external_action` and `set_match_record_info` (the match record).
+- **Host wiring:** the order sink and the tick and system observers, which change
+  no state.
 
-**C++ has no barrier for the rest.** `Simulation` is one public class. Its
-managers and stores are still exposed writable (`component_manager()`,
-`production_manager()`, `logistics_manager()`, `combat_manager()`,
-`pathfinding()`, `naval_pathfinding()`, `terrain()`, `power_grid()`,
-`port_network()`, `ai_manager()`, `ai_player()`, `command_manager()` and
-others), as are direct mutators (`create_unit`, `destroy_unit`, `move_unit`,
-`queue_faction_unit`, `configure_world_size`, `enable_ai` and others): the C++
-tests stage worlds with them. The bridge calls some of those accessors to read.
-That no host writes through them rests on review; only the GDScript side is
-checked.
+**C++ holds hosts to this.** `Simulation`'s direct writes (`create_unit`,
+`destroy_unit`, the direct orders, the set-up calls and the rest) are private,
+and every manager, grid and resource it hands out is `const`. Three friends reach
+past that:
+
+- `WorldSetup`, which refuses once a tick has run;
+- `SimulationTestAccess` (`tests/support/simulation_test_access.hpp`):
+  `test_access(sim)` stages and changes worlds for the tests and benchmarks;
+- `SimulationDebugAccess` (`src/bridge/debug_access.hpp`): `debug_world(sim)`,
+  used by the extension's `DEBUG` methods, behind their guard, and by
+  `mow_netplay --tamper-at`, which makes a deliberate fault.
+
+(Two further friends are test probes of the world's resource list.) The compiler
+refuses a host that writes directly: `tests/test_host_access.cpp` asks of each
+member whether it can be called on a `Simulation` (no) and on the test seam (yes,
+so that a badly put question cannot pass). Since any file could include a seam's
+header, `tools/check_host_access.py` (CTests `host_write_access` and its
+self-test) says which files may name each seam, fixes the list of friends,
+refuses a production include of a tests folder and a tests folder on an include
+path; `check_bridge_methods.py` refuses `debug_world()` outside a `DEBUG` method.
+It reads text: it does not stop a deliberate `const_cast`, or a macro that builds
+a name.
+
+One query writes: `validate_command`, asked of a ship's `RETURN`, uses the
+nearest-naval-base lookup, which remembers its answer in a cache that is saved
+and hashed. A host reaches it through the issuers, so in a network match a
+refused or sinked order of that kind could change one peer's cache. This is as it
+was before R6 and was left, because changing it can change results.
 
 **The older "native skirmish" match** is still there.
 `godot/project/native_skirmish.gd`, a button on the main menu, calls
@@ -254,14 +276,19 @@ is at its zoom.
   Saved one the hash does not see or a load does not restore, and an unsaved one
   the hash does see. It cannot see a member added to `Simulation` itself, or one
   added to a resource and not to its writer.
-- The managers hold no match state: production, combat, projectiles, logistics,
-  requisition and AI are bound to their state struct in the world. (A manager made
-  by itself, in a test, holds one.)
+- Combat, logistics, production, the economy, requisitions and territory are
+  functions that take the state they work on (`ProductionState`,
+  `LogisticsState`, `ProjectileState`, `RequisitionState`, `TerritoryState`, the
+  components). `AIManager` is still a class, bound to `AiState`. The one buffer
+  outside the world is the fire pass's `combat::TargetIndex`, scratch rebuilt by
+  each pass that fires. Tests that run a piece of one of these by itself use the
+  fixtures in `tests/support/` (`CombatRig`, `LogisticsRig` and the like), which
+  only pass their state on.
 - **Not everything is a component.** Production (stores, lines, extractors,
   sites) and AI state are ordered tables; so are sightings, remembered
   intelligence, the facility lookup cache, requisitions and the errand lists. Terrain, power, port,
-  road, control-point, delivery, territory, spatial and pathfinding classes are
-  resources with private fields. The errand lists (`FuelState::captures`,
+  road, control-point, delivery, spatial and pathfinding classes are
+  resources with private fields; territory is a plain struct. The errand lists (`FuelState::captures`,
   `SiteState::captures`, `PowerWorkState::tasks`) are ordered **as the errands were
   given**, which decides who holds a place two units reach on one tick
   (`tests/test_errand_order.cpp`).
@@ -332,15 +359,20 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
   `mow_runner --content-hash` prints it. A network match compares the hash of the
   scenario as the bridge built it (`bridge::make_match_identity`) in its
   handshake. Saves and replays do not record it.
-- **Still hardcoded in code** (not data): cell and grid sizes and limits; search
-  and placement patterns (landing, unloading, drop retries, airfield sampling,
-  spawn offsets); airfield approach and taxi geometry, which affects timing;
-  optional scenario and layout defaults; fallback transport speeds;
-  `Simulation::create_unit`'s placeholder body and weapon; logistics registration
-  helpers, zone progress rates and installation bonuses that no match uses; and
-  `Skirmish`'s airbase figures. Moving any of them into `data/` changes the
-  content hash, which `tests/golden/scripted_match.hashes` records, so it needs
-  that golden re-recorded in the same commit.
+- **Balance figures** are all in the data files, as far as this list's last
+  review found. **Still hardcoded in code**, as algorithm constants, geometry or
+  format defaults: cell and grid sizes and limits (navigation, sight, the target
+  and lookup cells); caching and tolerance figures (the 25 m safe-return reuse
+  distance, the 0.5 m smallest blast and 1 mm slack of a shell, the 30 m
+  half-size of a structure kind with no footprint); search and placement patterns
+  (landing, unloading, drop retries, airfield sampling, spawn offsets, rally
+  spacing); airfield approach and taxi geometry, which affects timing; the
+  defaults of optional scenario and layout fields; timings of what is only
+  reported (201 ticks of contact freshness, 100 to staleness, 600 for a radio air
+  threat); the weapon shape the mod loader gives a unit; and `Skirmish`'s own end
+  rule. Moving any into `data/` changes the content hash, which
+  `tests/golden/scripted_match.hashes` records, so it needs that golden
+  re-recorded in the same commit.
 
 ## Hashes, saves and replays
 
@@ -443,7 +475,9 @@ before any tick. While the match is attached:
 - **Settings that are state.** The AI is switched off when its side (the
   scenario's second) is a player's, which also stops its scripted assault; both
   players' intelligence records are kept (`track_players_intelligence`).
-- **Handshake.** Build number (`kNetworkBuildVersion`, kept by hand), save format
+- **Handshake.** Build identity (`kNetworkBuildVersion`, made by the build from
+  every source file of `sim/include`, `sim/src` and `net/`:
+  `sim/cmake/mow_build_identity.cmake`), save format
   version, command protocol version, scenario id, content hash of the scenario as
   built, visual pack, players, input delay, hash interval, starting tick and
   starting state hash. A difference is refused with a message naming it.
@@ -490,25 +524,28 @@ not been tried.
 
 Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
 
-1. **Nothing in C++ stops a host writing to a running match.** The managers and
-   mutators of `Simulation` are public for the tests
-   ([above](#ways-a-host-changes-the-world-other-than-by-command)). The bridge's
-   debug methods can, in a run that asked for them.
+1. **Host writes** are refused by the compiler since R6
+   ([above](#ways-a-host-changes-the-world-other-than-by-command)). Left: the
+   friend seams rest on a text check, `Skirmish` replay and lockstep use
+   `queue_received_commands`, and one command check writes a cache.
 2. **Rules outside the simulation:** `Skirmish`'s end rule in
    `src/content/skirmish.cpp`.
 3. **Not fully ECS-shaped.** The component list, views, deferred changes, order
-   and table components and the one world are built. Rules still inside classes:
-   combat's fire and shell passes (`CombatManager`, `ProjectileManager`, which are
-   given their state and a `CombatPass`); logistics' orders on flight decks, the
-   safe-return estimate and the facility lookups (`LogisticsManager`; its tick is
-   a system); production's queueing, payment and site rules (`ProductionManager`;
-   its tick is a system); requisitions; territory's zones and installations (its
-   tick is a system); the AI; and the classes that are their own resource
-   (terrain, roads, power, ports, control points, reinforcement delivery). Command
-   decoding is a switch on `Simulation`. Many system inputs are whole managers or
-   the whole `ComponentManager`, and nothing but review checks that a system uses
-   only that. Entity ids have no generation: changing id allocation changes
-   behaviour and waits for the user's decision.
+   and table components and the one world are built, and since R6 combat,
+   logistics, production, requisitions and territory are functions on explicit
+   state. Still classes that hold rules: `AIManager` (it reaches the match only
+   through `AiPlayer`, so splitting it would move the same arguments around
+   rather than separate anything) and the classes that are their own resource
+   (`Terrain`, `RoadNetwork`, `PowerGrid`, `PortNetwork`, `ControlPointBattle`,
+   `ReinforcementDelivery`, `Pathfinding`, `VisionMap`, `SpatialGrid`,
+   `CommandManager`): each keeps its fields private and its methods keep them
+   consistent; what each does to other modules is already a system or an order in
+   a module folder. Making their fields public to move the methods out was not
+   judged a gain. Command decoding is a switch on `Simulation`. Some system inputs
+   are still the whole `ComponentManager` or `ProductionState`, and nothing but
+   review checks that a system uses only what it should. Entity ids have no
+   generation: changing id allocation changes behaviour and waits for the user's
+   decision.
 4. **The strict flags are only partly checked here.** Every file under
    `sim/src` (both targets) is built with warnings as errors and strict floating
    point (`mow_sim_apply_strict_flags` in `sim/CMakeLists.txt`). `-Wfloat-equal`,
@@ -523,7 +560,8 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
    host and definition source, and the cached catalogs. The catalogs are not in a
    save.
 7. **Content hash:** saves and replays do not carry it.
-8. **Balance figures still in code** ([above](#data-and-content)).
+8. **Constants in code** ([above](#data-and-content)): none known to be a
+   balance figure of a match.
 9. **Single-precision behaviour is kept** (in whole numbers).
 10. **Tests.** `legacy_golden` fails. `tests/economy/` and `tests/faction/` are
     **not built by any target and are stale**; they are kept, not maintained.
