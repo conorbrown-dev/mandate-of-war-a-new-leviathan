@@ -1,7 +1,7 @@
 #pragma once
 // Logistics: what a return order does to a ship, an aircraft and anything else.
 
-#include "combat/combat_manager.hpp"
+#include "combat/fire_pass.hpp"
 #include "movement/movement_orders.hpp"
 #include "production/production_manager.hpp"
 
@@ -11,7 +11,6 @@ namespace rts::air {
 // a naval base is refuelled from them), and what moving it needs.
 struct ReturnOrderWorld {
     movement::MovementWorld movement;
-    CombatManager& combat;
     ProductionManager& production;
 };
 

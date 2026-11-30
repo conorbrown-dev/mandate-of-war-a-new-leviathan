@@ -177,7 +177,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     // Managers whose state lives in their own resources.
     write_production_state(out, production_manager_.state());
     write_combat_state(out, collect_combat_state(world_.components, world_.damaged_entities));
-    write_projectile_state(out, combat_manager_.projectile_manager().state());
+    write_projectile_state(out, world_.projectiles);
     write_ai_state(out, ai_manager_->state());
     write_orders(out, world_.components, world_.build_log.placed);
 
@@ -530,7 +530,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     LogisticsTables logistics;
     if (!read_production_state(in, production_manager_.state()) ||
         !read_combat_state(in, combat) ||
-        !read_projectile_state(in, combat_manager_.projectile_manager().state()) ||
+        !read_projectile_state(in, world_.projectiles) ||
         !read_ai_state(in, ai_manager_->state()) ||
         !read_order_state(in, orders)) return fail();
 

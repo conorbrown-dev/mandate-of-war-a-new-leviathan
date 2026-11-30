@@ -1,7 +1,7 @@
 #pragma once
 // Combat: system "combat". In a match with no sight grids it first lists each side's observers,
 // which sight asks while the weapons are choosing, then runs targeting, firing and shells.
-#include "combat/combat_manager.hpp"
+#include "combat/fire_pass.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
 #include "simulation/world_state.hpp"
@@ -11,7 +11,8 @@
 namespace rts::combat {
 
 struct CombatSystemWorld {
-    CombatManager& combat;
+    ProjectileState& shells;
+    TargetIndex& targets;                     // scratch for the fire pass
     SpatialGrid& spatial;
     ComponentManager& components;
     const EntityManager& entities;

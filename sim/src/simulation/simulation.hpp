@@ -15,7 +15,7 @@
 #include "ecs/component_manager.hpp"
 #include "pathfinding/pathfinding.hpp"
 #include "logistics/logistics.hpp"
-#include "combat/combat_manager.hpp"
+#include "combat/fire_pass.hpp"
 #include "production/production_manager.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/number_types.hpp"
@@ -294,7 +294,9 @@ public:
     // The match's resources, to read. A host has no writable way in: what changes a running
     // match is a command.
     const LogisticsManager& logistics_manager() const { return logistics_manager_; }
-    const CombatManager& combat_manager() const { return combat_manager_; }
+    // Shells in flight.
+    const std::vector<Projectile>& projectiles() const { return world_.projectiles.projectiles; }
+    std::size_t shells_fired() const { return world_.projectiles.total_spawned; }
     const ProductionManager& production_manager() const { return production_manager_; }
     const RequisitionManager& requisition_manager() const { return requisition_manager_; }
     const CommandManager& command_manager() const { return world_.commands; }
@@ -569,7 +571,7 @@ private:
     // command queue, so no host may call them: WorldSetup does before the first tick, the two
     // seams above do for tests and for debug runs, and the tick's own code does. A host orders
     // with the issue_* methods and submit_commands, above.
-    // Where the combat system tells shots and hits to the view (CombatPass, combat_manager.hpp).
+    // Where the combat system tells shots and hits to the view (CombatPass, fire_pass.hpp).
     // For a caller that runs a piece of combat by itself and wants it told.
     presentation::CombatEventWorld combat_event_world();
     Entity create_unit(Fixed x, Fixed y);
@@ -705,7 +707,7 @@ private:
     // Systems and managers. None of these holds any of a match's state: each manager is bound to
     // its resource in world_.
     LogisticsManager logistics_manager_{world_.logistics};
-    CombatManager combat_manager_{world_.damaged_entities, world_.projectiles};
+    combat::TargetIndex target_index_;   // scratch of the fire pass, rebuilt by every pass that fires: not state
     ProductionManager production_manager_{world_.production};
     RequisitionManager requisition_manager_{world_.requisitions};
     std::unique_ptr<AiPlayer> ai_player_;

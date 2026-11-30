@@ -56,24 +56,24 @@ void Simulation::move_units_formation(const std::vector<EntityId>& entities, Fix
     movement::move_units_formation(movement_world(), entities, center_x, center_y, spacing, queued);
 }
 
-void Simulation::stop_unit(EntityId entity) { movement::stop_unit(combat_manager_, world_.components, entity); }
+void Simulation::stop_unit(EntityId entity) { movement::stop_unit(world_.components, entity); }
 
 // The other unit orders: patrol and defend (movement/unit_orders.hpp), attack, return
 // (logistics/return_order.hpp), forward bases and requisitions.
 void Simulation::attack_unit(EntityId entity, EntityId target_id) {
-    combat_manager_.start_attack(entity, target_id, world_.components);
+    combat::start_attack(world_.components, entity, target_id);
 }
 
 void Simulation::patrol_unit(EntityId entity, Fixed x, Fixed y) {
-    movement::patrol_unit(movement_world(), combat_manager_, entity, x, y);
+    movement::patrol_unit(movement_world(), entity, x, y);
 }
 
 void Simulation::defend_area(EntityId entity, Fixed x, Fixed y) {
-    movement::defend_area({movement_world(), combat_manager_, sight_view()}, entity, x, y);
+    movement::defend_area({movement_world(), sight_view()}, entity, x, y);
 }
 
 void Simulation::return_unit(EntityId entity) {
-    air::return_unit({movement_world(), combat_manager_, production_manager_}, entity);
+    air::return_unit({movement_world(), production_manager_}, entity);
 }
 
 void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {

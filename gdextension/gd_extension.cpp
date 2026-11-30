@@ -931,7 +931,7 @@ public:
         }
         state["units"]=units;
         Array shots;
-        for (const auto& projectile : simulation.combat_manager().projectile_manager().projectiles()) {
+        for (const auto& projectile : simulation.projectiles()) {
             if(!projectile.active || (projectile.faction_id != rts::FactionId::ELITE_PRECISION &&
                 !simulation.is_position_visible_to(rts::FactionId::ELITE_PRECISION, projectile.x, projectile.y))) continue;
             Dictionary shot; shot["faction"]=static_cast<int>(projectile.faction_id);

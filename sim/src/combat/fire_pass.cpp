@@ -1,5 +1,5 @@
 #include "combat/air_domain.hpp"
-#include "combat/combat_manager.hpp"
+#include "combat/fire_pass.hpp"
 #include "simulation/presentation_events.hpp"
 #include <algorithm>
 #include <limits>
@@ -13,9 +13,21 @@
 #include "mow/sim/ticks.hpp"
 #include "simulation/motion_math.hpp"
 
-namespace rts {
+namespace rts::combat {
 
-InterceptSolution InterceptCalculator::calculate_intercept(
+namespace {
+
+// How many whole target cells `offset` spans, rounded down.
+int64_t floor_cells(const TargetIndex& index, Fixed offset) {
+    const int64_t size = index.cell_size.raw();
+    int64_t cells = offset.raw() / size;
+    if (offset.raw() % size != 0 && offset.raw() < 0) --cells;
+    return cells;
+}
+
+}  // namespace
+
+InterceptSolution calculate_intercept(
     Fixed shooter_x, Fixed shooter_y, Fixed speed,
     Fixed target_x, Fixed target_y, Fixed vx, Fixed vy
 ) {
@@ -68,22 +80,12 @@ InterceptSolution InterceptCalculator::calculate_intercept(
     return solution;
 }
 
-CombatManager::CombatManager() : own_(std::make_unique<std::vector<EntityId>>()), damaged_entities_(*own_) {}
-
-void CombatManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass) {
-    resolve_fire(spatial_grid, component_manager, pass);
-    projectile_manager_.update(spatial_grid, component_manager, pass.report);
-}
-
-void CombatManager::register_entity(EntityId /*entity*/) {
-}
-
-void CombatManager::unregister_entity(EntityId entity, ComponentManager& component_manager) {
+void release_fire_orders(ComponentManager& component_manager, EntityId entity) {
     component_manager.remove_component<PendingFire>(entity);
     component_manager.remove_component<AttackOrder>(entity);
 }
 
-void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, ComponentManager& component_manager) {
+void start_attack(ComponentManager& component_manager, EntityId shooter_id, EntityId target_id) {
     auto* shooter_faction = component_manager.get_component<Faction>(shooter_id);
     auto* target_faction = component_manager.get_component<Faction>(target_id);
     
@@ -100,7 +102,8 @@ void CombatManager::start_attack(EntityId shooter_id, EntityId target_id, Compon
     component_manager.add_component(shooter_id, AttackOrder{});
 }
 
-FireSolution CombatManager::find_target(
+FireSolution find_target(
+    const TargetIndex& index,
     Fixed from_x, Fixed from_y, Fixed sight, FactionId faction,
     ComponentManager& component_manager,
     EntityId explicit_target,
@@ -138,24 +141,24 @@ FireSolution CombatManager::find_target(
         }
     }
 
-    if (target_candidates_.empty()) return solution;
-    const auto cell_index = [this](Fixed offset, int count) {
-        return static_cast<int>(std::clamp<int64_t>(floor_cells(offset), 0, count - 1));
+    if (index.candidates.empty()) return solution;
+    const auto cell_index = [&index](Fixed offset, int count) {
+        return static_cast<int>(std::clamp<int64_t>(floor_cells(index, offset), 0, count - 1));
     };
-    const int first_column = cell_index(from_x - sight - target_min_x_, target_columns_);
-    const int last_column = cell_index(from_x + sight - target_min_x_, target_columns_);
-    const int first_row = cell_index(from_y - sight - target_min_y_, target_rows_);
-    const int last_row = cell_index(from_y + sight - target_min_y_, target_rows_);
+    const int first_column = cell_index(from_x - sight - index.min_x, index.columns);
+    const int last_column = cell_index(from_x + sight - index.min_x, index.columns);
+    const int first_row = cell_index(from_y - sight - index.min_y, index.rows);
+    const int last_row = cell_index(from_y + sight - index.min_y, index.rows);
 
     // The nearest so far, as the offset to it: distances are compared exactly, with no square root.
     Fixed best_x, best_y;
     uint64_t best_squared = std::numeric_limits<uint64_t>::max();
     for (int row = first_row; row <= last_row; ++row) {
-        const size_t row_offset = static_cast<size_t>(row) * static_cast<size_t>(target_columns_);
-        const uint32_t begin = target_cell_starts_[row_offset + static_cast<size_t>(first_column)];
-        const uint32_t end = target_cell_starts_[row_offset + static_cast<size_t>(last_column + 1)];
-        for (uint32_t index = begin; index < end; ++index) {
-            const auto& candidate = target_candidates_[index];
+        const size_t row_offset = static_cast<size_t>(row) * static_cast<size_t>(index.columns);
+        const uint32_t begin = index.cell_starts[row_offset + static_cast<size_t>(first_column)];
+        const uint32_t end = index.cell_starts[row_offset + static_cast<size_t>(last_column + 1)];
+        for (uint32_t at = begin; at < end; ++at) {
+            const auto& candidate = index.candidates[at];
             if (candidate.faction == faction || !weapon_reaches(hits_ground, hits_air, candidate.in_air) ||
                 candidate.altitude > max_target_altitude) continue;
             const Fixed dx = candidate.x - from_x;
@@ -185,15 +188,8 @@ FireSolution CombatManager::find_target(
     return solution;
 }
 
-int64_t CombatManager::floor_cells(Fixed offset) const {
-    const int64_t size = target_cell_size_.raw();
-    int64_t cells = offset.raw() / size;
-    if (offset.raw() % size != 0 && offset.raw() < 0) --cells;
-    return cells;
-}
-
-void CombatManager::build_target_index(const std::vector<EntityId>& entities, ComponentManager& component_manager) {
-    target_candidates_.clear();
+void build_target_index(TargetIndex& index, const std::vector<EntityId>& entities, ComponentManager& component_manager) {
+    index.candidates.clear();
     Fixed min_x = Fixed::max(), min_y = Fixed::max();
     Fixed max_x = Fixed::min(), max_y = Fixed::min();
     for (const auto entity_id : entities) {
@@ -203,7 +199,7 @@ void CombatManager::build_target_index(const std::vector<EntityId>& entities, Co
         const auto* health = component_manager.get_component<Health>(entity_id);
         if (!position || !faction || !health || health->is_dead) continue;
         const Fixed x = position->x, y = position->y;
-        target_candidates_.push_back({entity_id, x, y, faction->faction_id,
+        index.candidates.push_back({entity_id, x, y, faction->faction_id,
                                       is_air_target(component_manager, entity_id),
                                       engagement_altitude(entity_id, component_manager)});
         min_x = mow::sim::min(min_x, x);
@@ -211,41 +207,41 @@ void CombatManager::build_target_index(const std::vector<EntityId>& entities, Co
         min_y = mow::sim::min(min_y, y);
         max_y = mow::sim::max(max_y, y);
     }
-    if (target_candidates_.empty()) return;
+    if (index.candidates.empty()) return;
 
     // Cell size grows with the battlefield so the table stays bounded.
     constexpr Fixed MIN_CELL_SIZE = Fixed::from_int(32);
     const Fixed cells_per_axis = Fixed::from_int(256);
-    target_cell_size_ = mow::sim::max(MIN_CELL_SIZE, mow::sim::max((max_x - min_x) / cells_per_axis, (max_y - min_y) / cells_per_axis));
-    target_min_x_ = min_x;
-    target_min_y_ = min_y;
-    target_columns_ = static_cast<int>(floor_cells(max_x - min_x)) + 1;
-    target_rows_ = static_cast<int>(floor_cells(max_y - min_y)) + 1;
+    index.cell_size = mow::sim::max(MIN_CELL_SIZE, mow::sim::max((max_x - min_x) / cells_per_axis, (max_y - min_y) / cells_per_axis));
+    index.min_x = min_x;
+    index.min_y = min_y;
+    index.columns = static_cast<int>(floor_cells(index, max_x - min_x)) + 1;
+    index.rows = static_cast<int>(floor_cells(index, max_y - min_y)) + 1;
 
     // Counting sort into row-major cells, so a span of columns in one row is
     // a single contiguous range.
-    const auto cell_of = [this](const TargetCandidate& candidate) {
-        const auto column = static_cast<size_t>(floor_cells(candidate.x - target_min_x_));
-        const auto row = static_cast<size_t>(floor_cells(candidate.y - target_min_y_));
-        return row * static_cast<size_t>(target_columns_) + column;
+    const auto cell_of = [&index](const TargetIndex::Candidate& candidate) {
+        const auto column = static_cast<size_t>(floor_cells(index, candidate.x - index.min_x));
+        const auto row = static_cast<size_t>(floor_cells(index, candidate.y - index.min_y));
+        return row * static_cast<size_t>(index.columns) + column;
     };
-    target_cell_starts_.assign(static_cast<size_t>(target_columns_) * static_cast<size_t>(target_rows_) + 1, 0);
-    for (const auto& candidate : target_candidates_) ++target_cell_starts_[cell_of(candidate) + 1];
-    for (size_t cell = 1; cell < target_cell_starts_.size(); ++cell) target_cell_starts_[cell] += target_cell_starts_[cell - 1];
-    target_cell_cursor_.assign(target_cell_starts_.begin(), target_cell_starts_.end() - 1);
-    target_sort_buffer_.resize(target_candidates_.size());
-    for (const auto& candidate : target_candidates_) target_sort_buffer_[target_cell_cursor_[cell_of(candidate)]++] = candidate;
-    target_candidates_.swap(target_sort_buffer_);
+    index.cell_starts.assign(static_cast<size_t>(index.columns) * static_cast<size_t>(index.rows) + 1, 0);
+    for (const auto& candidate : index.candidates) ++index.cell_starts[cell_of(candidate) + 1];
+    for (size_t cell = 1; cell < index.cell_starts.size(); ++cell) index.cell_starts[cell] += index.cell_starts[cell - 1];
+    index.cell_cursor.assign(index.cell_starts.begin(), index.cell_starts.end() - 1);
+    index.sort_buffer.resize(index.candidates.size());
+    for (const auto& candidate : index.candidates) index.sort_buffer[index.cell_cursor[cell_of(candidate)]++] = candidate;
+    index.candidates.swap(index.sort_buffer);
 }
 
-FireSolution CombatManager::calculate_fire_solution(
+FireSolution calculate_fire_solution(
     Fixed shooter_x, Fixed shooter_y, Fixed target_x, Fixed target_y,
     Fixed target_vel_x, Fixed target_vel_y, const Weapon& weapon
 ) {
     FireSolution solution{};
     solution.valid = false;
     
-    InterceptSolution intercept = intercept_calculator_.calculate_intercept(
+    InterceptSolution intercept = calculate_intercept(
         shooter_x, shooter_y, weapon.projectile_speed,
         target_x, target_y, target_vel_x, target_vel_y
     );
@@ -263,8 +259,9 @@ FireSolution CombatManager::calculate_fire_solution(
     return solution;
 }
 
-void CombatManager::resolve_fire(
-    SpatialGrid& spatial_grid, ComponentManager& component_manager, const CombatPass& pass
+void resolve_fire(
+    SpatialGrid& spatial_grid, ComponentManager& component_manager, ProjectileState& shells,
+    TargetIndex& index, const CombatPass& pass
 ) {
     auto entities = spatial_grid.query_all();
     
@@ -301,7 +298,7 @@ void CombatManager::resolve_fire(
         return;
     }
 
-    build_target_index(entities, component_manager);
+    build_target_index(index, entities, component_manager);
     
     for (auto entity_id : entities) {
         if (entity_id == 0) continue;
@@ -331,6 +328,7 @@ void CombatManager::resolve_fire(
                                              ? component_manager.get_component<PendingFire>(entity_id)
                                              : nullptr;
             FireSolution target = find_target(
+                index,
                 at_x, at_y,
                 own_data ? mow::sim::min(weapon->range, own_data->view_range) : weapon->range,
                 faction->faction_id,
@@ -377,14 +375,14 @@ void CombatManager::resolve_fire(
                     }
                     fire.damage = mow::sim::product(fire.damage, strength);
 
-                    const auto spawned_before = projectile_manager_.total_spawned();
-                    projectile_manager_.spawn(
-                        at_x, at_y, vel_x, vel_y, fire.projectile_speed,
+                    const auto spawned_before = shells.total_spawned;
+                    spawn_shell(
+                        shells, at_x, at_y, vel_x, vel_y, fire.projectile_speed,
                         fire.damage, fire.aoe_radius, combat::shell_lifetime_ticks(), faction->faction_id,
                         weapon->hits_ground, weapon->hits_air, weapon->max_target_altitude
                     );
                     
-                    if (pass.report && projectile_manager_.total_spawned() != spawned_before)
+                    if (pass.report && shells.total_spawned != spawned_before)
                         presentation::record_combat_event(*pass.report, CombatEventKind::SHOT, entity_id, vel_x, vel_y);
                     weapon->cooldown_ticks = weapon->reload_ticks;
                 }
@@ -393,4 +391,4 @@ void CombatManager::resolve_fire(
     }
 }
 
-} // namespace rts
+}  // namespace rts::combat

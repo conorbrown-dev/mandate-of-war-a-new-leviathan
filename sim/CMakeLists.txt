@@ -84,8 +84,8 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/control_point_battle.cpp
     src/simulation/reinforcement_delivery.cpp
     src/logistics/logistics.cpp
-    src/combat/projectile_manager.cpp
-    src/combat/combat_manager.cpp
+    src/combat/shell_system.cpp
+    src/combat/fire_pass.cpp
     src/combat/combat_state.cpp
     src/production/production_manager.cpp
     src/production/production_state.cpp

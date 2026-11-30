@@ -1,7 +1,7 @@
 #pragma once
 // Units: taking one out of the match, with everything that names it as an order or a plan.
 
-#include "combat/combat_manager.hpp"
+#include "combat/fire_pass.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
 #include "logistics/logistics.hpp"
@@ -17,7 +17,6 @@ struct UnitRemovalWorld {
     ComponentManager& components;
     SpatialGrid& spatial;
     ProductionManager& production;
-    CombatManager& combat;
     LogisticsManager& logistics;
     presentation::CombatEventWorld events;
 };

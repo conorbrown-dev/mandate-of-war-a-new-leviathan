@@ -4,8 +4,7 @@
 #include "ecs/components/resources.hpp"
 #include "ecs/components/factions.hpp"
 #include "ecs/components/faction.hpp"
-#include "combat/projectile_manager.hpp"
-#include "combat/combat_manager.hpp"
+#include "support/combat_rig.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/entity.hpp"
@@ -19,7 +18,7 @@ rts::Fixed whole(int metres) { return rts::Fixed::from_int(metres); }
 TEST(projectile_manager_spawns_projectiles) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     
     fire_shell(pm, 100.0f, 100.0f, 1.0f, 0.0f, 50.0f, fx_amount(25.0f), 10.0f, 2.0f, FactionId::ELITE_PRECISION);
     
@@ -31,7 +30,7 @@ TEST(projectile_manager_spawns_projectiles) {
 TEST(projectile_manager_updates_trajectory) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(100.0f));
     ComponentManager cm;
     
@@ -47,7 +46,7 @@ TEST(projectile_manager_updates_trajectory) {
 TEST(projectile_manager_apply_damage) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(100.0f));
     ComponentManager cm;
     
@@ -82,7 +81,7 @@ TEST(projectile_manager_apply_damage) {
 TEST(projectile_manager_aoe_damage) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(100.0f));
     ComponentManager cm;
     EntityManager em;
@@ -141,7 +140,7 @@ TEST(projectile_manager_aoe_damage) {
 TEST(projectile_manager_expires_lifetime) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(100.0f));
     ComponentManager cm;
     
@@ -269,7 +268,7 @@ TEST(combat_manager_empty_after_update) {
 TEST(projectile_manager_health_death) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(100.0f));
     ComponentManager cm;
     
@@ -290,7 +289,7 @@ TEST(projectile_manager_health_death) {
 TEST(intercept_calculator_target_faster_than_projectile) {
     using namespace rts;
     
-    InterceptCalculator calc;
+    InterceptRig calc;
     
     InterceptSolution solution = calc.calculate_intercept(
         whole(0), whole(0), whole(10),
@@ -305,7 +304,7 @@ TEST(intercept_calculator_target_faster_than_projectile) {
 TEST(intercept_calculator_same_speed_as_projectile) {
     using namespace rts;
     
-    InterceptCalculator calc;
+    InterceptRig calc;
     
     InterceptSolution solution = calc.calculate_intercept(
         whole(0), whole(0), whole(10),
@@ -320,7 +319,7 @@ TEST(intercept_calculator_same_speed_as_projectile) {
 TEST(projectile_manager_source_filtering) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(200.0f));
     ComponentManager cm;
     
@@ -373,7 +372,7 @@ TEST(projectile_manager_faction_filtering) {
     
     fprintf(stderr, "=== BEGIN TEST: projectile_manager_faction_filtering ===\n");
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(200.0f));
     ComponentManager cm;
     
@@ -444,7 +443,7 @@ TEST(combat_manager_updates_projectiles) {
 TEST(intercept_calculator_zero_quadratic_coefficient) {
     using namespace rts;
     
-    InterceptCalculator calc;
+    InterceptRig calc;
     
     InterceptSolution solution = calc.calculate_intercept(
         whole(0), whole(0), whole(25),
@@ -464,7 +463,7 @@ TEST(intercept_calculator_zero_quadratic_coefficient) {
 TEST(intercept_calculator_zero_projectile_speed) {
     using namespace rts;
     
-    InterceptCalculator calc;
+    InterceptRig calc;
     
     InterceptSolution solution = calc.calculate_intercept(
         whole(0), whole(0), whole(0),
@@ -479,7 +478,7 @@ TEST(intercept_calculator_zero_projectile_speed) {
 TEST(intercept_calculator_zero_initial_distance) {
     using namespace rts;
     
-    InterceptCalculator calc;
+    InterceptRig calc;
     
     InterceptSolution solution = calc.calculate_intercept(
         whole(0), whole(0), whole(10),
@@ -494,7 +493,7 @@ TEST(intercept_calculator_zero_initial_distance) {
 TEST(projectile_manager_friendly_fire_disabled) {
     using namespace rts;
     
-    ProjectileManager pm(100);
+    ShellRig pm(100);
     SpatialGrid grid(fx(200.0f));
     ComponentManager cm;
     

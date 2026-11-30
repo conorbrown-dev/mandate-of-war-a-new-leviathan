@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "combat/combat_manager.hpp"
+#include "combat/fire_pass.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/components/territorial_control.hpp"
 #include "logistics/logistics.hpp"
@@ -42,7 +42,7 @@ bool queue_unit_move_with_route(const MovementWorld& w, EntityId entity, Fixed x
 void move_units_formation(const MovementWorld& w, const std::vector<EntityId>& entities, Fixed center_x, Fixed center_y,
                           Fixed spacing, bool queued);
 void complete_move(const MovementWorld& w, EntityId entity);
-void stop_unit(CombatManager& combat, ComponentManager& components, EntityId entity);
+void stop_unit(ComponentManager& components, EntityId entity);
 mow::sim::Angle unit_heading(const ComponentManager& components, EntityId entity);
 
 }  // namespace rts::movement

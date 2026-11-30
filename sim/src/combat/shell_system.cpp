@@ -1,6 +1,6 @@
 #include "simulation/number_types.hpp"
 #include "combat/air_domain.hpp"
-#include "combat/projectile_manager.hpp"
+#include "combat/shell_system.hpp"
 #include "simulation/presentation_events.hpp"
 #include <algorithm>
 
@@ -12,24 +12,26 @@
 #include "mow/sim/ticks.hpp"
 #include "simulation/motion_math.hpp"
 
-namespace rts {
+namespace rts::combat {
 
-ProjectileManager::ProjectileManager(size_t max_projectiles)
-    : own_(std::make_unique<ProjectileState>()), state_(*own_) {
-    state_.max_projectiles = max_projectiles;
-}
+namespace {
+void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager,
+                  const presentation::CombatEventWorld* report);
+void apply_shell_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager,
+                        const presentation::CombatEventWorld* report);
+}  // namespace
 
-void ProjectileManager::spawn(Fixed x, Fixed y, Fixed vel_x, Fixed vel_y,
-                              Fixed speed, Amount damage, Fixed aoe_radius,
+void spawn_shell(ProjectileState& state, Fixed x, Fixed y, Fixed vel_x, Fixed vel_y,
+                 Fixed speed, Amount damage, Fixed aoe_radius,
                               std::uint32_t lifetime_ticks, FactionId faction_id,
                               bool hits_ground, bool hits_air,
                               Fixed max_target_altitude) {
-    if (state_.projectiles.size() >= state_.max_projectiles) {
+    if (state.projectiles.size() >= state.max_projectiles) {
         return;
     }
     
     Projectile p{};
-    p.id = static_cast<EntityId>(state_.projectiles.size());
+    p.id = static_cast<EntityId>(state.projectiles.size());
     p.x = x;
     p.y = y;
     
@@ -54,17 +56,17 @@ void ProjectileManager::spawn(Fixed x, Fixed y, Fixed vel_x, Fixed vel_y,
     p.lifetime_ticks = lifetime_ticks;
     p.active = true;
 
-    state_.projectiles.push_back(p);
-    ++state_.total_spawned;
+    state.projectiles.push_back(p);
+    ++state.total_spawned;
 }
 
-void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& component_manager,
-                               const presentation::CombatEventWorld* report) {
+void shell_system(ProjectileState& state, SpatialGrid& spatial_grid, ComponentManager& component_manager,
+                  const presentation::CombatEventWorld* report) {
     const Fixed tick_ms = Fixed::from_int(mow::sim::kTickMilliseconds);
     const Fixed zero = Fixed::zero(), one = Fixed::one(), two = Fixed::from_int(2);
     const Fixed smallest_radius = Fixed::from_ratio(1, 2);
 
-    for (auto& p : state_.projectiles) {
+    for (auto& p : state.projectiles) {
         if (!p.active) continue;
 
         ++p.age_ticks;
@@ -111,10 +113,12 @@ void ProjectileManager::update(SpatialGrid& spatial_grid, ComponentManager& comp
         p.y = combat::held_single(old_y + dy * travel);
         if (impact <= one) check_impact(p, spatial_grid, component_manager, report);
     }
-    std::erase_if(state_.projectiles, [](const Projectile& p) { return !p.active; });
+    std::erase_if(state.projectiles, [](const Projectile& p) { return !p.active; });
 }
 
-void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager,
+namespace {
+
+void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager,
                                      const presentation::CombatEventWorld* report) {
     const Fixed radius = mow::sim::max(Fixed::from_ratio(1, 2), p.aoe_radius) + Fixed::from_ratio(1, 1000);
     auto entities = spatial_grid.query_in_region(p.x, p.y, combat::held_single(radius));
@@ -130,7 +134,7 @@ void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, C
             auto* entity_faction = component_manager.get_component<Faction>(entity_id);
             if ((!entity_faction || entity_faction->faction_id != p.faction_id) &&
                 weapon_reaches(p.hits_ground, p.hits_air, is_air_target(component_manager, entity_id))) {
-                apply_damage(entity_id, p.damage, component_manager, report);
+                apply_shell_damage(entity_id, p.damage, component_manager, report);
                 hit_enemy = true;
             }
         }
@@ -141,7 +145,7 @@ void ProjectileManager::check_impact(Projectile& p, SpatialGrid& spatial_grid, C
     }
 }
 
-void ProjectileManager::apply_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager,
+void apply_shell_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager,
                                      const presentation::CombatEventWorld* report) {
     auto* health = component_manager.get_component<Health>(entity_id);
     if (health) {
@@ -155,17 +159,19 @@ void ProjectileManager::apply_damage(EntityId entity_id, Amount damage, Componen
     }
 }
 
-void ProjectileManager::clear() {
-    state_.projectiles.clear();
-    state_.total_spawned = 0;
+}  // namespace
+
+void clear_shells(ProjectileState& state) {
+    state.projectiles.clear();
+    state.total_spawned = 0;
 }
 
-size_t ProjectileManager::active_count() const {
+std::size_t active_shell_count(const ProjectileState& state) {
     size_t count = 0;
-    for (const auto& p : state_.projectiles) {
+    for (const auto& p : state.projectiles) {
         if (p.active) count++;
     }
     return count;
 }
 
-} // namespace rts
+}  // namespace rts::combat

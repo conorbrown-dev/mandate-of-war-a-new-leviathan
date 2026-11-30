@@ -1,5 +1,5 @@
 #pragma once
-// What a unit carries while it is under orders to fire. Plain data (combat/combat_manager.cpp acts on it).
+// What a unit carries while it is under orders to fire. Plain data (combat/fire_pass.cpp acts on it).
 
 #include "ecs/entity.hpp"
 #include "simulation/number_types.hpp"

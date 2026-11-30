@@ -218,7 +218,7 @@ uint64_t Skirmish::checksum() {
             while(!queue.empty()) { add(static_cast<int>(queue.front().unit_type)); add(queue.front().done_ticks); add(queue.front().total_ticks); queue.pop(); }
         }
     }
-    for(const auto& shot:simulation_.combat_manager().projectile_manager().projectiles()) {
+    for(const auto& shot:simulation_.projectiles()) {
         real(shot.x); real(shot.y); real(shot.vel_x); real(shot.vel_y);
         add(static_cast<int>(shot.age_ticks)); add(static_cast<int>(shot.faction_id));
     }

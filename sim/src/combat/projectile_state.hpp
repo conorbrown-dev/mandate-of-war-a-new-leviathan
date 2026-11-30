@@ -34,8 +34,7 @@ struct Projectile {
     Fixed max_target_altitude = default_weapon_ceiling();
 };
 
-// Shells in flight, as plain data. A world resource: ProjectileManager is the
-// system that moves them and keeps nothing else.
+// Shells in flight, as plain data. A world resource, moved by combat::shell_system.
 struct ProjectileState {
     std::vector<Projectile> projectiles;
     size_t max_projectiles = 1000;

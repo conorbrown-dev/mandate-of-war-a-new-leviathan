@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "combat/combat_manager.hpp"
+#include "support/combat_rig.hpp"
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
 #include "ecs/components/harvester.hpp"

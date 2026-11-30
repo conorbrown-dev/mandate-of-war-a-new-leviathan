@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "simulation/simulation.hpp"
+#include "combat_rig.hpp"
 
 namespace rts {
 
@@ -24,7 +25,8 @@ struct SimulationTestAccess {
     Pathfinding& pathfinding() const { return simulation.world_.grids.ground; }
     Pathfinding& naval_pathfinding() const { return simulation.world_.grids.naval; }
     LogisticsManager& logistics_manager() const { return simulation.logistics_manager_; }
-    CombatManager& combat_manager() const { return simulation.combat_manager_; }
+    // Combat's functions on the match's shells, for a test that runs a piece of combat by itself.
+    CombatRig combat_manager() const { return {simulation.world_.projectiles, simulation.target_index_}; }
     SpatialGrid& spatial_grid() const { return simulation.world_.spatial; }
     ProductionManager& production_manager() const { return simulation.production_manager_; }
     RequisitionManager& requisition_manager() const { return simulation.requisition_manager_; }

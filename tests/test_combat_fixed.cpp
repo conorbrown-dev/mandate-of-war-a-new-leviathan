@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "shells.hpp"
-#include "combat/combat_manager.hpp"
+#include "support/combat_rig.hpp"
 #include "combat/legacy_timing.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/components/faction.hpp"
@@ -39,7 +39,7 @@ uint32_t old_countdown(float left) {
 struct Field {
     ComponentManager components;
     SpatialGrid grid{Fixed::from_int(100)};
-    CombatManager combat;
+    CombatRig combat;
 
     void unit(EntityId id, float x, float y, FactionId side, float hp = 100.0f) {
         components.add_component(id, Position{fx(x), fx(y), fx(0.0f)});
@@ -105,7 +105,7 @@ TEST(a_weapon_fires_on_the_same_ticks_it_always_did) {
 TEST(a_shell_flies_sixty_ticks_of_ten_metres_and_expires_on_the_next) {
     ComponentManager components;
     SpatialGrid grid{Fixed::from_int(100)};
-    ProjectileManager shells;
+    ShellRig shells;
     fire_shell(shells, 0.0f, 0.0f, 200.0f, 0.0f, 200.0f, fx_amount(1.0f), 0.0f, 3.0f, FactionId::ELITE_PRECISION, true, false, 15000.0f);
     for (int tick = 1; tick <= 60; ++tick) {
         shells.update(grid, components);
@@ -171,7 +171,7 @@ TEST(fire_control_picks_the_nearest_enemy_it_may_shoot_with_ties_to_the_lower_id
 
 TEST(a_lead_shot_meets_the_target_where_floating_point_says_it_will) {
     mow::sim::Pcg32 rng(18, 3);
-    InterceptCalculator calculator;
+    InterceptRig calculator;
     int met = 0, missed = 0;
     for (int i = 0; i < 20000; ++i) {
         const auto quarter = [&rng](int span) { return static_cast<float>(static_cast<int>(rng.bounded(2 * span + 1)) - span) * 0.25f; };

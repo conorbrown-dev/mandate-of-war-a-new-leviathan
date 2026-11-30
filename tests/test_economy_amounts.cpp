@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 #include "shells.hpp"
-#include "combat/projectile_manager.hpp"
+#include "support/combat_rig.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/components/faction.hpp"
 #include "logistics/logistics.hpp"
@@ -145,7 +145,7 @@ TEST(the_shot_that_should_destroy_a_target_does) {
     components.add_component(EntityId{1}, Health{fx_amount(8100), fx_amount(8100)});
     components.add_component(EntityId{1}, Faction{FactionId::MASS_WARFARE});
     grid.insert(1, fx(5), fx(0));
-    ProjectileManager shells(1);
+    ShellRig shells(1);
     for (int shot = 1; shot <= 750; ++shot) {
         check(!components.get_component<Health>(1)->is_dead, "still standing before its last shot");
         fire_shell(shells, 0.0f, 0.0f, 1.0f, 0.0f, 200.0f, fx_data_amount(10.8), 0.0f, 3.0f, FactionId::ELITE_PRECISION);

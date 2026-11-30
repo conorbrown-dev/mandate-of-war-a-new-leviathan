@@ -17,7 +17,7 @@ void destroy_unit(const UnitRemovalWorld& w, EntityId entity) {
     production.production_lines().erase(entity);
     for (auto& [id, extractor] : production.extractors())
         if (extractor.storage_id == entity) extractor.active = false;
-    w.combat.unregister_entity(entity, w.components);
+    combat::release_fire_orders(w.components, entity);
     w.components.remove_component<MoveTarget>(entity);
     w.components.remove_component<MoveQueue>(entity);
     w.components.remove_component<PatrolOrder>(entity);

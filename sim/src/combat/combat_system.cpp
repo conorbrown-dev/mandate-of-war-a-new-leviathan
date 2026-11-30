@@ -21,7 +21,9 @@ void combat_system(const CombatSystemWorld& w) {
         }
         w.observers.active = true;
     }
-    w.combat.update(w.spatial, w.components, {w.sight.active ? &w.view : nullptr, &w.events});
+    const CombatPass pass{w.sight.active ? &w.view : nullptr, &w.events};
+    resolve_fire(w.spatial, w.components, w.shells, w.targets, pass);
+    shell_system(w.shells, w.spatial, w.components, pass.report);
     w.observers.active = false;
 }
 

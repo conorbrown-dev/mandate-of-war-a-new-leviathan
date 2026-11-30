@@ -163,7 +163,7 @@ struct UnitPrototype {
     Fixed footprint_radius;
     // Infantry formations: the number of soldiers one unit stands for (a company,
     // brigade or division). Zero for everything else. A formation's strength is
-    // its hit points, and its firepower falls with them (see CombatManager).
+    // its hit points, and its firepower falls with them (see combat::resolve_fire).
     int soldiers = 0;
     // Unit echelon name for display and map markers: company, brigade, division.
     std::string echelon = "";

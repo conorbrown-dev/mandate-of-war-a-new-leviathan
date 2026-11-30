@@ -30,7 +30,7 @@ units::SpawnWorld Simulation::spawn_world() {
 }
 
 units::UnitRemovalWorld Simulation::removal_world() {
-    return {world_.entities, world_.components, world_.spatial, production_manager_, combat_manager_,
+    return {world_.entities, world_.components, world_.spatial, production_manager_,
             logistics_manager_, combat_event_world()};
 }
 

@@ -43,14 +43,14 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
             funds->second.tactical.materials.current = funds->second.metal_storage;
             logistics.resupply_naval_vessel(entity, fuel_cost);
         }
-        movement::stop_unit(w.combat, components, entity);
+        movement::stop_unit(components, entity);
         return;
     }
 
     if (components.get_component<Aircraft>(entity)) {
         auto estimate = logistics.estimate_safe_return(entity, w.movement.grids.ground);
         if (estimate.facility_id != INVALID_ENTITY) {
-            movement::stop_unit(w.combat, components, entity);
+            movement::stop_unit(components, entity);
             logistics.order_aircraft_return(entity, estimate.facility_id);
         } else {
             begin_airfield_return(w.movement, entity);
@@ -62,7 +62,7 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
     const Fixed return_radius = balance_rules().orders.return_stop_radius;
     if (motion::within((at ? at->x : Fixed::zero()) - base_pos->x,
                        (at ? at->y : Fixed::zero()) - base_pos->y, return_radius)) {
-        movement::stop_unit(w.combat, components, entity);
+        movement::stop_unit(components, entity);
     } else {
         movement::move_unit(w.movement, entity, base_pos->x, base_pos->y);
     }

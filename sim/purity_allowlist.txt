@@ -53,8 +53,8 @@ src/logistics/logistics.cpp | legacy::Single | 7 | the safe-return time and its 
 src/logistics/logistics.cpp | single-helper | 2 | that comparison's airborne times | kept until the user decides
 src/combat/legacy_timing.hpp | legacy::Single | 15 | weapon reloads and first-shot delays counted the old way (the user's decision in S18) | kept until the user decides
 src/combat/legacy_timing.hpp | single-helper | 2 | the definitions of data_seconds and held_single | kept until the user decides
-src/combat/combat_manager.cpp | single-helper | 4 | aim points and muzzle velocities: which tick a shell strikes on can turn on the last millimetre (pinned) | kept until the user decides
-src/combat/projectile_manager.cpp | single-helper | 8 | shell velocities, places and the circle a step is searched in (pinned strikes) | kept until the user decides
+src/combat/fire_pass.cpp | single-helper | 4 | aim points and muzzle velocities: which tick a shell strikes on can turn on the last millimetre (pinned) | kept until the user decides
+src/combat/shell_system.cpp | single-helper | 8 | shell velocities, places and the circle a step is searched in (pinned strikes) | kept until the user decides
 src/ai/ai_manager.cpp | legacy::Single | 2 | the distance the AI closes to before firing: four fifths of reach, rounded as it always was | kept until the user decides
 src/ai/ai_manager.cpp | single-helper | 4 | drop and rally places, rounded as the command that orders them rounds | kept until the user decides
 src/ai/ai_doctrine.cpp | legacy::Single | 1 | the AI's decision, reaction and flight times as whole ticks, rounded as the old sum did | kept until the user decides

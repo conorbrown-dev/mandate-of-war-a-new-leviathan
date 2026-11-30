@@ -42,7 +42,7 @@ Duel duel(UnitType target_type, UnitType shooter_type) {
     Simulation s; s.start();
     const EntityId target = spawn(s, target_type, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     spawn(s, shooter_type, FactionId::MASS_WARFARE, 60.0f, 0.0f);
-    auto& combat = test_access(s).combat_manager();
+    auto combat = test_access(s).combat_manager();
     size_t shots = 0;
     for (int step = 0; step < 100; ++step) {
         const size_t before = combat.projectile_manager().total_spawned();
@@ -117,7 +117,7 @@ TEST(explicit_attack_order_on_strategic_recon_is_out_of_reach) {
     const EntityId recon = spawn(s, STRATEGIC_RECON, FactionId::ELITE_PRECISION, 0.0f, 0.0f);
     const EntityId fighter = spawn(s, UnitType::ELITE_T1_FIGHTER, FactionId::MASS_WARFARE, 60.0f, 0.0f);
     auto& cm = test_access(s).component_manager();
-    auto& combat = test_access(s).combat_manager();
+    auto combat = test_access(s).combat_manager();
     const Fixed fighter_ceiling = cm.get_component<Weapon>(fighter)->max_target_altitude;
     const Fixed from = Fixed::from_int(60), sight = Fixed::from_int(120);
     combat.start_attack(fighter, recon, cm);

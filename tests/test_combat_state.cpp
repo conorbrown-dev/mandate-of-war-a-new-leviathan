@@ -2,7 +2,7 @@
 #include <vector>
 
 #include "shells.hpp"
-#include "combat/combat_manager.hpp"
+#include "support/combat_rig.hpp"
 #include "combat/combat_state.hpp"
 #include "combat/projectile_state.hpp"
 #include "simulation/simulation.hpp"

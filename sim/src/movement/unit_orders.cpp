@@ -6,17 +6,17 @@
 
 namespace rts::movement {
 
-void patrol_unit(const MovementWorld& w, CombatManager& combat, EntityId entity, Fixed x, Fixed y) {
+void patrol_unit(const MovementWorld& w, EntityId entity, Fixed x, Fixed y) {
     const auto* position = w.components.get_component<Position>(entity);
     if (!position) return;
-    stop_unit(combat, w.components, entity);
+    stop_unit(w.components, entity);
     w.components.add_component(entity, PatrolOrder{*position, {x, y, position->z}, false});
     move_unit(w, entity, x, y);
 }
 
 void defend_area(const DefendOrderWorld& w, EntityId entity, Fixed spot_x, Fixed spot_y) {
     ComponentManager& components = w.movement.components;
-    stop_unit(w.combat, components, entity);
+    stop_unit(components, entity);
     FactionId faction = FactionId::ELITE_PRECISION;
     const auto* faction_comp = components.get_component<Faction>(entity);
     if (faction_comp) faction = faction_comp->faction_id;

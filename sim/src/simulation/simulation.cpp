@@ -164,7 +164,7 @@ void Simulation::run_system(SystemId id) {
                                                  transport_order_world(), world_.build_log});
             break;
         case SystemId::Combat:
-            combat::combat_system({combat_manager_, world_.spatial, world_.components, world_.entities, world_.sight, world_.observers,
+            combat::combat_system({world_.projectiles, target_index_, world_.spatial, world_.components, world_.entities, world_.sight, world_.observers,
                                    sight_view(), combat_event_world()});
             break;
         case SystemId::Casualties: combat::casualty_system(removal_world()); break;

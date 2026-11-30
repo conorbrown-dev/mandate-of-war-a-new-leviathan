@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "combat/combat_manager.hpp"
+#include "support/combat_rig.hpp"
 #include "ecs/component_manager.hpp"
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
@@ -81,7 +81,7 @@ Weapon shipped_weapon(const char* key) {
 struct Range {
     ComponentManager components;
     SpatialGrid grid{Fixed::from_int(100)};
-    CombatManager combat;
+    CombatRig combat;
 
     void unit(EntityId id, float x, float y, FactionId side) {
         components.add_component(id, Position{fx(x), fx(y), fx(0.0f)});
