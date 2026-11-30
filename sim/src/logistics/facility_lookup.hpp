@@ -27,10 +27,14 @@ std::size_t carrier_recovery_reservations(const ComponentManager& components, En
 bool carrier_has_available_recovery_slot(const ComponentManager& components, EntityId carrier_id);
 bool carrier_has_recovery_reservation(const ComponentManager& components, EntityId carrier_id, EntityId aircraft_id);
 
-// The nearest facility of a type that `observer` may use. Answers are remembered in the state's
-// lookup cache, which is saved and hashed: a call writes it.
+// The nearest facility of a type that `observer` may use, for a rule the tick is carrying out.
+// Answers are remembered in the state's lookup cache, which is saved and hashed: a call writes it.
 EntityId find_nearest_recovery_facility(const LogisticsWorld& w, Fixed x, Fixed y, RecoveryFacility::Type type,
                                         EntityId observer = INVALID_ENTITY);
+// The same answer for a question, which may be asked on one machine only: it reads what is
+// remembered and writes nothing.
+EntityId peek_nearest_recovery_facility(const ComponentManager& components, const LogisticsState& state, Fixed x,
+                                        Fixed y, RecoveryFacility::Type type, EntityId observer = INVALID_ENTITY);
 // The nearer of the nearest airbase and the nearest carrier.
 EntityId find_nearest_aircraft_recovery_facility(const LogisticsWorld& w, Fixed x, Fixed y,
                                                  EntityId observer = INVALID_ENTITY);

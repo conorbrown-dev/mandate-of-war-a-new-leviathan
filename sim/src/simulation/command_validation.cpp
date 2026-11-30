@@ -1,4 +1,5 @@
-// The one judgement of a command, made when it is queued and again when the tick runs it.
+// The one judgement of a command, made when it is queued and again when the tick runs it. Only the
+// tick's own judgement writes anything (check_applied_command).
 #include "territory/installations.hpp"
 #include "simulation/simulation.hpp"
 #include "combat/air_domain.hpp"
@@ -11,6 +12,16 @@
 namespace rts {
 
 bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_tick) const {
+    return judge_command(cmd, execution_tick, nullptr);
+}
+
+bool Simulation::check_applied_command(const InputCommand& cmd) {
+    const air::LogisticsWorld memory = logistics_world();
+    return judge_command(cmd, world_.run.tick, &memory);
+}
+
+bool Simulation::judge_command(const InputCommand& cmd, uint32_t execution_tick,
+                               const air::LogisticsWorld* remember) const {
     // A cargo aircraft flies straight to its destination and takes no orders.
     // A recon plane's flight plan is only its default: an order replaces it.
     if (const auto* cargo = world_.components.get_component<UnitData>(cmd.entity_id)) {
@@ -110,12 +121,11 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
                 log_message("VALIDATE_FAIL: RETURN naval base check failed (entity=%u base=%u)\n", cmd.entity_id, base);
                 return false;
             }
-            const EntityId naval_base=air::find_nearest_recovery_facility(
-                // The lookup remembers its answer, so this check writes the cache it asks, as it
-                // always has (docs/architecture/README.md, "Where the code does not yet meet").
-                {const_cast<ComponentManager&>(world_.components), const_cast<LogisticsState&>(world_.logistics)},
-                vessel->x, vessel->y, RecoveryFacility::Type::NAVAL_BASE, cmd.entity_id
-            );
+            constexpr auto kNavalBase = RecoveryFacility::Type::NAVAL_BASE;
+            const EntityId naval_base = remember
+                ? air::find_nearest_recovery_facility(*remember, vessel->x, vessel->y, kNavalBase, cmd.entity_id)
+                : air::peek_nearest_recovery_facility(world_.components, world_.logistics, vessel->x, vessel->y,
+                                                      kNavalBase, cmd.entity_id);
             const auto* facility=world_.components.get_component<RecoveryFacility>(naval_base);
             // The same reach test the order makes when it runs (return_unit).
             const Fixed dx=facility ? vessel->x-facility->x : Fixed::zero();

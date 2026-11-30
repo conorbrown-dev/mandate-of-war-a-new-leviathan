@@ -23,6 +23,7 @@
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
+#include "support/naval_return_world.hpp"
 #include "support/simulation_test_access.hpp"
 
 using namespace mow::net;
@@ -266,6 +267,38 @@ TEST(lockstep_two_matches_with_orders_from_both_players_stay_identical_over_unev
         alone.step();
         check(alone.full_state_hash() == pair.hashes[0].at(t), "a lone simulation differs at tick " + std::to_string(t));
     }
+}
+
+// A ship's return is checked by the machine of the player who gives it, and by no other: by the
+// view before it offers the order, and by the issuer before the order is sent (or not sent).
+TEST(lockstep_a_ships_return_checked_on_one_machine_does_not_desync) {
+    Pair pair(3, 1);
+    rts::test::ReturnShips ships;
+    for (auto& sim : pair.sim) ships = rts::test::add_return_ships(*sim);
+    Simulation& giving = *pair.sim[0];
+    giving.set_order_sink([&](const std::vector<InputCommand>& commands) { return pair.session[0]->submit(commands) != 0; });
+    const auto side = static_cast<rts::FactionId>(0);
+    size_t sent = 0;
+    pair.script = [&](int peer, uint32_t tick) {
+        if (peer != 0) return;
+        if (tick == 10) {
+            InputCommand asked = order(CommandType::RETURN, ships.far_out[0], 0);
+            asked.tick_id = tick + 1;
+            check(!giving.validate_command(asked, tick + 1), "the far boat's return is refused");
+        }
+        if (tick == 20) check(giving.issue_return_commands({ships.far_out[0]}, side) == 0, "a refused order is not sent");
+        if (tick == 30) sent += giving.issue_return_commands({ships.at_base[0]}, side);
+    };
+    pair.start();
+    pair.run_to(50);
+    pair.settle();
+    for (int peer = 0; peer < 2; ++peer) {
+        check(pair.session[peer]->state() == SessionState::Running, "still running: " + pair.session[peer]->failure_reason());
+        check(!pair.session[peer]->take_desync_report(), "no desync");
+    }
+    pair.check_identical_every_tick(50);
+    check(sent == 1 && logged(*pair.sim[1], ships.at_base[0], 0, 33), "the docked boat's return ran on the other machine too");
+    check(pair.sim[1]->logistics_state().facility_lookup_cache.size() == 1, "and each remembers the lookup it made then");
 }
 
 TEST(lockstep_stays_identical_with_the_ai_sharing_the_command_queue) {

@@ -314,6 +314,8 @@ public:
      bool is_position_visible_to(FactionId faction, Fixed x, Fixed y) const;
      bool is_visible_to(FactionId faction, EntityId target) const;
      EntityId find_nearest_visible_enemy(FactionId faction, Fixed x, Fixed y, Fixed max_range = Fixed::from_int(100)) const;
+     // Whether the command would be accepted. A question: it changes nothing, so one machine of
+     // a network match may ask it alone.
      bool validate_command(const InputCommand& cmd, uint32_t execution_tick) const;
      // Where the host's orders go instead of the command queue, while one is set: a network
     // match hands them to its lockstep session, and a view that only wants an order's commands
@@ -694,6 +696,11 @@ private:
     // The orders queued on this host and those from the network, as systems of the tick.
     void process_commands();
     void process_command_internal(const InputCommand& cmd);
+    // The same judgement as the tick makes it while applying the command. A ship's RETURN looks up
+    // its naval base, and the tick's lookup is remembered: state that every machine writes alike.
+    bool check_applied_command(const InputCommand& cmd);
+    // Both of the above: `remember` is where a lookup is remembered, or null to write nothing.
+    bool judge_command(const InputCommand& cmd, uint32_t execution_tick, const air::LogisticsWorld* remember) const;
     std::string load_error_;   // diagnostic of the last read_full_state; not state
     bool read_state_fields(mow::sim::ByteReader& in);
     // A position or spacing as a command's whole steps; false if 16 bits do not hold it. The product

@@ -11,6 +11,13 @@ namespace rts::air {
 namespace {
 // The side of a square of the lookup cache.
 constexpr int FACILITY_LOOKUP_CELL_METRES = 128;
+
+// An answer, and what the cache would remember of it: nothing when it was remembered already.
+struct Lookup {
+    FacilityLookupKey key;
+    EntityId facility_id = INVALID_ENTITY;
+    std::optional<FacilityLookupCacheEntry> learned;
+};
 }  // namespace
 
 const FlightDeckOperations* flight_deck_operations(const ComponentManager& components, EntityId facility_id) {
@@ -83,56 +90,51 @@ bool carrier_has_recovery_reservation(const ComponentManager& components, Entity
     );
 }
 
-EntityId find_nearest_recovery_facility(const LogisticsWorld& w, Fixed x, Fixed y, RecoveryFacility::Type type, EntityId observer) {
+namespace {
 
-    const auto* owner = w.components.get_component<Faction>(observer);
+// The search, which writes nothing.
+Lookup look_up(const ComponentManager& components, const LogisticsState& state, Fixed x, Fixed y,
+               RecoveryFacility::Type type, EntityId observer) {
+    const auto* owner = components.get_component<Faction>(observer);
     const FacilityLookupKey key{
         static_cast<int>(motion::grid_cell(x, FACILITY_LOOKUP_CELL_METRES)),
         static_cast<int>(motion::grid_cell(y, FACILITY_LOOKUP_CELL_METRES)),
         type,
         owner ? static_cast<int>(owner->faction_id) : -1
     };
-    auto cached = w.state.facility_lookup_cache.find(key);
-    if (cached != w.state.facility_lookup_cache.end() &&
-        cached->second.facility_revision == w.state.facility_revision &&
-        compatible_facility(w.components, observer, cached->second.facility_id)) {
+    const auto cached = state.facility_lookup_cache.find(key);
+    if (cached != state.facility_lookup_cache.end() &&
+        cached->second.facility_revision == state.facility_revision &&
+        compatible_facility(components, observer, cached->second.facility_id)) {
         const auto& radius = cached->second.stable_radius;
         if (!radius || motion::within(x - cached->second.origin_x, y - cached->second.origin_y, *radius)) {
-            ++w.state.facility_lookup_cache_hits;
-            return cached->second.facility_id;
+            return {key, cached->second.facility_id, std::nullopt};
         }
     }
 
-    ++w.state.facility_lookup_cache_misses;
     EntityId nearest = INVALID_ENTITY;
     Fixed nearest_dx, nearest_dy;
     // The lengths of the nearest and of the next nearest, once there are such.
     Fixed nearest_distance;
     std::optional<Fixed> second_distance;
-    const auto facilities = w.state.recovery_facilities_by_type.find(type);
-    if (facilities == w.state.recovery_facilities_by_type.end()) {
-        w.state.facility_lookup_cache[key] = {
-            INVALID_ENTITY,
-            w.state.facility_revision,
-            x,
-            y,
-            std::nullopt
-        };
-        return INVALID_ENTITY;
+    const auto facilities = state.recovery_facilities_by_type.find(type);
+    if (facilities == state.recovery_facilities_by_type.end()) {
+        return {key, INVALID_ENTITY,
+                FacilityLookupCacheEntry{INVALID_ENTITY, state.facility_revision, x, y, std::nullopt}};
     }
 
     for (EntityId entity_id : facilities->second) {   // ascending ids, so of two as near the lower is kept
-        auto* facility = w.components.get_component<RecoveryFacility>(entity_id);
-        if (!facility || !facility->supports(type) || !compatible_facility(w.components, observer, entity_id)) {
+        const auto* facility = components.get_component<RecoveryFacility>(entity_id);
+        if (!facility || !facility->supports(type) || !compatible_facility(components, observer, entity_id)) {
             continue;
         }
         if (type == RecoveryFacility::Type::AIRBASE) {
-            auto* airbase = w.components.get_component<Airbase>(entity_id);
+            const auto* airbase = components.get_component<Airbase>(entity_id);
             if (!airbase || !airbase->runway_usable) {
                 continue;
             }
         } else if (type == RecoveryFacility::Type::CARRIER &&
-                   !carrier_has_available_recovery_slot(w.components, entity_id)) {
+                   !carrier_has_available_recovery_slot(components, entity_id)) {
             continue;
         }
 
@@ -154,14 +156,25 @@ EntityId find_nearest_recovery_facility(const LogisticsWorld& w, Fixed x, Fixed 
     if (second_distance) {
         stable_radius = Fixed::from_raw(mow::sim::max(Fixed::zero(), *second_distance - nearest_distance).raw() / 2);
     }
-    w.state.facility_lookup_cache[key] = {
-        nearest,
-        w.state.facility_revision,
-        x,
-        y,
-        stable_radius
-    };
-    return nearest;
+    return {key, nearest, FacilityLookupCacheEntry{nearest, state.facility_revision, x, y, stable_radius}};
+}
+
+}  // namespace
+
+EntityId find_nearest_recovery_facility(const LogisticsWorld& w, Fixed x, Fixed y, RecoveryFacility::Type type, EntityId observer) {
+    const Lookup lookup = look_up(w.components, w.state, x, y, type, observer);
+    if (lookup.learned) {
+        ++w.state.facility_lookup_cache_misses;
+        w.state.facility_lookup_cache[lookup.key] = *lookup.learned;
+    } else {
+        ++w.state.facility_lookup_cache_hits;
+    }
+    return lookup.facility_id;
+}
+
+EntityId peek_nearest_recovery_facility(const ComponentManager& components, const LogisticsState& state, Fixed x,
+                                        Fixed y, RecoveryFacility::Type type, EntityId observer) {
+    return look_up(components, state, x, y, type, observer).facility_id;
 }
 
 EntityId find_nearest_aircraft_recovery_facility(const LogisticsWorld& w, Fixed x, Fixed y, EntityId observer) {

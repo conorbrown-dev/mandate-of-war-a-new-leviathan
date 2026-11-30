@@ -366,6 +366,7 @@ add_executable(rts_integration_tests
     tests/test_schedule.cpp
     tests/test_orders_as_commands.cpp
     tests/test_order_sink.cpp
+    tests/test_query_purity.cpp
     tests/test_bridge_network.cpp
     tests/test_two_player_intelligence.cpp
     tests/test_engineer_builds.cpp
