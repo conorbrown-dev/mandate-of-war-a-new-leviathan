@@ -35,6 +35,11 @@ GAMEPLAY_SCENARIOS = {
     "queued_waypoint_move",
     "civilian_building_models",
 }
+DEFAULT_DEADLINE_SECONDS = 120.0
+# Scenarios whose own work is longer than the default deadline allows. The ferry
+# follows one fighter to its apron slot, about 5,000 ticks, 170 s on the
+# development machine.
+DEADLINE_SECONDS = {"airfield_fighter_ferry": 400.0}
 PERFORMANCE_SCENARIOS = {"simulation_scale_1000", "combat_benchmark_2000"}
 CONTRACT_SCENARIOS = {
     "construction_preview": ("test_construction_preview.gd", "CONSTRUCTION_PREVIEW checks="),
@@ -638,10 +643,10 @@ def main() -> int:
     parser.add_argument("--update-baseline", action="store_true", help="explicitly replace visual baselines from this successful run")
     parser.add_argument("--visual-threshold", type=float, help="explicit normalized-similarity threshold; required when accepting a baseline")
     parser.add_argument("--force-failure", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--timeout", type=float, default=120.0, help="per-process deadline in seconds")
+    parser.add_argument("--timeout", type=float, help="per-process deadline in seconds (default 120; longer for some scenarios)")
     args = parser.parse_args()
     scenarios = sorted(GAMEPLAY_SCENARIOS | PERFORMANCE_SCENARIOS | CONTRACT_SCENARIOS.keys())
-    if not math.isfinite(args.timeout) or args.timeout <= 0:
+    if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
         parser.error("--timeout must be positive and finite")
     if not re.fullmatch(r"[1-9]\d{2,4}x[1-9]\d{2,4}", args.resolution):
         parser.error("--resolution must be WIDTHxHEIGHT, with each dimension between 100 and 99999")
@@ -653,7 +658,9 @@ def main() -> int:
             parser.error("run rendered, recording, and baseline workflows one scenario at a time")
         result = 0
         for scenario in sorted(CONTRACT_SCENARIOS) if args.scenario == "contracts" else scenarios:
-            command = [sys.executable, str(Path(__file__).resolve()), scenario, "--seed", str(args.seed), "--timeout", str(args.timeout)]
+            command = [sys.executable, str(Path(__file__).resolve()), scenario, "--seed", str(args.seed)]
+            if args.timeout is not None:
+                command += ["--timeout", str(args.timeout)]
             if args.require_screenshots:
                 command.append("--require-screenshots")
             if args.force_failure:
@@ -668,6 +675,8 @@ def main() -> int:
         parser.error("rendered evidence requires a gameplay scenario with capture checkpoints")
     if args.visual_threshold is not None and not 0.0 <= args.visual_threshold <= 1.0:
         parser.error("--visual-threshold must be between 0 and 1")
+    if args.timeout is None:
+        args.timeout = DEADLINE_SECONDS.get(args.scenario, DEFAULT_DEADLINE_SECONDS)
     current_run = run_id()
     artifact_dir = ARTIFACT_ROOT / args.scenario / current_run
     artifact_dir.mkdir(parents=True)

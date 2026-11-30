@@ -2,6 +2,8 @@ extends SceneTree
 
 const UI_SHOWCASE_SCENE := preload("res://ui/showcase/ui_design_system_showcase.tscn")
 const DEFAULT_SEED := 424242
+## On the level starting ground, clear of the player's command post at (-12500, 0).
+const CLEAR_AIRFIELD_SITE := Vector2(-12675.0, 0.0)
 const SCENARIO_DESCRIPTIONS := {
 	"basic_selection_move": "Select the production Field Engineer through mouse input and move it to a terrain-picked destination.",
 	"vehicle_movement_smoke": "Drag-select sixteen friendly wheeled vehicles, order a turning move beside a blocked area, and inspect command feedback and settled native steering.",
@@ -508,7 +510,9 @@ func _scenario_reinforcement_delivery_smoke() -> void:
 	view.set_process(false)
 	await process_frame
 	_check(not bool(view.get("reinforcement_delivery_enabled")), "reinforcement.airfield_required", "Native reinforcement delivery is unavailable before an airfield is complete")
-	var airfield_position := Vector2(-12500.0, 0.0)
+	# Beside the command post, which stands on the start position and claims its
+	# own ground: no other structure's pad may overlap it.
+	var airfield_position := CLEAR_AIRFIELD_SITE
 	_check(bool(extension.call("validate_structure_placement", 2, airfield_position.x, airfield_position.y)), "reinforcement.airfield_pad_valid", "The validated starting pad accepts the required airfield")
 	_check(bool(view.call("_queue_commander_structure", 2, airfield_position)), "reinforcement.airfield_queued", "The player engineer queues the prerequisite airfield")
 	var airfield_ticks := 0
@@ -519,6 +523,8 @@ func _scenario_reinforcement_delivery_smoke() -> void:
 		installation = extension.call("territory_get_installation_info", airfield_position.x, airfield_position.y)
 		airfield_ticks += 1
 	_check(installation.size() >= 6, "reinforcement.airfield_completed", "The completed airfield becomes the native reinforcement anchor", {"ticks": airfield_ticks})
+	# The simulation opens the delivery on the tick after the airfield completes.
+	extension.call("update_simulation", 50.0)
 	extension.call("reinforcement_delivery_set_resources", 0, 600.0, 400.0)
 	view.call("_update_hud")
 	var delivery: Dictionary = extension.call("reinforcement_delivery_state")
@@ -554,6 +560,8 @@ func _scenario_reinforcement_delivery_smoke() -> void:
 	var engineer_position := _entity_position(view, int(view.call("_player_engineer_id")))
 	if strategic_command != null and not offer.is_empty():
 		strategic_command.emit_signal("order_unit", int(offer.type))
+	# An order is a command: the next tick applies it.
+	extension.call("update_simulation", 50.0)
 	var inbound: Array = extension.call("delivery_state", 0).get("inbound", [])
 	_check(inbound.size() == 1 and int(inbound[0].type) == int(offer.get("type", -2)), "reinforcement.request", "Ordering a card sends exactly that unit", {"inbound": inbound.size()})
 	var funds_after_request: Array = extension.call("economy_get_tactical_resources", line)
@@ -749,7 +757,8 @@ func _scenario_airfield_fighter_ferry() -> void:
 		return
 
 	view.call("_set_selected", engineer_id, true)
-	var build_position := Vector2(-12500.0, 0.0)
+	# Beside the command post, which claims the ground on the start position.
+	var build_position := CLEAR_AIRFIELD_SITE
 	var airfield_pad_heights: Array[float] = []
 	for offset_x in [-125.0, 125.0]:
 		for offset_z in [-375.0, 375.0]:
@@ -871,6 +880,13 @@ func _scenario_airfield_fighter_ferry() -> void:
 		var captured_threshold := false
 		var landed := false
 		var approach_ticks := 0
+		# After the rollout comes to rest on the runway centre, a ferried fighter
+		# taxis at 8 m/s to an apron slot: along the runway to its far end, across
+		# the end link, along the parallel taxiway and onto the apron.
+		var runway_centre := build_position + Vector2(-55.0, 0.0)
+		var rolled_to_rest := false
+		var taxi_max_step := 0.0
+		var taxi_turns: Array[Dictionary] = []
 		while approach_ticks < 4000 and not landed:
 			extension.call("update_simulation", 50.0)
 			view.call("_sync_new_entities")
@@ -889,8 +905,15 @@ func _scenario_airfield_fighter_ferry() -> void:
 				_focus_camera_on_aircraft(view, fighter_id, 500.0)
 				await _capture_checkpoint(view, "fighter_runway_threshold")
 			var step := position.distance_to(previous_position)
-			max_step = maxf(max_step, step)
-			max_turn = maxf(max_turn, absf(wrapf(transform[2]-previous_heading, -PI, PI)))
+			var turn := wrapf(transform[2]-previous_heading, -PI, PI)
+			if rolled_to_rest:
+				taxi_max_step = maxf(taxi_max_step, step)
+				if absf(turn) >= 0.01:
+					taxi_turns.append({"at": position - build_position, "degrees": rad_to_deg(absf(turn))})
+			else:
+				max_step = maxf(max_step, step)
+				max_turn = maxf(max_turn, absf(turn))
+				rolled_to_rest = is_zero_approx(approach[0]) and step < 0.05 and position.distance_to(runway_centre) < 0.02
 			if approach[0] > 0.1:
 				min_flying_step = minf(min_flying_step, step)
 			if approach[0] < 150.0 and approach[0] > 1.0:
@@ -914,8 +937,15 @@ func _scenario_airfield_fighter_ferry() -> void:
 		_check(landed and saw_descent and saw_rollout, "air.fighter_completes_conventional_landing", "The real fighter descends in forward flight, rolls along the runway and stops", {"ticks": approach_ticks})
 		_check(max_step <= 6.1 and max_turn < 0.01 and min_flying_step >= 3.3, "air.fighter_no_teleport_pivot_or_hover", "Every native tick preserves forward airspeed and gradual turning", {"max_step_m": max_step, "max_turn_deg": rad_to_deg(max_turn), "min_flying_step_m": min_flying_step})
 		_check(runway_aligned and presentation_matches, "air.fighter_descends_on_main_runway", "Native and drawn descent align with the large runway rather than the parallel taxiway")
+		_check(rolled_to_rest, "air.fighter_rolls_out_on_main_runway", "The fighter rolls to rest on the main runway centre")
+		# The three corners of the taxi route, and nowhere else, are where it turns.
+		var corners: Array[Vector2] = [Vector2(-55.0, -291.0), Vector2(12.0, -291.0), Vector2(12.0, -94.0)]
+		var turns_at_corners := taxi_turns.size() == corners.size()
+		for index in range(mini(taxi_turns.size(), corners.size())):
+			turns_at_corners = turns_at_corners and (taxi_turns[index].at as Vector2).distance_to(corners[index]) <= 0.41 and absf(float(taxi_turns[index].degrees) - 90.0) < 0.1
+		_check(rolled_to_rest and taxi_max_step > 0.39 and taxi_max_step <= 0.41 and turns_at_corners, "air.fighter_taxis_along_paving", "The fighter taxis without a jump and turns only at the three taxiway corners", {"taxi_max_step_m": taxi_max_step, "turns": taxi_turns.map(func(t): return {"at": _vec2(t.at), "degrees": t.degrees})})
 		var parked := _entity_position(view, fighter_id)
-		_check(parked.distance_to(build_position+Vector2(-55.0,0.0)) < 0.02, "air.fighter_parks_on_main_runway", "The fighter rolls to rest on the main runway centre")
+		_check(parked.distance_to(build_position+Vector2(43.0,-94.0)) < 0.02, "air.fighter_parks_in_apron_slot", "The fighter parks in the first apron slot", {"parked": _vec2(parked - build_position)})
 		var parked_node := view.get("prototype_visual_views").get(fighter_id) as Node3D
 		var parked_height := parked_node.position.y if parked_node != null else -INF
 		for i in range(20):
@@ -971,24 +1001,39 @@ func _scenario_road_construction() -> void:
 	view.call("_update_road_preview", finish)
 	_check(preview.albedo_color.b > preview.albedo_color.r, "road.valid_preview", "Valid road preview uses the normal placement color")
 	await _capture_checkpoint(view, "road_preview")
+	# The match starts with its public road network; what the order adds is
+	# counted from it. Every segment is six numbers.
+	var starting_roads: PackedFloat32Array = extension.call("get_road_segments")
+	view.call("_sync_completed_roads")
+	var starting_view_ids: Array = view.get("road_views").keys()
+	_check(starting_view_ids.size() * 6 == starting_roads.size(), "road.starting_network_drawn", "Every starting road segment has exactly one visual", {"segments": starting_roads.size() / 6, "views": starting_view_ids.size()})
 	var storage_id := int(view.get("commander_ids").get(0, -1))
 	var stores_before: Array = extension.call("economy_get_tactical_resources", storage_id)
 	var finish_world := Vector3(finish.x, float(view.call("_terrain_height_at", finish.x, finish.y)), finish.y)
 	_send_mouse_button(view, MOUSE_BUTTON_LEFT, view.get_viewport().get_camera_3d().unproject_position(finish_world))
+	# An order is a command: the next tick applies it.
+	extension.call("update_simulation", 50.0)
 	var stores_after: Array = extension.call("economy_get_tactical_resources", storage_id)
 	_check(not bool(view.get("road_build_mode")), "road.second_click_commits", "Second terrain click commits the road order")
 	_check(stores_after.size() >= 2 and stores_after[0] < stores_before[0], "road.paid", "Road order reserves Material from the player's economy")
-	_check(extension.call("get_road_segments").is_empty(), "road.not_instant", "Road has no completed segment before construction ticks")
+	_check(extension.call("get_road_segments") == starting_roads, "road.not_instant", "Road has no completed segment before construction ticks")
 	var ticks := 0
-	while ticks < 600 and extension.call("get_road_segments").is_empty():
+	while ticks < 600 and extension.call("get_road_segments").size() == starting_roads.size():
 		extension.call("update_simulation", 50.0)
 		view.call("_sync_completed_roads")
 		ticks += 1
 	var segments: PackedFloat32Array = extension.call("get_road_segments")
-	_check(segments.size() == 6, "road.completed", "Fixed-tick construction completes exactly one road", {"ticks": ticks})
-	_check(view.get("road_views").size() == 1, "road.visual_registered", "Completed native road receives its gameplay mesh")
+	var added := segments.slice(starting_roads.size())
+	_check(segments.size() == starting_roads.size() + 6 and segments.slice(0, starting_roads.size()) == starting_roads
+			and Vector2(added[1], added[2]).distance_to(start) < 2.0 and Vector2(added[3], added[4]).distance_to(finish) < 2.0,
+		"road.completed", "Fixed-tick construction completes exactly one road, between the clicked ends", {"ticks": ticks, "added": Array(added), "start": _vec2(start), "finish": _vec2(finish)})
+	var new_roads: Array = []
+	for road_id in view.get("road_views"):
+		if not starting_view_ids.has(road_id):
+			new_roads.append(view.get("road_views")[road_id])
+	_check(new_roads.size() == 1 and view.get("road_views").size() == starting_view_ids.size() + 1, "road.visual_registered", "Completed native road receives its gameplay mesh")
 	var road_surface_follows_terrain := false
-	for road in view.get("road_views").values():
+	for road in new_roads:
 		var vertices: PackedVector3Array = road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		road_surface_follows_terrain = vertices.size() > 4
 		for vertex in vertices:
@@ -997,7 +1042,7 @@ func _scenario_road_construction() -> void:
 	for _tick in range(20):
 		extension.call("update_simulation", 50.0)
 	view.call("_sync_completed_roads")
-	_check(extension.call("get_road_segments") == segments and view.get("road_views").size() == 1, "road.persists_without_duplicates", "Repeated synchronization preserves the segment and one visual")
+	_check(extension.call("get_road_segments") == segments and view.get("road_views").size() == starting_view_ids.size() + 1, "road.persists_without_duplicates", "Repeated synchronization preserves the segment and one visual")
 	_metrics["construction_ticks"] = ticks
 	_focus_camera_on_position(view, (start + finish) * 0.5, 450.0)
 	view.call("_update_hud")
