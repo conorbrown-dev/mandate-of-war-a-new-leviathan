@@ -405,7 +405,7 @@ scenario ai_match every=50
   19950 match=37b40ca5fe0965c0 full=00d25253017cec79
   20000 match=f6cb94b073e35b9b full=6067e39ae0e7d2ad
   final tick=20000 entities=21 result=2 commands=235 hash=6067e39ae0e7d2ad
-  every-tick match=5b253670628ba145 full=d50deb3471662c95
+  every-tick match=5b253670628ba145
 scenario scripted_assault every=50
   50 match=985816618f7f76c1 full=8a26d9f46b78c428
   100 match=685b35f47b57ba3d full=3cbd2a73ce421bca
@@ -414,7 +414,7 @@ scenario scripted_assault every=50
   250 match=32d4ec17c0c68ab7 full=d4dc057a63816269
   300 match=66c687ceed5aabf1 full=de5608ff635b5069
   final tick=314 entities=30 result=0 commands=20 hash=a816e3eff6b1590a
-  every-tick match=899b213f8e692b25 full=011973a67d8c88b9
+  every-tick match=899b213f8e692b25
 scenario logistics every=50
   50 match=752b175b05f43d52 full=84854c8bcf67f8ae
   100 match=1c5a38e3edeffd99 full=19b3a8f857c20abf
@@ -431,7 +431,7 @@ scenario logistics every=50
   650 match=40de0f7186665a71 full=46387856240933b9
   700 match=c6714f1bb09488f3 full=d75eab4e72445b20
   final tick=700 entities=43 result=-1 commands=3 hash=d75eab4e72445b20
-  every-tick match=ea17920b6fbf9c8b full=f7be5c93910d6c1a
+  every-tick match=ea17920b6fbf9c8b
 scenario bare_battle every=50
   50 match=2c437c7546046df4 full=59da6bfbbcc61639
   100 match=d711c48e5f673551 full=3bd04b6f83ed5fce
@@ -450,4 +450,4 @@ scenario bare_battle every=50
   750 match=c1d0aa36ca093b90 full=c29902c0b2b7f84b
   800 match=7b73293c7353bf31 full=0c10767ed0687c8a
   final tick=800 entities=11 result=-1 commands=24 hash=0c10767ed0687c8a
-  every-tick match=b7c00d12acda6f35 full=8650e57942b1a984
+  every-tick match=b7c00d12acda6f35

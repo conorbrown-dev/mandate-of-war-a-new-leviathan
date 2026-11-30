@@ -3,14 +3,16 @@
 // tests/scripted_golden.cpp plays 40 km Broken Strait matches only. This one pins what those do not
 // reach: the native skirmish (src/content/skirmish.cpp, its 320 m two-landmass world, its match
 // controller, its airfield, naval base and paid resupply) and a bare Simulation with no scenario.
-// The four matches are the ones the retired float-era recording played.
+// The four matches are the ones the older MSVC-only recording (tests/legacy_golden.cpp) plays.
 //
-// Each match records two things every tick: the match's own checksum (Skirmish::checksum(), which
-// native skirmish replay files are checked against; for the bare battle, a hash of the raw entity
-// state) and Simulation::full_state_hash(), the hash lockstep and saves use. The checked-in file,
-// tests/golden/skirmish_match.hashes, holds both every 50 ticks, a digest of both over every tick,
-// and how each match ended. It must be the same on every supported compiler, optimisation level and
-// operating system. A difference between two builds is a determinism bug to fix in the code.
+// Each match records two things: the match's own checksum (Skirmish::checksum(), which native
+// skirmish replay files are checked against; for the bare battle, a hash of the raw entity state)
+// and Simulation::full_state_hash(), the hash lockstep and saves use. The checked-in file,
+// tests/golden/skirmish_match.hashes, holds both every 50 ticks, a digest of the checksum over
+// every tick, and how each match ended. (The full hash is sampled only: on every tick it made one
+// comparison take over a minute and a half.) It must be the same on every supported compiler,
+// optimisation level and operating system. A difference between two builds is a determinism bug to
+// fix in the code.
 //
 //   mow_skirmish_golden                  compare with the checked-in file (the CTest)
 //   mow_skirmish_golden --record         write it; only for an intended change, committed together
@@ -105,12 +107,10 @@ public:
         lines_.push_back({name_, "scenario " + name_ + " every=" + std::to_string(every_), 0});
     }
     void tick(Simulation& s, std::uint32_t tick, std::uint64_t match) {
-        const std::uint64_t full = s.full_state_hash();
-        for (Fnv* digest : {&match_digest_, &full_digest_}) digest->add(tick);
+        match_digest_.add(tick);
         match_digest_.add(match);
-        full_digest_.add(full);
         if (tick % every_ == 0) {
-            lines_.push_back({name_, "  " + std::to_string(tick) + " match=" + hex(match) + " full=" + hex(full), tick});
+            lines_.push_back({name_, "  " + std::to_string(tick) + " match=" + hex(match) + " full=" + hex(s.full_state_hash()), tick});
         }
     }
     void finish(Simulation& s, int result) {
@@ -118,14 +118,14 @@ public:
         lines_.push_back({name_, "  final tick=" + std::to_string(tick) + " entities=" + std::to_string(s.entity_count()) +
             " result=" + std::to_string(result) + " commands=" + std::to_string(s.command_log().size()) +
             " hash=" + hex(s.full_state_hash()), tick});
-        lines_.push_back({name_, "  every-tick match=" + hex(match_digest_.h) + " full=" + hex(full_digest_.h), tick});
+        lines_.push_back({name_, "  every-tick match=" + hex(match_digest_.h), tick});
     }
 
 private:
     std::vector<Line>& lines_;
     std::string name_;
     std::uint32_t every_;
-    Fnv match_digest_, full_digest_;
+    Fnv match_digest_;
 };
 
 void load(Skirmish& match) {
