@@ -28,6 +28,7 @@
 #include <memory>
 #include <string>
 
+#include "bridge/build_identity.hpp"
 #include "bridge/frame_clock.hpp"
 #include "mow/net/lockstep.hpp"
 #include "mow/net/transport.hpp"
@@ -36,11 +37,10 @@
 
 namespace rts::bridge {
 
-// The number two builds must share to play together. Raise it when a change makes this build's
-// rules differ from the last one's. (The save format version and the command layout's version
-// travel beside it. It is kept by hand: a build that forgot is still caught by the starting
-// state hash or, later, by a desync report.)
-inline constexpr std::uint32_t kNetworkBuildVersion = 1;
+// The number two builds must share to play together is kNetworkBuildVersion, which is not kept by
+// hand: the build makes it from the rule sources (bridge/build_identity.hpp,
+// sim/cmake/mow_build_identity.cmake). The save format version and the command layout's version
+// travel beside it.
 
 // The visual pack the view draws with. An empty id: none declared.
 struct VisualPack {

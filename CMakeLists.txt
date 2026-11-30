@@ -164,6 +164,27 @@ target_link_libraries(rts_replay PUBLIC rts_simulation)
 
 # The bridge's rules that need no engine: the frame clock that turns real time into ticks
 # (S14). The GDExtension binds these to Godot types; tests and the runner use them directly.
+# The identity two builds must share to play together over a network, made from the rule sources
+# (sim/cmake/mow_build_identity.cmake) whenever one of them changes.
+file(GLOB_RECURSE MOW_RULE_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_SOURCE_DIR}/sim/include/* ${CMAKE_SOURCE_DIR}/sim/src/*
+    ${CMAKE_SOURCE_DIR}/net/include/* ${CMAKE_SOURCE_DIR}/net/src/*)
+set(MOW_GENERATED_DIR ${CMAKE_BINARY_DIR}/generated)
+add_custom_command(
+    OUTPUT ${MOW_GENERATED_DIR}/bridge/build_identity.stamp
+    BYPRODUCTS ${MOW_GENERATED_DIR}/bridge/build_identity.hpp
+    COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -DOUT=${MOW_GENERATED_DIR}/bridge/build_identity.hpp
+            -P ${CMAKE_SOURCE_DIR}/sim/cmake/mow_build_identity.cmake
+    COMMAND ${CMAKE_COMMAND} -E touch ${MOW_GENERATED_DIR}/bridge/build_identity.stamp
+    DEPENDS ${MOW_RULE_SOURCES} ${CMAKE_SOURCE_DIR}/sim/cmake/mow_build_identity.cmake
+    COMMENT "Working out the build identity"
+    VERBATIM)
+add_custom_target(mow_build_identity DEPENDS ${MOW_GENERATED_DIR}/bridge/build_identity.stamp)
+
+add_test(NAME build_identity
+    COMMAND ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_SOURCE_DIR}/sim/cmake/mow_build_identity.cmake
+            -DWORK=${CMAKE_BINARY_DIR}/build_identity_test -P ${CMAKE_SOURCE_DIR}/tests/build_identity_test.cmake)
+
 add_library(rts_bridge_core STATIC
     src/bridge/frame_clock.cpp
     src/bridge/snapshot.cpp
@@ -171,7 +192,8 @@ add_library(rts_bridge_core STATIC
     src/bridge/net_match.cpp
 )
 set_target_properties(rts_bridge_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(rts_bridge_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(rts_bridge_core PUBLIC ${CMAKE_SOURCE_DIR}/src ${MOW_GENERATED_DIR})
+add_dependencies(rts_bridge_core mow_build_identity)
 target_link_libraries(rts_bridge_core PUBLIC rts_simulation rts_content rts_network mow_net)
 
 if(NOT MOW_SANITIZE)
