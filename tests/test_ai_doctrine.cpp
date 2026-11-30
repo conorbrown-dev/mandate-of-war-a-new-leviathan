@@ -100,7 +100,7 @@ struct Front {
         return id;
     }
     void fund(float materials) {
-        auto& production = test_access(simulation).production_manager();
+        auto production = test_access(simulation).production_manager();
         production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = fx_amount(materials);
     }
     std::map<int, int> fighters_by_type() {

@@ -2,7 +2,7 @@
 // Economy: system "fuel_shipments". A shipment is delivered when its carrier gets there, and lost
 // with it if the carrier is destroyed.
 #include "ecs/components/territorial_control.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/ports.hpp"
 #include "simulation/world_state.hpp"
 #include "units/unit_removal.hpp"
@@ -14,7 +14,7 @@ struct FuelShipmentWorld {
     TransportState& transport;   // ships lost are counted with the transport losses
     const PortNetwork& ports;
     const TerritorialControlManager& territory;
-    ProductionManager& production;
+    ProductionState& production;
     units::UnitRemovalWorld removal;
 };
 

@@ -152,14 +152,14 @@ void Simulation::run_system(SystemId id) {
         case SystemId::ProcessCommands: process_commands(); break;
         case SystemId::ContactGrid: movement::contact_grid_system(world_.contacts, world_.components, world_.entities, world_.run.tick); break;
         case SystemId::Movement:
-            movement::movement_system({movement_world(), world_.entities, world_.spatial, world_.terrain, production_manager_,
+            movement::movement_system({movement_world(), world_.entities, world_.spatial, world_.terrain, world_.production,
                                        world_.fuel, world_.contacts});
             break;
         case SystemId::Separation:
             movement::separation_system({movement_world(), world_.entities, world_.spatial, world_.terrain, map_view()});
             break;
         case SystemId::EngineerBuilds:
-            construction::engineer_build_system({{movement_world()}, production_manager_, world_.sites, site_view(),
+            construction::engineer_build_system({{movement_world()}, world_.production, world_.sites, site_view(),
                                                  transport_order_world(), world_.build_log});
             break;
         case SystemId::Combat:
@@ -174,22 +174,22 @@ void Simulation::run_system(SystemId id) {
             transport::reinforcement_system({world_.delivery_rule, world_.reinforcement_delivery, world_.territory, world_.grids, spawn_world()});
             break;
         case SystemId::SiteCaptures:
-            economy::site_capture_system({world_.sites, production_manager_, world_.components});
+            economy::site_capture_system({world_.sites, world_.production, world_.components});
             break;
         case SystemId::FuelDepotCaptures:
-            economy::fuel_depot_capture_system({world_.fuel, production_manager_, world_.components, radio_event_world()});
+            economy::fuel_depot_capture_system({world_.fuel, world_.production, world_.components, radio_event_world()});
             break;
         case SystemId::FuelShipments:
-            economy::fuel_shipment_system({world_.fuel, world_.transport, world_.ports, world_.territory, production_manager_,
+            economy::fuel_shipment_system({world_.fuel, world_.transport, world_.ports, world_.territory, world_.production,
                                            removal_world()});
             break;
         case SystemId::PowerWork:
-            environment::power_work_system({world_.power_grid, world_.power_work, world_.components, production_manager_});
+            environment::power_work_system({world_.power_grid, world_.power_work, world_.components, world_.production});
             break;
-        case SystemId::PowerGrid: environment::power_grid_system(world_.power_grid, production_manager_); break;
+        case SystemId::PowerGrid: environment::power_grid_system(world_.power_grid, world_.production); break;
         case SystemId::PortControl: environment::port_control_system(world_.ports, world_.components, world_.entities); break;
         case SystemId::PortRepairs:
-            environment::port_repair_system({world_.ports, world_.components, world_.entities, production_manager_});
+            environment::port_repair_system({world_.ports, world_.components, world_.entities, world_.production});
             break;
         case SystemId::PortFacilities:
             environment::port_facility_system({world_.ports, world_.entities, world_.components, world_.spatial, world_.terrain,
@@ -201,7 +201,7 @@ void Simulation::run_system(SystemId id) {
             break;
         case SystemId::AirDiscipline: air::air_discipline_system({movement_world(), world_.entities}); break;
         case SystemId::MatchResult:
-            matchflow::match_result_system({world_.match, world_.components, production_manager_, world_.sites, world_.fuel});
+            matchflow::match_result_system({world_.match, world_.components, world_.production, world_.sites, world_.fuel});
             break;
         case SystemId::VisionRefresh: fog::vision_refresh_system(vision_refresh_world()); break;
         case SystemId::PlayerIntelligence:
@@ -221,13 +221,13 @@ void Simulation::run_system(SystemId id) {
         case SystemId::AircraftCrashes: air::aircraft_crash_system(removal_world()); break;
         case SystemId::UnitSlots:
             economy::unit_slot_system({world_.roster, world_.components, world_.entities, world_.reinforcement_delivery, world_.transport,
-                                       production_manager_});
+                                       world_.production});
             break;
         case SystemId::Production: construction::production_system(world_.production); break;
-        case SystemId::Requisition: requisition_manager_.update(production_manager_, world_.territory, world_.run.tick); break;
-        case SystemId::Harvest: economy::harvest_system(production_manager_, world_.components, world_.entities); break;
+        case SystemId::Requisition: requisition_manager_.update(world_.territory, world_.run.tick); break;
+        case SystemId::Harvest: economy::harvest_system(world_.production, world_.components, world_.entities); break;
         case SystemId::Construction:
-            construction::construction_system({production_manager_, world_.sites, world_.terrain, world_.sight, world_.power_grid, world_.territory,
+            construction::construction_system({world_.production, world_.sites, world_.terrain, world_.sight, world_.power_grid, world_.territory,
                                                spawn_world(), movement_world()});
             break;
         case SystemId::Deliveries: transport::delivery_system(delivery_system_world()); break;

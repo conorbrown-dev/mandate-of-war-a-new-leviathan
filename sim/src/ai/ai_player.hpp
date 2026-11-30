@@ -21,7 +21,7 @@
 #include "ecs/entity.hpp"
 #include "network/types.hpp"
 #include "pathfinding/pathfinding.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/fuel_supply.hpp"
 #include "simulation/number_types.hpp"
 #include "simulation/ports.hpp"
@@ -57,7 +57,7 @@ public:
     // The ground, the economy, the ports and what is standing.
     virtual const Pathfinding& pathfinding() const = 0;
     virtual bool is_land_position(Fixed x, Fixed y) const = 0;
-    virtual const ProductionManager& production_manager() const = 0;
+    virtual const ProductionState& production() const = 0;
     virtual const PortNetwork& port_network() const = 0;
     virtual bool has_active_installation(FactionId faction, InstallationType type) const = 0;
     virtual bool structure_queued(FactionId faction, uint8_t structure_type) const = 0;

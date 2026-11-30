@@ -38,7 +38,7 @@ bool site_claimed(const SiteView& view, Fixed x, Fixed y, Fixed half_x, Fixed ha
 bool command_post_site_claimed(const SiteView& view, Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
     const Fixed two = Fixed::from_int(2);
     for (size_t index = 0; index < kSideCount; ++index) {
-        const EntityId base = view.production.faction_line(static_cast<FactionId>(index));
+        const EntityId base = construction::faction_line(view.production, static_cast<FactionId>(index));
         if (base == INVALID_ENTITY || !view.entities.is_alive(base)) continue;
         if (mow::sim::abs(position_x(view.components, base) - x) < balance_rules().structures.observers.command_post_footprint_x / two + half_x &&
             mow::sim::abs(position_y(view.components, base) - y) < balance_rules().structures.observers.command_post_footprint_y / two + half_y) {
@@ -141,17 +141,17 @@ bool structure_site_claimed(const SiteView& view, uint8_t structure_type, Fixed 
 }
 
 // Queues the structure, with an earthworks job first when the ground needs it.
-bool queue_structure(SiteState& sites, ProductionManager& production, const SiteView& view, EntityId line,
+bool queue_structure(SiteState& sites, ProductionState& production, const SiteView& view, EntityId line,
                      FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
     const StructureSite site = assess_structure_site(view, structure_type, x, y);
     if (!site.buildable) return false;
-    if (!production.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
+    if (!construction::can_queue_structure(production, line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
         return false;
     }
     if (site.earthworks) {
-        production.queue_earthworks(line, faction, structure_type, x, y, site.material, site.fuel, site.seconds);
+        construction::queue_earthworks(production, line, faction, structure_type, x, y, site.material, site.fuel, site.seconds);
     }
-    production.queue_structure(line, faction, structure_type, x, y);
+    construction::queue_structure(production, line, faction, structure_type, x, y);
     const StructureSiteRules rules = structure_site_rules(structure_type);
     sites.claims.push_back({x, y, rules.footprint_x / Fixed::from_int(2), rules.footprint_y / Fixed::from_int(2), site.pad_height});
     return true;

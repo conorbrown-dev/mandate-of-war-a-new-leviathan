@@ -15,7 +15,7 @@ namespace mow::sim { class ByteReader; }
 
 namespace rts {
 
-class ProductionManager;
+struct ProductionState;
 class TerritorialControlManager;
 
 class RequisitionManager {
@@ -36,7 +36,7 @@ public:
     
     // Takes up the new orders: one for a runway aircraft is cancelled without an airfield or a naval
     // base of its side. `tick` is the match's clock.
-    void update(const ProductionManager& production_manager, const TerritorialControlManager& territory, uint32_t tick);
+    void update(const TerritorialControlManager& territory, uint32_t tick);
     
     std::vector<RequisitionOrder>& orders() { return state_.orders; }
     const std::vector<RequisitionOrder>& orders() const { return state_.orders; }

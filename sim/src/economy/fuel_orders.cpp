@@ -23,8 +23,8 @@ std::string fuel_shipment_refusal(const FuelOrderView& view, FactionId player, b
     if (!by_sea && !view.transport.territory.get_active_installation_position(player, InstallationType::AIRFIELD, x, y)) {
         return "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
     }
-    const auto storage = view.transport.production.storages().find(view.transport.production.faction_storage(player));
-    if (storage == view.transport.production.storages().end()) return "NO FUEL STORE";
+    const auto storage = view.transport.production.storages.find(construction::faction_storage(view.transport.production, player));
+    if (storage == view.transport.production.storages.end()) return "NO FUEL STORE";
     const auto& funds = storage->second.tactical;
     if (by_sea) {
         if (!transport::cargo_ship_type(player)) return "NO CARGO SHIP";
@@ -51,8 +51,8 @@ bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         reason = "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
         return false;
     }
-    const auto storage = w.production.storages().find(w.production.faction_storage(player));
-    if (storage == w.production.storages().end()) return false;
+    const auto storage = w.production.storages.find(construction::faction_storage(w.production, player));
+    if (storage == w.production.storages.end()) return false;
     const auto& funds = storage->second.tactical;
     if (funds.fuel.capacity - funds.fuel.current < balance_rules().fuel.shipment_load) {
         reason = "FUEL STORAGE FULL";
@@ -68,7 +68,7 @@ bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         return false;
     }
     if (funds.materials.current < balance_rules().fuel.shipment_material_cost ||
-        !w.production.deduct_faction_resources(player, balance_rules().fuel.shipment_material_cost, Amount::zero())) {
+        !construction::deduct_faction_resources(w.production, player, balance_rules().fuel.shipment_material_cost, Amount::zero())) {
         reason = "INSUFFICIENT MATERIALS";
         return false;
     }
@@ -76,7 +76,7 @@ bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
     // flies straight there, so anything under its path can shoot at it.
     const EntityId transport = transport::launch_cargo_aircraft(w.launch, player, field_x, field_y);
     if (transport == INVALID_ENTITY) {
-        w.production.update_storage(w.production.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
+        economy::update_storage(w.production, construction::faction_storage(w.production, player), balance_rules().fuel.shipment_material_cost, Amount::zero());
         reason = "UNIT CAP REACHED";
         return false;
     }
@@ -96,8 +96,8 @@ bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         reason = "FUEL SHIPMENT ALREADY INBOUND";
         return false;
     }
-    const auto storage = w.production.storages().find(w.production.faction_storage(player));
-    if (storage == w.production.storages().end()) return false;
+    const auto storage = w.production.storages.find(construction::faction_storage(w.production, player));
+    if (storage == w.production.storages.end()) return false;
     const auto& funds = storage->second.tactical;
     if (!transport::cargo_ship_type(player)) {
         reason = "NO CARGO SHIP";
@@ -125,14 +125,14 @@ bool request_sea_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         return false;
     }
     if (funds.materials.current < balance_rules().fuel.shipment_material_cost ||
-        !w.production.deduct_faction_resources(player, balance_rules().fuel.shipment_material_cost, Amount::zero())) {
+        !construction::deduct_faction_resources(w.production, player, balance_rules().fuel.shipment_material_cost, Amount::zero())) {
         reason = "INSUFFICIENT MATERIALS";
         return false;
     }
     const Port& port = *w.transport.ports.port(port_id);
     const EntityId ship = transport::launch_cargo_ship(w.launch, player, port);
     if (ship == INVALID_ENTITY) {
-        w.production.update_storage(w.production.faction_storage(player), balance_rules().fuel.shipment_material_cost, Amount::zero());
+        economy::update_storage(w.production, construction::faction_storage(w.production, player), balance_rules().fuel.shipment_material_cost, Amount::zero());
         reason = "UNIT CAP REACHED";
         return false;
     }

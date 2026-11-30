@@ -17,7 +17,7 @@
 // before it; tests/test_world_reuse.cpp walks the list for that.
 //
 // The systems and the managers hold none of a match's state: a manager is bound to its resource
-// here (ProductionManager to `production`, and so on). A class that is itself the resource
+// here (RequisitionManager to `requisitions`, and so on). A class that is itself the resource
 // (Terrain, RoadNetwork, PowerGrid and the like) is plain state with its own operations.
 
 #include <cstdint>

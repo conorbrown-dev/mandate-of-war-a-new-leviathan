@@ -198,7 +198,7 @@ TEST(unit_inside_a_large_footprint_walks_out) {
 
 TEST(demolishing_a_site_leaves_other_claimed_sites_with_their_owners) {
     FuelTheater theater;
-    auto& production = test_access(theater.simulation).production_manager();
+    auto production = test_access(theater.simulation).production_manager();
     production.add_resource_node(900, ResourceNode{fx(-50.0f), fx(0.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
     production.add_resource_node(901, ResourceNode{fx(-60.0f), fx(200.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::METAL, false});
     production.add_resource_node(911, ResourceNode{fx(-70.0f), fx(400.0f), Amount::from_int(1000), Amount::from_int(1000), ResourceNode::Type::ENERGY, false});
@@ -216,7 +216,7 @@ TEST(demolishing_a_site_leaves_other_claimed_sites_with_their_owners) {
 TEST(key_site_victory_requires_a_continuous_hold_and_keeps_posts_intact) {
     FuelTheater theater;
     auto& sim = theater.simulation;
-    auto& production = test_access(sim).production_manager();
+    auto production = test_access(sim).production_manager();
     for (EntityId id : {EntityId{911}, EntityId{912}})
         production.add_resource_node(id, ResourceNode{fx(600.0f + float(id - 911) * 100.0f), rts::Fixed::zero(),
             Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});

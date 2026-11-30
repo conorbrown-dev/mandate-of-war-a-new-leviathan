@@ -10,6 +10,7 @@
 #include "simulation/simulation.hpp"
 #include "combat_rig.hpp"
 #include "logistics_rig.hpp"
+#include "production_rig.hpp"
 
 namespace rts {
 
@@ -30,7 +31,8 @@ struct SimulationTestAccess {
     // Combat's functions on the match's shells, for a test that runs a piece of combat by itself.
     CombatRig combat_manager() const { return {simulation.world_.projectiles, simulation.target_index_}; }
     SpatialGrid& spatial_grid() const { return simulation.world_.spatial; }
-    ProductionManager& production_manager() const { return simulation.production_manager_; }
+    // Production's and the economy's functions on the match's state.
+    ProductionRig production_manager() const { return ProductionRig(simulation.world_.production); }
     RequisitionManager& requisition_manager() const { return simulation.requisition_manager_; }
     CommandManager& command_manager() const { return simulation.world_.commands; }
     ComponentManager& component_manager() const { return simulation.world_.components; }

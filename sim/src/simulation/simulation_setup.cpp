@@ -104,7 +104,7 @@ bool Simulation::configure_key_site_victory(const std::vector<EntityId>& sites, 
     std::sort(unique.begin(), unique.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(unique.begin(), unique.end()) != unique.end()) return false;
     for (const auto id : unique) {
-        if (!production_manager_.resource_nodes().contains(id)) return false;
+        if (!world_.production.resource_nodes.contains(id)) return false;
     }
     world_.match.key_sites = std::move(unique);
     world_.match.key_sites_required = required;
@@ -132,9 +132,9 @@ bool Simulation::begin_control_point_battle(const std::vector<ControlPointDefini
 }
 
 void Simulation::set_reinforcement_resources(FactionId faction, Amount material, Amount energy) {
-    const EntityId line = production_manager_.faction_line(faction);
-    auto storage = production_manager_.storages().find(line);
-    if (storage == production_manager_.storages().end()) return;
+    const EntityId line = construction::faction_line(world_.production, faction);
+    auto storage = world_.production.storages.find(line);
+    if (storage == world_.production.storages.end()) return;
     storage->second.metal_storage = mow::sim::max(Amount::zero(), material);
     storage->second.energy_storage = mow::sim::max(Amount::zero(), energy);
     storage->second.tactical.materials.current = storage->second.metal_storage;
@@ -207,7 +207,7 @@ EntityId Simulation::create_faction_base(FactionId faction, Fixed x, Fixed y) {
     const auto data = get_faction_start_data().find(faction);
     if (data == get_faction_start_data().end() ||
         !world_.grids.ground.is_walkable(world_.grids.ground.to_grid_x(x), world_.grids.ground.to_grid_y(y)) ||
-        production_manager_.faction_line(faction) != INVALID_ENTITY) return INVALID_ENTITY;
+        construction::faction_line(world_.production, faction) != INVALID_ENTITY) return INVALID_ENTITY;
     const auto id = create_unit(x, y).id;
     set_unit_faction(id, faction);
     world_.components.remove_component<Weapon>(id);
@@ -215,11 +215,11 @@ EntityId Simulation::create_faction_base(FactionId faction, Fixed x, Fixed y) {
     world_.components.add_component(id, UnitData{economy.command_post_speed, economy.command_post_sight});
     world_.components.add_component(id, Health{economy.command_post_health, economy.command_post_health});
     const auto& start = data->second;
-    production_manager_.add_storage(id, Storage{x, y, start.start_material, start.start_energy,
+    economy::add_storage(world_.production, id, Storage{x, y, start.start_material, start.start_energy,
         economy.storage_capacity, economy.storage_capacity});
     ProductionLine line{}; line.storage_id = id; line.max_jobs = economy.production_queue_jobs;
-    production_manager_.add_production_line(id, line);
-    production_manager_.add_faction_production_line(faction, id);
+    economy::add_production_line(world_.production, id, line);
+    economy::add_faction_production_line(world_.production, faction, id);
     // Starting commanders do not generate resources. Economy comes from
     // territory sites claimed with harvest/extraction commands.
     return id;
@@ -246,7 +246,7 @@ void Simulation::initialize_faction(FactionId faction_id, Fixed x, Fixed y) {
     storage.metal_capacity = balance_rules().economy.storage_capacity;
     storage.energy_capacity = balance_rules().economy.storage_capacity;
     
-    production_manager_.add_storage(static_cast<EntityId>(storage_id), storage);
+    economy::add_storage(world_.production, static_cast<EntityId>(storage_id), storage);
     
     // Create production line for the faction
     int line_id = static_cast<int>(faction_id) * 10000 + 1;
@@ -257,8 +257,8 @@ void Simulation::initialize_faction(FactionId faction_id, Fixed x, Fixed y) {
     line.active_jobs = 0;
     line.max_jobs = balance_rules().economy.production_queue_jobs;
     
-    production_manager_.add_production_line(static_cast<EntityId>(line_id), line);
-    production_manager_.add_faction_production_line(faction_id, static_cast<EntityId>(line_id));
+    economy::add_production_line(world_.production, static_cast<EntityId>(line_id), line);
+    economy::add_faction_production_line(world_.production, faction_id, static_cast<EntityId>(line_id));
     
     
     // Spawn starting units

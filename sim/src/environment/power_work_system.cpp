@@ -34,7 +34,7 @@ void power_work_system(const PowerWorkSystemWorld& w) {
                     const PowerLine* line = w.grid.line(task.target);
                     if (!line || line->intact || line->repair_ticks_left > 0) break;
                     // Paid when the work starts, like any construction.
-                    if (!w.production.deduct_faction_resources(faction->faction_id, w.grid.repair_cost(task.target), Amount::zero())) {
+                    if (!construction::deduct_faction_resources(w.production, faction->faction_id, w.grid.repair_cost(task.target), Amount::zero())) {
                         w.work.notices[static_cast<size_t>(side)] = "POWER LINE REPAIR REFUSED // INSUFFICIENT MATERIALS";
                         break;
                     }

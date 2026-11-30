@@ -1,13 +1,13 @@
 #pragma once
 // Transport: ordering forces to arrive. An order pays now and joins the inbound list.
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "transport/transport_rules.hpp"
 
 namespace rts::transport {
 
 struct TransportOrderWorld {
     TransportState& transport;
-    ProductionManager& production;
+    ProductionState& production;
     TransportView view;
     uint32_t tick;
 };

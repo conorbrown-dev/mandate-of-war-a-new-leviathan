@@ -3,7 +3,7 @@
 // tells production how many more it may finish.
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/reinforcement_delivery.hpp"
 #include "simulation/world_state.hpp"
 
@@ -15,7 +15,7 @@ struct UnitSlotWorld {
     const EntityManager& entities;
     const ReinforcementDelivery& reinforcement;
     const TransportState& transport;
-    ProductionManager& production;
+    ProductionState& production;
 };
 
 void unit_slot_system(const UnitSlotWorld& w);

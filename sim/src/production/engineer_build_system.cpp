@@ -29,7 +29,7 @@ void engineer_build_system(const EngineerBuildWorld& w) {
                                 position->y - build.approach.y, balance_rules().orders.build_arrival_distance)) break;
             // Arrived: hand the order to the production line, under its usual rules.
             const bool placed = build.build_type >= 100
-                ? queue_structure(w.sites, w.production, w.site, w.production.faction_line(owner->faction_id), owner->faction_id,
+                ? queue_structure(w.sites, w.production, w.site, construction::faction_line(w.production, owner->faction_id), owner->faction_id,
                                   static_cast<uint8_t>(build.build_type - 100), build.target.x, build.target.y)
                 : transport::order_unit(w.orders, owner->faction_id, static_cast<UnitType>(build.build_type), build.target.x, build.target.y);
             if (placed) w.log.placed.push_back({engineer, build.build_type, build.target});

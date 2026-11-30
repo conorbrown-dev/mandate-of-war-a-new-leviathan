@@ -62,7 +62,7 @@ bool queue_road(const RoadOrderWorld& w, EntityId engineer, FactionId owner, Fix
     const auto* faction = w.components.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner || !validate_road_placement(w.map, start_x, start_y, end_x, end_y)) return false;
 
-    if (!w.production.deduct_faction_resources(owner, get_road_settings().material_cost, Amount::zero())) return false;
+    if (!construction::deduct_faction_resources(w.production, owner, get_road_settings().material_cost, Amount::zero())) return false;
     return w.roads.queue(engineer, owner, start_x, start_y, end_x, end_y,
                                road_build_seconds(motion::length(end_x - start_x, end_y - start_y)));
 }

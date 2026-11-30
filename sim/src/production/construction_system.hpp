@@ -4,7 +4,7 @@
 // watch and draw power, and units appear (an aircraft from beyond the map, on its way in).
 #include "ecs/components/territorial_control.hpp"
 #include "movement/movement_orders.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/power_grid.hpp"
 #include "simulation/terrain.hpp"
 #include "simulation/world_state.hpp"
@@ -13,7 +13,7 @@
 namespace rts::construction {
 
 struct ConstructionWorld {
-    ProductionManager& production;
+    ProductionState& production;
     const SiteState& sites;
     Terrain& terrain;
     SightState& sight;                        // a finished structure watches

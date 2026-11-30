@@ -31,16 +31,16 @@ bool select_reinforcement_delivery_zone(ReinforcementDelivery& delivery, const T
     return delivery.select_airfield(airfield_x, airfield_y);
 }
 
-bool request_reinforcement_delivery(ReinforcementDelivery& delivery, ProductionManager& production,
+bool request_reinforcement_delivery(ReinforcementDelivery& delivery, ProductionState& production,
                                     const UnitRoster& roster, FactionId player) {
     if (player != delivery.owner()) return false;
     const auto& package = delivery.package();
-    const EntityId line = production.faction_line(player);
-    const auto storage = production.storages().find(line);
-    const bool funded = storage != production.storages().end() &&
+    const EntityId line = construction::faction_line(production, player);
+    const auto storage = production.storages.find(line);
+    const bool funded = storage != production.storages.end() &&
         storage->second.tactical.materials.current >= package.material_cost;
     if (!delivery.request(funded, !units::at_unit_cap(roster, player))) return false;
-    return production.deduct_faction_resources(player, package.material_cost, Amount::zero());
+    return construction::deduct_faction_resources(production, player, package.material_cost, Amount::zero());
 }
 
 void reinforcement_system(const ReinforcementSystemWorld& w) {

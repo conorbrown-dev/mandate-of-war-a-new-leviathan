@@ -29,8 +29,8 @@ void movement_system(const MovementSystemWorld& w) {
     if (w.fuel.ground_burn) {
         w.fuel.starved.fill(0);
         for (size_t index = 0; index < kSideCount; ++index) {
-            const auto store = w.production.storages().find(w.production.faction_storage(static_cast<FactionId>(index)));
-            if (store != w.production.storages().end()) fuel_stores[index] = &store->second;
+            const auto store = w.production.storages.find(construction::faction_storage(w.production, static_cast<FactionId>(index)));
+            if (store != w.production.storages.end()) fuel_stores[index] = &store->second;
         }
         for (const auto& [type, prototype] : get_unit_prototypes()) {
             if (!prototype.is_aircraft && !prototype.is_naval)

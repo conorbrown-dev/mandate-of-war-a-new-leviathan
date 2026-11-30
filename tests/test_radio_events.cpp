@@ -172,7 +172,7 @@ TEST(radio_a_sky_full_of_bandits_is_one_report_until_the_sky_has_been_clear) {
 TEST(radio_history_is_bounded) {
     RadioTheater theater(false);
     auto& sim = theater.simulation;
-    auto& production = test_access(sim).production_manager();
+    auto production = test_access(sim).production_manager();
     for (size_t round = 0; round < Simulation::MAX_RADIO_EVENTS + 10; ++round) {
         production.assign_fuel_depot(kRadioDepot, INVALID_ENTITY, false);
         auto* position = test_access(sim).component_manager().get_component<Position>(theater.engineer);

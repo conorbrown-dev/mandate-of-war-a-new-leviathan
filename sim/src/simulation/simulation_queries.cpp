@@ -118,8 +118,8 @@ std::vector<EntityId> Simulation::get_entity_list() const {
 }
 
 bool Simulation::structure_queued(FactionId faction, uint8_t structure_type) const {
-    const auto line = production_manager_.production_lines().find(production_manager_.faction_line(faction));
-    if (line == production_manager_.production_lines().end()) return false;
+    const auto line = world_.production.production_lines.find(construction::faction_line(world_.production, faction));
+    if (line == world_.production.production_lines.end()) return false;
     auto queue = line->second.queue;
     for (; !queue.empty(); queue.pop()) {
         const auto& job = queue.front();

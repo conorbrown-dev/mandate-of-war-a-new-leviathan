@@ -3,7 +3,7 @@
 
 #include "combat/fire_pass.hpp"
 #include "movement/movement_orders.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 
 namespace rts::air {
 
@@ -11,7 +11,7 @@ namespace rts::air {
 // a naval base is refuelled from them), and what moving it needs.
 struct ReturnOrderWorld {
     movement::MovementWorld movement;
-    ProductionManager& production;
+    ProductionState& production;
 };
 
 // Nothing for a unit with no side, or whose side has no command post. A ship is resupplied if it is

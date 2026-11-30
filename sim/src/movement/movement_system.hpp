@@ -5,7 +5,7 @@
 
 #include "ecs/entity.hpp"
 #include "movement/movement_orders.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/terrain.hpp"
 #include "simulation/world_state.hpp"
 #include "spatial/spatial_grid.hpp"
@@ -18,7 +18,7 @@ struct MovementSystemWorld {
     const EntityManager& entities;
     SpatialGrid& spatial;
     const Terrain& terrain;
-    ProductionManager& production;   // each side's fuel store, which ground vehicles burn from
+    ProductionState& production;   // each side's fuel store, which ground vehicles burn from
     FuelState& fuel;
     const ContactGrid& contacts;
 };

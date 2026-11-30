@@ -12,7 +12,7 @@ void unit_slot_system(const UnitSlotWorld& w) {
          // An inbound delivery was paid for, so production must leave it a slot.
          const int reserved = (w.reinforcement.state() == ReinforcementDeliveryState::INCOMING &&
              w.reinforcement.owner() == faction ? 1 : 0) + transport::inbound_unit_count(w.transport, faction);
-         w.production.set_unit_slots(faction, units::unit_cap(w.roster) - w.roster.counts[index] - reserved);
+         w.production.unit_slots[faction] = units::unit_cap(w.roster) - w.roster.counts[index] - reserved;
      }
 }
 

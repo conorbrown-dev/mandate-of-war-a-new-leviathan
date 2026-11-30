@@ -67,7 +67,7 @@ public:
     bool track_players_intelligence(uint8_t sides) { return open() && simulation_.track_players_intelligence(sides); }
     bool add_resource_node(EntityId id, const ResourceNode& node) {
         if (!open()) return false;
-        simulation_.production_manager_.add_resource_node(id, node);
+        economy::add_resource_node(simulation_.world_.production, id, node);
         return true;
     }
     // INVALID_ENTITY when refused.

@@ -73,7 +73,7 @@ void Simulation::defend_area(EntityId entity, Fixed x, Fixed y) {
 }
 
 void Simulation::return_unit(EntityId entity) {
-    air::return_unit({movement_world(), production_manager_}, entity);
+    air::return_unit({movement_world(), world_.production}, entity);
 }
 
 void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
@@ -81,11 +81,11 @@ void Simulation::build_structure(EntityId entity, Fixed x, Fixed y, UnitType uni
 }
 
 void Simulation::install_fob(EntityId entity, Fixed x, Fixed y, InstallationType installation_type) {
-    territory::install_forward_base(world_.components, production_manager_, world_.territory, entity, x, y, installation_type);
+    territory::install_forward_base(world_.components, world_.production, world_.territory, entity, x, y, installation_type);
 }
 
 void Simulation::requisition_unit(EntityId entity, Fixed x, Fixed y, UnitType unit_type) {
-    construction::requisition_unit(world_.components, production_manager_, entity, x, y, unit_type);
+    construction::requisition_unit(world_.components, world_.production, entity, x, y, unit_type);
 }
 
 mow::sim::Angle Simulation::get_unit_heading(EntityId entity) const {
@@ -122,7 +122,7 @@ bool Simulation::structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y
 }
 
 bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
-    return construction::queue_structure(world_.sites, production_manager_, site_view(), line, faction, structure_type, x, y);
+    return construction::queue_structure(world_.sites, world_.production, site_view(), line, faction, structure_type, x, y);
 }
 
 bool Simulation::validate_engineer_placement(Fixed x, Fixed y) const {
@@ -148,7 +148,7 @@ bool Simulation::select_reinforcement_delivery_zone(FactionId player, Fixed x, F
 }
 
 bool Simulation::request_reinforcement_delivery(FactionId player) {
-    return transport::request_reinforcement_delivery(world_.reinforcement_delivery, production_manager_, world_.roster, player);
+    return transport::request_reinforcement_delivery(world_.reinforcement_delivery, world_.production, world_.roster, player);
 }
 
 std::string Simulation::power_order_refusal(EntityId unit, PowerOrder order, uint32_t target) const {
@@ -253,23 +253,23 @@ void Simulation::harvest_resource(EntityId entity, Fixed x, Fixed y) {
 }
 
 bool Simulation::destroy_resource_site(EntityId entity, Fixed x, Fixed y) {
-    return economy::destroy_resource_site(production_manager_, world_.components, entity, x, y);
+    return economy::destroy_resource_site(world_.production, world_.components, entity, x, y);
 }
 
 bool Simulation::assign_fuel_depot(EntityId depot, FactionId holder) {
-    return economy::assign_fuel_depot(production_manager_, depot, holder);
+    return economy::assign_fuel_depot(world_.production, depot, holder);
 }
 
 bool Simulation::assign_material_site(EntityId site, FactionId holder) {
-    return economy::assign_material_site(production_manager_, site, holder);
+    return economy::assign_material_site(world_.production, site, holder);
 }
 
 std::vector<MaterialSiteStatus> Simulation::material_sites() const {
-    return economy::material_sites(production_manager_, world_.sites, world_.components);
+    return economy::material_sites(world_.production, world_.sites, world_.components);
 }
 
 std::vector<FuelDepotStatus> Simulation::fuel_depots() const {
-    return economy::fuel_depots(production_manager_, world_.fuel, world_.components);
+    return economy::fuel_depots(world_.production, world_.fuel, world_.components);
 }
 
 const FuelShipment* Simulation::fuel_shipment(FactionId faction) const { return economy::fuel_shipment(world_.fuel, faction); }

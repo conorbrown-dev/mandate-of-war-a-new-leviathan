@@ -1,7 +1,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "production/production_manager.hpp"
+#include "support/production_rig.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
@@ -23,7 +23,7 @@ ResourceNode node(float x, float y, ResourceNode::Type type = ResourceNode::Type
 }
 
 // A manager with something in every table, so a round trip has work to do.
-void populate(ProductionManager& manager) {
+void populate(ProductionRig& manager) {
     manager.add_resource_node(70, node(10.0f, 20.0f));
     manager.add_resource_node(5, node(-4.0f, 9.5f, ResourceNode::Type::ENERGY));
     Storage storage{};
@@ -43,7 +43,7 @@ void populate(ProductionManager& manager) {
 }  // namespace
 
 TEST(production_state_round_trips_byte_for_byte) {
-    ProductionManager manager;
+    ProductionRig manager;
     populate(manager);
     const auto written = bytes_of(manager.state());
 
@@ -58,7 +58,7 @@ TEST(production_state_round_trips_byte_for_byte) {
 }
 
 TEST(production_state_rejects_short_and_corrupt_buffers) {
-    ProductionManager manager;
+    ProductionRig manager;
     populate(manager);
     const auto written = bytes_of(manager.state());
     for (const size_t keep : {size_t{0}, size_t{3}, written.size() / 2, written.size() - 1}) {
@@ -75,7 +75,7 @@ TEST(production_state_rejects_short_and_corrupt_buffers) {
 }
 
 TEST(production_hash_does_not_depend_on_the_order_things_were_added) {
-    ProductionManager forward, backward;
+    ProductionRig forward, backward;
     for (EntityId id : {1u, 2u, 3u, 4u}) forward.add_resource_node(id * 1000, node(static_cast<float>(id), 0.0f));
     for (EntityId id : {4u, 3u, 2u, 1u}) backward.add_resource_node(id * 1000, node(static_cast<float>(id), 0.0f));
     check(hash_production_state(forward.state()) == hash_production_state(backward.state()), "insertion order is not part of the state");
@@ -85,11 +85,11 @@ TEST(production_hash_does_not_depend_on_the_order_things_were_added) {
 }
 
 TEST(every_production_field_is_covered_by_the_hash) {
-    ProductionManager base;
+    ProductionRig base;
     populate(base);
     const auto reference = hash_production_state(base.state());
     const auto changed = [&](auto mutate) {
-        ProductionManager copy;
+        ProductionRig copy;
         populate(copy);
         mutate(copy.state());
         return hash_production_state(copy.state()) != reference;

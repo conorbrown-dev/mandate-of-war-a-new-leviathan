@@ -26,8 +26,8 @@ struct CompletedConstruction {
 
 // Everything the economy remembers between ticks, as plain data.
 //
-// This is a world resource: it holds all of production's state and its systems
-// (ProductionManager) hold none of their own, so the whole of it can be hashed,
+// This is a world resource: it holds all of production's state, and its systems and orders
+// (production/, economy/) hold none of their own, so the whole of it can be hashed,
 // saved and replayed. Every map is keyed by id and ordered by it, so iterating
 // one visits ids in ascending order on every machine. (They used to be
 // unordered maps, whose order is the standard library's business.)

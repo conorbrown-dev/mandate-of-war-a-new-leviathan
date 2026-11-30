@@ -16,6 +16,7 @@
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
 #include "support/logistics_rig.hpp"
+#include "support/production_rig.hpp"
 
 using namespace rts;
 using namespace rts::test;
@@ -732,7 +733,7 @@ TEST(vtol_prototype_is_runway_independent_with_data_driven_tradeoffs) {
         vtol.build_time_seconds <= fighter.build_time_seconds)
         throw std::runtime_error("vtol_tradeoffs_not_preserved");
 
-    ProductionManager production;
+    ProductionRig production;
     // Tactical acquisition no longer spends or gates on Research. The retained
     // prerequisite metadata will be consumed by future strategic authorization.
     if (!production.can_produce_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_T1_VTOL))

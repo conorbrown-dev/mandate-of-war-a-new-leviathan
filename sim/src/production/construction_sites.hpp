@@ -5,7 +5,7 @@
 
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/structure_sites.hpp"
 #include "simulation/terrain.hpp"
 #include "simulation/world_state.hpp"
@@ -23,7 +23,7 @@ struct MapView {
 struct SiteView {
     MapView map;
     const SiteState& sites;
-    const ProductionManager& production;
+    const ProductionState& production;
     const EntityManager& entities;
     const ComponentManager& components;
 };
@@ -35,7 +35,7 @@ StructureSite assess_structure_ground(const MapView& map, uint8_t structure_type
 StructureSite assess_structure_site(const SiteView& view, uint8_t structure_type, Fixed x, Fixed y,
                                     bool check_command_post = true, bool check_site_claims = true);
 bool structure_site_claimed(const SiteView& view, uint8_t structure_type, Fixed x, Fixed y);
-bool queue_structure(SiteState& sites, ProductionManager& production, const SiteView& view, EntityId line,
+bool queue_structure(SiteState& sites, ProductionState& production, const SiteView& view, EntityId line,
                      FactionId faction, uint8_t structure_type, Fixed x, Fixed y);
 bool validate_engineer_placement(const MapView& map, Fixed x, Fixed y);
 

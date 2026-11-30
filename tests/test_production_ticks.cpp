@@ -16,6 +16,7 @@
 #include "test_framework.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/production_rig.hpp"
 
 using namespace rts;
 
@@ -53,7 +54,7 @@ void same_ticks(float seconds) {
 constexpr FactionId kSide = FactionId::ELITE_PRECISION;
 constexpr EntityId kLine = 5, kStore = 6;
 
-void add_line(ProductionManager& production, Amount materials, Amount fuel) {
+void add_line(ProductionRig& production, Amount materials, Amount fuel) {
     Storage store{};
     store.tactical.materials = {materials, Amount::from_int(100000), Amount::zero()};
     store.tactical.fuel = {fuel, Amount::from_int(100000)};
@@ -82,7 +83,7 @@ TEST(a_job_of_any_length_takes_as_many_ticks_as_the_old_progress_bar) {
 TEST(a_length_that_is_not_above_nothing_never_builds_and_the_longest_are_counted_plainly) {
     verify(build_ticks(legacy::Single()) == 0 && build_ticks(legacy::Single::from_int(-3)) == 0, "no ticks");
     verify(build_ticks(legacy::Single::from_int(7200)) == 144000, "two hours is twenty ticks a second");
-    ProductionManager production;
+    ProductionRig production;
     add_line(production, Amount::from_int(1000), Amount::zero());
     ConstructionQueueEntry job{};
     job.type = ConstructionQueueEntry::Type::BUILDING;
@@ -98,7 +99,7 @@ TEST(a_length_that_is_not_above_nothing_never_builds_and_the_longest_are_counted
 }
 
 TEST(a_job_paid_as_built_has_cost_its_exact_share_after_every_tick) {
-    ProductionManager production;
+    ProductionRig production;
     add_line(production, Amount::from_int(1000), Amount::zero());
     verify(production.queue_structure(kLine, kSide, 2), "an airfield: 600 Materials over 720 ticks");
     for (std::uint32_t tick = 1; tick <= 720; ++tick) {
@@ -110,7 +111,7 @@ TEST(a_job_paid_as_built_has_cost_its_exact_share_after_every_tick) {
 }
 
 TEST(a_starved_job_waits_without_spending_or_advancing) {
-    ProductionManager production;
+    ProductionRig production;
     // 600 over 720 ticks is 0.833333 on the first tick.
     add_line(production, Amount::from_ratio(1, 2), Amount::zero());
     ConstructionQueueEntry job{};
@@ -129,7 +130,7 @@ TEST(a_starved_job_waits_without_spending_or_advancing) {
 }
 
 TEST(of_two_sites_equally_near_a_click_each_rule_keeps_the_one_it_took_before) {
-    ProductionManager production;
+    ProductionRig production;
     const auto node = [](int x, ResourceNode::Type type) {
         return ResourceNode{Fixed::from_int(x), Fixed::zero(), Amount::from_int(10), Amount::from_int(10), type, false};
     };
@@ -168,7 +169,7 @@ TEST(a_site_order_at_no_place_leaves_the_site_at_the_middle_of_the_map_alone) {
 }
 
 TEST(a_job_with_more_work_done_than_it_holds_is_not_read) {
-    ProductionManager production;
+    ProductionRig production;
     add_line(production, Amount::from_int(1000), Amount::zero());
     verify(production.queue_structure(kLine, kSide, 0), "an outpost");
     const auto reads = [](ProductionState state) {

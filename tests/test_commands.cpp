@@ -694,7 +694,7 @@ TEST(commands_owned_factory_build_and_destruction) {
     auto base = test_access(s).create_faction_base(FactionId::ELITE_PRECISION, fx(-100), fx(0));
     auto other = test_access(s).create_faction_base(FactionId::MASS_WARFARE, fx(100), fx(0));
     check(base != INVALID_ENTITY && other != INVALID_ENTITY && base != other, "real distinct factories created");
-    auto& p = test_access(s).production_manager();
+    auto p = test_access(s).production_manager();
     const auto initial = p.storages().at(base);
     s.step();
     check(p.storages().at(base).metal_storage == initial.metal_storage &&

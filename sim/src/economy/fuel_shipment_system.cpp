@@ -31,7 +31,7 @@ void fuel_shipment_system(const FuelShipmentWorld& w) {
             // The ship waits at the berth until its side holds the port.
             if (distance > berth_reach || port->owner != static_cast<int>(shipment.faction) || port->destroyed) return false;
             units::destroy_unit(w.removal, shipment.transport);
-            w.production.update_storage(w.production.faction_storage(shipment.faction), Amount::zero(), balance_rules().fuel.shipment_load);
+            economy::update_storage(w.production, construction::faction_storage(w.production, shipment.faction), Amount::zero(), balance_rules().fuel.shipment_load);
             reason = "FUEL SHIPMENT DELIVERED";
             return true;
         }
@@ -48,7 +48,7 @@ void fuel_shipment_system(const FuelShipmentWorld& w) {
             reason = "FUEL SHIPMENT LOST // NO AIRFIELD";
             return true;
         }
-        w.production.update_storage(w.production.faction_storage(shipment.faction), Amount::zero(), balance_rules().fuel.shipment_load);
+        economy::update_storage(w.production, construction::faction_storage(w.production, shipment.faction), Amount::zero(), balance_rules().fuel.shipment_load);
         reason = "FUEL SHIPMENT DELIVERED";
         return true;
     });

@@ -90,7 +90,9 @@ set(MOW_SIM_LEGACY_SOURCES
     src/combat/shell_system.cpp
     src/combat/fire_pass.cpp
     src/combat/combat_state.cpp
-    src/production/production_manager.cpp
+    src/production/queue_orders.cpp
+    src/economy/resource_sites.cpp
+    src/economy/stores.cpp
     src/production/production_state.cpp
     src/production/requisition_manager.cpp
     src/network/serializer.cpp

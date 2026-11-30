@@ -2,7 +2,7 @@
 // Economy: ordering fuel in. Fuel is never produced on the map: it is shipped in or captured.
 #include <string>
 
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/fuel_supply.hpp"
 #include "simulation/world_state.hpp"
 #include "transport/carrier_launch.hpp"
@@ -19,7 +19,7 @@ struct FuelOrderView {
 struct FuelOrderWorld {
     FuelState& fuel;
     transport::TransportView transport;
-    ProductionManager& production;
+    ProductionState& production;
     transport::LaunchWorld launch;
 };
 

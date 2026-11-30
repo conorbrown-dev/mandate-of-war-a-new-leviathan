@@ -27,7 +27,7 @@ Fixed on_snap_step(Fixed value) { return Fixed::from_raw(((value.raw() + 128) >>
 size_t Simulation::issue_ground_transport_command(FactionId faction, UnitType type, GroundTransport mode) {
     if (mode != GroundTransport::ROAD && mode != GroundTransport::RAIL) return 0;
     if (!delivery_refusal_via(faction, type, mode).empty()) return 0;
-    const EntityId post = production_manager_.faction_line(faction);
+    const EntityId post = construction::faction_line(world_.production, faction);
     if (post == INVALID_ENTITY) return 0;
     const uint32_t flag = mode == GroundTransport::ROAD ? ROAD_DELIVERY_ORDER_FLAG : RAIL_DELIVERY_ORDER_FLAG;
     return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(), flag | static_cast<uint32_t>(type));
@@ -35,28 +35,28 @@ size_t Simulation::issue_ground_transport_command(FactionId faction, UnitType ty
 
 size_t Simulation::issue_naval_command(FactionId faction, UnitType type) {
     if (!naval_order_refusal(faction, type).empty()) return 0;
-    const EntityId post = production_manager_.faction_line(faction);
+    const EntityId post = construction::faction_line(world_.production, faction);
     if (post == INVALID_ENTITY) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(), NAVAL_ORDER_FLAG | static_cast<uint32_t>(type));
 }
 
 size_t Simulation::issue_sea_delivery_command(FactionId faction, UnitType type, uint32_t port_id) {
     if (port_id > 255 || !sea_delivery_refusal(faction, type, port_id).empty()) return 0;
-    const EntityId post = production_manager_.faction_line(faction);
+    const EntityId post = construction::faction_line(world_.production, faction);
     if (post == INVALID_ENTITY) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(),
         SEA_DELIVERY_ORDER_FLAG | (port_id << 8) | static_cast<uint32_t>(type));
 }
 
 size_t Simulation::issue_fuel_shipment_command(FactionId faction, bool by_sea) {
-    const EntityId post = production_manager_.faction_line(faction);
+    const EntityId post = construction::faction_line(world_.production, faction);
     if (post == INVALID_ENTITY) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, Fixed::zero(), Fixed::zero(),
         FUEL_SHIPMENT_ORDER_FLAG | (by_sea ? SEA_DELIVERY_ORDER_FLAG : 0u));
 }
 
 size_t Simulation::issue_paradrop_command(FactionId faction, UnitType type, Fixed x, Fixed y, int count) {
-    const EntityId post = production_manager_.faction_line(faction);
+    const EntityId post = construction::faction_line(world_.production, faction);
     if (post == INVALID_ENTITY || count < 1 || count > balance_rules().transport.max_paradrop_stick) return 0;
     return issue_commands({post}, faction, CommandType::BUILD, x, y,
         PARADROP_ORDER_FLAG | (static_cast<uint32_t>(count) << PARADROP_COUNT_SHIFT) | static_cast<uint32_t>(type));
@@ -156,11 +156,11 @@ size_t Simulation::issue_structure_command(EntityId engineer, FactionId faction,
 
 std::string Simulation::structure_order_refusal(FactionId faction, uint8_t structure_type, Fixed x, Fixed y) const {
     if (structure_type > 3) return "UNKNOWN STRUCTURE";
-    const EntityId line = production_manager_.faction_line(faction);
+    const EntityId line = construction::faction_line(world_.production, faction);
     if (line == INVALID_ENTITY) return "NO COMMAND POST";
     const StructureSite site = assess_structure_site(structure_type, x, y);
     if (!site.buildable) return "SITE NOT BUILDABLE";
-    if (!production_manager_.can_queue_structure(line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
+    if (!construction::can_queue_structure(world_.production, line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
         return "CANNOT AFFORD OR QUEUE THIS STRUCTURE";
     }
     return {};
@@ -168,21 +168,21 @@ std::string Simulation::structure_order_refusal(FactionId faction, uint8_t struc
 
 size_t Simulation::issue_faction_structure_command(FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
     if (!structure_order_refusal(faction, structure_type, x, y).empty()) return 0;
-    return issue_commands({production_manager_.faction_line(faction)}, faction, CommandType::BUILD, x, y,
+    return issue_commands({construction::faction_line(world_.production, faction)}, faction, CommandType::BUILD, x, y,
                           STRUCTURE_ORDER_FLAG | structure_type);
 }
 
 std::string Simulation::unit_order_refusal(FactionId faction, UnitType type) const {
     if (needs_delivery(type)) return delivery_refusal(faction, type);
-    const EntityId line = production_manager_.faction_line(faction);
+    const EntityId line = construction::faction_line(world_.production, faction);
     if (line == INVALID_ENTITY) return "NO COMMAND POST";
-    if (!production_manager_.can_queue_unit(line, faction, type)) return "CANNOT QUEUE THIS UNIT";
+    if (!construction::can_queue_unit(world_.production, line, faction, type)) return "CANNOT QUEUE THIS UNIT";
     return {};
 }
 
 size_t Simulation::issue_queue_unit_command(FactionId faction, UnitType type, Fixed x, Fixed y) {
     if (!unit_order_refusal(faction, type).empty()) return 0;
-    return issue_commands({production_manager_.faction_line(faction)}, faction, CommandType::QUEUE_UNIT, x, y,
+    return issue_commands({construction::faction_line(world_.production, faction)}, faction, CommandType::QUEUE_UNIT, x, y,
                           static_cast<uint32_t>(type));
 }
 
@@ -194,7 +194,7 @@ std::string Simulation::road_order_refusal(EntityId engineer, FactionId owner, F
     const auto* faction = world_.components.get_component<Faction>(engineer);
     if (!faction || faction->faction_id != owner) return "NOT THIS SIDE'S ENGINEER";
     if (!validate_road_placement(start_x, start_y, end_x, end_y)) return "ROAD CANNOT RUN THERE";
-    const auto* funds = production_manager_.tactical_resources(production_manager_.faction_storage(owner));
+    const auto* funds = economy::tactical_resources(world_.production, construction::faction_storage(world_.production, owner));
     if (!funds || funds->materials.current < get_road_settings().material_cost) return "INSUFFICIENT MATERIALS";
     return {};
 }
@@ -211,13 +211,13 @@ size_t Simulation::issue_queue_road_command(EntityId engineer, FactionId owner, 
 
 std::string Simulation::destroy_site_refusal(EntityId entity, Fixed at_x, Fixed at_y) const {
     if (!world_.components.get_component<Faction>(entity)) return "NO SUCH UNIT";
-    if (const EntityId depot = production_manager_.fuel_depot_at(at_x, at_y); depot != INVALID_ENTITY) {
+    if (const EntityId depot = economy::fuel_depot_at(world_.production, at_x, at_y); depot != INVALID_ENTITY) {
         const auto* position = world_.components.get_component<Position>(entity);
-        const auto& node = production_manager_.resource_nodes().at(depot);
+        const auto& node = world_.production.resource_nodes.at(depot);
         if (!position || !motion::within(node.x - position->x, node.y - position->y,
                                          balance_rules().fuel.depot_capture_radius)) return "TOO FAR FROM THE DEPOT";
     }
-    if (production_manager_.resource_site_at(at_x, at_y) == INVALID_ENTITY) return "NO SITE THERE";
+    if (economy::resource_site_at(world_.production, at_x, at_y) == INVALID_ENTITY) return "NO SITE THERE";
     return {};
 }
 
@@ -239,22 +239,22 @@ std::string Simulation::reinforcement_zone_refusal(FactionId player, Fixed x, Fi
 
 size_t Simulation::issue_reinforcement_zone_command(FactionId player, Fixed x, Fixed y) {
     if (!reinforcement_zone_refusal(player, x, y).empty()) return 0;
-    return issue_commands({production_manager_.faction_line(player)}, player, CommandType::SELECT_REINFORCEMENT_ZONE, x, y);
+    return issue_commands({construction::faction_line(world_.production, player)}, player, CommandType::SELECT_REINFORCEMENT_ZONE, x, y);
 }
 
 std::string Simulation::reinforcement_request_refusal(FactionId player) const {
     if (player != world_.reinforcement_delivery.owner()) return "NOT THIS SIDE'S DELIVERY";
     const auto& package = world_.reinforcement_delivery.package();
-    const EntityId line = production_manager_.faction_line(player);
-    const auto storage = production_manager_.storages().find(line);
-    const bool funded = storage != production_manager_.storages().end() &&
+    const EntityId line = construction::faction_line(world_.production, player);
+    const auto storage = world_.production.storages.find(line);
+    const bool funded = storage != world_.production.storages.end() &&
         storage->second.tactical.materials.current >= package.material_cost;
     return world_.reinforcement_delivery.request_refusal(funded, !at_unit_cap(player));
 }
 
 size_t Simulation::issue_reinforcement_request_command(FactionId player) {
     if (!reinforcement_request_refusal(player).empty()) return 0;
-    return issue_commands({production_manager_.faction_line(player)}, player, CommandType::REQUEST_REINFORCEMENT);
+    return issue_commands({construction::faction_line(world_.production, player)}, player, CommandType::REQUEST_REINFORCEMENT);
 }
 
 std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId faction, uint16_t build_type, Fixed x, Fixed y) const {

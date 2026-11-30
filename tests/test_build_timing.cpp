@@ -19,6 +19,7 @@
 #include "test_framework.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/production_rig.hpp"
 
 using namespace rts;
 
@@ -70,7 +71,7 @@ float old_earthworks_seconds(const Terrain& terrain, float x, float y, float foo
 
 // A bare production line with a deep store, so that nothing but the clock holds a job back.
 struct Line {
-    ProductionManager production;
+    ProductionRig production;
     static constexpr EntityId kLine = 5, kStore = 6;
     explicit Line(FactionId faction) {
         Storage store{};

@@ -35,7 +35,7 @@ uint64_t match_state_hash(const MatchDigestView& w) {
         }
     }
     for (const FactionId faction : {FactionId::ELITE_PRECISION, FactionId::MASS_WARFARE, FactionId::INDUSTRIAL_EXPERIMENTAL}) {
-        if (const auto* resources = w.production.tactical_resources(w.production.faction_storage(faction))) {
+        if (const auto* resources = economy::tactical_resources(w.production, construction::faction_storage(w.production, faction))) {
             mix(resources->materials.current.raw());
             mix(resources->fuel.current.raw());
         }
@@ -82,7 +82,7 @@ MatchSample sample_factions(const MatchDigestView& w) {
             summary.army_x /= Fixed::from_int(summary.fighters);
             summary.army_y /= Fixed::from_int(summary.fighters);
         }
-        if (const auto* resources = w.production.tactical_resources(w.production.faction_storage(static_cast<FactionId>(index)))) {
+        if (const auto* resources = economy::tactical_resources(w.production, construction::faction_storage(w.production, static_cast<FactionId>(index)))) {
             summary.materials = resources->materials.current;
         }
     }

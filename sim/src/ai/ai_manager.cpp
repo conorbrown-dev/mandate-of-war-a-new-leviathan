@@ -133,7 +133,7 @@ void AIManager::update() {
         update_visibility();
         update_sectors();
         gather_resources();
-        order_paradrop(player_->production_manager().faction_line(state_.faction_id));
+        order_paradrop(construction::faction_line(player_->production(), state_.faction_id));
         produce_units();
         plan_expansion();
         update_scouts();
@@ -450,7 +450,7 @@ void AIManager::update_port_squad() {
     state_.port_target = 0;
     // The opening is spent on the first wave; ports come after it has gone.
     if (!state_.assault_active || state_.waves_launched < 1 || !player_->port_network().active()) return;
-    const auto base = player_->production_manager().faction_line(state_.faction_id);
+    const auto base = construction::faction_line(player_->production(), state_.faction_id);
     if (base == INVALID_ENTITY) return;
     for (auto member = state_.port_squad.begin(); member != state_.port_squad.end();) {
         const bool lost = !std::binary_search(state_.visible_units.begin(), state_.visible_units.end(), *member);
@@ -500,7 +500,7 @@ void AIManager::update_port_squad() {
 
 void AIManager::update_waves() {
     if (!state_.assault_active) return;
-    const auto base = player_->production_manager().faction_line(state_.faction_id);
+    const auto base = construction::faction_line(player_->production(), state_.faction_id);
     if (base == INVALID_ENTITY) return;
     // The home guard is filled first and refilled as it takes losses.
     for (auto guard = state_.home_guard.begin(); guard != state_.home_guard.end();) {
@@ -623,8 +623,8 @@ void AIManager::gather_resources() {
 
 void AIManager::produce_units() {
     if (!player_) return;
-    auto& production = player_->production_manager();
-    const auto base = production.faction_line(state_.faction_id);
+    auto& production = player_->production();
+    const auto base = construction::faction_line(production, state_.faction_id);
     if (base == INVALID_ENTITY) return;
     build_airfield(base);
     order_fuel(base);
@@ -636,14 +636,14 @@ void AIManager::produce_units() {
     std::vector<UnitType> candidates;
     for (const auto& [type, prototype] : get_unit_prototypes())
         if (!is_scout(prototype) && !is_recon_plane(prototype) && !is_infantry_formation(prototype) &&
-            production.can_queue_unit(base, state_.faction_id, type) && can_receive(type))
+            construction::can_queue_unit(production, base, state_.faction_id, type) && can_receive(type))
             candidates.push_back(type);
     std::sort(candidates.begin(), candidates.end(), [](UnitType a, UnitType b) {   // total-order: price, then type
         const auto& prototypes = get_unit_prototypes();
         const Amount ca = prototypes.at(a).material_cost, cb = prototypes.at(b).material_cost;
         return ca != cb ? ca < cb : a < b;
     });
-    if (!candidates.empty() && !holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, candidates.front())))
+    if (!candidates.empty() && !holding_for_fuel(construction::unit_metal_cost(state_.faction_id, candidates.front())))
         player_->issue_build_commands({base}, state_.faction_id, Fixed::zero(), Fixed::zero(),
                                           static_cast<int>(candidates.front()));
 }
@@ -652,7 +652,7 @@ void AIManager::produce_units() {
 // ordinary price. Scouts first, then a recon flight while nothing is known, and
 // the fighting line with what is left.
 void AIManager::produce_for_assault(EntityId base) {
-    auto& production = player_->production_manager();
+    auto& production = player_->production();
     const uint32_t tick = player_->simulation_tick();
     const auto [base_x, base_y] = place_of(*player_, base);
     std::vector<UnitType> fighters;
@@ -674,7 +674,7 @@ void AIManager::produce_for_assault(EntityId base) {
     }
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         if (prototype.faction != state_.faction_id) continue;
-        if (!production.can_queue_unit(base, state_.faction_id, type) || !can_receive(type)) continue;
+        if (!construction::can_queue_unit(production, base, state_.faction_id, type) || !can_receive(type)) continue;
         if (is_scout(prototype)) scout = preferred_scout(scout, type);
         else if (is_recon_plane(prototype)) { if (type == cheapest_plane) plane = type; }
         else if (!prototype.is_aircraft && !prototype.is_naval && !prototype.construction_unit && !is_infantry_formation(prototype)) fighters.push_back(type);
@@ -688,7 +688,7 @@ void AIManager::produce_for_assault(EntityId base) {
         }
     }
     if (scout && scout_count() + state_.scouts_on_order < state_.doctrine.scouts_wanted &&
-        !holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, *scout))) {
+        !holding_for_fuel(construction::unit_metal_cost(state_.faction_id, *scout))) {
         player_->issue_build_commands({base}, state_.faction_id, base_x, base_y, static_cast<int>(*scout));
         ++state_.scouts_on_order;
         return;
@@ -709,8 +709,8 @@ void AIManager::produce_for_assault(EntityId base) {
     });
     // The line builds one job at a time, so a short queue loses no output and
     // leaves room for a scout or flight that is suddenly needed.
-    const auto line = production.production_lines().find(base);
-    if (line == production.production_lines().end() || fighters.empty() ||
+    const auto line = production.production_lines.find(base);
+    if (line == production.production_lines.end() || fighters.empty() ||
         line->second.queue.size() >= static_cast<size_t>(state_.doctrine.queue_depth)) return;
     UnitType choice = fighters.front();
     switch (state_.doctrine.unit_preference) {
@@ -720,10 +720,10 @@ void AIManager::produce_for_assault(EntityId base) {
     }
     // Tanks are no use without something to aim them at, so while the enemy is
     // unknown the price of the next flight stays in the bank.
-    const auto storage = production.storages().find(line->second.storage_id);
+    const auto storage = production.storages.find(line->second.storage_id);
     const Amount price = get_unit_prototypes().at(choice).material_cost;
-    if (holding_for_fuel(production.get_unit_metal_cost(state_.faction_id, choice)) || holding_for_repair(production.get_unit_metal_cost(state_.faction_id, choice))) return;
-    if (state_.doctrine.save_for_recon_flight && enemy_unknown && storage != production.storages().end() &&
+    if (holding_for_fuel(construction::unit_metal_cost(state_.faction_id, choice)) || holding_for_repair(construction::unit_metal_cost(state_.faction_id, choice))) return;
+    if (state_.doctrine.save_for_recon_flight && enemy_unknown && storage != production.storages.end() &&
         storage->second.tactical.materials.current - price < flight_price) return;
     // A ship takes minutes where an airlift takes seconds, so the sea is the
     // fallback for a side with no prospect of an airfield, and the overflow when
@@ -744,8 +744,8 @@ void AIManager::produce_for_assault(EntityId base) {
 }
 
 Amount AIManager::own_fuel() const {
-    const auto& storages = player_->production_manager().storages();
-    const auto store = storages.find(player_->production_manager().faction_storage(state_.faction_id));
+    const auto& storages = player_->production().storages;
+    const auto store = storages.find(construction::faction_storage(player_->production(), state_.faction_id));
     return store == storages.end() ? Amount::zero() : store->second.tactical.fuel.current;
 }
 
@@ -761,7 +761,7 @@ void AIManager::order_paradrop(EntityId base) {
     for (const auto& [type, prototype] : get_unit_prototypes()) {
         if (prototype.faction == state_.faction_id && prototype.airdrop && is_scout(prototype)) scout = preferred_scout(scout, type);
     }
-    if (!scout || holding_for_fuel(player_->production_manager().get_unit_metal_cost(state_.faction_id, *scout))) return;
+    if (!scout || holding_for_fuel(construction::unit_metal_cost(state_.faction_id, *scout))) return;
     const Fixed drop_offset = thresholds().paradrop_offset;
     const Fixed minimum_advance = thresholds().paradrop_minimum_advance;
     const auto home = place_of(*player_, base);
@@ -774,7 +774,7 @@ void AIManager::order_paradrop(EntityId base) {
             // asked about is rounded so too.
             const Fixed x = transport::single_rounded(at.x + mow::sim::cos(bearing) * drop_offset);
             const Fixed y = transport::single_rounded(at.y + mow::sim::sin(bearing) * drop_offset);
-            const Amount price = player_->production_manager().get_unit_metal_cost(state_.faction_id, *scout);
+            const Amount price = construction::unit_metal_cost(state_.faction_id, *scout);
             for (int stick = std::min(state_.doctrine.paradrop_stick, balance_rules().transport.max_paradrop_stick); stick >= 1; --stick) {
                 // A bigger stick must not eat the money a fuel shipment is waiting for.
                 if (stick > 1 && holding_for_fuel(price * stick)) continue;
@@ -797,8 +797,8 @@ void AIManager::order_fuel(EntityId base) {
     // With no prospect of an airfield, fuel comes by sea through a port it holds.
     const bool by_sea = !by_air && !airfield_expected() && player_->choose_port(state_.faction_id) != 0;
     if (tick < state_.next_fuel_order_tick || own_fuel() >= thresholds().low_fuel || player_->fuel_shipment(state_.faction_id) || (!by_air && !by_sea)) return;
-    const auto& storages = player_->production_manager().storages();
-    const auto store = storages.find(player_->production_manager().faction_storage(state_.faction_id));
+    const auto& storages = player_->production().storages;
+    const auto store = storages.find(construction::faction_storage(player_->production(), state_.faction_id));
     if (store == storages.end() || store->second.tactical.materials.current < balance_rules().fuel.shipment_material_cost) return;
     state_.next_fuel_order_tick = tick + thresholds().fuel_order_spacing_ticks;
     if (player_->issue_fuel_shipment_command(state_.faction_id, by_sea) > 0) ++state_.fuel_shipments_ordered;
@@ -807,8 +807,8 @@ void AIManager::order_fuel(EntityId base) {
 // Short of fuel with no shipment coming, the price of one is not spent on units.
 bool AIManager::holding_for_fuel(Amount price) const {
     if (!player_->ground_fuel_burn() || own_fuel() >= thresholds().low_fuel || player_->fuel_shipment(state_.faction_id)) return false;
-    const auto& storages = player_->production_manager().storages();
-    const auto store = storages.find(player_->production_manager().faction_storage(state_.faction_id));
+    const auto& storages = player_->production().storages;
+    const auto store = storages.find(construction::faction_storage(player_->production(), state_.faction_id));
     return store == storages.end() || store->second.tactical.materials.current - price < balance_rules().fuel.shipment_material_cost;
 }
 
@@ -819,8 +819,8 @@ bool AIManager::holding_for_repair(Amount price) const {
     const Port* port = player_->port_network().port(state_.port_repair_target);
     if (!port) return false;
     const Amount needed = mow::sim::product(balance_rules().ports.max_health - port->hp, balance_rules().ports.repair_material_per_health);
-    const auto& storages = player_->production_manager().storages();
-    const auto store = storages.find(player_->production_manager().faction_storage(state_.faction_id));
+    const auto& storages = player_->production().storages;
+    const auto store = storages.find(construction::faction_storage(player_->production(), state_.faction_id));
     return store == storages.end() || store->second.tactical.materials.current - price < needed;
 }
 
@@ -877,7 +877,7 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
     constexpr uint8_t kAirfield = 2;
     const Fixed ring_step = thresholds().airfield_ring_step, farthest_ring = thresholds().airfield_farthest_ring;
     const auto home = place_of(*player_, base);
-    const auto& production = player_->production_manager();
+    const auto& production = player_->production();
     const auto& navigation = player_->pathfinding();
     const StructureSiteRules rules = structure_site_rules(kAirfield);
     const Fixed two = Fixed::from_int(2);
@@ -898,7 +898,7 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
             const Fixed y = transport::single_rounded(home.y + mow::sim::sin(bearing) * ring);
             const StructureSite site = player_->assess_structure_site(kAirfield, x, y);
             if (!site.buildable ||
-                !production.can_queue_structure(base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
+                !construction::can_queue_structure(production, base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
             // A runway cannot go over blocked ground: buildings, other structures.
             bool open = true;
             for (int row = 0; row < 5 && open; ++row) {
@@ -924,7 +924,7 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
 
 void AIManager::plan_expansion() {
     if (!player_) return;
-    const auto base = player_->production_manager().faction_line(state_.faction_id);
+    const auto base = construction::faction_line(player_->production(), state_.faction_id);
     if (base == INVALID_ENTITY) return;
     std::vector<EntityId> mobile;
     for (EntityId unit : state_.visible_units) {
@@ -935,9 +935,9 @@ void AIManager::plan_expansion() {
     if (mobile.empty()) return;
     std::sort(mobile.begin(), mobile.end());   // total-order: entity ids are distinct
     state_.expansion_unit = mobile.front();
-    const auto own_storage = player_->production_manager().faction_storage(state_.faction_id);
+    const auto own_storage = construction::faction_storage(player_->production(), state_.faction_id);
     std::vector<EntityId> nodes;
-    for (const auto& [id, node] : player_->production_manager().resource_nodes()) {
+    for (const auto& [id, node] : player_->production().resource_nodes) {
         if (!node.depleted && node.amount > Amount::zero()) nodes.push_back(id);
     }
     std::sort(nodes.begin(), nodes.end());   // total-order: map keys are distinct
@@ -946,15 +946,15 @@ void AIManager::plan_expansion() {
     Amount selected_amount = -Amount::one();
     for (EntityId id : nodes) {
         bool own = false, foreign = false;
-        for (const auto& [extractor_id, extractor] : player_->production_manager().extractors()) {
+        for (const auto& [extractor_id, extractor] : player_->production().extractors) {
             (void)extractor_id;
             if (extractor.resource_node_id != id || (!extractor.active && extractor.storage_id == INVALID_ENTITY)) continue;
             (state_.assault_active && extractor.storage_id != own_storage ? foreign : own) = true;
         }
-        const auto& node = player_->production_manager().resource_nodes().at(id);
+        const auto& node = player_->production().resource_nodes.at(id);
         const bool depot = node.type == ResourceNode::Type::ENERGY;
         if (depot) {
-            const EntityId holder = player_->production_manager().fuel_depot_holder(id);
+            const EntityId holder = economy::fuel_depot_holder(player_->production(), id);
             if (holder == own_storage) own = true;
             else if (holder != INVALID_ENTITY && state_.assault_active) foreign = true;
         }
@@ -980,14 +980,14 @@ void AIManager::plan_expansion() {
     state_.sites_surveyed = true;
     state_.expansion_target = selected;
     if (selected != INVALID_ENTITY) {
-        const auto& node = player_->production_manager().resource_nodes().at(selected);
+        const auto& node = player_->production().resource_nodes.at(selected);
         player_->issue_harvest_commands({mobile.front()}, state_.faction_id, node.x, node.y);
     }
 }
 
 void AIManager::attack_enemy() {
     if (!player_) return;
-    const auto base = player_->production_manager().faction_line(state_.faction_id);
+    const auto base = construction::faction_line(player_->production(), state_.faction_id);
     // Scenario objectives are public map positions, never hidden enemy queries.
     if (base == INVALID_ENTITY || player_->get_unit_is_dead(base)) return;
     update_visibility(); // Refresh once per decision, not once per unit/target pair.
@@ -1091,7 +1091,7 @@ EntityId AIManager::select_focus_target(EntityId base) const {
 
 void AIManager::update_operational_plan() {
     state_.army_groups.clear();
-    const auto base = player_->production_manager().faction_line(state_.faction_id);
+    const auto base = construction::faction_line(player_->production(), state_.faction_id);
     if (base == INVALID_ENTITY) return;
     std::vector<EntityId> mobile;
     for (EntityId unit : state_.visible_units) {

@@ -5,7 +5,7 @@
 #include "ecs/component_manager.hpp"
 #include "movement/movement_orders.hpp"
 #include "production/construction_sites.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/power_grid.hpp"
 #include "simulation/world_state.hpp"
 
@@ -16,7 +16,7 @@ struct PowerOrderView {
     const ComponentManager& components;
     construction::MapView map;
     const PowerGrid& grid;
-    const ProductionManager& production;
+    const ProductionState& production;
 };
 
 // What giving one writes: the unit's one errand, and its move.

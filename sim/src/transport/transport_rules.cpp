@@ -81,12 +81,12 @@ std::string delivery_refusal(const TransportView& view, FactionId faction, UnitT
     if (!landing_site(view, faction, x, y)) return "AIRFIELD REQUIRED FOR REINFORCEMENTS";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
-    const EntityId line = view.production.faction_line(faction);
-    const auto line_it = view.production.production_lines().find(line);
-    if (line_it == view.production.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = view.production.storages().find(line_it->second.storage_id);
-    const Amount cost = view.production.get_unit_metal_cost(faction, type);
-    if (storage == view.production.storages().end() || storage->second.tactical.materials.current < cost) {
+    const EntityId line = construction::faction_line(view.production, faction);
+    const auto line_it = view.production.production_lines.find(line);
+    if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
+    const auto storage = view.production.storages.find(line_it->second.storage_id);
+    const Amount cost = construction::unit_metal_cost(faction, type);
+    if (storage == view.production.storages.end() || storage->second.tactical.materials.current < cost) {
         return "INSUFFICIENT MATERIALS";
     }
     return {};
@@ -108,12 +108,12 @@ std::string delivery_refusal_via(const TransportView& view, FactionId faction, U
     if (!transport_route(view.transport, faction, mode).enabled) return mode == GroundTransport::RAIL ? "RAIL ROUTE UNAVAILABLE" : "ROAD ROUTE UNAVAILABLE";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
-    const EntityId line = view.production.faction_line(faction);
-    const auto line_it = view.production.production_lines().find(line);
-    if (line_it == view.production.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = view.production.storages().find(line_it->second.storage_id);
-    const Amount cost = view.production.get_unit_metal_cost(faction, type);
-    if (storage == view.production.storages().end() || storage->second.tactical.materials.current < cost)
+    const EntityId line = construction::faction_line(view.production, faction);
+    const auto line_it = view.production.production_lines.find(line);
+    if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
+    const auto storage = view.production.storages.find(line_it->second.storage_id);
+    const Amount cost = construction::unit_metal_cost(faction, type);
+    if (storage == view.production.storages.end() || storage->second.tactical.materials.current < cost)
         return "INSUFFICIENT MATERIALS";
     return {};
 }
@@ -185,13 +185,13 @@ EntityId port_attack_target(const TransportView& view, FactionId faction, Fixed 
 // The port of these nearest the side's command post's store, the first listed of any as near;
 // the first listed if the side has no store. 0 for none.
 uint32_t nearest_port_to_post(const TransportView& view, FactionId faction, const std::vector<uint32_t>& ids) {
-    const auto storage = view.production.storages().find(view.production.faction_line(faction));
+    const auto storage = view.production.storages.find(construction::faction_line(view.production, faction));
     uint32_t best = 0;
     Fixed best_dx, best_dy;
     for (const uint32_t id : ids) {
         const Port& port = *view.ports.port(id);
         Fixed dx, dy;
-        if (storage != view.production.storages().end()) {
+        if (storage != view.production.storages.end()) {
             dx = port.x - storage->second.x;
             dy = port.y - storage->second.y;
         }
@@ -228,12 +228,12 @@ std::string sea_delivery_refusal(const TransportView& view, FactionId faction, U
     }
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
-    const EntityId line = view.production.faction_line(faction);
-    const auto line_it = view.production.production_lines().find(line);
-    if (line_it == view.production.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = view.production.storages().find(line_it->second.storage_id);
-    const Amount cost = view.production.get_unit_metal_cost(faction, type);
-    if (storage == view.production.storages().end() || storage->second.tactical.materials.current < cost)
+    const EntityId line = construction::faction_line(view.production, faction);
+    const auto line_it = view.production.production_lines.find(line);
+    if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
+    const auto storage = view.production.storages.find(line_it->second.storage_id);
+    const Amount cost = construction::unit_metal_cost(faction, type);
+    if (storage == view.production.storages.end() || storage->second.tactical.materials.current < cost)
         return "INSUFFICIENT MATERIALS";
     return {};
 }
@@ -251,12 +251,12 @@ std::string naval_order_refusal(const TransportView& view, FactionId faction, Un
     if (view.ports.usable_by(static_cast<int>(faction)).empty()) return "PORT DESTROYED";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
-    const EntityId line = view.production.faction_line(faction);
-    const auto line_it = view.production.production_lines().find(line);
-    if (line_it == view.production.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = view.production.storages().find(line_it->second.storage_id);
-    const Amount cost = view.production.get_unit_metal_cost(faction, type);
-    if (storage == view.production.storages().end() || storage->second.tactical.materials.current < cost)
+    const EntityId line = construction::faction_line(view.production, faction);
+    const auto line_it = view.production.production_lines.find(line);
+    if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
+    const auto storage = view.production.storages.find(line_it->second.storage_id);
+    const Amount cost = construction::unit_metal_cost(faction, type);
+    if (storage == view.production.storages.end() || storage->second.tactical.materials.current < cost)
         return "INSUFFICIENT MATERIALS";
     return {};
 }
@@ -273,12 +273,12 @@ std::string paradrop_refusal(const TransportView& view, FactionId faction, UnitT
     if (!view.sight.sight.vision.visible(faction, x, y)) return "DROP ZONE NOT SCOUTED";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
     if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) + count > units::unit_cap(view.roster)) return "UNIT CAP REACHED";
-    const EntityId line = view.production.faction_line(faction);
-    const auto line_it = view.production.production_lines().find(line);
-    if (line_it == view.production.production_lines().end()) return "NO PRODUCTION LINE";
-    const auto storage = view.production.storages().find(line_it->second.storage_id);
-    const Amount cost = view.production.get_unit_metal_cost(faction, type) * count;
-    if (storage == view.production.storages().end() || storage->second.tactical.materials.current < cost) {
+    const EntityId line = construction::faction_line(view.production, faction);
+    const auto line_it = view.production.production_lines.find(line);
+    if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
+    const auto storage = view.production.storages.find(line_it->second.storage_id);
+    const Amount cost = construction::unit_metal_cost(faction, type) * count;
+    if (storage == view.production.storages.end() || storage->second.tactical.materials.current < cost) {
         return "INSUFFICIENT MATERIALS";
     }
     return {};

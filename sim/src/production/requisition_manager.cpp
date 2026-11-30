@@ -1,6 +1,6 @@
 #include "simulation/number_types.hpp"
 #include "production/requisition_manager.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 
 namespace rts {
 
@@ -62,7 +62,7 @@ bool RequisitionManager::validate_destination(const TerritorialControlManager& t
     return true;
 }
 
-void RequisitionManager::update(const ProductionManager& production_manager, const TerritorialControlManager& territory, uint32_t tick) {
+void RequisitionManager::update(const TerritorialControlManager& territory, uint32_t tick) {
     for (auto& order : state_.orders) {
         if (!order.in_progress && !order.completed && !order.cancelled) {
             if (!validate_destination(territory, order.faction_id, order.unit_type)) {
@@ -72,7 +72,7 @@ void RequisitionManager::update(const ProductionManager& production_manager, con
             
             order.tick_ordered = order.tick_ordered ? order.tick_ordered : tick;
             order.in_progress = true;
-            order.tick_estimated_completion = order.tick_ordered + production_manager.get_build_ticks(order.unit_type);
+            order.tick_estimated_completion = order.tick_ordered + construction::unit_build_ticks(order.unit_type);
         }
     }
 }

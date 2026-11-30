@@ -6,7 +6,7 @@
 #include "spatial/spatial_grid.hpp"
 #include "simulation/simulation.hpp"
 #include "ecs/entity.hpp"
-#include "production/production_manager.hpp"
+#include "support/production_rig.hpp"
 #include "fx.hpp"
 
 TEST(unit_health_manager_initializes_health) {
@@ -94,7 +94,7 @@ TEST(tactical_resource_model_has_materials_fuel_and_power_without_research) {
     storage.metal_storage = Amount::from_int(400);
     storage.metal_capacity = Amount::from_int(900);
     storage.energy_capacity = Amount::from_int(600);
-    ProductionManager production;
+    ProductionRig production;
     production.add_storage(42, storage);
     auto* resources = production.tactical_resources(42);
     if (!resources) throw std::runtime_error("Tactical resources were not created");
@@ -108,7 +108,7 @@ TEST(tactical_resource_model_has_materials_fuel_and_power_without_research) {
 
 TEST(tactical_power_reserve_reports_surplus_and_deficit) {
     using namespace rts;
-    ProductionManager production;
+    ProductionRig production;
     production.add_storage(7, Storage{});
     if (!production.set_tactical_power(7, Amount::from_int(100), Amount::from_int(70)))
         throw std::runtime_error("Could not set valid tactical power state");
@@ -123,7 +123,7 @@ TEST(tactical_power_reserve_reports_surplus_and_deficit) {
 
 TEST(tactical_extraction_routes_legacy_energy_to_fuel) {
     using namespace rts;
-    ProductionManager production;
+    ProductionRig production;
     Storage storage{};
     storage.metal_capacity = Amount::from_int(100);
     storage.energy_capacity = Amount::from_int(100);

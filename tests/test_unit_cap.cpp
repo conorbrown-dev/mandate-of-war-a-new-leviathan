@@ -49,7 +49,7 @@ TEST(unit_cap_slot_returns_after_a_unit_dies) {
 TEST(unit_cap_pauses_production_without_spending_then_resumes) {
     Simulation s; s.start();
     const auto base = test_access(s).create_faction_base(FactionId::ELITE_PRECISION, fx(-100), fx(0));
-    auto& p = test_access(s).production_manager();
+    auto p = test_access(s).production_manager();
     s.step();
     test_access(s).set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION) + 1);
     const int blocker = test_access(s).create_unit_with_type(fx(-120), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);

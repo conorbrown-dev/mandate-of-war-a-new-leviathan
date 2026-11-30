@@ -129,7 +129,7 @@ void Simulation::process_command_internal(const InputCommand& cmd) {
             if ((cmd.extra & STRUCTURE_ORDER_FLAG) != 0) {
                 const auto* owner = world_.components.get_component<Faction>(cmd.entity_id);
                 if (owner) {
-                    queue_structure(production_manager_.faction_line(owner->faction_id), owner->faction_id,
+                    queue_structure(construction::faction_line(world_.production, owner->faction_id), owner->faction_id,
                                     static_cast<uint8_t>(cmd.extra & 0xFFu), build_x, build_y);
                 }
                 break;

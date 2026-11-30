@@ -6,17 +6,17 @@
 
 namespace rts::economy {
 
-std::vector<MaterialSiteStatus> material_sites(const ProductionManager& production, const SiteState& held,
+std::vector<MaterialSiteStatus> material_sites(const ProductionState& production, const SiteState& held,
                                                const ComponentManager& components) {
     std::vector<MaterialSiteStatus> sites;
-    for (const auto& [id, node] : production.resource_nodes()) {
+    for (const auto& [id, node] : production.resource_nodes) {
         if (node.type == ResourceNode::Type::ENERGY) continue;
         MaterialSiteStatus status{id, node.x, node.y};
-        for (const auto& [extractor_id, extractor] : production.extractors()) {
+        for (const auto& [extractor_id, extractor] : production.extractors) {
             (void)extractor_id;
             if (extractor.resource_node_id != id || extractor.storage_id == INVALID_ENTITY) continue;
             for (size_t faction = 0; faction < kSideCount; ++faction) {
-                if (production.faction_line(static_cast<FactionId>(faction)) == extractor.storage_id) status.owner = static_cast<int>(faction);
+                if (construction::faction_line(production, static_cast<FactionId>(faction)) == extractor.storage_id) status.owner = static_cast<int>(faction);
             }
         }
         for (const auto& capture : held.captures) {
@@ -31,15 +31,15 @@ std::vector<MaterialSiteStatus> material_sites(const ProductionManager& producti
     return sites;
 }
 
-std::vector<FuelDepotStatus> fuel_depots(const ProductionManager& production, const FuelState& fuel,
+std::vector<FuelDepotStatus> fuel_depots(const ProductionState& production, const FuelState& fuel,
                                          const ComponentManager& components) {
     std::vector<FuelDepotStatus> depots;
-    for (const auto& [id, node] : production.resource_nodes()) {
+    for (const auto& [id, node] : production.resource_nodes) {
         if (node.type != ResourceNode::Type::ENERGY) continue;
         FuelDepotStatus status{id, node.x, node.y, node.amount, node.max_amount};
-        const EntityId holder = production.fuel_depot_holder(id);
+        const EntityId holder = economy::fuel_depot_holder(production, id);
         for (size_t faction = 0; faction < kSideCount && holder != INVALID_ENTITY; ++faction) {
-            if (production.faction_storage(static_cast<FactionId>(faction)) == holder) {
+            if (construction::faction_storage(production, static_cast<FactionId>(faction)) == holder) {
                 status.owner = static_cast<int>(faction);
             }
         }

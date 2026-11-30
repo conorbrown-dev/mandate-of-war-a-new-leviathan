@@ -65,7 +65,7 @@ void evict_ground_units(const ConstructionWorld& w, Fixed x, Fixed y, Fixed half
 
 void construction_system(const ConstructionWorld& w) {
     // Spawn units for completed constructions
-    auto& completed = w.production.get_completed_constructions();
+    auto& completed = w.production.completed_constructions;
     for (size_t index = 0; index < completed.size(); ++index) {
         const auto& comp = completed[index];
         if (comp.is_structure && comp.structure_type == EARTHWORKS_JOB) {
@@ -104,11 +104,11 @@ void construction_system(const ConstructionWorld& w) {
         Fixed spawn_x = comp.x;
         Fixed spawn_y = comp.y;
         if (w.spawn.map.theater.water_rules && !arriving_aircraft && !naval_unit && !construction::is_land_position(w.spawn.map, spawn_x, spawn_y)) {
-            const auto line_id = w.production.faction_line(comp.faction_id);
-            const auto line_it = w.production.production_lines().find(line_id);
-            if (line_it != w.production.production_lines().end()) {
-                const auto storage_it = w.production.storages().find(line_it->second.storage_id);
-                if (storage_it != w.production.storages().end()) {
+            const auto line_id = construction::faction_line(w.production, comp.faction_id);
+            const auto line_it = w.production.production_lines.find(line_id);
+            if (line_it != w.production.production_lines.end()) {
+                const auto storage_it = w.production.storages.find(line_it->second.storage_id);
+                if (storage_it != w.production.storages.end()) {
                     spawn_x = storage_it->second.x;
                     spawn_y = storage_it->second.y;
                 }
@@ -173,7 +173,7 @@ void construction_system(const ConstructionWorld& w) {
             movement::move_unit(w.movement, static_cast<EntityId>(spawned_id), destination_x, destination_y);
         }
     }
-    w.production.clear_completed_constructions();
+    w.production.completed_constructions.clear();
 }
 
 }  // namespace rts::construction

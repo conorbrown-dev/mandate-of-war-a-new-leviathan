@@ -28,6 +28,7 @@
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
 #include "support/logistics_rig.hpp"
+#include "support/production_rig.hpp"
 
 using namespace rts;
 
@@ -220,12 +221,12 @@ TEST(system_logistics_burns_endurance_and_fades_contacts) {
 
 TEST(system_requisition_takes_up_orders_and_cancels_those_with_nowhere_to_arrive) {
     RequisitionManager requisitions;
-    ProductionManager production;
+    ProductionRig production;
     TerritorialControlManager territory;
     const FactionId side = FactionId::ELITE_PRECISION;
     requisitions.add_requisition_order(side, UnitType::ELITE_MAIN_BATTLE_TANK, fx(0.0f), fx(0.0f), INVALID_ENTITY);
     requisitions.add_requisition_order(side, UnitType::ELITE_T1_FIGHTER, fx(0.0f), fx(0.0f), INVALID_ENTITY);
-    requisitions.update(production, territory, 7);
+    requisitions.update(territory, 7);
     const auto& orders = requisitions.orders();
     check(orders[0].in_progress && orders[0].tick_ordered == 7 &&
               orders[0].tick_estimated_completion == 7 + production.get_build_ticks(UnitType::ELITE_MAIN_BATTLE_TANK),
@@ -233,14 +234,14 @@ TEST(system_requisition_takes_up_orders_and_cancels_those_with_nowhere_to_arrive
     check(orders[1].cancelled && !orders[1].in_progress, "a runway aircraft with no airfield is refused");
     territory.add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, side);
     requisitions.add_requisition_order(side, UnitType::ELITE_T1_FIGHTER, fx(0.0f), fx(0.0f), INVALID_ENTITY);
-    requisitions.update(production, territory, 9);
+    requisitions.update(territory, 9);
     check(orders[2].in_progress && orders[0].tick_ordered == 7, "with one it is taken up, and the first keeps its tick");
 }
 
 TEST(system_harvest_works_the_extractor_of_every_living_harvester) {
     EntityManager entities{false};
     ComponentManager components;
-    ProductionManager production;
+    ProductionRig production;
     // The harvester's figure is used as the extractor's id; both are 5 here.
     production.add_resource_node(5, ResourceNode{fx(0.0f), fx(0.0f), Amount::from_int(100), Amount::from_int(100),
                                                  ResourceNode::Type::METAL, false});
@@ -248,8 +249,8 @@ TEST(system_harvest_works_the_extractor_of_every_living_harvester) {
     const EntityId alive = entities.create_entity().id;
     components.add_component(alive, Harvester{5, 0, Amount::zero()});
     components.add_component(40, Harvester{5, 0, Amount::zero()});   // no such living entity
-    economy::harvest_system(production, components, entities);
-    economy::harvest_system(production, components, entities);
+    economy::harvest_system(production.state(), components, entities);
+    economy::harvest_system(production.state(), components, entities);
     check(production.resource_nodes().at(5).amount == Amount::from_int(94), "three a tick, once for the one living harvester");
 }
 

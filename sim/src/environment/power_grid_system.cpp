@@ -3,14 +3,14 @@
 
 namespace rts::environment {
 
-void power_grid_system(PowerGrid& grid, ProductionManager& production) {
+void power_grid_system(PowerGrid& grid, ProductionState& production) {
     if (!grid.active()) return;
     grid.update();
     for (size_t side = 0; side < kSideCount; ++side) {
-        const EntityId storage = production.faction_storage(static_cast<FactionId>(side));
+        const EntityId storage = construction::faction_storage(production, static_cast<FactionId>(side));
         if (storage == INVALID_ENTITY) continue;
         const PowerSupply supply = grid.supply(static_cast<int>(side));
-        production.set_tactical_power(storage, supply.generation_mw, supply.demand_mw);
+        economy::set_tactical_power(production, storage, supply.generation_mw, supply.demand_mw);
     }
 }
 

@@ -58,7 +58,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         type == CommandType::REQUEST_REINFORCEMENT) {
         // Faction orders come from the command post. Whether the order can be
         // carried out is decided when it runs, with the refusal rules.
-        const bool from_post = production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
+        const bool from_post = construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
         const bool extra_ok = type == CommandType::QUEUE_UNIT ? cmd.extra <= 255 : cmd.extra == 0;
         const bool target_ok = type != CommandType::REQUEST_REINFORCEMENT || (cmd.target_x == 0 && cmd.target_y == 0);
         const bool ok = from_post && extra_ok && target_ok;
@@ -101,11 +101,11 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
             return false;
         }
         if (const auto* vessel=world_.components.get_component<NavalVessel>(cmd.entity_id)) {
-            const auto base=production_manager_.faction_line(owner->faction_id);
+            const auto base=construction::faction_line(world_.production, owner->faction_id);
             const auto* base_hp=world_.components.get_component<Health>(base);
             const auto* position=world_.components.get_component<Position>(base);
-            const auto funds=production_manager_.storages().find(base);
-            if(!base_hp || base_hp->is_dead || !position || funds==production_manager_.storages().end()) {
+            const auto funds=world_.production.storages.find(base);
+            if(!base_hp || base_hp->is_dead || !position || funds==world_.production.storages.end()) {
                 log_message("VALIDATE_FAIL: RETURN naval base check failed (entity=%u base=%u)\n", cmd.entity_id, base);
                 return false;
             }
@@ -140,12 +140,12 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         // order runs, because the ground can change in between.
         const uint32_t structure = cmd.extra & ~STRUCTURE_ORDER_FLAG;
         const bool ok = structure <= 3 && (is_construction_unit(cmd.entity_id) ||
-                                           production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id));
+                                           construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id));
         if (!ok) log_message("VALIDATE_FAIL: structure order needs a construction unit (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra == FUEL_SHIPMENT_ORDER_FLAG || cmd.extra == (FUEL_SHIPMENT_ORDER_FLAG | SEA_DELIVERY_ORDER_FLAG))) {
-        const bool ok = production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
+        const bool ok = construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
         if (!ok) log_message("VALIDATE_FAIL: fuel shipment order must come from the command post (entity=%u)\n", cmd.entity_id);
         return ok;
     }
@@ -155,20 +155,20 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const uint32_t stick = (cmd.extra >> PARADROP_COUNT_SHIFT) & 0xFFu;
         const bool ok = (cmd.extra & ~(PARADROP_ORDER_FLAG | (0xFFu << PARADROP_COUNT_SHIFT))) <= 255 &&
                         stick <= static_cast<uint32_t>(balance_rules().transport.max_paradrop_stick) &&
-                        production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
+                        construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id);
         if (!ok) log_message("VALIDATE_FAIL: paradrop order must come from the command post (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra & NAVAL_ORDER_FLAG) != 0) {
         const bool ok = (cmd.extra & ~(NAVAL_ORDER_FLAG | 0xFFu)) == 0 &&
-            production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
+            construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
             naval_order_refusal(owner->faction_id, static_cast<UnitType>(cmd.extra & 0xFFu)).empty();
         if (!ok) log_message("VALIDATE_FAIL: warship order refused (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
     }
     if (type == CommandType::BUILD && (cmd.extra & SEA_DELIVERY_ORDER_FLAG) != 0) {
         const bool ok = (cmd.extra & ~(SEA_DELIVERY_ORDER_FLAG | 0xFFFFu)) == 0 &&
-            production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
+            construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
             sea_delivery_refusal(owner->faction_id, static_cast<UnitType>(cmd.extra & 0xFFu), (cmd.extra >> 8) & 0xFFu).empty();
         if (!ok) log_message("VALIDATE_FAIL: sea delivery refused (entity=%u extra=%u)\n", cmd.entity_id, cmd.extra);
         return ok;
@@ -179,11 +179,11 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const uint32_t flag = road ? ROAD_DELIVERY_ORDER_FLAG : RAIL_DELIVERY_ORDER_FLAG;
         const auto mode = road ? GroundTransport::ROAD : GroundTransport::RAIL;
         return (cmd.extra & ~(flag | 0xFFu)) == 0 &&
-            production_manager_.faction_line(owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
+            construction::faction_line(world_.production, owner->faction_id) == static_cast<EntityId>(cmd.entity_id) &&
             delivery_refusal_via(owner->faction_id, static_cast<UnitType>(cmd.extra & 0xFFu), mode).empty();
     }
     if (type == CommandType::BUILD) {
-        bool ok = cmd.extra <= 255 && production_manager_.can_queue_unit(cmd.entity_id, owner->faction_id, static_cast<UnitType>(cmd.extra));
+        bool ok = cmd.extra <= 255 && construction::can_queue_unit(world_.production, cmd.entity_id, owner->faction_id, static_cast<UnitType>(cmd.extra));
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(cmd.extra));
         if (ok && prototype != get_unit_prototypes().end() && prototype->second.is_aircraft && prototype->second.requires_runway &&
             prototype->second.recon_loiter_ticks == 0)

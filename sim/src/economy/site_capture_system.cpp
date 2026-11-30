@@ -10,15 +10,15 @@ namespace rts::economy {
 
 void site_capture_system(const SiteCaptureWorld& w) {
     std::erase_if(w.sites.captures, [&w](const SiteCapture& capture) {
-        const auto node = w.production.resource_nodes().find(capture.node);
-        const auto extractor = w.production.extractors().find(capture.extractor);
+        const auto node = w.production.resource_nodes.find(capture.node);
+        const auto extractor = w.production.extractors.find(capture.extractor);
         const auto* position = w.components.get_component<Position>(capture.unit);
         const auto* faction = w.components.get_component<Faction>(capture.unit);
         const auto* health = w.components.get_component<Health>(capture.unit);
-        if (node == w.production.resource_nodes().end() || extractor == w.production.extractors().end() ||
+        if (node == w.production.resource_nodes.end() || extractor == w.production.extractors.end() ||
             !position || !faction || (health && health->is_dead)) return true;
         if (motion::within(node->second.x - position->x, node->second.y - position->y, balance_rules().economy.site_capture_radius)) {
-            extractor->second.storage_id = w.production.faction_line(faction->faction_id);
+            extractor->second.storage_id = construction::faction_line(w.production, faction->faction_id);
             w.components.add_component(capture.unit, Harvester{capture.node, 0u, Amount::zero()});
             return true;
         }

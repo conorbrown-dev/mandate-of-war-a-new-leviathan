@@ -90,7 +90,7 @@ std::string Simulation::build_world(const ScenarioDefinition& scenario, const Wo
             node.max_amount = site.amount;
             node.type = kind == ScenarioSite::Kind::MATERIALS ? ResourceNode::Type::METAL : ResourceNode::Type::ENERGY;
             node.depleted = false;
-            production_manager_.add_resource_node(site.id, node);
+            economy::add_resource_node(world_.production, site.id, node);
             if (site.owner < 0) continue;
             const auto holder = static_cast<FactionId>(site.owner);
             const bool assigned = kind == ScenarioSite::Kind::MATERIALS ? assign_material_site(site.id, holder)

@@ -33,7 +33,7 @@ public:
 
     const Pathfinding& pathfinding() const override { return match_.pathfinding(); }
     bool is_land_position(Fixed x, Fixed y) const override { return match_.is_land_position(x, y); }
-    const ProductionManager& production_manager() const override { return match_.production_manager(); }
+    const ProductionState& production() const override { return match_.production(); }
     const PortNetwork& port_network() const override { return match_.port_network(); }
     bool has_active_installation(FactionId faction, InstallationType type) const override {
         return match_.territorial_control_manager().has_active_installation(faction, type);

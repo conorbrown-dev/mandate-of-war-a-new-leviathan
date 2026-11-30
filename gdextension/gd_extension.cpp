@@ -23,6 +23,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 
+#include "production/production.hpp"
 #include "map/map_loader.hpp"
 #include "mow/sim/ticks.hpp"
 #include "ecs/components/factions.hpp"
@@ -938,10 +939,10 @@ public:
             shot["x"]=rts::edge::to_float(projectile.x); shot["y"]=rts::edge::to_float(projectile.y); shots.append(shot);
         }
         state["projectiles"]=shots;
-        auto& production=simulation.production_manager();
+        auto& production=simulation.production();
         const auto base=skirmish_->base(0);
-        const auto funds=production.storages().find(base);
-        if(funds!=production.storages().end()) {
+        const auto funds=production.storages.find(base);
+        if(funds!=production.storages.end()) {
             const auto& tactical = funds->second.tactical;
             state["materials"] = rts::edge::to_float(tactical.materials.current);
             state["materials_capacity"] = rts::edge::to_float(tactical.materials.max);
@@ -952,16 +953,16 @@ public:
             state["power_reserve_mw"] = rts::edge::to_float(tactical.power.reserve_mw());
             state["power_deficit"] = tactical.power.in_deficit();
             float rates[3]{};
-            for (const auto& [id, extractor] : production.extractors()) {
-                const auto node=production.resource_nodes().find(extractor.resource_node_id);
-                if(extractor.storage_id==base && extractor.active && node!=production.resource_nodes().end() && !node->second.depleted)
+            for (const auto& [id, extractor] : production.extractors) {
+                const auto node=production.resource_nodes.find(extractor.resource_node_id);
+                if(extractor.storage_id==base && extractor.active && node!=production.resource_nodes.end() && !node->second.depleted)
                     rates[static_cast<int>(node->second.type)] += rts::edge::to_float(extractor.extraction_rate) * kTicksPerSecond;
             }
             state["material_income"] = rates[0]; state["fuel_income"] = rates[1];
         }
         Array queue;
-        const auto line=production.production_lines().find(base);
-        if(line!=production.production_lines().end()) {
+        const auto line=production.production_lines.find(base);
+        if(line!=production.production_lines.end()) {
             auto pending=line->second.queue;
             while(!pending.empty()) {
                 Dictionary entry; entry["name"]=String(rts::get_unit_prototypes().at(pending.front().unit_type).name.c_str());
@@ -970,7 +971,7 @@ public:
         }
         state["queue"]=queue;
         Array resources;
-        for (const auto& [id, node] : production.resource_nodes()) {
+        for (const auto& [id, node] : production.resource_nodes) {
             Dictionary resource;
             resource["id"] = id;
             resource["x"] = rts::edge::to_float(node.x);
@@ -1070,14 +1071,14 @@ public:
         Array catalog;
         if (faction_id < 0 || faction_id > 2) return catalog;
         const auto faction = static_cast<rts::FactionId>(faction_id);
-        const auto& production = rts::runtime_simulation()->production_manager();
-        const auto line = production.faction_line(faction);
+        const auto& production = rts::runtime_simulation()->production();
+        const auto line = rts::construction::faction_line(production, faction);
         for (const auto& [type, prototype] : rts::get_unit_prototypes()) {
             if (prototype.faction != faction || prototype.cargo_transport) continue;
             Dictionary entry;
             entry["type"] = static_cast<int>(type);
             entry["name"] = String(prototype.name.c_str());
-            entry["material"] = rts::edge::to_float(production.get_unit_metal_cost(faction, type));
+            entry["material"] = rts::edge::to_float(rts::construction::unit_metal_cost(faction, type));
             entry["build_seconds"] = rts::edge::to_float(prototype.build_time_seconds.to_fixed());
             entry["is_aircraft"] = prototype.is_aircraft;
             // A flight-plan plane is ordered with a map click, not a plain order.
@@ -1087,7 +1088,7 @@ public:
             const auto& simulation = *rts::runtime_simulation();
             const bool delivered = simulation.needs_delivery(type);
             const std::string refusal = delivered ? simulation.delivery_refusal(faction, type) : std::string();
-            entry["available"] = line != rts::INVALID_ENTITY && airfield_ready && production.can_queue_unit(line, faction, type) && refusal.empty();
+            entry["available"] = line != rts::INVALID_ENTITY && airfield_ready && rts::construction::can_queue_unit(production, line, faction, type) && refusal.empty();
             entry["delivered"] = delivered;
             entry["reason"] = String(refusal.c_str());
             if (delivered) {
@@ -1117,7 +1118,7 @@ public:
             entry["name"] = structure == 0 ? String("FORWARD OUTPOST") : structure == 1 ? String("RADAR MAST") : structure == 2 ? String("AIRFIELD") : String("FLOODLIGHT");
             entry["material"] = structure == 0 ? 300.0 : structure == 1 ? 450.0 : structure == 2 ? 600.0 : 380.0;
             entry["build_seconds"] = structure == 0 ? 20.0 : structure == 1 ? 28.0 : structure == 2 ? 36.0 : 24.0;
-            entry["available"] = line != rts::INVALID_ENTITY && production.can_queue_structure(line, faction, structure);
+            entry["available"] = line != rts::INVALID_ENTITY && rts::construction::can_queue_structure(production, line, faction, structure);
             entry["icon_id"] = structure == 0 ? String("construction.fortification") : structure == 1 ? String("intel.radar") : structure == 2 ? String("infrastructure.airbase") : String("intel.sensors");
             catalog.append(entry);
         }
@@ -1371,15 +1372,15 @@ public:
 
     int64_t get_faction_production_line(int64_t faction_id) const {
         if (faction_id < 0 || faction_id > 2) return -1;
-        return static_cast<int64_t>(rts::runtime_simulation()->production_manager().faction_line(static_cast<rts::FactionId>(faction_id)));
+        return static_cast<int64_t>(rts::construction::faction_line(rts::runtime_simulation()->production(), static_cast<rts::FactionId>(faction_id)));
     }
 
     Array get_production_queue(int64_t line_id) const {
         Array queue;
         if (line_id <= 0) return queue;
-        const auto& production = rts::runtime_simulation()->production_manager();
-        const auto line = production.production_lines().find(static_cast<rts::EntityId>(line_id));
-        if (line == production.production_lines().end()) return queue;
+        const auto& production = rts::runtime_simulation()->production();
+        const auto line = production.production_lines.find(static_cast<rts::EntityId>(line_id));
+        if (line == production.production_lines.end()) return queue;
         auto pending = line->second.queue;
         int index = 0;
         while (!pending.empty()) {
@@ -2086,12 +2087,12 @@ public:
     }
 
     int economy_get_resource_node_count() const {
-        return static_cast<int>(rts::runtime_simulation()->production_manager().resource_nodes().size());
+        return static_cast<int>(rts::runtime_simulation()->production().resource_nodes.size());
     }
     
     Array economy_get_tactical_resources(int64_t storage_id) const {
-        const auto* resources = rts::runtime_simulation()->production_manager()
-            .tactical_resources(static_cast<rts::EntityId>(storage_id));
+        const auto* resources = rts::economy::tactical_resources(rts::runtime_simulation()->production(),
+            static_cast<rts::EntityId>(storage_id));
         if (!resources) return Array();
         Array info;
         info.append(rts::edge::to_float(resources->materials.current));

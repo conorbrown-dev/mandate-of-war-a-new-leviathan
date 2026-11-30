@@ -9,7 +9,7 @@ namespace rts::construction {
 
 struct EngineerBuildWorld {
     EngineerOrderWorld walk;
-    ProductionManager& production;
+    ProductionState& production;
     SiteState& sites;
     SiteView site;
     transport::TransportOrderWorld orders;   // a unit order may arrive by transport

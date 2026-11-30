@@ -6,7 +6,7 @@
 #include "ecs/entity.hpp"
 #include "pathfinding/pathfinding.hpp"
 #include "production/construction_sites.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/road_network.hpp"
 
 namespace rts::environment {
@@ -16,7 +16,7 @@ struct RoadOrderWorld {
     const EntityManager& entities;
     const ComponentManager& components;
     construction::MapView map;
-    ProductionManager& production;
+    ProductionState& production;
     RoadNetwork& roads;
 };
 

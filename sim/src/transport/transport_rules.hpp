@@ -11,7 +11,7 @@
 #include "ecs/components/territorial_control.hpp"
 #include "fog_of_war/sight.hpp"
 #include "production/construction_sites.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "simulation/ports.hpp"
 #include "simulation/transport_timing.hpp"
 #include "simulation/world_state.hpp"
@@ -21,7 +21,7 @@ namespace rts::transport {
 // What judging a delivery reads.
 struct TransportView {
     const TransportState& transport;
-    const ProductionManager& production;
+    const ProductionState& production;
     const UnitRoster& roster;
     construction::MapView map;
     const TerritorialControlManager& territory;

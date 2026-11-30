@@ -201,10 +201,10 @@ uint64_t Skirmish::checksum() {
         add(state.entity_ids[i]); real(state.positions_x[i]); real(state.positions_y[i]);
         real(state.velocities_x[i]); real(state.velocities_y[i]); real(state.health_current[i]);
     }
-    auto& production=simulation_.production_manager();
+    auto& production=simulation_.production();
     for(int f=0;f<2;++f) {
-        const auto funds=production.storages().find(bases_[f]);
-        if (funds != production.storages().end()) {
+        const auto funds=production.storages.find(bases_[f]);
+        if (funds != production.storages.end()) {
             // Tactical resource determinism is based on the Phase-1 canonical
             // state. Research is strategic metadata and intentionally absent.
             const auto& resources = funds->second.tactical;
@@ -212,8 +212,8 @@ uint64_t Skirmish::checksum() {
             real(resources.fuel.current); real(resources.fuel.capacity);
             real(resources.power.generation_mw); real(resources.power.demand_mw);
         }
-        auto line=production.production_lines().find(bases_[f]);
-        if(line!=production.production_lines().end()) {
+        auto line=production.production_lines.find(bases_[f]);
+        if(line!=production.production_lines.end()) {
             auto queue=line->second.queue; add(queue.size());
             while(!queue.empty()) { add(static_cast<int>(queue.front().unit_type)); add(queue.front().done_ticks); add(queue.front().total_ticks); queue.pop(); }
         }

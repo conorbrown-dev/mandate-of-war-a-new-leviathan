@@ -45,8 +45,8 @@ src/simulation/power_grid.hpp | legacy::Single | 1 | a line's repair time: 360 m
 src/simulation/power_grid.cpp | legacy::Single | 7 | a line's length and the repair-time sum that gives those ticks | kept until the user decides
 src/simulation/road_network.cpp | legacy::Single | 4 | a road's build time, which its finishing tick is counted from | kept until the user decides
 src/simulation/structure_sites.hpp | legacy::Single | 17 | the earthworks estimate, which its finishing tick is counted from | kept until the user decides
-src/production/production_manager.hpp | legacy::Single | 2 | a job's build time as build_ticks takes it | kept until the user decides
-src/production/production_manager.cpp | legacy::Single | 15 | build_ticks runs the old progress sum, which decides every finishing tick | kept until the user decides
+src/production/queue_orders.hpp | legacy::Single | 2 | a job's build time as build_ticks takes it | kept until the user decides
+src/production/queue_orders.cpp | legacy::Single | 15 | build_ticks runs the old progress sum, which decides every finishing tick | kept until the user decides
 src/logistics/logistics.hpp | legacy::Single | 3 | airborne time as the safe-return sums take it | kept until the user decides
 src/logistics/logistics.hpp | single-helper | 1 | the definition of single_ms_of_ticks | kept until the user decides
 src/logistics/safe_return.cpp | legacy::Single | 7 | the safe-return time and its comparison with the airborne limit, which decide some ticks | kept until the user decides

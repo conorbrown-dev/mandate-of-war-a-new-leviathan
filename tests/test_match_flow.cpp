@@ -220,7 +220,7 @@ TEST(a_finished_radar_mast_keeps_watching_its_ground) {
     test_access(simulation).enable_ai(false);
     const float far_y = -2500.0f;
     verify(!simulation.can_see(FactionId::ELITE_PRECISION, fx(0.0f), fx(far_y)), "the ground starts unwatched");
-    auto& production = test_access(simulation).production_manager();
+    auto production = test_access(simulation).production_manager();
     production.update_storage(front.player_post, Amount::from_int(2000), Amount::zero());
     verify(test_access(simulation).queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 1, fx(300.0f), fx(-300.0f)),
         "a radar mast is accepted");
@@ -234,7 +234,7 @@ TEST(an_engineer_inside_a_finished_airfield_steps_out_and_can_move) {
     test_access(simulation).enable_ai(false);
     const float site_x = -4000.0f;
     const float site_y = -4000.0f;
-    auto& production = test_access(simulation).production_manager();
+    auto production = test_access(simulation).production_manager();
     production.update_storage(front.player_post, Amount::from_int(20000), Amount::from_int(20000));
     verify(test_access(simulation).queue_structure(production.faction_line(FactionId::ELITE_PRECISION), FactionId::ELITE_PRECISION, 2, fx(site_x), fx(site_y)),
         "an airfield is accepted");
@@ -535,7 +535,7 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
     verify(front.ai().scout_count() == 2, "the AI fields two scouts");
     verify(materials() < before, "they are paid for");
     verify(materials() >= 260.0f, "the price of a recon flight is kept back while the enemy is unknown");
-    auto& production = test_access(simulation).production_manager();
+    auto production = test_access(simulation).production_manager();
     production.storages().at(production.faction_storage(FactionId::MASS_WARFARE)).tactical.materials.current = Amount::from_int(3000);
     std::vector<std::pair<float, float>> first;
     std::vector<EntityId> scouts;
@@ -1162,7 +1162,7 @@ TEST(the_ai_orders_a_fuel_shipment_when_it_runs_low) {
 TEST(the_ai_takes_a_fuel_depot_before_a_materials_site_when_short_of_fuel) {
     for (const float fuel : {400.0f, 4000.0f}) {
         AIFuelFront front(fuel);
-        auto& production = test_access(front.simulation).production_manager();
+        auto production = test_access(front.simulation).production_manager();
         // Both an equal drive from the AI's engineer; the Materials site holds far more.
         production.add_resource_node(920, ResourceNode{fx(600.0f), fx(kFrontDistance + 60.0f), Amount::from_int(1500), Amount::from_int(1500), ResourceNode::Type::ENERGY, false});
         production.add_resource_node(921, ResourceNode{fx(-520.0f), fx(kFrontDistance + 60.0f), Amount::from_int(50000), Amount::from_int(50000), ResourceNode::Type::METAL, false});

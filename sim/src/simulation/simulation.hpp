@@ -16,7 +16,7 @@
 #include "pathfinding/pathfinding.hpp"
 #include "logistics/logistics.hpp"
 #include "combat/fire_pass.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "mow/sim/bytes.hpp"
 #include "simulation/number_types.hpp"
 #include "simulation/legacy_float.hpp"
@@ -298,7 +298,7 @@ public:
     // Shells in flight.
     const std::vector<Projectile>& projectiles() const { return world_.projectiles.projectiles; }
     std::size_t shells_fired() const { return world_.projectiles.total_spawned; }
-    const ProductionManager& production_manager() const { return production_manager_; }
+    const ProductionState& production() const { return world_.production; }
     const RequisitionManager& requisition_manager() const { return requisition_manager_; }
     const CommandManager& command_manager() const { return world_.commands; }
     const ComponentManager& component_manager() const { return world_.components; }
@@ -708,7 +708,6 @@ private:
     // Systems and managers. None of these holds any of a match's state: each manager is bound to
     // its resource in world_.
     combat::TargetIndex target_index_;   // scratch of the fire pass, rebuilt by every pass that fires: not state
-    ProductionManager production_manager_{world_.production};
     RequisitionManager requisition_manager_{world_.requisitions};
     std::unique_ptr<AiPlayer> ai_player_;
     std::unique_ptr<AIManager> ai_manager_;

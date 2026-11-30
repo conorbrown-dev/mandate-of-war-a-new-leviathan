@@ -16,7 +16,7 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
     const LogisticsWorld& logistics = w.movement.logistics;
     const auto* owner = components.get_component<Faction>(entity);
     if (!owner) return;
-    const auto base = w.production.faction_line(owner->faction_id);
+    const auto base = construction::faction_line(w.production, owner->faction_id);
     if (base == INVALID_ENTITY) return;
 
     const auto* base_pos = components.get_component<Position>(base);
@@ -30,10 +30,10 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
         if (!facility) return;
         if (!motion::within(vessel->x - facility->x, vessel->y - facility->y,
                             facility->max_recovery_distance)) return;
-        auto funds = w.production.storages().find(base);
+        auto funds = w.production.storages.find(base);
         const Amount fuel_cost = mow::sim::max(Amount::zero(), vessel->max_fuel - vessel->fuel);
         const Amount material_cost = mow::sim::product(fuel_cost, balance_rules().economy.naval_resupply_material_per_fuel);
-        if (funds != w.production.storages().end() && funds->second.energy_storage >= fuel_cost &&
+        if (funds != w.production.storages.end() && funds->second.energy_storage >= fuel_cost &&
             funds->second.metal_storage >= material_cost) {
             funds->second.energy_storage -= fuel_cost;
             funds->second.metal_storage -= material_cost;

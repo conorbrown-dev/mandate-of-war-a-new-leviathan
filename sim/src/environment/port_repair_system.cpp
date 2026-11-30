@@ -24,7 +24,7 @@ void port_repair_system(const PortRepairWorld& w) {
         if (engineers == 0) continue;
         Port* port = w.ports.mutable_port(id);
         const Amount repaired = mow::sim::min(balance_rules().ports.max_health - port->hp, mow::sim::per_tick(balance_rules().ports.repair_per_second) * engineers);
-        if (repaired <= Amount::zero() || !w.production.deduct_faction_resources(static_cast<FactionId>(port->owner), mow::sim::product(repaired, balance_rules().ports.repair_material_per_health), Amount::zero())) continue;
+        if (repaired <= Amount::zero() || !construction::deduct_faction_resources(w.production, static_cast<FactionId>(port->owner), mow::sim::product(repaired, balance_rules().ports.repair_material_per_health), Amount::zero())) continue;
         port->hp = mow::sim::min(balance_rules().ports.max_health, port->hp + repaired);
         // A standing port's hit points live on its facility; repair mends that.
         if (port->entity != INVALID_ENTITY) {

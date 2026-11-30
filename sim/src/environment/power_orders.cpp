@@ -82,7 +82,7 @@ std::string power_order_refusal(const PowerOrderView& w, EntityId unit, PowerOrd
                 if (line->intact) return "POWER LINE IS INTACT";
                 if (line->repair_ticks_left > 0) return "POWER LINE REPAIR UNDER WAY";
                 if (!units::is_construction_unit(w.components, unit)) return "ENGINEER REQUIRED TO REPAIR POWER LINES";
-                const auto* funds = w.production.tactical_resources(w.production.faction_storage(faction->faction_id));
+                const auto* funds = economy::tactical_resources(w.production, construction::faction_storage(w.production, faction->faction_id));
                 if (!funds || funds->materials.current < w.grid.repair_cost(target)) return "INSUFFICIENT MATERIALS";
                 break;
             }

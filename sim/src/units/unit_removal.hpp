@@ -5,7 +5,7 @@
 #include "ecs/component_manager.hpp"
 #include "ecs/entity.hpp"
 #include "logistics/logistics.hpp"
-#include "production/production_manager.hpp"
+#include "production/production.hpp"
 #include "ecs/components/orders.hpp"
 #include "simulation/presentation_events.hpp"
 #include "spatial/spatial_grid.hpp"
@@ -16,7 +16,7 @@ struct UnitRemovalWorld {
     EntityManager& entities;
     ComponentManager& components;
     SpatialGrid& spatial;
-    ProductionManager& production;
+    ProductionState& production;
     air::LogisticsWorld logistics;
     presentation::CombatEventWorld events;
 };
