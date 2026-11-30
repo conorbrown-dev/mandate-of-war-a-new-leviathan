@@ -79,7 +79,7 @@ void Simulation::start() {
     world_.roads.reset();
     world_.power_grid.reset();
     world_.ports.reset();
-    world_.territory = TerritorialControlManager{};
+    world_.territory = TerritoryState{};
     world_.control_points = ControlPointBattle{};
     world_.reinforcement_delivery = ReinforcementDelivery{};
     world_.reinforcement_delivery.reset();   // takes the package from the balance data
@@ -168,7 +168,7 @@ void Simulation::run_system(SystemId id) {
             break;
         case SystemId::Casualties: combat::casualty_system(removal_world()); break;
         case SystemId::Roads: environment::road_system(world_.roads, world_.grids.ground); break;
-        case SystemId::Territory: territory::forward_base_system(world_.territory.installation_records()); break;
+        case SystemId::Territory: territory::forward_base_system(world_.territory.installations); break;
         case SystemId::ControlPoints: territory::control_point_system(world_.control_points, world_.components, world_.entities); break;
         case SystemId::Reinforcements:
             transport::reinforcement_system({world_.delivery_rule, world_.reinforcement_delivery, world_.territory, world_.grids, spawn_world()});

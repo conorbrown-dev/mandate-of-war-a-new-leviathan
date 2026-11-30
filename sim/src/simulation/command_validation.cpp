@@ -1,4 +1,5 @@
 // The one judgement of a command, made when it is queued and again when the tick runs it.
+#include "territory/installations.hpp"
 #include "simulation/simulation.hpp"
 #include "combat/air_domain.hpp"
 #include "data/balance_rules.hpp"
@@ -187,7 +188,7 @@ bool Simulation::validate_command(const InputCommand& cmd, uint32_t execution_ti
         const auto prototype = get_unit_prototypes().find(static_cast<UnitType>(cmd.extra));
         if (ok && prototype != get_unit_prototypes().end() && prototype->second.is_aircraft && prototype->second.requires_runway &&
             prototype->second.recon_loiter_ticks == 0)
-            ok = world_.territory.has_active_installation(owner->faction_id, InstallationType::AIRFIELD);
+            ok = territory::has_active_installation(world_.territory, owner->faction_id, InstallationType::AIRFIELD);
         if (!ok) log_message("VALIDATE_FAIL: BUILD check failed (entity=%u extra=%u type=%u)\n", cmd.entity_id, cmd.extra, static_cast<unsigned>(cmd.extra));
         return ok;
     }

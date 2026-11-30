@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "economy/fuel_orders.hpp"
 
 #include "data/balance_rules.hpp"
@@ -20,7 +21,7 @@ const FuelShipment* fuel_shipment(const FuelState& fuel, FactionId faction) {
 std::string fuel_shipment_refusal(const FuelOrderView& view, FactionId player, bool by_sea) {
     if (fuel_shipment(view.fuel, player)) return "FUEL SHIPMENT ALREADY INBOUND";
     Fixed x, y;
-    if (!by_sea && !view.transport.territory.get_active_installation_position(player, InstallationType::AIRFIELD, x, y)) {
+    if (!by_sea && !territory::active_installation_position(view.transport.territory, player, InstallationType::AIRFIELD, x, y)) {
         return "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
     }
     const auto storage = view.transport.production.storages.find(construction::faction_storage(view.transport.production, player));
@@ -47,7 +48,7 @@ bool request_fuel_shipment(const FuelOrderWorld& w, FactionId player) {
         return false;
     }
     Fixed field_x, field_y;
-    if (!w.transport.territory.get_active_installation_position(player, InstallationType::AIRFIELD, field_x, field_y)) {
+    if (!territory::active_installation_position(w.transport.territory, player, InstallationType::AIRFIELD, field_x, field_y)) {
         reason = "AIRFIELD REQUIRED FOR FUEL SHIPMENTS";
         return false;
     }

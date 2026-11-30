@@ -10,6 +10,6 @@ namespace rts::territory {
 // The unit's side pays and the installation starts assembling at the place. Nothing for a unit with
 // no side, or a side that cannot pay.
 void install_forward_base(const ComponentManager& components, ProductionState& production,
-                          TerritorialControlManager& territory, EntityId entity, Fixed x, Fixed y, InstallationType type);
+                          TerritoryState& territory, EntityId entity, Fixed x, Fixed y, InstallationType type);
 
 }  // namespace rts::territory

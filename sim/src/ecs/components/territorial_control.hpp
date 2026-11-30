@@ -92,72 +92,41 @@ struct InstallationState {
     bool supports_naval_operations = false;
 };
 
-// Territorial control manager interface
-class TerritorialControlManager {
-public:
-    // Every field that can change what happens next, in a fixed order, for the
-    // full-state hash and save files. See src/simulation/manager_state.cpp.
-    // The units' capabilities are components (ecs/components/capabilities.hpp); this section of a save
-    // holds their table between the installations and the zones, where it always was.
-    void write(mow::sim::ByteWriter& out, const CapabilityTable& capabilities) const;
-    // The mirror of write(): replaces this state from bytes. False (state unspecified, the
-    // caller discards it) when the buffer is short or names something that cannot exist.
-    bool read(mow::sim::ByteReader& in, CapabilityTable& capabilities);
-
-    // An installation as the match holds it.
-    struct InstallationData {
-        Fixed x, y;
-        InstallationType type;
-        FactionId faction;
-        uint32_t built_tick = 0;
-        bool constructing = false;
-        uint32_t construction_ticks = 0;   // ticks of assembly done, while constructing
-        Amount construction_cost;
-        uint32_t construction_started_tick = 0;
-    };
-    // Every installation, finished or not, in the order they were added: what system "territory"
-    // assembles (territory/forward_base_system.hpp).
-    std::vector<InstallationData>& installation_records() { return installations_; }
-
-    // Zones are saved state that only tests add to: no match makes one.
-    void assign_zone(Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction);
-    
-    // Progression
-    bool can_progress_to(ZoneType from, ZoneType to) const;
-    Amount calculate_progress_rate(ZoneType zone, FactionId faction) const;
-    
-    // Installations
-    void add_installation(Fixed x, Fixed y, InstallationType type, FactionId faction);
-    void remove_installation(Fixed x, Fixed y, InstallationType type);
-    InstallationState get_installation_at(Fixed x, Fixed y) const;
-    bool has_active_installation(FactionId faction, InstallationType type) const;
-    bool get_active_installation_position(FactionId faction, InstallationType type, Fixed& x, Fixed& y) const;
-    size_t active_installation_count(FactionId faction, InstallationType type) const;
-    // The nearest finished one, no further than `max_distance` if there is one (it counts as
-    // reached; a negative one finds nothing). Of two equally near, the one added later.
-    bool get_active_installation_position_near(FactionId faction, InstallationType type, Fixed query_x, Fixed query_y,
-                                               std::optional<Fixed> max_distance, Fixed& x, Fixed& y) const;
-    struct ActiveInstallation {
-        Fixed x, y;
-        InstallationType type;
-        FactionId faction;
-    };
-    // Every finished installation, in the order they were added.
-    std::vector<ActiveInstallation> active_installations() const;
-    
-    // Zone queries
-    size_t zone_count() const { return zones_.size(); }
-    const std::vector<ZoneData>& get_zones() const { return zones_; }
-    
-
-    // Lifecycle
-    void reset();
-    void update();   // one tick
-    
-private:
-    
-    std::vector<InstallationData> installations_;
-    std::vector<ZoneData> zones_;
+// An installation as the match holds it.
+struct InstallationData {
+    Fixed x, y;
+    InstallationType type;
+    FactionId faction;
+    uint32_t built_tick = 0;
+    bool constructing = false;
+    uint32_t construction_ticks = 0;   // ticks of assembly done, while constructing
+    Amount construction_cost;
+    uint32_t construction_started_tick = 0;
 };
+
+// A finished installation, as the queries list them.
+struct ActiveInstallation {
+    Fixed x, y;
+    InstallationType type;
+    FactionId faction;
+};
+
+// Territory, as plain data: a world resource. The rules are territory/installations.hpp,
+// territory/zones.hpp and system "territory" (territory/forward_base_system.hpp). The units'
+// capabilities are components (ecs/components/capabilities.hpp).
+struct TerritoryState {
+    // Every installation, finished or not, in the order they were added.
+    std::vector<InstallationData> installations;
+    // Zones are saved state that only tests add to: no match makes one.
+    std::vector<ZoneData> zones;
+};
+
+// Every field of territory that can change what happens next, in a fixed order, for the
+// full-state hash and save files (simulation/manager_state.cpp). This section of a save holds the
+// units' capability table between the installations and the zones, where it always was. Reading
+// returns false (state unspecified, the caller discards it) when the buffer is short or names
+// something that cannot exist.
+void write_territory(mow::sim::ByteWriter& out, const TerritoryState& state, const CapabilityTable& capabilities);
+bool read_territory(mow::sim::ByteReader& in, TerritoryState& state, CapabilityTable& capabilities);
 
 } // namespace rts

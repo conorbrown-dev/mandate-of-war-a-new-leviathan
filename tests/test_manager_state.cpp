@@ -22,6 +22,7 @@
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
 #include "support/logistics_rig.hpp"
+#include "support/territory_rig.hpp"
 
 using namespace rts;
 
@@ -62,7 +63,7 @@ void grid_setup(PowerGrid& grid) {
 // The territory's section of a save: its own tables, and between them the units' capabilities,
 // which are components.
 struct TerritoryWithUnits {
-    TerritorialControlManager manager;
+    TerritoryRig manager;
     ComponentManager units;
     void write(mow::sim::ByteWriter& out) const { manager.write(out, collect_capabilities(units)); }
 };

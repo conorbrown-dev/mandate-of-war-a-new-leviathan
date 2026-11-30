@@ -17,6 +17,7 @@
 
 #include "content/match_replay.hpp"
 #include "mow/sim/bytes.hpp"
+#include "support/territory_rig.hpp"
 #include "simulation/simulation.hpp"
 #include "simulation/world_setup.hpp"
 #include "test_framework.hpp"
@@ -166,8 +167,8 @@ std::map<std::string, Spoil> spoils() {
              w.ports.add(port);
          }},
         {"territory", [](MatchWorld& w) {
-             w.territory.add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
-             w.territory.assign_zone(fx(0.0f), fx(0.0f), fx(50.0f), ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
+             TerritoryRig(w.territory).add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+             TerritoryRig(w.territory).assign_zone(fx(0.0f), fx(0.0f), fx(50.0f), ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
          }},
         {"control_points", [east](MatchWorld& w) {
              w.control_points.begin({ControlPointDefinition{fx(0.0f), fx(0.0f), fx(20.0f)}}, east,

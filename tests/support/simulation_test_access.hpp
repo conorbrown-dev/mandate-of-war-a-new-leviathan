@@ -12,6 +12,7 @@
 #include "logistics_rig.hpp"
 #include "production_rig.hpp"
 #include "requisition_rig.hpp"
+#include "territory_rig.hpp"
 
 namespace rts {
 
@@ -40,8 +41,9 @@ struct SimulationTestAccess {
     AIManager& ai_manager() const { return *simulation.ai_manager_; }
     AiPlayer& ai_player() const { return *simulation.ai_player_; }
     Terrain& terrain() const { return simulation.world_.terrain; }
-    TerritorialControlManager& territorial_control() const { return simulation.world_.territory; }
-    TerritorialControlManager& territorial_control_manager() const { return simulation.world_.territory; }
+    TerritoryRig territorial_control() const { return TerritoryRig(simulation.world_.territory); }
+    TerritoryRig territorial_control_manager() const { return TerritoryRig(simulation.world_.territory); }
+    TerritoryState& territory() const { return simulation.world_.territory; }
     PortNetwork& port_network() const { return simulation.world_.ports; }
     PowerGrid& power_grid() const { return simulation.world_.power_grid; }
     MatchRecord& match_record() const { return simulation.world_.match_record; }

@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "transport/reinforcement_system.hpp"
 
 #include "data/balance_rules.hpp"
@@ -5,11 +6,11 @@
 namespace rts::transport {
 
 // The zone's centre is one of the owner's airfields, never the place passed in.
-bool configure_reinforcement_delivery(ReinforcementDelivery& delivery, const TerritorialControlManager& territory,
+bool configure_reinforcement_delivery(ReinforcementDelivery& delivery, const TerritoryState& territory,
                                       Fixed radius, FactionId owner) {
     Fixed field_x, field_y;
-    const size_t airfield_count = territory.active_installation_count(owner, InstallationType::AIRFIELD);
-    if (airfield_count == 0 || !territory.get_active_installation_position(owner, InstallationType::AIRFIELD, field_x, field_y)) {
+    const size_t airfield_count = territory::active_installation_count(territory, owner, InstallationType::AIRFIELD);
+    if (airfield_count == 0 || !territory::active_installation_position(territory, owner, InstallationType::AIRFIELD, field_x, field_y)) {
         delivery.reject("AIRFIELD REQUIRED FOR REINFORCEMENTS");
         return false;
     }
@@ -19,11 +20,11 @@ bool configure_reinforcement_delivery(ReinforcementDelivery& delivery, const Ter
     return true;
 }
 
-bool select_reinforcement_delivery_zone(ReinforcementDelivery& delivery, const TerritorialControlManager& territory,
+bool select_reinforcement_delivery_zone(ReinforcementDelivery& delivery, const TerritoryState& territory,
                                         FactionId player, Fixed x, Fixed y) {
     if (player != delivery.owner()) return false;
     Fixed airfield_x, airfield_y;
-    if (!territory.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
+    if (!territory::active_installation_position_near(territory, player, InstallationType::AIRFIELD, x, y,
                                                                     balance_rules().reinforcement.airfield_pick_reach, airfield_x, airfield_y)) {
         delivery.require_airfield_selection();
         return false;

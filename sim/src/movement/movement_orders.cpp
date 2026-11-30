@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "movement/movement_orders.hpp"
 
 #include <algorithm>
@@ -20,9 +21,9 @@ const Pathfinding& navigation_for(const ComponentManager& components, const Navi
     return grids.ground;
 }
 
-bool nearest_friendly_airfield(const TerritorialControlManager& territory, FactionId faction, Fixed x, Fixed y,
+bool nearest_friendly_airfield(const TerritoryState& territory, FactionId faction, Fixed x, Fixed y,
                                Fixed& ax, Fixed& ay) {
-    return territory.get_active_installation_position_near(
+    return territory::active_installation_position_near(territory, 
         faction, InstallationType::AIRFIELD, x, y, std::nullopt, ax, ay);
 }
 

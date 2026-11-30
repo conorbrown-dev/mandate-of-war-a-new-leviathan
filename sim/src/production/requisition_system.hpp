@@ -21,7 +21,7 @@ void add_requisition_order(RequisitionState& state, FactionId faction, UnitType 
 
 // Takes up the new orders: one for a runway aircraft is cancelled without an airfield or a naval
 // base of its side. `tick` is the match's clock.
-void requisition_system(RequisitionState& state, const TerritorialControlManager& territory, std::uint32_t tick);
+void requisition_system(RequisitionState& state, const TerritoryState& territory, std::uint32_t tick);
 
 }  // namespace construction
 

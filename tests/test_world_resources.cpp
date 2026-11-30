@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "mow/sim/bytes.hpp"
+#include "support/territory_rig.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
@@ -81,7 +82,7 @@ std::map<std::string, std::function<void(Match&)>> changes() {
              m.world().ports.add(port);
          }},
         {"territory", [](Match& m) {
-             m.world().territory.add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
+             TerritoryRig(m.world().territory).add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, FactionId::ELITE_PRECISION);
          }},
         {"control_points", [](Match& m) {
              m.world().control_points.begin({ControlPointDefinition{fx(0.0f), fx(0.0f), fx(20.0f)}},

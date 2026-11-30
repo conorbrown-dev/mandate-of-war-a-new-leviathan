@@ -186,7 +186,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     world_.roads.write(out);
     world_.power_grid.write(out);
     world_.ports.write(out);
-    world_.territory.write(out, collect_capabilities(world_.components));
+    write_territory(out, world_.territory, collect_capabilities(world_.components));
     world_.control_points.write(out);
     world_.reinforcement_delivery.write(out);
     write_requisitions(out, world_.requisitions);
@@ -540,7 +540,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     stage = "roads"; if (!world_.roads.read(in)) return fail();
     stage = "power grid"; if (!world_.power_grid.read(in)) return fail();
     stage = "ports"; if (!world_.ports.read(in)) return fail();
-    stage = "territorial control"; if (!world_.territory.read(in, capabilities)) return fail();
+    stage = "territorial control"; if (!read_territory(in, world_.territory, capabilities)) return fail();
     stage = "control points"; if (!world_.control_points.read(in)) return fail();
     stage = "reinforcement delivery"; if (!world_.reinforcement_delivery.read(in)) return fail();
     stage = "requisition"; if (!read_requisitions(in, world_.requisitions)) return fail();

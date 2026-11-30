@@ -5,6 +5,7 @@
 #include "simulation/simulation.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "support/territory_rig.hpp"
 
 namespace {
 // Whole metres and eighths of a metre, which every number in these tests is.
@@ -169,7 +170,7 @@ TEST(installation_type_definitions) {
 TEST(zone_progression_methods) {
     using namespace rts;
     
-    TerritorialControlManager manager;
+    TerritoryRig manager;
     
     // Add test zones
     manager.assign_zone(metres(0), metres(0), metres(50), ZoneType::RECONZONE, FactionId::ELITE_PRECISION);
@@ -241,7 +242,7 @@ TEST(unit_capabilities_are_assigned_from_prototypes) {
 TEST(fob_construction_progress_completes_deterministically) {
     using namespace rts;
 
-    TerritorialControlManager manager;
+    TerritoryRig manager;
     manager.add_installation(metres(20), metres(30), InstallationType::FORWARD_OPERATING_BASE,
                               FactionId::INDUSTRIAL_EXPERIMENTAL);
 
@@ -327,7 +328,7 @@ TEST(installation_query_boundaries_and_ties) {
         if (!ok) throw std::runtime_error(what);
     };
     const FactionId side = FactionId::ELITE_PRECISION;
-    TerritorialControlManager manager;
+    TerritoryRig manager;
     manager.add_installation(metres(-300), metres(400), InstallationType::AIRFIELD, side);
     manager.add_installation(metres(300), metres(-400), InstallationType::AIRFIELD, side);   // as near the middle
 

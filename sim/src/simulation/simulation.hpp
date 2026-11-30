@@ -303,13 +303,12 @@ public:
     const CommandManager& command_manager() const { return world_.commands; }
     const ComponentManager& component_manager() const { return world_.components; }
     const AIManager& ai_manager() const { return *ai_manager_; }
-    const TerritorialControlManager& territorial_control_manager() const { return world_.territory; }
+    const TerritoryState& territory() const { return world_.territory; }
     const Pathfinding& pathfinding() const { return world_.grids.ground; }
     const Pathfinding& naval_pathfinding() const { return world_.grids.naval; }
     const Pathfinding& navigation_for(EntityId entity) const;
      const SpatialGrid& spatial_grid() const { return world_.spatial; }
      const Terrain& terrain() const { return world_.terrain; }
-     const TerritorialControlManager& territorial_control() const { return world_.territory; }
 
      // A caller with a finer position than this rounds it down, so it never crosses into another cell.
      bool is_position_visible_to(FactionId faction, Fixed x, Fixed y) const;

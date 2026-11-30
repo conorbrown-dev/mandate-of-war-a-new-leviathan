@@ -1,5 +1,6 @@
 // Issuing commands: the issuers queue orders for the next tick, and their refusals say, without
 // changing anything, why one would not be accepted now.
+#include "territory/installations.hpp"
 #include "simulation/simulation.hpp"
 #include <algorithm>
 #include <limits>
@@ -230,7 +231,7 @@ std::string Simulation::reinforcement_zone_refusal(FactionId player, Fixed x, Fi
     if (player != world_.reinforcement_delivery.owner()) return "NOT THIS SIDE'S DELIVERY";
     if (!world_.reinforcement_delivery.can_select_airfield()) return "NO DELIVERY TO SELECT FOR";
     Fixed airfield_x, airfield_y;
-    if (!world_.territory.get_active_installation_position_near(player, InstallationType::AIRFIELD, x, y,
+    if (!territory::active_installation_position_near(world_.territory, player, InstallationType::AIRFIELD, x, y,
                                                                     balance_rules().reinforcement.airfield_pick_reach, airfield_x, airfield_y)) {
         return "SELECT A FRIENDLY AIRFIELD";
     }

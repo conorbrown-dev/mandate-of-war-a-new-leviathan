@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "production/requisition_system.hpp"
 
 #include "production/queue_orders.hpp"
@@ -7,7 +8,7 @@ namespace rts::construction {
 
 namespace {
 
-bool destination_is_valid(const TerritorialControlManager& territory, FactionId faction_id, UnitType unit_type) {
+bool destination_is_valid(const TerritoryState& territory, FactionId faction_id, UnitType unit_type) {
     const auto& prototypes = get_unit_prototypes();
     auto proto_it = prototypes.find(unit_type);
     if (proto_it == prototypes.end()) {
@@ -17,8 +18,8 @@ bool destination_is_valid(const TerritorialControlManager& territory, FactionId 
     const auto& proto = proto_it->second;
     
     if (proto.is_aircraft && proto.requires_runway) {
-        return territory.has_active_installation(faction_id, InstallationType::AIRFIELD) ||
-               territory.has_active_installation(faction_id, InstallationType::NAVAL_BASE);
+        return territory::has_active_installation(territory, faction_id, InstallationType::AIRFIELD) ||
+               territory::has_active_installation(territory, faction_id, InstallationType::NAVAL_BASE);
     }
     
     return true;
@@ -44,7 +45,7 @@ void add_requisition_order(RequisitionState& state, FactionId faction_id, UnitTy
     state.next_order_id++;
 }
 
-void requisition_system(RequisitionState& state, const TerritorialControlManager& territory, uint32_t tick) {
+void requisition_system(RequisitionState& state, const TerritoryState& territory, uint32_t tick) {
     for (auto& order : state.orders) {
         if (!order.in_progress && !order.completed && !order.cancelled) {
             if (!destination_is_valid(territory, order.faction_id, order.unit_type)) {

@@ -18,7 +18,7 @@ public:
     void add_requisition_order(FactionId faction, UnitType type, Fixed x, Fixed y, EntityId destination) {
         construction::add_requisition_order(*state_, faction, type, x, y, destination);
     }
-    void update(const TerritorialControlManager& territory, std::uint32_t tick) {
+    void update(const TerritoryState& territory, std::uint32_t tick) {
         construction::requisition_system(*state_, territory, tick);
     }
     std::vector<RequisitionOrder>& orders() const { return state_->orders; }

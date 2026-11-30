@@ -24,7 +24,7 @@ struct TransportView {
     const ProductionState& production;
     const UnitRoster& roster;
     construction::MapView map;
-    const TerritorialControlManager& territory;
+    const TerritoryState& territory;
     const PortNetwork& ports;
     fog::SightView sight;
 };

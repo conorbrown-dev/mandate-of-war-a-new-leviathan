@@ -180,9 +180,9 @@ void Terrain::write(ByteWriter& out) const {
     for (const Fixed height : heights_) out.i64(height.raw());
 }
 
-void TerritorialControlManager::write(ByteWriter& out, const CapabilityTable& unit_capabilities) const {
-    out.u32(static_cast<uint32_t>(installations_.size()));
-    for (const InstallationData& item : installations_) {
+void write_territory(ByteWriter& out, const TerritoryState& state, const CapabilityTable& unit_capabilities) {
+    out.u32(static_cast<uint32_t>(state.installations.size()));
+    for (const InstallationData& item : state.installations) {
         put_fixed(out, item.x); put_fixed(out, item.y);
         out.u8(static_cast<uint8_t>(item.type));
         out.u8(static_cast<uint8_t>(item.faction));
@@ -198,8 +198,8 @@ void TerritorialControlManager::write(ByteWriter& out, const CapabilityTable& un
         out.u32(static_cast<uint32_t>(capabilities.size()));
         for (const SeizureCapability capability : capabilities) out.u8(static_cast<uint8_t>(capability));
     }
-    out.u32(static_cast<uint32_t>(zones_.size()));
-    for (const ZoneData& zone : zones_) {
+    out.u32(static_cast<uint32_t>(state.zones.size()));
+    for (const ZoneData& zone : state.zones) {
         put_fixed(out, zone.center_x); put_fixed(out, zone.center_y);
         put_fixed(out, zone.radius);
         out.u8(static_cast<uint8_t>(zone.type));
@@ -530,10 +530,10 @@ bool Terrain::read(ByteReader& in) {
     return in.ok();
 }
 
-bool TerritorialControlManager::read(ByteReader& in, CapabilityTable& unit_capabilities) {
-    installations_.clear();
+bool read_territory(ByteReader& in, TerritoryState& state, CapabilityTable& unit_capabilities) {
+    state.installations.clear();
     unit_capabilities.clear();
-    zones_.clear();
+    state.zones.clear();
     const uint32_t installations = in.u32();
     if (!plausible(in, installations, 39)) return false;
     for (uint32_t i = 0; i < installations; ++i) {
@@ -545,7 +545,7 @@ bool TerritorialControlManager::read(ByteReader& in, CapabilityTable& unit_capab
         item.construction_ticks = in.u32();
         item.construction_cost = get_amount(in);
         item.construction_started_tick = in.u32();
-        installations_.push_back(item);
+        state.installations.push_back(item);
     }
     const uint32_t units = in.u32();
     if (!plausible(in, units, 8)) return false;
@@ -576,7 +576,7 @@ bool TerritorialControlManager::read(ByteReader& in, CapabilityTable& unit_capab
         zone.progress_value = get_fixed(in);
         zone.state_entry_tick = in.u32();
         if (!get_ids(in, zone.assigned_units)) return false;
-        zones_.push_back(std::move(zone));
+        state.zones.push_back(std::move(zone));
     }
     return in.ok();
 }

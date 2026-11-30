@@ -18,7 +18,7 @@ struct ConstructionWorld {
     Terrain& terrain;
     SightState& sight;                        // a finished structure watches
     PowerGrid& power;
-    TerritorialControlManager& territory;     // a finished airfield is an installation
+    TerritoryState& territory;     // a finished airfield is an installation
     units::SpawnWorld spawn;
     movement::MovementWorld movement;         // its grids are blocked under a structure
 };

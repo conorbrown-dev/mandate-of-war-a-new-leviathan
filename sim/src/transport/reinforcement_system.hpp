@@ -10,9 +10,9 @@
 
 namespace rts::transport {
 
-bool configure_reinforcement_delivery(ReinforcementDelivery& delivery, const TerritorialControlManager& territory,
+bool configure_reinforcement_delivery(ReinforcementDelivery& delivery, const TerritoryState& territory,
                                       Fixed radius, FactionId owner);
-bool select_reinforcement_delivery_zone(ReinforcementDelivery& delivery, const TerritorialControlManager& territory,
+bool select_reinforcement_delivery_zone(ReinforcementDelivery& delivery, const TerritoryState& territory,
                                         FactionId player, Fixed x, Fixed y);
 bool request_reinforcement_delivery(ReinforcementDelivery& delivery, ProductionState& production,
                                     const UnitRoster& roster, FactionId player);
@@ -20,7 +20,7 @@ bool request_reinforcement_delivery(ReinforcementDelivery& delivery, ProductionS
 struct ReinforcementSystemWorld {
     const DeliveryRule& rule;
     ReinforcementDelivery& delivery;
-    const TerritorialControlManager& territory;
+    const TerritoryState& territory;
     const NavigationGrids& grids;
     units::SpawnWorld spawn;
 };

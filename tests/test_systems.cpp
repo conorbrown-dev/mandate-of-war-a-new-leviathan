@@ -29,6 +29,7 @@
 #include "support/simulation_test_access.hpp"
 #include "support/logistics_rig.hpp"
 #include "support/production_rig.hpp"
+#include "support/territory_rig.hpp"
 
 using namespace rts;
 
@@ -222,11 +223,11 @@ TEST(system_logistics_burns_endurance_and_fades_contacts) {
 TEST(system_requisition_takes_up_orders_and_cancels_those_with_nowhere_to_arrive) {
     RequisitionRig requisitions;
     ProductionRig production;
-    TerritorialControlManager territory;
+    TerritoryRig territory;
     const FactionId side = FactionId::ELITE_PRECISION;
     requisitions.add_requisition_order(side, UnitType::ELITE_MAIN_BATTLE_TANK, fx(0.0f), fx(0.0f), INVALID_ENTITY);
     requisitions.add_requisition_order(side, UnitType::ELITE_T1_FIGHTER, fx(0.0f), fx(0.0f), INVALID_ENTITY);
-    requisitions.update(territory, 7);
+    requisitions.update(territory.state(), 7);
     const auto& orders = requisitions.orders();
     check(orders[0].in_progress && orders[0].tick_ordered == 7 &&
               orders[0].tick_estimated_completion == 7 + production.get_build_ticks(UnitType::ELITE_MAIN_BATTLE_TANK),
@@ -234,7 +235,7 @@ TEST(system_requisition_takes_up_orders_and_cancels_those_with_nowhere_to_arrive
     check(orders[1].cancelled && !orders[1].in_progress, "a runway aircraft with no airfield is refused");
     territory.add_installation(fx(0.0f), fx(0.0f), InstallationType::AIRFIELD, side);
     requisitions.add_requisition_order(side, UnitType::ELITE_T1_FIGHTER, fx(0.0f), fx(0.0f), INVALID_ENTITY);
-    requisitions.update(territory, 9);
+    requisitions.update(territory.state(), 9);
     check(orders[2].in_progress && orders[0].tick_ordered == 7, "with one it is taken up, and the first keeps its tick");
 }
 

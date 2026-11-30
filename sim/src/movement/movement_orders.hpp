@@ -25,7 +25,7 @@ struct MovementWorld {
     ComponentManager& components;
     NavigationGrids& grids;
     air::LogisticsWorld logistics;
-    const TerritorialControlManager& territory;
+    const TerritoryState& territory;
 };
 
 // The grid a unit finds its way on: air, sea or ground by what it is.
@@ -33,7 +33,7 @@ const Pathfinding& navigation_for(const ComponentManager& components, const Navi
 inline Pathfinding& navigation_for(const ComponentManager& components, NavigationGrids& grids, EntityId entity) {
     return const_cast<Pathfinding&>(navigation_for(components, static_cast<const NavigationGrids&>(grids), entity));
 }
-bool nearest_friendly_airfield(const TerritorialControlManager& territory, FactionId faction, Fixed x, Fixed y,
+bool nearest_friendly_airfield(const TerritoryState& territory, FactionId faction, Fixed x, Fixed y,
                                Fixed& ax, Fixed& ay);
 bool assign_move_target(const MovementWorld& w, EntityId entity, Fixed x, Fixed y, Fixed route_x, Fixed route_y);
 void move_unit(const MovementWorld& w, EntityId entity, Fixed x, Fixed y);

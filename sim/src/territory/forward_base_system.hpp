@@ -9,6 +9,6 @@
 
 namespace rts::territory {
 
-void forward_base_system(std::vector<TerritorialControlManager::InstallationData>& installations);
+void forward_base_system(std::vector<InstallationData>& installations);
 
 }  // namespace rts::territory

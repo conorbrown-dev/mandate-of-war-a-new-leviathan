@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "production/construction_system.hpp"
 
 #include <algorithm>
@@ -91,7 +92,7 @@ void construction_system(const ConstructionWorld& w) {
 			if (w.power.active())
 				w.power.add_structure_demand(static_cast<int>(comp.faction_id), structure_power_demand(comp.structure_type));
             if (comp.structure_type == 2)
-                w.territory.add_installation(comp.x, comp.y, InstallationType::AIRFIELD, comp.faction_id);
+                territory::add_installation(w.territory, comp.x, comp.y, InstallationType::AIRFIELD, comp.faction_id);
             continue;
         }
         // Factories report their storage position, but a unit spawned at that
@@ -121,7 +122,7 @@ void construction_system(const ConstructionWorld& w) {
         const bool runway_ferry = arriving_aircraft && proto->second.recon_loiter_ticks == 0;
         if (runway_ferry) {
             Fixed field_x, field_y;
-            if (w.territory.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
+            if (territory::active_installation_position(w.territory, comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
                 const int ingress = balance_rules().air.ferry_ingress_offset_meters;
                 spawn_y = field_y + Fixed::from_int(field_y >= Fixed::zero() ? ingress : -ingress);
             }
@@ -154,7 +155,7 @@ void construction_system(const ConstructionWorld& w) {
                 // compares FerryFlight's airfield for equality, so both take the territory's
                 // position as it is.
                 Fixed field_x, field_y;
-                if (w.territory.get_active_installation_position(comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
+                if (territory::active_installation_position(w.territory, comp.faction_id, InstallationType::AIRFIELD, field_x, field_y)) {
                     destination_x = field_x;
                     destination_y = field_y;
                 }

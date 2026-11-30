@@ -18,7 +18,7 @@ struct SpawnWorld {
     SpatialGrid& spatial;
     UnitRoster& roster;
     construction::MapView map;
-    TerritorialControlManager& territory;
+    TerritoryState& territory;
 };
 
 inline int unit_cap(const UnitRoster& roster) {

@@ -77,7 +77,7 @@ enum class ResourceKind : std::uint8_t { Saved, Derived, Presentation, Host, Rec
     R(RoadNetwork, roads, Saved, {})                                    \
     R(PowerGrid, power_grid, Saved, {})                                 \
     R(PortNetwork, ports, Saved, {})                                    \
-    R(TerritorialControlManager, territory, Saved, {})                  \
+    R(TerritoryState, territory, Saved, {})                  \
     R(ControlPointBattle, control_points, Saved, {})                    \
     R(ReinforcementDelivery, reinforcement_delivery, Saved, {})         \
     R(RequisitionState, requisitions, Saved, {})                        \

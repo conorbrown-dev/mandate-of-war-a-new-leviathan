@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "economy/fuel_shipment_system.hpp"
 
 #include "data/balance_rules.hpp"
@@ -44,7 +45,7 @@ void fuel_shipment_system(const FuelShipmentWorld& w) {
         if (distance > landing) return false;
         // Landed: the aircraft is unloaded and leaves the theatre.
         units::destroy_unit(w.removal, shipment.transport);
-        if (w.territory.active_installation_count(shipment.faction, InstallationType::AIRFIELD) == 0) {
+        if (territory::active_installation_count(w.territory, shipment.faction, InstallationType::AIRFIELD) == 0) {
             reason = "FUEL SHIPMENT LOST // NO AIRFIELD";
             return true;
         }

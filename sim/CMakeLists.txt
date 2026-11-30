@@ -97,7 +97,8 @@ set(MOW_SIM_LEGACY_SOURCES
     src/production/requisition_system.cpp
     src/network/serializer.cpp
     src/ecs/components/factions.cpp
-    src/ecs/components/territorial_control.cpp
+    src/territory/installations.cpp
+    src/territory/zones.cpp
     src/data/definition_source.cpp
     src/data/balance_rules.cpp
     src/ai/ai_manager.cpp

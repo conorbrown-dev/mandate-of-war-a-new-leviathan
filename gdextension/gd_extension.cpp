@@ -24,6 +24,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 
 #include "production/production.hpp"
+#include "territory/installations.hpp"
 #include "map/map_loader.hpp"
 #include "mow/sim/ticks.hpp"
 #include "ecs/components/factions.hpp"
@@ -271,7 +272,7 @@ protected:
     }
     
     Array territory_get_zone_info(int64_t zone_id) const {
-        const auto& zones = rts::runtime_simulation()->territorial_control_manager().get_zones();
+        const auto& zones = rts::runtime_simulation()->territory().zones;
         const int index = static_cast<int>(zone_id);
         if (index < 0 || index >= static_cast<int>(zones.size())) return Array();
         const auto& zone = zones[static_cast<size_t>(index)];
@@ -288,8 +289,7 @@ protected:
         const auto at_x = rts::edge::fixed_from(static_cast<float>(x));
         const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
         if (!at_x || !at_y) return Array();
-        const auto installation = rts::runtime_simulation()->territorial_control_manager()
-            .get_installation_at(*at_x, *at_y);
+        const auto installation = rts::territory::installation_at(rts::runtime_simulation()->territory(), *at_x, *at_y);
         if (!installation.active && !installation.constructing) return Array();
         Array info;
         info.append(static_cast<int>(installation.type));
@@ -302,7 +302,7 @@ protected:
     }
 
     int territory_get_zone_count() const {
-        return static_cast<int>(rts::runtime_simulation()->territorial_control_manager().zone_count());
+        return static_cast<int>(rts::runtime_simulation()->territory().zones.size());
     }
 
     bool control_point_battle_begin(const PackedFloat32Array& packed_points, int64_t player_faction,
@@ -1084,7 +1084,7 @@ public:
             // A flight-plan plane is ordered with a map click, not a plain order.
             entry["flight_plan"] = prototype.recon_loiter_ticks > 0;
             const bool airfield_ready = !prototype.is_aircraft || !prototype.requires_runway || prototype.recon_loiter_ticks > 0 ||
-                rts::runtime_simulation()->territorial_control_manager().has_active_installation(faction, rts::InstallationType::AIRFIELD);
+                rts::territory::has_active_installation(rts::runtime_simulation()->territory(), faction, rts::InstallationType::AIRFIELD);
             const auto& simulation = *rts::runtime_simulation();
             const bool delivered = simulation.needs_delivery(type);
             const std::string refusal = delivered ? simulation.delivery_refusal(faction, type) : std::string();
@@ -1604,7 +1604,7 @@ public:
         const auto player = static_cast<rts::FactionId>(player_id);
         const auto& simulation = *rts::runtime_simulation();
         const float half_length = rts::edge::to_float(rts::structure_site_rules(2).footprint_y) * 0.5f;
-        for (const auto& installation : rts::runtime_simulation()->territorial_control_manager().active_installations()) {
+        for (const auto& installation : rts::territory::active_installations(rts::runtime_simulation()->territory())) {
             if (installation.faction == player || installation.type != rts::InstallationType::AIRFIELD) continue;
             const float x = rts::edge::to_float(installation.x), y = rts::edge::to_float(installation.y);
             bool seen = false;

@@ -1,4 +1,5 @@
 // Nothing here decides anything: each member is the match's own question or order.
+#include "territory/installations.hpp"
 #include "simulation/simulation_ai_player.hpp"
 
 #include "simulation/simulation.hpp"
@@ -36,7 +37,7 @@ public:
     const ProductionState& production() const override { return match_.production(); }
     const PortNetwork& port_network() const override { return match_.port_network(); }
     bool has_active_installation(FactionId faction, InstallationType type) const override {
-        return match_.territorial_control_manager().has_active_installation(faction, type);
+        return territory::has_active_installation(match_.territory(), faction, type);
     }
     bool structure_queued(FactionId faction, uint8_t structure_type) const override {
         return match_.structure_queued(faction, structure_type);

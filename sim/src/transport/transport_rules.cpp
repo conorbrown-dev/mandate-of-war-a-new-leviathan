@@ -1,3 +1,4 @@
+#include "territory/installations.hpp"
 #include "transport/transport_rules.hpp"
 
 #include <algorithm>
@@ -35,7 +36,7 @@ int inbound_unit_count(const TransportState& transport, FactionId faction) {
 // Where a faction's ground forces land, if anywhere.
 bool landing_site(const TransportView& view, FactionId faction, Fixed& x, Fixed& y) {
     Fixed airfield_x, airfield_y;
-    if (view.territory.get_active_installation_position(faction, InstallationType::AIRFIELD, airfield_x, airfield_y)) {
+    if (territory::active_installation_position(view.territory, faction, InstallationType::AIRFIELD, airfield_x, airfield_y)) {
         // Land just clear of the airfield's runway: beyond either end of its
         // 750 m site first, then beside it, taking the nearest ground that a
         // unit can actually stand on.

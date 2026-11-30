@@ -13,7 +13,7 @@ struct FuelShipmentWorld {
     FuelState& fuel;
     TransportState& transport;   // ships lost are counted with the transport losses
     const PortNetwork& ports;
-    const TerritorialControlManager& territory;
+    const TerritoryState& territory;
     ProductionState& production;
     units::UnitRemovalWorld removal;
 };
