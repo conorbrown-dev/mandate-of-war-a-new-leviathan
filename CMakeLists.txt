@@ -101,20 +101,15 @@ endif()
 
 # === Network library ===
 
-# The sockets: the TCP and UDP code, the adapter that makes TCP a mow_net
-# Transport (tcp_link), and the older NetworkManager path the bridge still uses.
-# It depends on the simulation; the simulation does not know it exists, only the
-# NetworkPort it implements (sim/src/simulation/network_port.hpp). Migration step S5.
+# The sockets: the TCP stream and the adapter that makes it a mow_net Transport
+# (tcp_link). The simulation does not know it exists.
 add_library(rts_network STATIC
-    src/network/network_manager.cpp
-    src/network/discovery.cpp
     src/network/tcp_transport.cpp
     src/network/tcp_link.cpp
-    src/network/network_exports.cpp
 )
 set_target_properties(rts_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_network PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(rts_network PUBLIC rts_simulation mow_net)
+target_link_libraries(rts_network PUBLIC mow_net)
 if(WIN32)
     target_link_libraries(rts_network PUBLIC ws2_32)
 endif()
@@ -155,12 +150,11 @@ target_link_libraries(rts_content PUBLIC rts_simulation)
 
 # === Replay library ===
 
-# File recording and reading. Depends on the simulation, never the reverse: a
-# ReplayRecorder watches a match through Simulation::set_tick_observer (S6).
+# The older replay container's file reading and writing. Nothing in the game uses it; matches
+# are recorded in the simulation's own format (sim/src/simulation/replay_file.hpp).
 add_library(rts_replay STATIC
     src/replay/replay_writer.cpp
     src/replay/replay_reader.cpp
-    src/replay/replay_recorder.cpp
 )
 set_target_properties(rts_replay PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_replay PUBLIC ${CMAKE_SOURCE_DIR}/src)
@@ -258,7 +252,7 @@ endif()
 
 # === Tests ===
 
-# Main test executable (does not include test_portable_snapshot.cpp due to static init issues)
+# Main test executable
 add_executable(rts_tests
     tests/test_ecs.cpp
     tests/test_network.cpp
@@ -267,16 +261,6 @@ target_link_libraries(rts_tests rts_content rts_network rts_simulation)
 target_include_directories(rts_tests PUBLIC ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME rts_tests COMMAND rts_tests)
 set_tests_properties(rts_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-
-# Portable snapshot tests (separate executable due to static init issues)
-add_executable(test_portable_snapshot
-    tests/test_portable_snapshot.cpp
-    sim/src/network/portable_snapshot.cpp
-)
-target_link_libraries(test_portable_snapshot rts_simulation)
-target_include_directories(test_portable_snapshot PUBLIC ${CMAKE_SOURCE_DIR}/src)
-add_test(NAME test_portable_snapshot COMMAND test_portable_snapshot)
-set_tests_properties(test_portable_snapshot PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Integration tests using test framework
 add_executable(rts_integration_tests
@@ -378,7 +362,7 @@ add_test(NAME rts_integration_tests COMMAND rts_integration_tests)
 set_tests_properties(rts_integration_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Seeded mutation tests for every reader of untrusted bytes: saves, replays, commands, the
-# lockstep wire and the older network and replay readers. A program of its own because it watches
+# lockstep wire and the older replay reader. A program of its own because it watches
 # every allocation. Run it in the sanitizer builds too (-DMOW_SANITIZE=ON).
 add_executable(mow_reader_mutation_tests tests/reader_mutations.cpp)
 target_link_libraries(mow_reader_mutation_tests rts_content rts_network rts_replay rts_simulation mow_net)
@@ -447,7 +431,6 @@ set_target_properties(mow_netplay PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BI
 
 # Empty or corrupt executables must not be mistaken for passing suites.
 set_tests_properties(rts_tests rts_integration_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
-set_tests_properties(test_portable_snapshot PROPERTIES PASS_REGULAR_EXPRESSION "All portable_snapshot tests passed")
 
 # Every method the Godot bridge binds must be classified (command, query, setup,
 # driver, io) and mid-match mutations outside the command queue may only go down

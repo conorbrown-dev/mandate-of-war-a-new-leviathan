@@ -54,8 +54,7 @@ set_target_properties(mow_sim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # --- Legacy simulation (shrinking) ---------------------------------------------
 # The rules code that moved here in S11. Stage D converted its rules to Fixed,
 # Amount and whole ticks, and S25a moved the reading of data files to the content
-# layer. What floating point is left (the old network snapshot) and the single
-# precision kept on purpose are listed in purity_allowlist.txt with a count, a
+# layer. The single precision kept on purpose is listed in purity_allowlist.txt with a count, a
 # reason and what removes each; tools/check_sim_purity.py scans it, and the list
 # may only shrink.
 # It is part of this project, so the standalone configure builds it with no
@@ -91,9 +90,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/production/production_manager.cpp
     src/production/production_state.cpp
     src/production/requisition_manager.cpp
-    src/network/buffer.cpp
     src/network/serializer.cpp
-    src/network/portable_snapshot.cpp
     src/ecs/components/factions.cpp
     src/ecs/components/territorial_control.cpp
     src/data/definition_source.cpp

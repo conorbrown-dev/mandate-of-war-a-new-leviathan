@@ -1,16 +1,11 @@
 #include "simulation/number_types.hpp"
 #include "simulation/command_manager.hpp"
-#include "simulation/network_port.hpp"
 #include "network/types.hpp"
 
 namespace rts {
 
 CommandManager::CommandManager(size_t input_buffer_capacity)
     : input_buffer_capacity_(input_buffer_capacity) {
-}
-
-void CommandManager::set_network_port(NetworkPort* port) {
-    network_port_ = port;
 }
 
 bool CommandManager::inject_local_command(const InputCommand& cmd) {
@@ -39,15 +34,6 @@ size_t CommandManager::local_command_count() const {
 
 std::vector<InputCommand> CommandManager::get_local_commands() const {
     return local_command_queue_;
-}
-
-void CommandManager::flush_local_commands() {
-    if (network_port_ && !local_command_queue_.empty()) {
-        for (const auto& cmd : local_command_queue_) {
-            network_port_->send_command(cmd);
-        }
-        local_command_queue_.clear();
-    }
 }
 
 void CommandManager::clear() {

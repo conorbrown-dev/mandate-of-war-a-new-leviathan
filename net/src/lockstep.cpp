@@ -92,7 +92,6 @@ bool LockstepSession::start() {
         return refuse("the hash interval is out of range");
     }
     if (!simulation_.is_running()) return refuse("the simulation is not running");
-    if (simulation_.network_port() != nullptr) return refuse("the simulation already has a network port attached");
     if (simulation_.playing_back()) return refuse("the simulation is playing back a recording");
     for (const Peer& peer : peers_) {
         if (peer.link->state() != LinkState::Connected) return refuse("a link is not connected");
@@ -345,10 +344,10 @@ std::uint32_t LockstepSession::submit(std::span<const rts::InputCommand> command
 }
 
 bool LockstepSession::simulation_is_ours() {
-    if (simulation_.is_running() && simulation_.simulation_tick() == tick_ && simulation_.network_port() == nullptr) {
+    if (simulation_.is_running() && simulation_.simulation_tick() == tick_) {
         return true;
     }
-    end(SessionState::Failed, "the simulation was stopped, stepped or reconnected outside the lockstep session");
+    end(SessionState::Failed, "the simulation was stopped or stepped outside the lockstep session");
     return false;
 }
 

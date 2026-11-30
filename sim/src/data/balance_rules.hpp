@@ -108,8 +108,7 @@ struct EconomyRules {
     int production_queue_jobs = kUnsetCount;
     Amount unit_supply_start = kUnsetAmount;
     Amount unit_supply_capacity = kUnsetAmount;
-    // Live mobile units a side may hold, commander included. Never above MAX_UNITS_PER_PLAYER,
-    // which network snapshots are sized for.
+    // Live mobile units a side may hold, commander included. Never above MAX_UNITS_PER_PLAYER.
     int unit_cap_per_player = kUnsetCount;
     // The Materials a returning ship pays for each unit of fuel it takes on.
     Amount naval_resupply_material_per_fuel = kUnsetAmount;

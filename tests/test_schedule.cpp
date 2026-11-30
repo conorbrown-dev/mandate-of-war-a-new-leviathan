@@ -27,7 +27,7 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
     // The order is a gameplay rule. Changing this list means changing the rule:
     // add a note in docs/architecture/migration-plan.md with the reason.
     const std::vector<std::string> expected{
-        "advance_tick", "receive_packets", "feed_playback", "process_network_commands", "process_commands",
+        "advance_tick", "feed_playback", "process_commands",
         "contact_grid", "movement", "separation", "engineer_builds", "combat", "casualties",
         "roads", "territory", "control_points", "reinforcements",
         "site_captures", "fuel_depot_captures", "fuel_shipments", "power_work", "power_grid",
@@ -35,7 +35,7 @@ TEST(the_tick_schedule_is_exactly_the_documented_order) {
         "recon_flights", "ferry_flights", "air_discipline", "match_result", "vision_refresh", "player_intelligence",
         "return_legs", "logistics", "safe_return_check", "grounded_aircraft", "aircraft_crashes",
         "unit_slots", "production", "requisition", "harvest", "construction", "deliveries",
-        "ai", "match_record", "network_update"};
+        "ai", "match_record"};
     std::vector<std::string> actual;
     for (const ScheduledSystem& system : tick_schedule()) actual.push_back(system.name);
     check(actual == expected, "the schedule matches the order the simulation has always run in");
@@ -49,7 +49,7 @@ TEST(every_system_appears_once_with_a_unique_name) {
         check(ids.insert(static_cast<int>(system.id)).second, "ids are unique");
         check(std::string(system_name(system.id)) == system.name, "system_name finds each id");
     }
-    check(ids.size() == static_cast<size_t>(SystemId::NetworkUpdate) + 1, "every id in the enum is scheduled");
+    check(ids.size() == static_cast<size_t>(SystemId::MatchRecord) + 1, "every id in the enum is scheduled");
     check(std::string(system_name(static_cast<SystemId>(250))) == "unknown", "an invalid id has no name");
 }
 
@@ -78,8 +78,7 @@ TEST(orders_come_in_before_the_world_moves_and_decisions_come_last) {
           position_of(SystemId::FuelDepotCaptures) + 1 == position_of(SystemId::FuelShipments), "captures before shipments");
     check(position_of(SystemId::MatchResult) < position_of(SystemId::Ai), "the AI sees a decided match");
     check(position_of(SystemId::Ai) < position_of(SystemId::MatchRecord), "the record includes the AI's orders");
-    check(position_of(SystemId::MatchRecord) < position_of(SystemId::NetworkUpdate), "the network update closes the tick");
-    check(position_of(SystemId::MatchRecord) + 2 == tick_schedule().size(), "bookkeeping is the tail");
+    check(position_of(SystemId::MatchRecord) + 1 == tick_schedule().size(), "bookkeeping closes the tick");
 }
 
 TEST(step_runs_every_system_once_in_schedule_order_each_tick) {

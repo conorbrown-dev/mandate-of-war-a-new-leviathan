@@ -249,8 +249,6 @@ def suggested_step(relative):
     """A starting point for the removal step of a new entry; whoever adds it must check it."""
     if relative.startswith(("src/data/", "src/util/host_io", "src/ecs/components/factions")):
         return "S25"
-    if relative.startswith("src/network/"):
-        return "S26"
     return "STATE THE STEP"
 
 

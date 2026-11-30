@@ -1,6 +1,6 @@
 // Mutation tests for every reader of bytes that may come from somebody else (S27): saved games,
 // replay files, command decoding and what the simulation does with a decoded command, the mow_net
-// lockstep messages, and the older network and replay readers the build still has.
+// lockstep messages, and the older replay reader the build still has.
 //
 // The damage is made by the project's seeded generator, so every run makes the same inputs. Each
 // input must be refused or accepted cleanly: no crash, no hang, no allocation out of proportion,
@@ -46,8 +46,6 @@
 #include "mow/net/wire.hpp"
 #include "mow/sim/hash.hpp"
 #include "mow/sim/rng.hpp"
-#include "network/discovery.hpp"
-#include "network/portable_snapshot.hpp"
 #include "network/serializer.hpp"
 #include "replay/replay_reader.hpp"
 #include "replay/replay_writer.hpp"
@@ -1145,147 +1143,7 @@ TEST(a_lockstep_session_survives_whatever_its_peer_sends) {
     std::cout << "    lockstep sessions fed hostile messages: " << stopped << " stopped with a reason, " << running << " still running\n";
 }
 
-// ---------------------------------------------------------------------------- the older readers
-
-// The older TCP path (NetworkManager) and LAN discovery still run in the game, so what they read
-// comes from the network too.
-TEST(a_command_frame_claiming_more_commands_than_it_can_hold_is_refused) {
-    struct Guarded {
-        FrameCommandBatch batch;
-        std::uint8_t guard[80000];
-    };
-    const auto room = std::make_unique<Guarded>();
-    for (const std::uint32_t count : {MAX_COMMANDS_PER_TICK + 1, 1000u, 3270u, 65535u}) {
-        std::memset(room->guard, 0xA5, sizeof(room->guard));
-        // As large as a transport packet gets: every claimed command's bytes are there.
-        Bytes packet(MAX_TRANSPORT_PACKET_SIZE, 0x11);
-        put_le(packet, 4, count, 2);
-        input("command frame claiming " + std::to_string(count), [&] {
-            const std::size_t consumed = deserialize_frame_command_batch(packet.data(), packet.size(), room->batch);
-            for (const std::uint8_t byte : room->guard) check(byte == 0xA5, "reading the frame wrote past the batch");
-            check(consumed == 0, "a frame claiming more commands than a batch holds is refused");
-        });
-    }
-    // The most a batch holds is read.
-    Bytes full(sizeof(FrameCommandBatch), 0);
-    put_le(full, 4, MAX_COMMANDS_PER_TICK, 2);
-    check(deserialize_frame_command_batch(full.data(), full.size(), room->batch) == sizeof(FrameCommandBatch) &&
-              room->batch.command_count == MAX_COMMANDS_PER_TICK,
-          "a full frame is read");
-}
-
-TEST(a_discovery_packet_with_a_name_that_never_ends_is_read_no_further_than_the_name) {
-    DiscoveryPacket packet{};
-    packet.discovery_type = DiscoveryType::BROADCAST;
-    std::memset(packet.server_name, 'A', sizeof(packet.server_name));
-    std::memset(packet.map_hash, 'B', sizeof(packet.map_hash));
-    Bytes bytes(sizeof(DiscoveryPacket), 0);
-    check(serialize_discovery_packet(packet, bytes.data(), bytes.size()) == bytes.size(), "encodes");
-    input("unterminated server name", [&] {
-        DiscoveryClient client;
-        ServerInfo info;
-        check(client.handle_packet(bytes.data(), bytes.size(), info), "it is a broadcast");
-        check(info.server_name == std::string(MAX_SERVER_NAME_LENGTH, 'A'),
-              "the name is the 64 bytes of its field and nothing after them (got " + std::to_string(info.server_name.size()) + " bytes)");
-    });
-}
-
-// The reply to a join request carries the server's map hash. It copied 64 bytes from wherever the
-// hash stood, however short it was: from nothing at all on a server that was given none.
-TEST(a_join_request_to_a_server_with_no_map_hash_is_answered_without_reading_past_it) {
-    DiscoveryPacket join{};
-    join.header.type = MessageType::SYNC_REQUEST;
-    join.discovery_type = DiscoveryType::JOIN_REQUEST;
-    Bytes bytes(sizeof(DiscoveryPacket), 0);
-    check(serialize_discovery_packet(join, bytes.data(), bytes.size()) == bytes.size(), "encodes");
-    for (const std::size_t length : {std::size_t{0}, std::size_t{3}}) {
-        input("join request to a server with a map hash of " + std::to_string(length) + " bytes", [&] {
-            DiscoveryServer server;
-            ServerInfo info;
-            info.map_hash.assign(length, 0x5C);
-            server.set_server_info(info);
-            check(server.handle_packet(bytes.data(), bytes.size()), "it is a join request");
-        });
-    }
-}
-
-TEST(damaged_packets_for_the_older_network_readers_are_taken_or_refused_cleanly) {
-    Pcg32 random = generator(0x01D, 19);
-    const auto batch = std::make_unique<FrameCommandBatch>();
-    const auto snapshot = std::make_unique<Snapshot>();
-    const auto delta = std::make_unique<DeltaSnapshot>();
-    const std::size_t sizes[] = {0, 1, 7, 8, 15, 16, 19, 20, 23, 24, 31, 32, 100, 103, 104, 159, 160, 168, 169, 171, 172, 219, 220,
-                                 5127, 5128, 5129, MAX_TRANSPORT_PACKET_SIZE};
-    for (int trial = 0; trial < 6000; ++trial) {
-        const std::size_t size = trial % 3 == 0 ? random.bounded(700) : sizes[random.bounded(static_cast<std::uint32_t>(std::size(sizes)))];
-        // An exact-size block, so that a sanitizer sees a read past the end.
-        const std::unique_ptr<std::uint8_t[]> block(new std::uint8_t[size ? size : 1]);
-        for (std::size_t i = 0; i < size; ++i) block[i] = static_cast<std::uint8_t>(random.next());
-        // Plausible counts and none, so the loops run.
-        if (size >= 8 && random.bounded(2) == 0) {
-            const std::uint32_t count = random.bounded(2) == 0 ? random.bounded(300) : 0xFFFFFFFFu;
-            for (const std::size_t at : {std::size_t{4}, std::size_t{12}}) {
-                for (int i = 0; i < 4 && at + i < size; ++i) block[at + i] = static_cast<std::uint8_t>(count >> (8 * i));
-            }
-        }
-        input("older reader trial " + std::to_string(trial) + " of " + std::to_string(size) + " bytes", [&] {
-            const std::uint8_t* data = block.get();
-            InputCommand command{};
-            check(deserialize_input_command(data, size, command) == (size >= INPUT_COMMAND_WIRE_SIZE ? INPUT_COMMAND_WIRE_SIZE : 0), "a command");
-            check(deserialize_frame_command_batch(data, size, *batch) == 0 || batch->command_count <= MAX_COMMANDS_PER_TICK, "a frame");
-            check(deserialize_snapshot(data, size, *snapshot) <= size, "a snapshot");
-            check(deserialize_delta_snapshot(data, size, *delta) <= size, "a delta snapshot");
-            DiscoveryPacket discovery{};
-            check(deserialize_discovery_packet(data, size, discovery) <= size, "a discovery packet");
-            JoinRequest request{};
-            check(deserialize_join_request(data, size, request) <= size, "a join request");
-            JoinResponse response{};
-            check(deserialize_join_response(data, size, response) <= size, "a join response");
-            ConnectionHandshake handshake{};
-            check(deserialize_connection_handshake(data, size, handshake) <= size, "a handshake");
-            SnapshotChecksum checksum{};
-            check(deserialize_snapshot_checksum(data, size, checksum) <= size, "a checksum");
-            DiscoveryClient client;
-            ServerInfo info;
-            if (client.handle_packet(data, size, info)) check(info.server_name.size() <= MAX_SERVER_NAME_LENGTH, "a name");
-            DiscoveryServer server;
-            server.handle_packet(data, size);   // answers a join request, with no socket open
-            PortableSnapshot portable;
-            decode_portable_snapshot(data, size, &portable);
-        });
-    }
-}
-
-TEST(damaged_portable_snapshots_are_taken_or_refused_cleanly) {
-    const std::uint32_t ids[] = {1, 2, 3};
-    const float values[] = {1.0f, 2.0f, 3.0f};
-    const float health[] = {10.0f, 10.0f, 10.0f};
-    const std::uint8_t dead[] = {0, 0, 0};
-    Bytes good(4096, 0);
-    std::size_t written_size = 0;
-    check(encode_portable_snapshot(ids, values, values, values, values, values, values, health, health, dead, 3, 9, good.data(),
-                                   good.size(), &written_size) == SnapshotError::OK,
-          "encodes");
-    good.resize(written_size);
-    Pcg32 random = generator(0x5AB, 23);
-    for (int trial = 0; trial < 20000; ++trial) {
-        Bytes bytes = good;
-        if (trial < static_cast<int>(good.size())) {
-            bytes.resize(static_cast<std::size_t>(trial));
-        } else {
-            const int widths[] = {1, 2, 4};
-            put_le(bytes, random.bounded(static_cast<std::uint32_t>(bytes.size())),
-                   kHostile[random.bounded(static_cast<std::uint32_t>(std::size(kHostile)))], widths[random.bounded(3)]);
-        }
-        const std::unique_ptr<std::uint8_t[]> exact(new std::uint8_t[bytes.size() ? bytes.size() : 1]);
-        std::copy(bytes.begin(), bytes.end(), exact.get());
-        input("portable snapshot trial " + std::to_string(trial), [&] {
-            PortableSnapshot out;
-            const SnapshotError error = decode_portable_snapshot(exact.get(), bytes.size(), &out);
-            if (error == SnapshotError::OK) check(out.entities.size() == out.entity_count && out.entity_count <= PORTABLE_SNAPSHOT_MAX_ENTITIES, "whole");
-        });
-    }
-}
+// ---------------------------------------------------------------------------- the older reader
 
 // The older replay container (src/replay/replay_writer.*). A file that stops short used to throw
 // out of the reader, and again out of its destructor, which ends the program.

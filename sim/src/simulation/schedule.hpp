@@ -18,9 +18,7 @@ namespace rts {
 enum class SystemId : uint8_t {
     // Bring in this tick's orders.
     AdvanceTick,
-    ReceivePackets,
     FeedPlayback,
-    ProcessNetworkCommands,
     ProcessCommands,
     // Move, shoot, then the world around them.
     ContactGrid,
@@ -62,7 +60,6 @@ enum class SystemId : uint8_t {
     // Decisions and bookkeeping last, so they see the finished tick.
     Ai,
     MatchRecord,
-    NetworkUpdate,
 };
 
 struct ScheduledSystem {

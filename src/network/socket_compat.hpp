@@ -64,8 +64,6 @@ inline void set_blocking(int socket, bool blocking) {
 #endif
 }
 
-inline void set_nonblocking(int socket) { set_blocking(socket, false); }
-
 // Whether the non-blocking connect that just returned an error is only still on its way.
 inline bool connect_pending() {
 #if defined(_WIN32)
@@ -124,25 +122,6 @@ inline ssize_t recv_available(int socket, void* data, std::size_t size) {
     return queued == 0 ? 0 : recv_bytes(socket, data, queued < size ? queued : size);
 #else
     return ::recv(socket, data, size, MSG_DONTWAIT);
-#endif
-}
-
-inline ssize_t send_datagram(int socket, const void* data, std::size_t size, const sockaddr_in& target) {
-#if defined(_WIN32)
-    return ::sendto(static_cast<SOCKET>(socket), static_cast<const char*>(data), static_cast<int>(size), 0,
-                    reinterpret_cast<const sockaddr*>(&target), sizeof(target));
-#else
-    return ::sendto(socket, data, size, 0, reinterpret_cast<const sockaddr*>(&target), sizeof(target));
-#endif
-}
-
-inline ssize_t recv_datagram(int socket, void* data, std::size_t size, sockaddr_in& sender) {
-    socklen_t sender_size = sizeof(sender);
-#if defined(_WIN32)
-    return ::recvfrom(static_cast<SOCKET>(socket), static_cast<char*>(data), static_cast<int>(size), 0,
-                      reinterpret_cast<sockaddr*>(&sender), &sender_size);
-#else
-    return ::recvfrom(socket, data, size, 0, reinterpret_cast<sockaddr*>(&sender), &sender_size);
 #endif
 }
 

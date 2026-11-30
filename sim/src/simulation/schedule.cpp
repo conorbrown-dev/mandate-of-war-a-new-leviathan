@@ -6,11 +6,9 @@ namespace rts {
 
 namespace {
 
-constexpr std::array<ScheduledSystem, 43> kSchedule{{
+constexpr std::array<ScheduledSystem, 40> kSchedule{{
     {SystemId::AdvanceTick, "advance_tick"},
-    {SystemId::ReceivePackets, "receive_packets"},
     {SystemId::FeedPlayback, "feed_playback"},
-    {SystemId::ProcessNetworkCommands, "process_network_commands"},
     {SystemId::ProcessCommands, "process_commands"},
     {SystemId::ContactGrid, "contact_grid"},
     {SystemId::Movement, "movement"},
@@ -49,7 +47,6 @@ constexpr std::array<ScheduledSystem, 43> kSchedule{{
     {SystemId::Deliveries, "deliveries"},
     {SystemId::Ai, "ai"},
     {SystemId::MatchRecord, "match_record"},
-    {SystemId::NetworkUpdate, "network_update"},
 }};
 
 }  // namespace

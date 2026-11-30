@@ -32,8 +32,7 @@
 //   - call advance() when its frame clock says a tick is due, and poll() while
 //     idle. There is no clock in here, so timing a silent peer out is the
 //     caller's decision (waiting_for() says who);
-//   - keep the simulation and the transports alive while the session is, and
-//     attach no NetworkPort to the simulation.
+//   - keep the simulation and the transports alive while the session is.
 //
 // Not thread safe: use from the thread that owns the simulation.
 

@@ -13,7 +13,6 @@
 #include "spatial/spatial_grid.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/component_manager.hpp"
-#include "network/portable_snapshot.hpp"
 #include "pathfinding/pathfinding.hpp"
 #include "logistics/logistics.hpp"
 #include "combat/combat_manager.hpp"
@@ -42,7 +41,6 @@
 #include "transport/carrier_launch.hpp"
 #include "transport/delivery_system.hpp"
 #include "environment/power_orders.hpp"
-#include "network_port.hpp"
 #include "terrain.hpp"
 #include "structure_sites.hpp"
 #include "airfield_approach.hpp"
@@ -333,10 +331,6 @@ public:
      const SpatialGrid& spatial_grid() const { return world_.spatial; }
      ProductionManager& production_manager() { return production_manager_; }
      RequisitionManager& requisition_manager() { return requisition_manager_; }
-     // The transport is owned outside the simulation (see network_port.hpp). Null means a local match.
-     void set_network_port(NetworkPort* port) { network_ = port; }
-     NetworkPort* network_port() const { return network_; }
-     bool is_multiplayer_session() const { return network_ && network_->is_multiplayer_session(); }
      CommandManager& command_manager() { return world_.commands; }
      ComponentManager& component_manager() { return world_.components; }
      AIManager& ai_manager() { return *ai_manager_; }
@@ -371,8 +365,7 @@ public:
 
 
     // Called after every tick step() runs, with the clock already advanced.
-    // This is how a replay recorder (src/replay/replay_recorder.hpp) watches a
-    // match without the simulation owning a file. One observer; null clears it.
+    // A host watches a match through this (a test or a tool hashing each tick). One observer; null clears it.
     void set_tick_observer(std::function<void(Simulation&)> observer) { tick_observer_ = std::move(observer); }
     // Called with each system id just before it runs, in schedule order. For
     // profilers, tick tracing and tests; it must not change the simulation.
@@ -680,7 +673,6 @@ private:
     void clear_entities();
     // The orders queued on this host and those from the network, as systems of the tick.
     void process_commands();
-    void process_network_commands();
     void process_command_internal(const InputCommand& cmd);
     std::string load_error_;   // diagnostic of the last read_full_state; not state
     bool read_state_fields(mow::sim::ByteReader& in);
@@ -701,7 +693,6 @@ private:
     std::unique_ptr<AiPlayer> ai_player_;
     std::unique_ptr<AIManager> ai_manager_;
     // The host: not part of a match.
-    NetworkPort* network_ = nullptr;
     OrderSink order_sink_;
     bool in_tick_ = false;   // while step() walks the schedule: orders given then are the tick's own
     std::function<void(Simulation&)> tick_observer_;

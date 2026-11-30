@@ -22,7 +22,6 @@
 #include "movement/contact_grid_system.hpp"
 #include "production/requisition_manager.hpp"
 #include "simulation/movement_tuning.hpp"
-#include "simulation/network_port.hpp"
 #include "simulation/simulation.hpp"
 #include "spatial/spatial_grid.hpp"
 #include "test_framework.hpp"
@@ -268,45 +267,6 @@ TEST(system_player_intelligence_records_what_the_observer_sees_and_keeps_it_when
     s.step();
     const Intelligence* kept = s.logistics_manager().get_intelligence(enemy);
     check(kept && !kept->currently_observed && kept->last_seen_tick == 1, "out of sight, the last record is kept");
-}
-
-TEST(system_network_commands_runs_what_the_port_hands_over) {
-    struct Port final : NetworkPort {
-        std::deque<InputCommand> waiting;
-        int sent = 0;
-        bool is_connected() const override { return false; }
-        bool is_multiplayer_session() const override { return false; }
-        void send_command(const InputCommand&) override { ++sent; }
-        bool receive_command(InputCommand& command) override {
-            if (waiting.empty()) return false;
-            command = waiting.front();
-            waiting.pop_front();
-            return true;
-        }
-        void receive_packets() override {}
-        void end_tick() override {}
-        void reset() override {}
-        void simulation_destroyed() override {}
-    } port;
-    Simulation s;
-    quiet(s);
-    const EntityId unit = unit_at(s, 0.0f, 0.0f);
-    s.set_network_port(&port);
-    InputCommand move{};
-    move.tick_id = 1;
-    move.entity_id = unit;
-    move.player_id = static_cast<uint8_t>(FactionId::ELITE_PRECISION);
-    move.cmd_type = static_cast<uint8_t>(CommandType::MOVE);
-    move.target_x = 5000;   // hundredths of a metre in a theatre this small
-    port.waiting.push_back(move);
-    InputCommand foreign = move;
-    foreign.player_id = static_cast<uint8_t>(FactionId::MASS_WARFARE);
-    port.waiting.push_back(foreign);
-    s.step();
-    const auto* order = s.component_manager().get_component<MoveTarget>(unit);
-    check(order && order->arrival.x == fx(50.0f), "the order that came over the port is carried out");
-    check(s.command_log().size() == 1 && port.waiting.empty(), "and logged; one for another side's unit is refused");
-    s.set_network_port(nullptr);
 }
 
 TEST(system_recon_flights_takes_up_its_station_loiters_and_leaves) {

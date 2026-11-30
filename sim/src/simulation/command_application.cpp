@@ -19,7 +19,6 @@ void Simulation::process_commands() {
         if (!validate_command(cmd, world_.run.tick)) continue;
         if (!retasks_recon_flight(cmd)) release_recon_flight(cmd.entity_id);
         construction::drop_builds_on_new_order(world_.components, cmd);
-        if (network_ && network_->is_connected()) network_->send_command(cmd);
         world_.command_log.push_back(cmd);
         world_.match_record.add_command(cmd);
         if (retask_recon_flight(cmd)) continue;
@@ -31,7 +30,6 @@ void Simulation::process_commands() {
                     next.target_x != cmd.target_x || next.target_y != cmd.target_y || next.extra != cmd.extra) break;
                 ++i;
                 if (validate_command(next, world_.run.tick) && std::find(formation.begin(), formation.end(), next.entity_id) == formation.end()) {
-                    if (network_ && network_->is_connected()) network_->send_command(next);
                     if (!retasks_recon_flight(next)) release_recon_flight(next.entity_id);
                     construction::drop_builds_on_new_order(world_.components, next);
                     world_.command_log.push_back(next);
@@ -46,17 +44,6 @@ void Simulation::process_commands() {
         } else {
             process_command_internal(cmd);
         }
-    }
-}
-
-void Simulation::process_network_commands() {
-    InputCommand cmd{};
-    while (network_ && network_->receive_command(cmd)) {
-        if (!validate_command(cmd, world_.run.tick)) continue;
-        if (!retasks_recon_flight(cmd)) release_recon_flight(cmd.entity_id);
-        world_.command_log.push_back(cmd);
-        world_.match_record.add_command(cmd);
-        process_command_internal(cmd);
     }
 }
 

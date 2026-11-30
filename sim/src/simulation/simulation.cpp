@@ -53,9 +53,7 @@ Simulation::Simulation() {
     ai_manager_->set_player(ai_player_.get());
 }
 
-Simulation::~Simulation() {
-    if (network_) network_->simulation_destroyed();
-}
+Simulation::~Simulation() = default;
 
 // A new match. Every resource of the world (world.hpp) goes back to what a new world holds, so that
 // a Simulation which has run a match goes on exactly as a new one given the same set-up and commands
@@ -67,7 +65,6 @@ void Simulation::start() {
     world_.run = RunState{};
     world_.run.running = true;
     world_.run.command_position_scale = command_position_scale;
-    if (network_) network_->reset();
     world_.commands.clear();
     world_.command_log.clear();
     world_.match = MatchState{};
@@ -152,9 +149,7 @@ void Simulation::step() {
 void Simulation::run_system(SystemId id) {
     switch (id) {
         case SystemId::AdvanceTick: world_.run.tick++; break;
-        case SystemId::ReceivePackets: if (network_) network_->receive_packets(); break;
         case SystemId::FeedPlayback: playback::playback_system(world_.playback, world_.commands, world_.run.tick); break;
-        case SystemId::ProcessNetworkCommands: process_network_commands(); break;
         case SystemId::ProcessCommands: process_commands(); break;
         case SystemId::ContactGrid: movement::contact_grid_system(world_.contacts, world_.components, world_.entities, world_.run.tick); break;
         case SystemId::Movement:
@@ -239,7 +234,6 @@ void Simulation::run_system(SystemId id) {
         case SystemId::Deliveries: transport::delivery_system(delivery_system_world()); break;
         case SystemId::Ai: if (world_.run.ai_enabled) ai_manager_->update(); break;
         case SystemId::MatchRecord: matchflow::match_record_system(world_.match_record, world_.sight, match_digest_view()); break;
-        case SystemId::NetworkUpdate: if (network_) network_->end_tick(); break;
     }
 }
 

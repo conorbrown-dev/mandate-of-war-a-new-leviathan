@@ -64,8 +64,7 @@ enum class UnitType : uint8_t {
 };
 
 // The most the cap on live mobile units per player (commander included, structures not) may
-// be: network snapshots are sized for it. The cap a match uses is the data's (balance.json,
-// economy.unit_cap_per_player). A player is one FactionId until the simulation models
+// be. The cap a match uses is the data's (balance.json, economy.unit_cap_per_player). A player is one FactionId until the simulation models
 // multiple players per faction.
 constexpr int MAX_UNITS_PER_PLAYER = 2000;
 
