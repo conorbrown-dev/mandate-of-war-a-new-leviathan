@@ -46,6 +46,7 @@ code.
 | Entity | An id. A match does not reuse ids | `EntityId`, `EntityManager` (`ecs/entity.hpp`) |
 | Component | Plain data attached to an entity. Every type is in one list, and its place there is its number | `ComponentManager` (`ecs/component_manager.hpp`), `ecs/component_types.hpp`, `ecs/components/`, `spatial/spatial_grid.hpp` (`Position`, `Velocity`, `Health`, `UnitData`, `GroundSteering`) |
 | Command | An order from a player: tick, player, entity, type, position, extra. It runs on its tick | `InputCommand`, `CommandType` (`network/types.hpp`), `CommandManager` |
+| Order sink | Where a host's orders go instead of the queue while one is set; every issuer passes it. The tick's own orders do not | `Simulation::set_order_sink`, `encode_orders` |
 | Issuer, refusal | An issuer queues a command; its refusal says, without changing anything, why an order would not be accepted now (empty text means it would) | `Simulation::issue_*`, `*_refusal` |
 | Full state, state hash | Everything that decides what happens next, as bytes, and the hash of those bytes | `Simulation::write_full_state`, `full_state_hash` |
 | Save | A versioned file of the full state (`MOWS`) | `simulation/save_game.hpp`, `src/content/save_file.hpp` |
@@ -53,9 +54,12 @@ code.
 | Match record | A JSON log of a match, for people and later analysis. Not state | `MatchRecord` |
 | Golden | A checked-in list of hashes a build must reproduce | `tests/golden/scripted_match.hashes` (the old, failing one is `legacy-msvc-windows.txt`) |
 | Desync | Two machines, or a replay and its match, whose state hashes differ at a tick | `net/` `DesyncReport`, `ReplayVerdict` |
-| Lockstep | Peers run the same simulation and exchange only commands and hashes. Not yet used by the game | `mow::net::LockstepSession` |
+| Lockstep | Peers run the same simulation and exchange only commands and hashes | `mow::net::LockstepSession` |
+| Network match | A two-player lockstep match as the bridge runs it: orders, ticks, speed lock, handshake, desync, time limits | `bridge::NetMatch` (`src/bridge/net_match.hpp`), `bridge::Session` |
+| Tick gate | What the frame clock asks for each tick when a tick may have to wait | `bridge::TickGate` |
+| Observer (intelligence) | A side whose last-known records of other sides' units are kept; one, or both players of a network match | `Simulation::track_players_intelligence`, `intelligence_records` |
 | Frame clock | Turns real time into whole ticks, outside the simulation | `bridge::FrameClock` |
-| Snapshot | A copy of what the view draws, taken once a tick and blended between the last two | `bridge::SnapshotHistory` (`src/bridge/snapshot.hpp`). The older `SimulationState` and `PortableSnapshot` are different things, used by the older network and replay code |
+| Snapshot | A copy of what the view draws, taken once a tick and blended between the last two | `bridge::SnapshotHistory` (`src/bridge/snapshot.hpp`). `SimulationState` is a different thing: every placed entity's figures, for tools and tests |
 | Set-up path | How a host puts a world together before its first tick; refused after it | `WorldSetup` (`sim/src/simulation/world_setup.hpp`). |
 | Debug bridge | The bridge methods that change a world directly, off unless a run asks at start-up | `src/bridge/debug_mode.hpp`; the `DEBUG` class in `gdextension/bridge_methods.txt`. |
 | Waiting build | A build in an engineer's list, or ordered and not yet run; a new structure may not overlap one | `Simulation::resolve_structure_site`, `EngineerBuilds` (`ecs/components/orders.hpp`). |

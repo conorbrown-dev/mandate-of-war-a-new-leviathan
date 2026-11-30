@@ -1,7 +1,7 @@
 # Architecture
 
 The architecture as the code on branch `arch-ecs-restructure` has it, checked
-against the source on 2026-11-28. The rules the code is meant to meet are in
+against the source on 2026-11-28 (networking again on 2026-11-30, step R4). The rules the code is meant to meet are in
 `CLAUDE.md`. Where the code does not meet them, this file says so: see
 [Where the code does not yet meet the rules](#where-the-code-does-not-yet-meet-the-rules).
 
@@ -9,7 +9,9 @@ against the source on 2026-11-28. The rules the code is meant to meet are in
 tests with no Godot, and a match can be hashed, saved, replayed and compared
 across compilers. The restructure is not complete as `CLAUDE.md` describes the
 target: almost all of the rules are not yet ECS-shaped, C++ does not stop a host
-writing to a running match, and the lockstep library is not used by the game.
+writing to a running match. The game can play a two-player lockstep match from
+developer tools, but has no multiplayer menu and its view plays one side only
+([Multiplayer](#multiplayer)).
 
 Related: `audit.md` (what was wrong at the start, with each finding's status),
 `migration-plan.md` (each step and what is left), `../glossary.md` (words),
@@ -22,19 +24,19 @@ Related: `audit.md` (what was wrong at the start, with each finding's status),
 | Simulation core (`mow_sim`) | `sim/include/mow/sim/`, `sim/src/{fixed,amount,trig,trig_tables,sha256}.cpp` | `mow_sim` | standard library |
 | Rules (also `mow_sim`) | `sim/src/<module>/` | `mow_sim_legacy` | `mow_sim` |
 | Content (`mow_content`) | `src/content/`, `src/content_id/`, `src/mod/`, `src/map/`, `src/stats/` | `rts_content` | the simulation |
-| Bridge, no Godot (`mow_bridge`) | `src/bridge/` | `rts_bridge_core` | the simulation |
+| Bridge, no Godot (`mow_bridge`) | `src/bridge/` | `rts_bridge_core` | the simulation, content, `mow_net`, sockets |
 | Bridge, Godot (`mow_bridge`) | `gdextension/gd_extension.cpp` | `rts_gdextension` | bridge core, content, network, simulation, godot-cpp |
 | Lockstep (`mow_net`) | `net/include/mow/net/`, `net/src/` | `mow_net` | the simulation |
-| Sockets and older networking | `src/network/` | `rts_network` | the simulation, `mow_net` |
-| Older replay files | `src/replay/` | `rts_replay` | the simulation |
+| Sockets (TCP only) | `src/network/` | `rts_network` | `mow_net` |
+| Older replay container, unused by the game | `src/replay/` | `rts_replay` | the simulation |
 | Edge conversions | `src/edge/` (headers only) | none | the simulation |
 | Godot project | `godot/project/` | none | the extension |
 | Tools, tests, benchmarks | `tools/`, `tests/`, `sim/tests/`, `benchmark/` | `mow_runner`, `rts_layout_dump`, the test and benchmark programs | what they test |
 
 `rts_simulation` is an interface target (the two simulation libraries plus the
 `src/` include path), kept so that older target names link. The module folders in
-`sim/src/` are `ai`, `combat`, `data`, `ecs`, `logistics`, `network` (command
-types, their byte codec and the old snapshot), `pathfinding`, `production`
+`sim/src/` are `ai`, `combat`, `data`, `ecs`, `logistics`, `network` (the command,
+its byte codec and the handshake record), `pathfinding`, `production`
 (building ground, engineer builds, construction, and the older production and
 requisition managers), `spatial`, `util`, and, made in step R3a, `economy`,
 `environment` (roads, power, ports), `fog_of_war`, `match`, `movement`,
@@ -71,8 +73,8 @@ their include path, so a wrong header include compiles.
 - The order of systems is `kSchedule` in `sim/src/simulation/schedule.cpp`;
   `tests/test_schedule.cpp` pins it. `Simulation::run_system`
   (`simulation.cpp`) is a switch with no default over the ids.
-- The 43 systems, in order: `advance_tick`, `receive_packets`, `feed_playback`,
-  `process_network_commands`, `process_commands`, `contact_grid`, `movement`,
+- The 43 systems, in order: `advance_tick`, `feed_playback`,
+  `process_commands`, `contact_grid`, `movement`,
   `separation`, `engineer_builds`, `combat`, `casualties`, `roads`, `territory`,
   `control_points`, `reinforcements`, `site_captures`, `fuel_depot_captures`,
   `fuel_shipments`, `power_work`, `power_grid`, `port_control`, `port_repairs`,
@@ -80,7 +82,7 @@ their include path, so a wrong header include compiles.
   `match_result`, `vision_refresh`, `player_intelligence`, `return_legs`,
   `logistics`, `safe_return_check`, `grounded_aircraft`, `aircraft_crashes`,
   `unit_slots`, `production`, `requisition`, `harvest`, `construction`,
-  `deliveries`, `ai`, `match_record`, `network_update`. Step R3a split the old
+  `deliveries`, `ai`, `match_record`. Step R3a split the old
   `prediction`, `combat`, `fuel_supply`, `power_grid`, `ports`, `logistics` and
   `economy` entries into consecutive systems doing the same work in the same order.
 - Most systems are a free function in a `*_system.cpp` file of its module. Each
@@ -93,12 +95,12 @@ their include path, so a wrong header include compiles.
     player gives. `simulation/simulation_ai_player.cpp` answers them from the
     match. The interface does not enforce fog of war on component reads: that is
     `AIManager`'s own code.
-  - `process_commands` and `process_network_commands` are command application,
+  - `process_commands` is command application,
     members of the facade (`command_application.cpp`).
   - `safe_return_check` asks `LogisticsManager` about each aircraft (the estimate
     and the facility lookups are still its), `requisition` is one call into
     `RequisitionManager`, and `ai` into `AIManager` (their state is in the world);
-    `advance_tick`, `receive_packets` and `network_update` are one line.
+    `advance_tick` is one line.
   - `combat` runs `CombatManager`, which is given a `CombatPass` each time: the
     sight view (while sight is on) and where shots and hits are told to the view.
 - `movement`, `separation`, `ferry_flights` and `deliveries` are still long
@@ -127,11 +129,20 @@ larger one. At most 256 commands are queued at a time per submission
 
 `Simulation::submit_commands` and the `issue_*` functions queue commands for the
 next tick; `validate_command` judges them when queued and again when the tick
-runs them (from the local queue or a network port), and the rules behind a
+runs them, and the rules behind a
 structure, road or similar order are applied again then. A refused command
 changes nothing. The AI orders
 units through the same `issue_*` functions. The AI is not recorded in replays,
 because it runs again identically from the same start.
+
+### The order sink
+
+Every issuer reaches the queue through `Simulation::submit_commands`. A host may
+set an **order sink** there (`set_order_sink`): the host's orders are then handed
+to the sink and not queued. A network match uses it to give every order to its
+lockstep session, and `encode_orders` uses it to build the commands an order
+would queue without queuing them. Orders given while `step()` walks the schedule
+(the AI's) never go to the sink. With no sink, nothing is different.
 
 ### Ways a host changes the world other than by command
 
@@ -153,7 +164,8 @@ can do:
   they replace a match, they cannot edit one.
 - **Recorded commands:** replay playback (`play_back_commands`, and in
   `Skirmish::replay` `command_manager().inject_local_command`).
-- **Debug bridge methods.** 14 of the 113 bound methods are `DEBUG`: they change
+- **Debug bridge methods.** 14 of the 117 bound methods are `DEBUG` (all refused
+  during a network match): they change
   the world directly and a replay does not contain them. They do nothing unless
   the run asked for them when the extension started (default: no; see
   `src/bridge/debug_mode.hpp`): `MANDATE_DEBUG_BRIDGE=1`, the user argument
@@ -166,8 +178,7 @@ can do:
   their number rising. `BYPASS` is 0.
 - **Not rules state:** `note_fuel_supply_reason` (HUD text),
   `record_external_action` and `match_record().set_info` (the match record).
-- **Host wiring:** `set_network_port`. The bridge's `set_expected_visual_pack`
-  creates the older `NetworkManager` and attaches it, and the tick then calls it.
+- **Host wiring:** the order sink, which changes no state.
 
 **C++ has no barrier for the rest.** `Simulation` is one public class. Its
 managers and stores are still exposed writable (`component_manager()`,
@@ -208,7 +219,7 @@ is at its zoom.
 - **`start()` begins a clean match.** Every resource gets a new world's value.
   Kept is what a host sets up before a start: the theatre, the ground's heights,
   the navigation cells, the command position scale and the unit cap override (also
-  the network port and the presentation event numbers). So a `Simulation` that has
+  the order sink and the presentation event numbers). So a `Simulation` that has
   played a match, given the same set-up and commands as a new one, hashes alike on
   every tick (`tests/test_world_reuse.cpp`, which walks the resource list).
   Because heights and cells count as set-up, a host that does **not** set them up
@@ -290,12 +301,10 @@ and the generated village and building places. The user chose to keep these
 outcomes. Removing one is a rule change. `sim/purity_allowlist.txt` lists every
 use with a reason and a count that may only fall.
 
-The same allowlist covers real floating point that is left: the old snapshot and
-input-command codec (`sim/src/network/types.hpp`, `portable_snapshot.{hpp,cpp}`,
-with `<cmath>` in `types.hpp`), to be removed when the bridge drives `mow_net`,
-and `<cstdio>` in `sim/src/util/host_io.cpp` for log formatting. The check passes
-with 451 allowlisted occurrences, most of them the kept roundings. The check reads
-text, not types.
+No other floating point is left in `sim/` except `<cstdio>` in
+`sim/src/util/host_io.cpp` for log formatting (step R4 removed the old snapshot
+and float command codec). The check passes with 372 allowlisted occurrences, most
+of them the kept roundings. The check reads text, not types.
 
 Outside the simulation floating point is used freely. `src/edge/numbers.hpp`
 (`rts::edge`) converts, with forms that refuse NaN, infinity and out-of-range
@@ -320,9 +329,9 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
   rules use it for logging only; hosts use its `data_path`.
 - **Content hash** (`src/content/content_hash.{hpp,cpp}`): SHA-256 over every
   field of the loaded definitions, the scenario, heightfield and loaded mods.
-  `mow_runner --content-hash` prints it. `mow_net` compares it in its handshake.
-  The game does not (nothing in it builds a `MatchIdentity`), and saves and
-  replays do not record it.
+  `mow_runner --content-hash` prints it. A network match compares the hash of the
+  scenario as the bridge built it (`bridge::make_match_identity`) in its
+  handshake. Saves and replays do not record it.
 - **Still hardcoded in code** (not data): cell and grid sizes and limits; search
   and placement patterns (landing, unloading, drop retries, airfield sampling,
   spawn offsets); airfield approach and taxi geometry, which affects timing;
@@ -337,10 +346,10 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
   is an older partial hash that the match record samples. One full hash took about
   9 ms in the Broken Strait measurement recorded in step S26 (MSVC Release).
 - **Saves** (`sim/src/simulation/save_game.{hpp,cpp}`, files through
-  `src/content/save_file.cpp`): magic `MOWS`, **version 29**, tick, length,
+  `src/content/save_file.cpp`): magic `MOWS`, **version 30**, tick, length,
   checksum, state. Other versions are refused. Loading is all or nothing.
 - **Replays** (`sim/src/simulation/replay_file.{hpp,cpp}`,
-  `src/content/match_replay.cpp`): magic `MOWR`, **version 29**: setup, every order
+  `src/content/match_replay.cpp`): magic `MOWR`, **version 30**: setup, every order
   not from the AI, the final hash and a checkpoint every 100 ticks.
 - **Not recorded:** the content (no hash in either file), the AI's orders, and
   anything done by a debug or direct call. A match where a person and the AI share
@@ -349,7 +358,8 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
   only replay it binds is `Skirmish`'s `G08R2`. `tools/mow_runner` is the user of
   `MOWS` and `MOWR`. The game writes a JSON match record
   (`sim/src/simulation/match_record.cpp`, format version 1).
-  `src/replay/` is an older snapshot-based recorder.
+  `src/replay/` keeps the reader and writer of an older container; nothing but
+  tests uses them (the recorder that filled it with snapshots went in R4).
 
 ## Determinism and safety checks
 
@@ -361,6 +371,8 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
 | Systems without another test, each in a tiny world | `tests/test_systems.cpp` |
 | Cross-platform golden | `tests/golden/scripted_match.hashes`; CTests `scripted_golden`, `scripted_golden_survives_save_and_load`, `scripted_golden_detects_a_change` |
 | Reader mutation tests | `tests/reader_mutations.cpp`; CTest `reader_mutations` |
+| A network match: two bridge cores, and two processes | `tests/test_bridge_network.cpp`, CTest `netplay_two_processes` |
+| No order can go round a network match | CTest `bridge_methods_classified` (`tools/check_bridge_methods.py`) |
 | Banned tokens | CTests `sim_purity`, `sim_purity_self_test`, `net_purity` |
 | Trig tables unchanged | `sim_trig_tables_current` |
 | `log_message` refuses `Fixed` and `Amount` | `sim_cannot_log_fixed`, `sim_cannot_log_amount` |
@@ -374,8 +386,9 @@ Clang, macOS and ARM have not been tried. The older
 purpose**: later steps changed what its checksum reads and some results (S24b-3
 2B, 2C, 5D and 5E in the plan), the checked-in file was deliberately left alone,
 and it stays red until the user decides whether to re-record or retire it. So the
-full CTest run is not green today. On 2026-11-28 an existing, up-to-date Windows
-MSVC Release build passed 22 of its 23 CTests, `legacy_golden` being the one.
+full CTest run is not green today. On 2026-11-30 (R4) the Windows MSVC Release
+build passed 22 of its 23 CTests, `legacy_golden` being the one by design (it
+matched the recording made before R4).
 
 **Sanitizers.** `-DMOW_SANITIZE=ON` (`sim/cmake/mow_sanitizers.cmake`): ASan on
 MSVC, ASan and UBSan on GCC and Clang, without the Godot bridge. S27 records MSVC
@@ -383,33 +396,81 @@ ASan and GCC ASan+UBSan clean; the GCC run passed the flags through a script, so
 the CMake GCC and Clang path was not verified there.
 
 **Mutation tests** damage saves, replays, commands, lockstep messages and the
-older network and replay readers. They are random, so a hand-made save may still
+older replay reader. They are random, so a hand-made save may still
 reach a state the loader should refuse, and a save is not signed.
 
 ## Multiplayer
 
-`net/` has a versioned, bounds-checked wire format, a `Transport` interface, an
-in-memory `LoopbackLink` and `LockstepSession` (input delay, one batch per player
-per tick, full-state hash checkpoints, a desync report naming the tick, a
-handshake with build, setting, content hash and starting state).
-`src/network/tcp_link.cpp` adapts the TCP code to `Transport`. Tests exercise it.
+`net/` (`mow_net`) has a versioned, bounds-checked wire format, a `Transport`
+interface, an in-memory `LoopbackLink` and `LockstepSession` (input delay, one
+batch per player per tick, full-state hash checkpoints, a desync report naming
+the tick, a handshake with build, setting, content hash and starting state).
+`src/network/tcp_link.cpp` adapts the TCP stream to `Transport`; it can connect
+and accept without blocking.
 
-**Not wired into the game:**
+**The bridge plays a two-player match over it** (`src/bridge/net_match.hpp`,
+reached through `bridge::Session`; bridge methods `net_host`, `net_join`,
+`net_status`, `net_leave`, `state_hash`). Both machines first build the same
+world with `scenario_start`; then one hosts (player 0) and one joins (player 1),
+before any tick. While the match is attached:
 
-- The bridge steps the simulation itself and never creates a `LockstepSession`.
-  The only networking calls it binds are the visual-pack handshake pair, which go
-  to the older `NetworkManager` (`src/network/network_exports.cpp`), and a query
-  for whether a multiplayer session exists. `main.gd` calls
-  `set_expected_visual_pack` at start-up, which creates that manager and attaches
-  it to the running simulation as its `NetworkPort`; it only looks up
-  `send_visual_pack_handshake`. No host or join call is bound.
-- `NetworkPort`, `NetworkManager`, the portable snapshot and the old float
-  command codec are still present.
-- A view cannot build an `InputCommand` without issuing it, which lockstep's
-  `submit` needs.
-- Intelligence tracking has one observer, so two human players cannot each have
-  their own.
-- No NAT traversal.
+- **Orders.** The order sink gives every host order to the session. They run
+  `input_delay` ticks later (3 by default) on both machines. An order is refused
+  while connecting, after the match has stopped, and for the other side's units.
+  All 20 `COMMAND` bridge methods and `Skirmish`'s end in a `Simulation` issuer.
+  `check_bridge_methods.py` fails if a bridge method could go round the session:
+  a `COMMAND` method that reaches no issuer, any method but a `DEBUG` one calling
+  a direct mutator, bridge code touching the queue, the sink or `step()`, an
+  issuer that skips `submit_commands`, or another writer of the queue. It reads
+  text, so a mutator not on its list would pass it.
+- **Ticks and speed.** The frame clock asks the match for each tick (`TickGate`);
+  a tick runs only when both players' batches are here. Speed is locked at 1.
+  `skirmish_update`, `skirmish_verify_replay` and every `DEBUG` method do nothing.
+- **Settings that are state.** The AI is switched off when its side (the
+  scenario's second) is a player's, which also stops its scripted assault; both
+  players' intelligence records are kept (`track_players_intelligence`).
+- **Handshake.** Build number (`kNetworkBuildVersion`, kept by hand), save format
+  version, command protocol version, scenario id, content hash of the scenario as
+  built, visual pack, players, input delay, hash interval, starting tick and
+  starting state hash. A difference is refused with a message naming it.
+- **Desync.** Full-state hashes are compared every 20 ticks (one hash is about
+  9 ms on the shipped map). A difference stops both with the checkpoint's tick.
+- **Time limits** (the bridge's; `mow_net` has no clock): 120 s to connect, 15 s
+  for a connected peer that leaves a tick waiting. A frame counts for at most
+  1 s, so one hitch on this machine does not give up the peer. The message says
+  who and at what tick.
+- **The command queue** holds 512. A player's batch is limited to its share (256
+  each for two players), so players' orders always fit. If the tick's own
+  orders (an AI's) and the batches still do not fit, the match stops before that
+  tick with a message; nothing is dropped. With the AI off, as it is for two
+  players, this cannot happen through the bridge.
+- A match that stopped stays stopped until it is left; leaving stops the world.
+
+**To try it** (this machine only): `mow_netplay --host 51300` and
+`mow_netplay --join 51300` (`build/tools/`), or in Godot, run twice:
+`godot --headless --path godot/project --script res://demo_network_peer.gd -- --host=51300`
+and the same with `--join=51300`. `net_host` takes the local address to listen
+on and `net_join` the host's, so two machines would work the same way; that has
+not been tried.
+
+**Not done, or still assuming one human:**
+
+- No lobby or menu (a product decision). No discovery (the old LAN discovery went
+  with the old stack), NAT traversal, encryption or authentication.
+- **The playable view cannot join.** `main.gd` plays side 0 throughout
+  (`HUMAN_PLAYER_ID`), so a joining player 1 has no view.
+- The scenario's reinforcement-delivery rule belongs to its first side
+  (`world_builder.cpp`); the match's "player" and "enemy" sides, `match_state`'s
+  `key_sites_player` and `key_sites_enemy`, the match record's `player_post` and
+  `Skirmish` (side 0, not networkable) are written from side 0's point of view.
+- The AI is the scenario's second side only; a match of two humans against an AI
+  is not set up (`NetMatch` takes two players; `mow_net` itself takes three).
+- **Fog is enforced by the view.** Each lockstep machine holds the whole state,
+  and bridge queries answer for whatever side they are asked about.
+- During the input delay, previews and refusals do not know about this player's
+  orders still in the session (a second build on the same spot is accepted for
+  sending and refused when it runs). An accepted order means "sent".
+- Intelligence records are kept for at most two sides (one record a unit).
 
 ## Where the code does not yet meet the rules
 
@@ -447,14 +508,12 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
 6. **Process-wide state in the simulation:** `runtime_simulation()`, the installed
    host and definition source, and the cached catalogs. The catalogs are not in a
    save.
-7. **Content hash:** peers in the game do not compare it; saves and replays do not
-   carry it.
+7. **Content hash:** saves and replays do not carry it.
 8. **Balance figures still in code** ([above](#data-and-content)).
-9. **Single-precision behaviour is kept** (in whole numbers), and the old float
-   snapshot and command codec are still inside `sim/`.
+9. **Single-precision behaviour is kept** (in whole numbers).
 10. **Tests.** `legacy_golden` fails. `tests/economy/` and `tests/faction/` are
     **not built by any target and are stale**; they are kept, not maintained.
-    Step R3c went through the 43 schedule entries and gave a tiny-world test
+    Step R3c went through the then 43 schedule entries and gave a tiny-world test
     (`tests/test_systems.cpp`) to those that had none of their own; the others are
     covered by their module's tests, many through whole ticks of a small match.
     Coverage was judged by reading, not measured.
