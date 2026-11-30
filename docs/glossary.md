@@ -57,7 +57,7 @@ code.
 | Save | A versioned file of the full state (`MOWS`) | `simulation/save_game.hpp`, `src/content/save_file.hpp` |
 | Replay | A match's setup, its orders other than the AI's, and checkpoint hashes (`MOWR`) | `simulation/replay_file.hpp`, `src/content/match_replay.hpp` |
 | Match record | A JSON log of a match, for people and later analysis. Not state | `MatchRecord` |
-| Golden | A checked-in list of hashes a build must reproduce | `tests/golden/scripted_match.hashes` (the old, failing one is `legacy-msvc-windows.txt`) |
+| Golden | A checked-in list of hashes a build must reproduce | `tests/golden/scripted_match.hashes` and `skirmish_match.hashes`, one for every compiler; the older `legacy-msvc-windows.txt` is MSVC only |
 | Desync | Two machines, or a replay and its match, whose state hashes differ at a tick | `net/` `DesyncReport`, `ReplayVerdict` |
 | Lockstep | Peers run the same simulation and exchange only commands and hashes | `mow::net::LockstepSession` |
 | Network match | A two-player lockstep match as the bridge runs it: orders, ticks, speed lock, handshake, desync, time limits | `bridge::NetMatch` (`src/bridge/net_match.hpp`), `bridge::Session` |

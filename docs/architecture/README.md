@@ -8,9 +8,8 @@ against the source on 2026-11-28 (networking again on 2026-11-30, step R4; dead 
 **In short:** the rules run in a deterministic C++ simulation that builds and
 tests with no Godot, and a match can be hashed, saved, replayed and compared
 across compilers. The restructure is not complete as `CLAUDE.md` describes the
-target: the AI and a few resources are still classes that hold their rules, much
-state is in ordered tables rather than components, and the old recording
-(`legacy_golden`) waits for a decision. The game can play a two-player lockstep
+target: the AI and a few resources are still classes that hold their rules and
+much state is in ordered tables rather than components. The game can play a two-player lockstep
 match from developer tools, but has no multiplayer menu and its view plays one
 side only ([Multiplayer](#multiplayer)).
 
@@ -246,7 +245,10 @@ is at its zoom.
 ## The ECS and where state lives
 
 - An entity is a `uint32_t` id (`sim/src/ecs/entity.hpp`); a match does not reuse
-  ids, and `start()` begins again at 1. Ids have no generation.
+  ids, and `start()` begins again at 1. Ids have no generation. The plan's
+  index-and-generation ids with lowest-free reuse (its section 3) were not built:
+  on 2026-11-30 the user decided to keep the current ids, an accepted difference
+  from the plan.
 - **`start()` begins a clean match.** Every resource gets a new world's value.
   Kept is what a host sets up before a start: the theatre, the ground's heights,
   the navigation cells, the command position scale and the unit cap override (also
@@ -413,6 +415,7 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
 | A reused simulation hashes as a new one | `tests/test_world_reuse.cpp` |
 | Systems without another test, each in a tiny world | `tests/test_systems.cpp` |
 | Cross-platform golden | `tests/golden/scripted_match.hashes`; CTests `scripted_golden`, `scripted_golden_survives_save_and_load`, `scripted_golden_detects_a_change` |
+| The native skirmish and a bare battle, across compilers | `tests/golden/skirmish_match.hashes`; CTests `skirmish_golden`, `skirmish_golden_detects_a_change` (`tests/skirmish_golden.cpp`) |
 | Reader mutation tests | `tests/reader_mutations.cpp`; CTest `reader_mutations` |
 | A network match: two bridge cores, and two processes | `tests/test_bridge_network.cpp`, CTest `netplay_two_processes` |
 | No order can go round a network match | CTest `bridge_methods_classified` (`tools/check_bridge_methods.py`) |
@@ -422,16 +425,18 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
 | Bridge methods classified | `bridge_methods_classified` and its self-test |
 | Equal-budget faction balance | `faction_balance` |
 
-**Two golden files.** `scripted_match.hashes` is the one that must match on every
-compiler and system; step S27 records it as byte-identical from MSVC and GCC 13.
-Clang, macOS and ARM have not been tried. The older
-`tests/golden/legacy-msvc-windows.txt` (CTest `legacy_golden`) is **failing on
-purpose**: later steps changed what its checksum reads and some results (S24b-3
-2B, 2C, 5D and 5E in the plan), the checked-in file was deliberately left alone,
-and it stays red until the user decides whether to re-record or retire it. So the
-full CTest run is not green today. On 2026-11-30 (R4) the Windows MSVC Release
-build passed 22 of its 23 CTests, `legacy_golden` being the one by design (it
-matched the recording made before R4).
+**Three golden files.** `scripted_match.hashes` (40 km Broken Strait matches) and
+`skirmish_match.hashes` (the 320 m native skirmish: its AI match, a scripted
+assault, its aircraft and paid naval resupply; and a battle on a bare
+`Simulation`) must match on every compiler and system. Both record
+`full_state_hash()`; the second also records `Skirmish::checksum()`, which native
+skirmish replays are checked against. Step S27 records the first as
+byte-identical from MSVC and GCC 13, and step R8 both. Clang, macOS and ARM have
+not been tried. The older `tests/golden/legacy-msvc-windows.txt` (CTest
+`legacy_golden`) has a recording for MSVC only and shows as Skipped elsewhere. It
+failed from S24b-3 2B to R7, because later steps changed what its checksum reads;
+on 2026-11-30 the user decided to record it again (R8): final tick, entities and
+result are the same in all four of its matches.
 
 **Sanitizers.** `-DMOW_SANITIZE=ON` (`sim/cmake/mow_sanitizers.cmake`): ASan on
 MSVC, ASan and UBSan on GCC and Clang, without the Godot bridge. S27 records MSVC
@@ -444,15 +449,20 @@ reach a state the loader should refuse, and a save is not signed.
 
 **Godot scenarios.** In step R5 (2026-11-30) the validation scenarios
 (`tools/validate.py`) were run on a build of the commit the restructure started
-from (`2a20c20`) and on this branch: the same ones pass, and the same four fail
-on both. `reinforcement_delivery_smoke` and `airfield_fighter_ferry` place their
-airfield on the command post; `road_construction` expects a map with no roads;
-`build_menu_hover` finds no descriptions for the infantry formations (21 checks).
-`road_construction` fails one check more here (`road.paid`), because it reads
-the stock before the tick that applies the order. With the airfield moved clear,
-the ferry scenario fails the same three checks on both builds (the pad's height
-variation, a 90 degree turn and the parking spot). "Resources still in use at
-exit" appears now and then on both builds.
+from (`2a20c20`) and on this branch: the same ones passed, and the same four
+failed on both. In R8, by the user's decision, those four were fixed.
+`reinforcement_delivery_smoke` and `airfield_fighter_ferry` put their airfield on
+the command post, which claims its ground (commit `565c222`); it now stands 175 m
+to the west. The ferry also expected the fighter to stop on the runway, though
+ferried fighters have taxied to an apron slot since `1c12588`; its flight limits
+are unchanged and the taxi has checks of its own. It has a longer deadline in
+`tools/validate.py` (about 170 s). `road_construction` expected a map with no
+roads (public roads came with `9d3bf66`). Two of them also now step one tick after
+an order, and reinforcement one after the airfield completes: the recorded delays
+of S12c and S12j. `build_menu_hover` found no descriptions for the nine infantry
+formations; they are written now. One thing seen and left as it is: at each of
+the three corners of its taxi route a taxiing fighter turns 90 degrees within one
+tick. "Resources still in use at exit" appears now and then on both builds.
 
 ## Multiplayer
 
@@ -552,9 +562,9 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
    a module folder. Making their fields public to move the methods out was not
    judged a gain. Command decoding is a switch on `Simulation`. Some system inputs
    are still the whole `ComponentManager` or `ProductionState`, and nothing but
-   review checks that a system uses only what it should. Entity ids have no
-   generation: changing id allocation changes behaviour and waits for the user's
-   decision.
+   review checks that a system uses only what it should. (Entity ids have no
+   generation: that is the user's decision, an accepted difference from the plan;
+   see "The ECS and where state lives".)
 4. **The strict flags are only partly checked here.** Every file under
    `sim/src` (both targets) is built with warnings as errors and strict floating
    point (`mow_sim_apply_strict_flags` in `sim/CMakeLists.txt`). `-Wfloat-equal`,
@@ -572,7 +582,7 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
 8. **Constants in code** ([above](#data-and-content)): none known to be a
    balance figure of a match.
 9. **Single-precision behaviour is kept** (in whole numbers).
-10. **Tests.** `legacy_golden` fails. `tests/economy/` and `tests/faction/` are
+10. **Tests.** `tests/economy/` and `tests/faction/` are
     **not built by any target and are stale**; they are kept, not maintained.
     Step R3c went through the then 43 schedule entries and gave a tiny-world test
     (`tests/test_systems.cpp`) to those that had none of their own; the others are

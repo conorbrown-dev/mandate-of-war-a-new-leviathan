@@ -189,6 +189,12 @@ list of what still breaks the rules is in `README.md`.
 | 19 | Resolved (S4) | `src/gdextension/`, `src/render/` and `test_dl*.cpp` are deleted. Other stale material remains: `tests/economy/` and `tests/faction/` are built by nothing. |
 | 20 | Resolved (S13a, R3b) | Component type numbers come from one fixed list (`sim/src/ecs/component_types.hpp`), at most 64. Saves and hashes write their own fixed order (`component_state.cpp`). |
 
+**Entity ids (the user's decision, 2026-11-30).** Section 2 describes ids
+recycled from a free list. Today a match does not reuse them (`README.md`, "The
+ECS and where state lives"). The plan's index-and-generation ids with lowest-free
+reuse were not built; the user decided to keep the current ids, and this is
+recorded as an accepted difference from the plan.
+
 Since section 5 was written the build and tests have been run, and MSVC and GCC
 have been compared: both reproduce `tests/golden/scripted_match.hashes` (S27
 row). The infantry work of section 6 was merged before step S4.

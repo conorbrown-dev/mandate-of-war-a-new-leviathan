@@ -156,4 +156,4 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-CTest discovers 23 tests (see "Commands" in `CLAUDE.md`; `legacy_golden` currently fails on purpose). Report both the CTest discovery result and the direct runner assertion counts; do not treat console checkmarks from benchmark programs as tests.
+CTest discovers 28 tests (see "Commands" in `CLAUDE.md`). Report both the CTest discovery result and the direct runner assertion counts; do not treat console checkmarks from benchmark programs as tests.

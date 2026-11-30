@@ -15,14 +15,15 @@ history. On this branch, where they differ, this section and
   `docs/architecture/README.md`. In short, commands are not yet the only way to
   change the world, the rules are not yet ECS-shaped,
   one placement rule is still in `main.gd`, and the game does not use `mow_net`.
-- **Awaiting the user:** whether to re-record or retire the old golden. Until
-  then CTest `legacy_golden` fails, on purpose.
+- **Old golden:** recorded again on 2026-11-30 by the user's decision; CTest
+  `legacy_golden` passes on MSVC and is Skipped elsewhere.
 - **Layout:** older mentions of rules code under `src/` mean `sim/src/<module>/`.
   `src/` now holds the layers around it (`content`, `bridge`, `edge`, `network`,
   `replay` and others).
 - **Build and test:** see "Commands" in `CLAUDE.md`. There are 23 CTests, not 4.
   On 2026-11-28, Windows MSVC Release (the existing `build/windows` tree, already
-  up to date): 22 of 23 passed, `legacy_golden` failed. `cmake -S sim -B
+  up to date): 22 of 23 passed, `legacy_golden` failed (it no longer does;
+  there are 28 CTests now). `cmake -S sim -B
   build-sim` and its 9 CTests passed. The Godot scenarios were not run for that
   check.
 - **Changed since the notes below:** the bridge's orders are commands that apply
@@ -448,6 +449,9 @@ checks pass. Evidence: validation/artifacts/game_speed/rendered/game_speed_175.p
 See STATUS.md for the native/Godot multiplayer guards and negative-control proof.
 
 ## Known failing contracts (2026-11-10)
+
+**2026-11-30:** the `airfield_fighter_ferry` entry below is resolved: the scenario
+now follows the taxi (`docs/architecture/README.md`, "Godot scenarios").
 
 - `airfield_fighter_ferry`: fails `air.fighter_no_teleport_pivot_or_hover` and
   `air.fighter_parks_on_main_runway` and exceeds the 120 s default deadline

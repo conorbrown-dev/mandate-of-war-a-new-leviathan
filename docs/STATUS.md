@@ -15,8 +15,8 @@ headless runner (the game does not use them yet).
   `docs/architecture/README.md`. Steps and what is left:
   `docs/architecture/migration-plan.md`. Words: `docs/glossary.md`.
 - Checked on 2026-11-28 (Windows, MSVC Release, existing up-to-date build): 22 of
-  23 CTests passed. `legacy_golden` fails on purpose until the user decides
-  whether to re-record or retire it. The standalone simulation build passed its 9
+  23 CTests passed (`legacy_golden` failed then; it was recorded again on
+  2026-11-30, and there are 28 CTests now). The standalone simulation build passed its 9
   CTests. Godot scenarios were not run for this check; what was run for each step
   is in the plan's rows.
 
