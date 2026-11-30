@@ -7,6 +7,7 @@ cmake_install.cmake
 *.cmake
 # Hand-written build modules (the rest are generated).
 !sim/cmake/*.cmake
+!tests/*.cmake
 
 # Generated extension binaries
 librts_gdextension.so
