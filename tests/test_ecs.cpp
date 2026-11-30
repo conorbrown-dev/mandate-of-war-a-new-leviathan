@@ -199,12 +199,13 @@ TEST(entity_id_reuse) {
     }
 }
 
-int main() {
+// With an argument, only the tests whose name holds it run (CTest gives none: every test).
+int main(int argc, char** argv) {
     rts::content::install_file_host_io();
     using namespace rts::test;
     
     try {
-        test_runner().run_all();
+        test_runner().run_all(argc > 1 ? argv[1] : "");
         return 0;
     } catch (const std::exception& e) {
         std::cerr << e.what() << std::endl;

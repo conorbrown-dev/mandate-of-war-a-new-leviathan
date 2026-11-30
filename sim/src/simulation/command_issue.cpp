@@ -73,8 +73,24 @@ size_t Simulation::submit_commands(const std::vector<InputCommand>& commands) {
     }
     std::sort(ids.begin(), ids.end());   // total-order: plain ids, equal ones cannot be told apart
     if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) return 0;
+    if (order_sink_ && !in_tick_) return order_sink_(commands) ? commands.size() : 0;
     bool success = world_.commands.inject_local_commands(commands);
     return success ? commands.size() : 0;
+}
+
+std::vector<InputCommand> Simulation::encode_orders(const std::function<void()>& issue) {
+    std::vector<InputCommand> encoded;
+    // Put back whatever was there, however `issue` leaves.
+    struct Restore {
+        Simulation& simulation;
+        OrderSink before;
+        ~Restore() { simulation.set_order_sink(std::move(before)); }
+    } restore{*this, set_order_sink([&encoded](const std::vector<InputCommand>& commands) {
+        encoded.insert(encoded.end(), commands.begin(), commands.end());
+        return true;
+    })};
+    issue();
+    return encoded;
 }
 
 bool Simulation::encode_command_steps(Fixed metres, int16_t& steps) const {

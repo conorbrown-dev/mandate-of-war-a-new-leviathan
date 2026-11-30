@@ -134,10 +134,16 @@ void Simulation::clear_entities() {
 // is the frame clock's job (src/bridge/frame_clock.hpp), not the simulation's.
 void Simulation::step() {
     if (!world_.run.running) return;
-    run_tick_schedule([this](SystemId id) {
-        if (system_observer_) system_observer_(id);
-        run_system(id);
-    });
+    {
+        struct InTick {
+            bool& flag;
+            ~InTick() { flag = false; }
+        } in_tick{in_tick_ = true};
+        run_tick_schedule([this](SystemId id) {
+            if (system_observer_) system_observer_(id);
+            run_system(id);
+        });
+    }
     if (tick_observer_) tick_observer_(*this);
 }
 

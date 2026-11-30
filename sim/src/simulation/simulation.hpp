@@ -6,6 +6,7 @@
 #include <array>
 #include <deque>
 #include <functional>
+#include <utility>
 #include <map>
 #include <vector>
 
@@ -349,7 +350,19 @@ public:
      bool is_visible_to(FactionId faction, EntityId target) const;
      EntityId find_nearest_visible_enemy(FactionId faction, Fixed x, Fixed y, Fixed max_range = Fixed::from_int(100)) const;
      bool validate_command(const InputCommand& cmd, uint32_t execution_tick) const;
-     size_t submit_commands(const std::vector<InputCommand>& commands);
+     // Where the host's orders go instead of the command queue, while one is set: a network
+    // match hands them to its lockstep session, and a view that only wants an order's commands
+    // collects them (encode_orders). Every issuer comes through submit_commands, so no order
+    // method can go round it. The orders a tick gives itself (the AI's) never go to the sink.
+    // The sink answers whether it took the commands, all of them or none. Returns the sink
+    // that was set before. A host setting: not match state, and a new match keeps it.
+    using OrderSink = std::function<bool(const std::vector<InputCommand>&)>;
+    OrderSink set_order_sink(OrderSink sink) { return std::exchange(order_sink_, std::move(sink)); }
+    // Runs `issue` and returns the commands its orders would have put in the queue, putting
+    // nothing there. They are judged as any order is, against the world as it is now; their
+    // tick_id is the next tick, which whoever sends them on sets again.
+    std::vector<InputCommand> encode_orders(const std::function<void()>& issue);
+    size_t submit_commands(const std::vector<InputCommand>& commands);
      size_t issue_commands(const std::vector<EntityId>& entities, FactionId player,
                            CommandType type, Fixed x = Fixed(), Fixed y = Fixed(), uint32_t extra = 0);
     TerritorialControlManager& territorial_control_manager() { return world_.territory; }
@@ -676,6 +689,8 @@ private:
     std::unique_ptr<AIManager> ai_manager_;
     // The host: not part of a match.
     NetworkPort* network_ = nullptr;
+    OrderSink order_sink_;
+    bool in_tick_ = false;   // while step() walks the schedule: orders given then are the tick's own
     std::function<void(Simulation&)> tick_observer_;
     bool trace_route_leg(EntityId entity, Fixed from_x, Fixed from_y, const MoveTarget& target,
                          std::vector<std::pair<Fixed, Fixed>>& route) const;
