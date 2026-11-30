@@ -239,13 +239,13 @@ template<> struct Codec<Intelligence> {
     static void write(ByteWriter& out, const Intelligence& c) {
         out.u32(c.entity_id); put_fixed(out, c.last_x); put_fixed(out, c.last_y);
         out.u32(c.last_seen_tick); out.u32(c.fresh_ticks_left);
-        out.u8(static_cast<uint8_t>(c.confidence)); out.boolean(c.currently_observed);
+        out.u8(static_cast<uint8_t>(c.saved_confidence())); out.boolean(c.currently_observed);
     }
     static bool read(ByteReader& in, Intelligence& c) {
         c.entity_id = in.u32(); c.last_x = get_fixed(in); c.last_y = get_fixed(in);
         c.last_seen_tick = in.u32(); c.fresh_ticks_left = in.u32();
         if (c.fresh_ticks_left > Intelligence::kFreshTicks) return false;
-        if (!read_enum(in, c.confidence, 3)) return false;
+        if (!c.restore_confidence(in.u8())) return false;
         c.currently_observed = in.boolean();
         return in.ok();
     }

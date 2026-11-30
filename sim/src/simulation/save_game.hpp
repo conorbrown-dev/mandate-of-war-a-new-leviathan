@@ -39,7 +39,8 @@
 // 25 to 28 sight sources, the theatre and its buildings, the command scale, sightings and radar
 // contacts. 29 positions and movement: units' places, velocities, steering, standing orders, flight
 // plans and the logistics caches are Fixed, headings are binary angles, and each ground unit keeps
-// its reversing angle both ways.
+// its reversing angle both ways. 30 two sides may each keep their own intelligence records: the
+// clock's observer byte and each record say which. A one-side match's bytes are as in 29.
 //
 // What a save does not carry: the content (unit stats, balance figures, scenarios) it was made
 // with. There is a hash of it (src/content/content_hash.hpp), which peers compare when they
@@ -55,7 +56,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 29;
+inline constexpr uint32_t kSaveFormatVersion = 30;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

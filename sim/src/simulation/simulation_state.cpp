@@ -6,6 +6,8 @@
 // reader can tell "not state" from "forgotten".
 #include "simulation/simulation.hpp"
 
+#include <bit>
+
 #include "mow/sim/hash.hpp"
 #include "simulation/component_state.hpp"
 #include "util/state_io.hpp"
@@ -45,7 +47,9 @@ void Simulation::write_full_state(ByteWriter& out) const {
     out.boolean(world_.run.running);
     out.boolean(world_.run.ai_enabled);
     out.boolean(world_.run.intelligence_tracking);
-    out.u8(static_cast<uint8_t>(world_.run.intelligence_observer));
+    // The first observer, and above its four low bits the second one's bit if there is one.
+    out.u8(static_cast<uint8_t>(static_cast<unsigned>(world_.run.intelligence_observer) |
+                                (static_cast<unsigned>(world_.run.second_observer) << 4)));
     out.i32(world_.run.command_position_scale);
     out.boolean(world_.theater.water_rules);
     put_fixed(out, world_.theater.width);
@@ -339,7 +343,15 @@ bool Simulation::read_state_fields(ByteReader& in) {
     world_.run.running = in.boolean();
     world_.run.ai_enabled = in.boolean();
     world_.run.intelligence_tracking = in.boolean();
-    if (!get_faction(in, world_.run.intelligence_observer)) return fail();
+    {
+        const uint8_t observers = in.u8();
+        const uint8_t first = observers & 0xFu, second = static_cast<uint8_t>(observers >> 4);
+        // One bit at most for the second, of a side after the first.
+        if (first >= kFactionValues || second >= (1u << kFactionValues) || std::popcount(second) > 1 ||
+            (second != 0 && second <= (1u << first))) return fail();
+        world_.run.intelligence_observer = static_cast<FactionId>(first);
+        world_.run.second_observer = second;
+    }
     world_.run.command_position_scale = in.i32();
     if (world_.run.command_position_scale != 1 && world_.run.command_position_scale != kFineCommandScale) return fail();
     world_.theater.water_rules = in.boolean();

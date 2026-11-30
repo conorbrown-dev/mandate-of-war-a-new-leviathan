@@ -252,7 +252,7 @@ void LogisticsManager::write(ByteWriter& out) const {
         put_fixed(out, intel.last_x); put_fixed(out, intel.last_y);
         out.u32(intel.last_seen_tick);
         out.u32(intel.fresh_ticks_left);
-        out.i32(static_cast<int32_t>(intel.confidence));
+        out.i32(static_cast<int32_t>(intel.saved_confidence()));
         out.boolean(intel.currently_observed);
     }
     out.u64(state_.facility_revision);
@@ -644,9 +644,7 @@ bool LogisticsManager::read(ByteReader& in, LogisticsTables& tables) {
         intel.last_seen_tick = in.u32();
         intel.fresh_ticks_left = in.u32();
         if (intel.fresh_ticks_left > Intelligence::kFreshTicks) return false;
-        const int32_t confidence = in.i32();
-        if (confidence < 0 || confidence > 2) return false;
-        intel.confidence = static_cast<Intelligence::Confidence>(confidence);
+        if (!intel.restore_confidence(static_cast<uint32_t>(in.i32()))) return false;
         intel.currently_observed = in.boolean();
         if (!in.ok() || !state_.intelligence_memory.emplace(key, intel).second) return false;
     }

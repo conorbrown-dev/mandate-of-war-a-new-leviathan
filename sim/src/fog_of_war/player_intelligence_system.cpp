@@ -1,5 +1,7 @@
 #include "fog_of_war/player_intelligence_system.hpp"
 
+#include <bit>
+
 #include "ecs/components/faction.hpp"
 #include "units/unit_roster.hpp"
 
@@ -22,12 +24,15 @@ Fixed position_y(const ComponentManager& components, EntityId entity) {
 }
 }  // namespace
 
-void player_intelligence_system(LogisticsManager& logistics, const SightView& view, FactionId observer, uint32_t tick) {
+void player_intelligence_system(LogisticsManager& logistics, const SightView& view, uint8_t observers, uint32_t tick) {
     for (const EntityId id : view.entities.get_entities()) {
         FactionId faction;
-        if (units::is_dead(view.components, id) || !faction_of(view.components, id, faction) || faction == observer) continue;
+        if (units::is_dead(view.components, id) || !faction_of(view.components, id, faction)) continue;
+        const auto others = static_cast<uint8_t>(observers & ~(1u << static_cast<unsigned>(faction)));
+        if (std::popcount(others) != 1) continue;
+        const auto observer = static_cast<FactionId>(std::countr_zero(others));
         if (is_visible_to(view, observer, id)) {
-            logistics.update_intelligence(id, position_x(view.components, id), position_y(view.components, id), tick);
+            logistics.update_intelligence(id, position_x(view.components, id), position_y(view.components, id), tick, observer);
         } else if (logistics.get_intelligence(id) && logistics.get_intelligence(id)->currently_observed) {
             logistics.archive_intelligence(id);
         }

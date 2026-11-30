@@ -40,9 +40,14 @@ struct RunState {
     uint32_t tick = 0;
     bool running = false;
     bool ai_enabled = true;
-    // The system that keeps the observing side's last-known records (track_player_intelligence).
+    // The system that keeps the observing sides' last-known records (track_player_intelligence):
+    // one side, or in a two-player match both. `second_observer` has the second one's bit.
     bool intelligence_tracking = false;
     FactionId intelligence_observer = FactionId::ELITE_PRECISION;
+    uint8_t second_observer = 0;
+    uint8_t observer_mask() const {
+        return static_cast<uint8_t>((1u << static_cast<unsigned>(intelligence_observer)) | second_observer);
+    }
     int32_t command_position_scale = kFineCommandScale;
 };
 

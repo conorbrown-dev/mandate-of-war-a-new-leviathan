@@ -41,7 +41,7 @@
 
 namespace rts {
 
-inline constexpr uint32_t kReplayFormatVersion = 29;
+inline constexpr uint32_t kReplayFormatVersion = 30;
 inline constexpr uint32_t kReplayCheckpointTicks = 100;
 // What a replay may ask a player for. A file's checksum says nothing about who made it, so the
 // setup is held to what a match could be: a map no larger than this, and no more than a day of

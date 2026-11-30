@@ -36,7 +36,7 @@ TEST(a_save_has_a_signature_a_version_and_the_tick_in_its_header) {
     for (int tick = 0; tick < 40; ++tick) s.step();
     const auto save = save_to_bytes(s);
     check(save.size() > 24 && save[0] == 'M' && save[1] == 'O' && save[2] == 'W' && save[3] == 'S', "the signature");
-    check(le32(save, 4) == kSaveFormatVersion && kSaveFormatVersion == 29, "the version");
+    check(le32(save, 4) == kSaveFormatVersion && kSaveFormatVersion == 30, "the version");
     check(le32(save, 8) == 40, "the tick");
 }
 

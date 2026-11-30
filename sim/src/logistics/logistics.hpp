@@ -60,7 +60,9 @@ public:
     bool set_airbase_runway_usable(EntityId airbase_id, bool usable);
 
     // Intelligence management
-    void update_intelligence(EntityId entity_id, Fixed x, Fixed y, uint32_t tick);
+    // `observer`: whose record it is.
+    void update_intelligence(EntityId entity_id, Fixed x, Fixed y, uint32_t tick,
+                             FactionId observer = FactionId::ELITE_PRECISION);
     Intelligence* get_intelligence(EntityId entity_id);
     std::vector<Intelligence> intelligence_snapshot() const;
     std::vector<EntityId> get_stale_intelligence(uint32_t current_tick, uint32_t stale_threshold);

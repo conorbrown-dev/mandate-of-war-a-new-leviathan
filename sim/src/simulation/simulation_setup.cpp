@@ -1,6 +1,7 @@
 // World set-up, used before a match runs (hosts go through WorldSetup; tests call these directly).
 #include "simulation/simulation.hpp"
 #include <algorithm>
+#include <bit>
 #include "data/balance_rules.hpp"
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
@@ -12,6 +13,16 @@
 #include "util/host_io.hpp"
 
 namespace rts {
+
+bool Simulation::track_players_intelligence(uint8_t sides) {
+    const int count = std::popcount(sides);
+    if (count < 1 || count > 2 || sides >= (1u << 3)) return false;
+    const int first = std::countr_zero(sides);
+    world_.run.intelligence_tracking = true;
+    world_.run.intelligence_observer = static_cast<FactionId>(first);
+    world_.run.second_observer = static_cast<uint8_t>(sides & ~(1u << first));
+    return true;
+}
 
 Entity Simulation::create_unit(Fixed x, Fixed y) {
     if (world_.theater.water_rules && !is_land_position(x, y)) return Entity{};

@@ -275,14 +275,20 @@ bool Simulation::may_see_orders(FactionId viewer, EntityId entity) const {
     return faction && faction->faction_id == viewer;
 }
 
-int Simulation::intelligence_age_ticks(EntityId entity) {
-    const Intelligence* record = logistics_manager_.get_intelligence(entity);
-    return record ? static_cast<int>(world_.run.tick - record->last_seen_tick) : -1;
+std::vector<Intelligence> Simulation::intelligence_records(FactionId viewer) const {
+    std::vector<Intelligence> records = logistics_manager_.intelligence_snapshot();
+    std::erase_if(records, [viewer](const Intelligence& record) { return record.observer != viewer; });
+    return records;
 }
 
-bool Simulation::is_intelligence_stale(EntityId entity) {
+int Simulation::intelligence_age_ticks(FactionId viewer, EntityId entity) {
     const Intelligence* record = logistics_manager_.get_intelligence(entity);
-    return record && world_.run.tick - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
+    return record && record->observer == viewer ? static_cast<int>(world_.run.tick - record->last_seen_tick) : -1;
+}
+
+bool Simulation::is_intelligence_stale(FactionId viewer, EntityId entity) {
+    const Intelligence* record = logistics_manager_.get_intelligence(entity);
+    return record && record->observer == viewer && world_.run.tick - record->last_seen_tick > STALE_INTELLIGENCE_TICKS;
 }
 
 bool Simulation::get_unit_is_dead(EntityId entity) const {

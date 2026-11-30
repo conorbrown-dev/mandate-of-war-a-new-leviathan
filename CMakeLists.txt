@@ -359,6 +359,7 @@ add_executable(rts_integration_tests
     tests/test_schedule.cpp
     tests/test_orders_as_commands.cpp
     tests/test_order_sink.cpp
+    tests/test_two_player_intelligence.cpp
     tests/test_engineer_builds.cpp
     tests/test_world_setup.cpp
     tests/test_debug_mode.cpp

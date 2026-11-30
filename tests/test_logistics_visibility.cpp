@@ -53,7 +53,7 @@ TEST(logistics_visibility_carrier_occupancy) {
     
     Simulation simulation;
     simulation.start();
-    if (manager.get_intelligence(1) || simulation.intelligence_age_ticks(1) != -1 || simulation.is_intelligence_stale(1)) {
+    if (manager.get_intelligence(1) || simulation.intelligence_age_ticks(FactionId::ELITE_PRECISION, 1) != -1 || simulation.is_intelligence_stale(FactionId::ELITE_PRECISION, 1)) {
         throw std::runtime_error("intelligence_age_before_update_should_be_minus_one");
     }
 }
@@ -185,7 +185,7 @@ TEST(a_contact_record_ages_by_the_tick_and_is_stale_after_100) {
     simulation.step();
     simulation.logistics_manager().update_intelligence(7, fx(100.0f), fx(100.0f), simulation.simulation_tick());
     const auto expect = [&](int age, bool stale, const char* reason) {
-        if (simulation.intelligence_age_ticks(7) != age || simulation.is_intelligence_stale(7) != stale) {
+        if (simulation.intelligence_age_ticks(FactionId::ELITE_PRECISION, 7) != age || simulation.is_intelligence_stale(FactionId::ELITE_PRECISION, 7) != stale) {
             throw std::runtime_error(reason);
         }
     };

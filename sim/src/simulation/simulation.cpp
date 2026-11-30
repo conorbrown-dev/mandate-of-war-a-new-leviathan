@@ -212,7 +212,7 @@ void Simulation::run_system(SystemId id) {
         case SystemId::VisionRefresh: fog::vision_refresh_system(vision_refresh_world()); break;
         case SystemId::PlayerIntelligence:
             if (world_.run.intelligence_tracking)
-                fog::player_intelligence_system(logistics_manager_, sight_view(), world_.run.intelligence_observer, world_.run.tick);
+                fog::player_intelligence_system(logistics_manager_, sight_view(), world_.run.observer_mask(), world_.run.tick);
             break;
         case SystemId::ReturnLegs: air::return_leg_system({world_.components, world_.entities, logistics_manager_}); break;
         case SystemId::Logistics: air::logistics_system({world_.components, world_.logistics}); break;

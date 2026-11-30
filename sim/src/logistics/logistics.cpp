@@ -359,7 +359,7 @@ bool LogisticsManager::set_airbase_runway_usable(EntityId airbase_id, bool usabl
 }
 
 // Intelligence management
-void LogisticsManager::update_intelligence(EntityId entity_id, Fixed x, Fixed y, uint32_t tick) {
+void LogisticsManager::update_intelligence(EntityId entity_id, Fixed x, Fixed y, uint32_t tick, FactionId observer) {
     if (!component_manager_) {
         return;
     }
@@ -371,6 +371,7 @@ void LogisticsManager::update_intelligence(EntityId entity_id, Fixed x, Fixed y,
     intel.last_seen_tick = tick;
     intel.fresh_ticks_left = Intelligence::kFreshTicks;
     intel.currently_observed = true;
+    intel.observer = observer;
     state_.intelligence_memory.erase(entity_id);
     component_manager_->add_component<Intelligence>(entity_id, intel);
 }

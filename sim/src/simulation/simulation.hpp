@@ -299,11 +299,13 @@ public:
     // Whether this side may be shown the unit's orders (its route and waypoints): only a unit of
     // its own. An entity that is unknown or belongs to no side is nobody's.
     bool may_see_orders(FactionId viewer, EntityId entity) const;
-    // Whole ticks since the record of this contact was last refreshed; -1 with no record.
-    int intelligence_age_ticks(EntityId entity);
+    // One side's own records, in ascending id order. Never another side's.
+    std::vector<Intelligence> intelligence_records(FactionId viewer) const;
+    // Whole ticks since this side's record of the contact was last refreshed; -1 if it has none.
+    int intelligence_age_ticks(FactionId viewer, EntityId entity);
     // A record more than this many ticks old is stale. No record is not stale.
     static constexpr uint32_t STALE_INTELLIGENCE_TICKS = 100;
-    bool is_intelligence_stale(EntityId entity);
+    bool is_intelligence_stale(FactionId viewer, EntityId entity);
     // Zero for an entity with no place.
     Fixed get_unit_x(EntityId entity) const;
     Fixed get_unit_y(EntityId entity) const;
@@ -419,7 +421,18 @@ public:
     // system in the tick schedule keeps it: a contact in sight refreshes its last-known
     // position, and one that leaves sight becomes a stale record. It used to be done by
     // whoever polled the bridge, so it depended on how often the presentation asked.
-    void track_player_intelligence(FactionId observer, bool enabled) { world_.run.intelligence_tracking = enabled; world_.run.intelligence_observer = observer; }
+    void track_player_intelligence(FactionId observer, bool enabled) {
+        world_.run.intelligence_tracking = enabled;
+        world_.run.intelligence_observer = observer;
+        world_.run.second_observer = 0;
+    }
+    // The same for every human side of a match: each keeps its own records. `sides` has a bit
+    // (1 << FactionId) for each, one or two of them (player_intelligence_system.hpp says why not
+    // three). Which side a machine's player is must not come into it: this is match state, so
+    // every peer is given the same. False, and nothing changes, for any other set.
+    bool track_players_intelligence(uint8_t sides);
+    // The sides observing, a bit for each; 0 while nothing is tracked.
+    uint8_t intelligence_observers() const { return world_.run.intelligence_tracking ? world_.run.observer_mask() : 0; }
     bool tracking_player_intelligence() const { return world_.run.intelligence_tracking; }
     // Builds a match's initial world from a scenario, in one fixed order (world_builder.cpp).
     // Returns empty on success, or why it could not. This replaces main.gd's set-up calls.

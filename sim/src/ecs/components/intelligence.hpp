@@ -4,6 +4,7 @@
 
 #include "simulation/number_types.hpp"
 #include "ecs/entity.hpp"
+#include "ecs/components/factions.hpp"
 
 namespace rts {
 
@@ -22,6 +23,20 @@ struct Intelligence {
         LOW
     } confidence = Confidence::HIGH;   // saved and hashed, so never left unset
     bool currently_observed;
+    // The side whose record this is. No other side may be shown it.
+    FactionId observer = FactionId::ELITE_PRECISION;
+
+    // The observer is saved in the same number as the confidence, above its four low bits, so
+    // that a record of side 0 (the only kind a one-player match keeps) is the bytes it was.
+    uint32_t saved_confidence() const {
+        return static_cast<uint32_t>(confidence) | (static_cast<uint32_t>(observer) << 4);
+    }
+    bool restore_confidence(uint32_t saved) {
+        if ((saved & 0xFu) > 2 || (saved >> 4) > static_cast<uint32_t>(FactionId::INDUSTRIAL_EXPERIMENTAL)) return false;
+        confidence = static_cast<Confidence>(saved & 0xFu);
+        observer = static_cast<FactionId>(saved >> 4);
+        return true;
+    }
 
     // How fresh it is, from 1 (just seen) to 0. On the last tick a trace is left.
     Amount freshness() const {

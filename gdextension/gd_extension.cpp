@@ -877,7 +877,7 @@ public:
         // The fog-of-war memory is kept by the simulation (a system in the tick schedule),
         // not by whoever happens to poll: this only reads it.
         Array intelligence;
-        for (const auto& intel : logistics.intelligence_snapshot()) {
+        for (const auto& intel : simulation.intelligence_records(rts::FactionId::ELITE_PRECISION)) {
             Dictionary record;
             record["id"] = intel.entity_id;
             record["x"] = rts::edge::to_float(intel.last_x);
@@ -902,8 +902,8 @@ public:
             unit["health"]=rts::edge::to_float(hp); unit["max_health"]=rts::edge::to_float(max_hp);
             unit["base"]=id==skirmish_->base(static_cast<int>(faction));
             if (faction != rts::FactionId::ELITE_PRECISION) {
-                unit["intel_age"] = simulation.intelligence_age_ticks(id);
-                unit["intel_stale"] = simulation.is_intelligence_stale(id);
+                unit["intel_age"] = simulation.intelligence_age_ticks(rts::FactionId::ELITE_PRECISION, id);
+                unit["intel_stale"] = simulation.is_intelligence_stale(rts::FactionId::ELITE_PRECISION, id);
             }
             unit["kind"]="ground";
             if(auto* aircraft=simulation.component_manager().get_component<rts::Aircraft>(id)) {

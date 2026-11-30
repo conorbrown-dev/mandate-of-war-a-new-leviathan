@@ -59,6 +59,8 @@ public:
         simulation_.track_player_intelligence(observer, true);
         return true;
     }
+    // Every human side of a match, each keeping its own records (track_players_intelligence).
+    bool track_players_intelligence(uint8_t sides) { return open() && simulation_.track_players_intelligence(sides); }
     bool add_resource_node(EntityId id, const ResourceNode& node) {
         if (!open()) return false;
         simulation_.production_manager_.add_resource_node(id, node);
