@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace mow::net {
@@ -26,6 +27,11 @@ public:
     virtual ~Transport() = default;
 
     virtual LinkState state() const = 0;
+    // Moves a connection that is still being made along, without waiting for anything.
+    // A link that is made when it is created has nothing to do here.
+    virtual void progress() {}
+    // Why a connection has not been made, if the link knows. For a message to the player.
+    virtual std::string problem() const { return {}; }
     // False when the message was not taken (not connected, too long for the link, or the
     // link failed while sending).
     virtual bool send(std::span<const std::uint8_t> message) = 0;

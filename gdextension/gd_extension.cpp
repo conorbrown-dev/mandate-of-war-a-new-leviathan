@@ -72,6 +72,11 @@ bool read_debug_request() {
 
 // The first line of every DEBUG method: in a normal run it changes nothing and says so.
 bool debug_allowed(const char* method) {
+    if (session().networked()) {
+        ERR_PRINT(String("RtsExtension.") + method + " is a debug method: it changes this machine's world alone, "
+                  "so it is refused during a network match");
+        return false;
+    }
     if (!debug_bridge) {
         ERR_PRINT(String("RtsExtension.") + method + " is a debug method and this run did not ask for them: "
                   "start with MANDATE_DEBUG_BRIDGE=1 (see src/bridge/debug_mode.hpp)");
@@ -114,13 +119,6 @@ float build_fraction(const rts::ConstructionQueueEntry& job) {
     return job.total_ticks == 0 ? 0.0f : static_cast<float>(job.done_ticks) / static_cast<float>(job.total_ticks);
 }
 }  // namespace
-
-// The network library's C entry points (src/network/network_exports.cpp; step S26 replaces it).
-// The simulation has no C functions: call rts::Simulation and its managers.
-extern "C" {
-void network_send_visual_pack_handshake(const char* pack_id, uint32_t pack_version, const char* pack_hash);
-void network_set_expected_visual_pack(const char* pack_id, uint32_t pack_version, const char* pack_hash);
-}
 
 class RtsExtension final : public RefCounted {
     GDCLASS(RtsExtension, RefCounted);
@@ -198,7 +196,6 @@ protected:
         ClassDB::bind_method(D_METHOD("create_unit_with_type", "x", "y", "unit_type", "faction_id"), &RtsExtension::create_unit_with_type);
         ClassDB::bind_method(D_METHOD("get_unit_visual_id", "unit_type"), &RtsExtension::get_unit_visual_id);
         ClassDB::bind_method(D_METHOD("get_unit_display_name", "entity_id"), &RtsExtension::get_unit_display_name);
-        ClassDB::bind_method(D_METHOD("send_visual_pack_handshake", "pack_id", "pack_version", "sha256"), &RtsExtension::send_visual_pack_handshake);
         ClassDB::bind_method(D_METHOD("set_expected_visual_pack", "pack_id", "pack_version", "sha256"), &RtsExtension::set_expected_visual_pack);
         ClassDB::bind_method(D_METHOD("economy_get_resource_node_count"), &RtsExtension::economy_get_resource_node_count);
         ClassDB::bind_method(D_METHOD("economy_get_tactical_resources", "storage_id"), &RtsExtension::economy_get_tactical_resources);
@@ -247,6 +244,11 @@ protected:
         ClassDB::bind_method(D_METHOD("set_game_speed", "scale"), &RtsExtension::set_game_speed);
         ClassDB::bind_method(D_METHOD("get_game_speed"), &RtsExtension::get_game_speed);
         ClassDB::bind_method(D_METHOD("is_multiplayer_session"), &RtsExtension::is_multiplayer_session);
+        ClassDB::bind_method(D_METHOD("net_host", "address", "port", "input_delay_ticks"), &RtsExtension::net_host, DEFVAL(3));
+        ClassDB::bind_method(D_METHOD("net_join", "host", "port", "input_delay_ticks"), &RtsExtension::net_join, DEFVAL(3));
+        ClassDB::bind_method(D_METHOD("net_leave"), &RtsExtension::net_leave);
+        ClassDB::bind_method(D_METHOD("net_status"), &RtsExtension::net_status);
+        ClassDB::bind_method(D_METHOD("state_hash"), &RtsExtension::state_hash);
         ClassDB::bind_method(D_METHOD("fuel_shipment_request", "faction_id", "by_sea"), &RtsExtension::fuel_shipment_request, DEFVAL(false));
         ClassDB::bind_method(D_METHOD("fuel_supply_state", "faction_id"), &RtsExtension::fuel_supply_state);
         ClassDB::bind_method(D_METHOD("economy_assign_fuel_depot", "depot_id", "faction_id"), &RtsExtension::economy_assign_fuel_depot);
@@ -738,6 +740,7 @@ public:
     String skirmish_verify_replay(const String& path) {
         String resolved_path = path;
         if (path.contains("://")) resolved_path = ProjectSettings::get_singleton()->globalize_path(path);
+        if (session().networked()) return "A network match is under way";
         if(!skirmish_) skirmish_ = std::make_unique<rts::Skirmish>(*rts::runtime_simulation());
         return skirmish_->replay(resolved_path.utf8().get_data()) ? String() : String(skirmish_->error().c_str());
     }
@@ -749,6 +752,7 @@ public:
             resolved_path = ProjectSettings::get_singleton()->globalize_path(resolved_path);
         }
         if (!skirmish_) skirmish_ = std::make_unique<rts::Skirmish>(*rts::runtime_simulation());
+        session().leave_network();
         // A new match takes the place of the one under way, which is ended, not edited.
         if (rts::runtime_simulation()->match_under_way()) rts::runtime_simulation()->stop();
         if (!skirmish_->load(resolved_path.utf8().get_data())) return String(skirmish_->error().c_str());
@@ -758,7 +762,8 @@ public:
         return "";
     }
     void skirmish_update(double delta_ms) {
-        if (!skirmish_) return;
+        // The native skirmish steps the simulation itself, so it has no part in a network match.
+        if (!skirmish_ || session().networked()) return;
         skirmish_->update(delta_ms);
         if (skirmish_->result() < 0 || recorded_result_ == skirmish_->result()) return;
         if (!stats_) {
@@ -997,6 +1002,7 @@ public:
     }
 
     void start_simulation() {
+        session().leave_network();
         if (!started_) {
             rts::runtime_simulation()->start();
             session().new_match();
@@ -1005,6 +1011,7 @@ public:
     }
 
     void stop_simulation() {
+        session().leave_network();
         if (started_) {
             rts::runtime_simulation()->stop();
             started_ = false;
@@ -1012,6 +1019,7 @@ public:
     }
 
     void reset_simulation() {
+        session().leave_network();
         started_ = false;
         rts::runtime_simulation()->reset();
         session().new_match();
@@ -1229,6 +1237,7 @@ public:
             rts::WorldBuildOptions options;
             options.ai_assault = ai_assault;
             // A new match takes the place of the one under way, which is ended, not edited.
+            session().leave_network();
             if (rts::runtime_simulation()->match_under_way()) rts::runtime_simulation()->stop();
             problem = rts::WorldSetup(*rts::runtime_simulation()).build(definition, options);
         }
@@ -1237,6 +1246,7 @@ public:
             return result;
         }
         session().new_match();
+        session().set_match_content(definition);   // what a network match compares the hash of
         started_ = true;
         result["ok"] = true;
         return result;
@@ -1425,8 +1435,45 @@ public:
     // clock has run toward the next one (0 to 1), for frame interpolation.
     bool set_game_speed(double scale) const { return frame_clock().set_speed(scale); }
     double get_game_speed() const { return frame_clock().speed(); }
-    bool is_multiplayer_session() const {
-        return rts::runtime_simulation()->is_multiplayer_session();
+    bool is_multiplayer_session() const { return session().networked(); }
+
+    // A network match on the world scenario_start has just built, before any tick. Both machines
+    // call scenario_start with the same arguments; then one hosts (player 0) and one joins
+    // (player 1). Each answers "" or why not, and net_status says how it goes from there.
+    String net_host(const String& address, int64_t port, int64_t input_delay_ticks = 3) {
+        if (port < 1 || port > 65535 || input_delay_ticks < 1 || input_delay_ticks > 100) return "bad port or input delay";
+        rts::bridge::NetSettings settings;
+        settings.input_delay_ticks = static_cast<uint32_t>(input_delay_ticks);
+        return String(session().host_network(address.utf8().get_data(), static_cast<uint16_t>(port), settings).c_str());
+    }
+    String net_join(const String& host, int64_t port, int64_t input_delay_ticks = 3) {
+        if (port < 1 || port > 65535 || input_delay_ticks < 1 || input_delay_ticks > 100) return "bad port or input delay";
+        rts::bridge::NetSettings settings;
+        settings.input_delay_ticks = static_cast<uint32_t>(input_delay_ticks);
+        return String(session().join_network(host.utf8().get_data(), static_cast<uint16_t>(port), settings).c_str());
+    }
+    // Leaves the match and stops its world.
+    void net_leave() {
+        if (!session().networked()) return;
+        session().leave_network();
+        started_ = false;
+    }
+    Dictionary net_status() const {
+        const rts::bridge::NetStatus status = session().network_status();
+        Dictionary view;
+        view["phase"] = String(rts::bridge::phase_name(status.phase));
+        view["message"] = String(status.message.c_str());
+        view["player"] = static_cast<int64_t>(status.local_player);
+        view["tick"] = static_cast<int64_t>(status.tick);
+        view["confirmed_tick"] = static_cast<int64_t>(status.confirmed_tick);
+        view["desync_tick"] = static_cast<int64_t>(status.desync_tick);
+        view["waiting_for"] = static_cast<int64_t>(status.waiting_for);
+        return view;
+    }
+    // The whole-state hash, as sixteen hexadecimal digits. About 9 ms on a large match: a
+    // diagnostic, not something to ask every frame.
+    String state_hash() const {
+        return String::num_uint64(rts::runtime_simulation()->full_state_hash(), 16).lpad(16, "0");
     }
 
     PackedFloat64Array get_tick_clock() const {
@@ -2085,19 +2132,11 @@ public:
         return it == prototypes.end() ? String() : String(it->second.visual_id.c_str());
     }
 
-    bool send_visual_pack_handshake(const String& pack_id, int64_t pack_version, const String& sha256) const {
-        if (pack_id.is_empty() || sha256.length() != 64 || pack_version < 0) return false;
-        const CharString id = pack_id.utf8();
-        const CharString hash = sha256.utf8();
-        ::network_send_visual_pack_handshake(id.get_data(), static_cast<uint32_t>(pack_version), hash.get_data());
-        return true;
-    }
-
     bool set_expected_visual_pack(const String& pack_id, int64_t pack_version, const String& sha256) const {
         if (pack_id.is_empty() || sha256.length() != 64 || pack_version < 0) return false;
-        const CharString id = pack_id.utf8();
-        const CharString hash = sha256.utf8();
-        ::network_set_expected_visual_pack(id.get_data(), static_cast<uint32_t>(pack_version), hash.get_data());
+        // A network match declares it in its handshake and refuses a peer that draws with
+        // another one.
+        session().set_visual_pack({pack_id.utf8().get_data(), static_cast<uint32_t>(pack_version), sha256.utf8().get_data()});
         return true;
     }
 

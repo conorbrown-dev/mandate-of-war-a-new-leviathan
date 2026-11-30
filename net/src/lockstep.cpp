@@ -131,8 +131,8 @@ std::string LockstepSession::hello_mismatch(const Peer& peer, const Hello& their
         a.content_version_patch != b.content_version_patch) {
         return "content version differs";
     }
-    if (ours.content_hash != theirs.content_hash) return "content hash differs";
     if (std::memcmp(a.map_hash, b.map_hash, sizeof(a.map_hash)) != 0) return "map hash differs";
+    if (ours.content_hash != theirs.content_hash) return "content hash differs";
     if ((declares_visual_pack(a) || declares_visual_pack(b)) && !rts::connection_handshake_visual_pack_compatible(a, b)) {
         return "visual pack differs";
     }

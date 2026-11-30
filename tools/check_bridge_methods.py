@@ -18,7 +18,19 @@ script fails when:
   - a DEBUG note does not start with `dev:` (test, capture, demo, profile and
     validation scripts only) or `dev+main:` (also main.gd), a gameplay script calls
     a DEBUG method it is not allowed to, or the number of DEBUG methods differs
-    from `#! debug_max` (the same ratchet).
+    from `#! debug_max` (the same ratchet),
+  - an order could go round a network match's lockstep session. In a network match
+    every order is taken by the simulation's order sink, which all of its issuers
+    pass through (Simulation::submit_commands). So:
+      * only the files in QUEUE_WRITERS may put anything in the command queue, and
+        every Simulation::issue_* ends in submit_commands;
+      * the bridge (gdextension/ and src/bridge/) touches neither the queue nor the
+        sink (net_match.cpp sets the sink), and steps the simulation only in
+        frame_clock.cpp, which asks the network match for each tick;
+      * a COMMAND method reaches an issuer, and no method but a DEBUG one (each
+        refused during a network match) calls a mutator of the world;
+      * debug_allowed refuses in a network match, and the methods that step the
+        simulation by themselves (STEPS_ALONE) do nothing in one.
 
 Needs no Godot. Exit status: 0 clean, 1 problems, 2 usage error.
 """
@@ -105,6 +117,111 @@ def guard_problems(source_text, entries):
     return problems
 
 
+# What may write to the command queue: the issuers' funnel, the replay feed, loading a save, the
+# queue itself and the lockstep session.
+QUEUE_WRITERS = ("sim/src/simulation/command_issue.cpp", "sim/src/simulation/playback_system.cpp",
+                 "sim/src/simulation/simulation_state.cpp", "sim/src/simulation/command_manager.cpp",
+                 "sim/src/simulation/command_manager.hpp", "net/src/lockstep.cpp")
+QUEUE_WRITE = re.compile(r"\binject_local_commands?\b")
+# What the bridge may not do, and the one file that may.
+BRIDGE_FORBIDDEN = (
+    (re.compile(r"\bcommand_manager\s*\("), None, "reaches into the command queue"),
+    (QUEUE_WRITE, None, "puts commands in the queue, past the order sink"),
+    (re.compile(r"\bprocess_command"), None, "applies a command by itself"),
+    (re.compile(r"\bset_order_sink\b"), "src/bridge/net_match.cpp", "sets the order sink, which is the network match's"),
+    (re.compile(r"(?:\.|->)\s*step\s*\(\s*\)"), "src/bridge/frame_clock.cpp", "steps the simulation past the frame clock's gate"),
+)
+# Simulation's direct mutators: they change one machine's world and no other.
+MUTATORS = ("create_unit", "create_unit_with_type", "create_faction_base", "destroy_unit", "move_unit",
+            "move_unit_with_route", "queue_unit_move_with_route", "move_units_formation", "stop_unit", "attack_unit",
+            "patrol_unit", "return_unit", "build_structure", "install_fob", "requisition_unit", "harvest_resource",
+            "defend_area", "apply_damage", "set_unit_faction", "enable_ai", "assign_material_site", "assign_fuel_depot",
+            "set_reinforcement_resources", "configure_key_site_victory", "set_landing_zone", "begin_control_point_battle",
+            "block_civilian_area", "configure_world_size", "set_unit_cap_per_player", "queue_structure", "queue_road",
+            "queue_faction_unit", "track_player_intelligence", "set_ground_fuel_burn")
+MUTATOR_CALL = re.compile(r"(?:(?:\.|->)\s*|rts::bridge::)(%s|move_formation)\s*\(" % "|".join(MUTATORS))
+# What counts as reaching an issuer, from a bridge method.
+ISSUER_CALL = re.compile(r"\b(issue_[a-z_]+|submit_command|rts::bridge::(?:queue_unit|queue_structure|queue_road|"
+                         r"engineer_build|destroy_site|select_reinforcement_zone))\s*\(")
+# Bridge methods that move the simulation on by themselves, outside the frame clock.
+STEPS_ALONE = ("skirmish_update", "skirmish_verify_replay")
+NETWORK_GUARD = re.compile(r"session\(\)\.networked\(\)")
+
+
+def code_only(text):
+    """The text with // comments blanked, so that prose is not read as a call."""
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def body_of(source_text, signature):
+    """The braces-matched body that follows the first match of `signature`, or None."""
+    found = signature.search(source_text)
+    if not found:
+        return None
+    start = source_text.index("{", found.end() - 1)
+    depth = 0
+    for index in range(start, len(source_text)):
+        if source_text[index] == "{":
+            depth += 1
+        elif source_text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source_text[start:index + 1]
+    return None
+
+
+def method_body(source_text, name):
+    return body_of(source_text, re.compile(r"\n[ \t]+(?:[\w:<>]+[ \t]+)+%s[ \t]*\([^;{}]*\)[ \t]*(?:const[ \t]*)?\{" % name))
+
+
+def routing_problems(source_text, entries):
+    """The bridge methods: orders reach an issuer, and nothing but DEBUG changes the world."""
+    problems = []
+    source = code_only(source_text)
+    for name, (cls, _) in sorted(entries.items()):
+        body = method_body(source, name)
+        if body is None:
+            problems.append(f"'{name}': its definition was not found in gd_extension.cpp, so its routing is not checked")
+            continue
+        if cls == "COMMAND" and not ISSUER_CALL.search(body):
+            problems.append(f"COMMAND '{name}' reaches no issuer, so a network match could not take its order")
+        if cls != "DEBUG":
+            for mutator in MUTATOR_CALL.findall(body):
+                # The bridge's own queueing method is itself an order.
+                if not ISSUER_CALL.search(f"rts::bridge::{mutator}("):
+                    problems.append(f"'{name}' calls the mutator '{mutator}', which would change this machine's world alone")
+                elif re.search(r"(?:\.|->)\s*%s\s*\(" % mutator, body):
+                    problems.append(f"'{name}' calls the mutator '{mutator}', which would change this machine's world alone")
+        if name in STEPS_ALONE and not NETWORK_GUARD.search(body):
+            problems.append(f"'{name}' steps the simulation by itself and must do nothing during a network match")
+    guard = body_of(source, re.compile(r"\bbool debug_allowed\s*\([^)]*\)\s*\{"))
+    if guard is None or not NETWORK_GUARD.search(guard):
+        problems.append("debug_allowed must refuse during a network match")
+    return problems
+
+
+def source_routing_problems(files):
+    """files: {path relative to the root: text} for sim/src, net, gdextension and src/bridge."""
+    problems = []
+    for path, text in sorted(files.items()):
+        text = code_only(text)
+        if path.startswith(("sim/src/", "net/")) and path not in QUEUE_WRITERS and QUEUE_WRITE.search(text):
+            problems.append(f"{path} puts commands in the queue: only {', '.join(QUEUE_WRITERS)} may")
+        if path.startswith(("gdextension/", "src/bridge/")):
+            for pattern, allowed, what in BRIDGE_FORBIDDEN:
+                if path != allowed and pattern.search(text):
+                    problems.append(f"{path} {what}")
+    issuers = files.get("sim/src/simulation/command_issue.cpp")
+    if issuers is not None:
+        issuers = code_only(issuers)
+        for name in re.findall(r"\bsize_t Simulation::(issue_[a-z_]+)\s*\(", issuers):
+            body = body_of(issuers, re.compile(r"\bsize_t Simulation::%s\s*\([^{]*\{" % name))
+            through = r"\b(submit_commands|issue_[a-z_]+)\s*\("
+            if body is None or not re.search(through, body):
+                problems.append(f"Simulation::{name} does not go through submit_commands, where the order sink is")
+    return problems
+
+
 def check(source_text, manifest_text, scripts=None):
     bound = bound_methods(source_text)
     entries, problems, limits = parse_manifest(manifest_text)
@@ -132,6 +249,47 @@ def check(source_text, manifest_text, scripts=None):
         elif len(found) < limit:
             problems.append(f"only {len(found)} {cls} methods: lower '#! {key}' from {limit} to {len(found)} so the ratchet holds")
     return problems, bound, entries
+
+
+def routing_self_test():
+    entries = {"order": ("COMMAND", ""), "look": ("QUERY", ""), "hack": ("DEBUG", ""), "skirmish_update": ("DRIVER", "")}
+    guard = "\nbool debug_allowed(const char* m) { if (session().networked()) { return false; } return true; }"
+    good = (guard + "\n    bool order(int a) const { return rts::bridge::queue_unit(sim(), a); }"
+            "\n    int look() const { return sim().unit_count(0); }"
+            "\n    void hack() { if (!debug_allowed(\"hack\")) return; sim().destroy_unit(1); }"
+            "\n    void skirmish_update(double ms) { if (session().networked()) return; skirmish_->update(ms); }")
+    method_cases = [
+        (good, 0),
+        (good.replace("rts::bridge::queue_unit(sim(), a)", "sim().apply_damage(a, 1)"), 2),   # no issuer, and a mutator
+        (good.replace("sim().unit_count(0)", "(sim().stop_unit(1), 0)"), 1),                  # a query that mutates
+        (good.replace("if (session().networked()) return; skirmish", "skirmish"), 1),          # a driver that steps alone
+        (good.replace("if (session().networked()) { return false; } ", ""), 1),                # debug allowed in a match
+    ]
+    file_cases = [
+        ({"sim/src/ai/x.cpp": "q.inject_local_command(c);"}, 1),
+        ({"sim/src/simulation/playback_system.cpp": "q.inject_local_commands(due);"}, 0),
+        ({"src/bridge/session.cpp": "simulation_.command_manager().clear();"}, 1),
+        ({"src/bridge/session.cpp": "simulation_.step();"}, 1),
+        ({"src/bridge/frame_clock.cpp": "simulation_.step();  // inject_local_command in a comment"}, 0),
+        ({"gdextension/gd_extension.cpp": "s.set_order_sink({});"}, 1),
+        ({"sim/src/simulation/command_issue.cpp":
+              "size_t Simulation::issue_a(int x) { return issue_commands({x}); }\n"
+              "size_t Simulation::issue_b(int x) { return world_.commands.inject(x); }\n"}, 1),
+    ]
+    failures = 0
+    for index, (text, expected) in enumerate(method_cases):
+        problems = routing_problems(text, entries)
+        if len(problems) != expected:
+            failures += 1
+            print(f"SELF-TEST FAIL routing case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
+    for index, (files, expected) in enumerate(file_cases):
+        problems = source_routing_problems(files)
+        if len(problems) != expected:
+            failures += 1
+            print(f"SELF-TEST FAIL source case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
+    if not failures:
+        print(f"check_bridge_methods routing self-test: {len(method_cases) + len(file_cases)} cases passed")
+    return failures
 
 
 def self_test():
@@ -185,6 +343,7 @@ def self_test():
         if len(problems) != expected:
             failures += 1
             print(f"SELF-TEST FAIL debug case {index}: expected {expected} problem(s), got {len(problems)}: {problems}")
+    failures += routing_self_test()
     if failures:
         return 1
     print(f"check_bridge_methods self-test: {len(cases) + len(debug_cases) + len(guard_cases)} cases passed")
@@ -207,8 +366,13 @@ def main():
             return 2
     scripts = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
                for p in sorted((root / "godot" / "project").rglob("*.gd")) if ".godot" not in p.parts}
-    problems, bound, entries = check(source.read_text(encoding="utf-8", errors="replace"),
-                                     manifest.read_text(encoding="utf-8"), scripts)
+    source_text = source.read_text(encoding="utf-8", errors="replace")
+    problems, bound, entries = check(source_text, manifest.read_text(encoding="utf-8"), scripts)
+    problems += routing_problems(source_text, entries)
+    files = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+             for folder in ("sim/src", "net", "gdextension", "src/bridge")
+             for p in sorted((root / folder).rglob("*")) if p.suffix in (".cpp", ".hpp")}
+    problems += source_routing_problems(files)
     if problems:
         print("bridge method classification FAILED:\n", file=sys.stderr)
         for problem in problems:

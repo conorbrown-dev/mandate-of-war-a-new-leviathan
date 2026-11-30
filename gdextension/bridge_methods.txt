@@ -73,8 +73,7 @@ get_unit_steering_state | QUERY |
 create_unit_with_type | DEBUG | dev+main: the control-point and legacy two-landmass start modes in main.gd, and test scripts
 get_unit_visual_id | QUERY | 
 get_unit_display_name | QUERY | 
-send_visual_pack_handshake | IO | peer handshake, no world effect
-set_expected_visual_pack | IO | peer handshake, no world effect
+set_expected_visual_pack | IO | the visual pack a network match declares in its handshake, no world effect
 economy_get_resource_node_count | QUERY | 
 economy_get_tactical_resources | QUERY | 
 territory_get_zone_count | QUERY | 
@@ -117,6 +116,11 @@ get_tick_clock | QUERY |
 set_game_speed | DRIVER | scales how fast ticks arrive, never what a tick does; moves to the bridge clock in S14
 get_game_speed | QUERY | 
 is_multiplayer_session | QUERY | 
+net_host | DRIVER | attaches a network match to the freshly built world and waits for a player to join; from then on every order goes to the lockstep session
+net_join | DRIVER | the same, joining a host
+net_leave | DRIVER | leaves the network match and stops its world
+net_status | QUERY | the network match's phase and why it stopped
+state_hash | QUERY | the whole-state hash, a diagnostic for comparing two machines
 fuel_shipment_request | COMMAND | BUILD with the fuel flag; a refusal is shown as HUD text and not queued
 fuel_supply_state | QUERY | 
 economy_assign_fuel_depot | DEBUG | dev: test scripts give a depot to a side; the scenario does it in the game

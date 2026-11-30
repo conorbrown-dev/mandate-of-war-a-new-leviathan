@@ -174,10 +174,11 @@ add_library(rts_bridge_core STATIC
     src/bridge/frame_clock.cpp
     src/bridge/snapshot.cpp
     src/bridge/session.cpp
+    src/bridge/net_match.cpp
 )
 set_target_properties(rts_bridge_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rts_bridge_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(rts_bridge_core PUBLIC rts_simulation)
+target_link_libraries(rts_bridge_core PUBLIC rts_simulation rts_content rts_network mow_net)
 
 if(NOT MOW_SANITIZE)
 
@@ -359,6 +360,7 @@ add_executable(rts_integration_tests
     tests/test_schedule.cpp
     tests/test_orders_as_commands.cpp
     tests/test_order_sink.cpp
+    tests/test_bridge_network.cpp
     tests/test_two_player_intelligence.cpp
     tests/test_engineer_builds.cpp
     tests/test_world_setup.cpp

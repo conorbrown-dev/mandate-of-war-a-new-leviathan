@@ -9,17 +9,24 @@ namespace rts::bridge {
 FrameClock::FrameClock(Simulation& simulation, int max_ticks_per_frame)
     : simulation_(simulation), max_ticks_(std::max(1, max_ticks_per_frame)) {}
 
+double FrameClock::fraction() const {
+    // A tick that is owed and held back would read as a whole tick: show the newest state.
+    return std::min(accumulator_ms_ / kTickMs, 0.999999);
+}
+
+void FrameClock::set_gate(TickGate* gate) {
+    gate_ = gate;
+    if (gate_) speed_ = 1.0;
+}
+
 bool FrameClock::set_speed(double scale) {
-    if (simulation_.is_multiplayer_session()) {
-        speed_ = 1.0;   // hosting forgets a fast setting for good: leaving does not bring it back
-        return false;
-    }
+    if (gate_) return false;
     if (!std::isfinite(scale) || scale < kMinSpeed || scale > kMaxSpeed) return false;
     speed_ = scale;
     return true;
 }
 
-double FrameClock::speed() const { return simulation_.is_multiplayer_session() ? 1.0 : speed_; }
+double FrameClock::speed() const { return speed_; }
 
 void FrameClock::reset() {
     speed_ = 1.0;
@@ -30,8 +37,6 @@ void FrameClock::reset() {
 
 int FrameClock::advance(double real_seconds) {
     if (!simulation_.is_running() || !std::isfinite(real_seconds) || real_seconds <= 0.0) return 0;
-    if (simulation_.is_multiplayer_session()) speed_ = 1.0;
-
     // Clamp the incoming wall time first, then scale it, so a stalled frame is bounded and the
     // leftover fraction of a tick is kept exactly (capping the scaled sum would lose time at
     // the slowest and fastest speeds).
@@ -40,7 +45,12 @@ int FrameClock::advance(double real_seconds) {
     int ticks = 0;
     while (accumulator_ms_ >= kTickMs && ticks < max_ticks_) {
         const auto started = std::chrono::steady_clock::now();
-        simulation_.step();
+        if (!gate_) {
+            simulation_.step();
+        } else if (!gate_->run_tick()) {
+            accumulator_ms_ = std::min(accumulator_ms_, kMaxOwedTicksWhileWaiting * kTickMs);
+            return ticks;
+        }
         last_tick_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
         accumulator_ms_ -= kTickMs;
         ++ticks;

@@ -14,8 +14,18 @@ public:
     ~TcpTransport();
     
     bool connect(const std::string& host, uint16_t port);
-    bool listen(uint16_t port);
+    // `address` is the local IPv4 address to listen on, "127.0.0.1" for this machine alone;
+    // empty listens on every interface.
+    bool listen(uint16_t port, const std::string& address = {});
     bool accept();
+
+    // The same two without waiting, for a caller that has a frame to draw. try_accept takes a
+    // caller that is already waiting, if there is one. begin_connect starts; poll_connect says
+    // how it stands, and after Failed begin_connect may be called again.
+    enum class Progress { Pending, Done, Failed };
+    Progress try_accept();
+    bool begin_connect(const std::string& host, uint16_t port);
+    Progress poll_connect();
     
     void disconnect();
     
@@ -48,6 +58,7 @@ public:
 
 private:
     int socket_{-1};
+    bool connecting_{false};
     int client_socket_{-1};
     bool connected_{false};
     bool is_server_{false};

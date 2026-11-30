@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "bridge/frame_clock.hpp"
-#include "network/network_manager.hpp"
 #include "simulation/simulation.hpp"
 #include "test_framework.hpp"
 #include "fx.hpp"
@@ -128,10 +127,23 @@ TEST(frame_clock_speed_scales_real_time_without_changing_what_a_tick_does) {
     }
 }
 
-TEST(frame_clock_refuses_invalid_speeds_and_locks_native_multiplayer_to_normal) {
+namespace {
+// A network match as the clock sees it: it may hold a tick back.
+struct Gate final : rts::bridge::TickGate {
+    Simulation& simulation;
+    bool open = true;
+    int asked = 0;
+    explicit Gate(Simulation& s) : simulation(s) {}
+    bool run_tick() override {
+        ++asked;
+        if (open) simulation.step();
+        return open;
+    }
+};
+}  // namespace
+
+TEST(frame_clock_refuses_invalid_speeds_and_locks_a_gated_match_to_normal) {
     Simulation simulation;
-    NetworkManager network;
-    network.set_simulation(&simulation);
     simulation.start();
     simulation.enable_ai(false);
     FrameClock clock(simulation);
@@ -142,13 +154,31 @@ TEST(frame_clock_refuses_invalid_speeds_and_locks_native_multiplayer_to_normal) 
         check(clock.speed() == 0.75, "and leaves the current pacing intact");
     }
     check(clock.set_speed(1.75), "an offline game can speed up");
-    check(network.listen(0), "a real multiplayer listener opens");
-    check(clock.speed() == 1.0, "hosting locks the effective speed to normal at once");
-    check(!clock.set_speed(0.25) && !clock.set_speed(1.75), "and no speed can be set while hosting");
+    Gate gate(simulation);
+    clock.set_gate(&gate);
+    check(clock.speed_locked() && clock.speed() == 1.0, "a network match locks the speed to normal at once");
+    check(!clock.set_speed(0.25) && !clock.set_speed(1.75), "and no speed can be set during it");
     for (int frame = 0; frame < 4; ++frame) clock.advance(0.250);
-    check(simulation.simulation_tick() == 20, "a multiplayer clock runs exactly normal speed");
-    network.reset();
-    check(clock.speed() == 1.0, "leaving multiplayer does not restore an old fast speed");
+    check(simulation.simulation_tick() == 20 && gate.asked == 20, "every tick is asked of the gate, at normal speed");
+    clock.set_gate(nullptr);
+    check(clock.speed() == 1.0 && !clock.speed_locked(), "leaving does not restore an old fast speed");
+}
+
+TEST(frame_clock_runs_no_tick_a_gate_holds_back_and_does_not_burst_afterwards) {
+    Simulation simulation;
+    simulation.start();
+    simulation.enable_ai(false);
+    FrameClock clock(simulation);
+    Gate gate(simulation);
+    clock.set_gate(&gate);
+    gate.open = false;
+    for (int frame = 0; frame < 100; ++frame) check(clock.advance(0.05) == 0, "nothing runs while the gate is shut");
+    check(simulation.simulation_tick() == 0, "and the clock never steps the simulation itself");
+    check(clock.fraction() < 1.0, "the presented fraction stays below a whole tick");
+    gate.open = true;
+    const int after = clock.advance(0.001);
+    check(after == FrameClock::kMaxOwedTicksWhileWaiting, "five seconds of waiting leave two ticks owed, not a hundred");
+    check(clock.advance(0.05) == 1, "and then one tick a frame again");
 }
 
 TEST(frame_clock_times_ticks_for_the_profiler) {

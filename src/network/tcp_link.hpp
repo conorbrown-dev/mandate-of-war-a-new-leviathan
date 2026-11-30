@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "mow/net/transport.hpp"
@@ -26,6 +27,14 @@ public:
     TcpLink() = default;
 
     TcpTransport& socket() { return socket_; }
+
+    // The way to set a link up without waiting, then hand it over: progress() takes the caller
+    // that joins, or retries the connection until the other end listens. False if the port
+    // cannot be listened on, or the address is no address.
+    bool listen_on(const std::string& address, std::uint16_t port);
+    bool connect_to(const std::string& host, std::uint16_t port);
+    void progress() override;
+    std::string problem() const override { return problem_; }
 
     mow::net::LinkState state() const override;
     bool send(std::span<const std::uint8_t> message) override;
@@ -40,6 +49,11 @@ private:
     void prepare_socket();
 
     TcpTransport socket_;
+    enum class Setup { ByCaller, Listening, Connecting };
+    Setup setup_ = Setup::ByCaller;
+    std::string host_;
+    std::uint16_t port_ = 0;
+    std::string problem_;
     std::vector<std::uint8_t> incoming_;  // bytes not yet handed out
     bool prepared_ = false;
     bool closed_ = false;

@@ -464,9 +464,8 @@ func _configure_visual_pack_handshake() -> void:
 		return
 	if extension.has_method("set_expected_visual_pack"):
 		extension.call("set_expected_visual_pack", pack_id, pack_version, pack_hash)
-	if extension.has_method("send_visual_pack_handshake"):
-		# The join transport invokes this when a peer connection is established.
-		# Keeping the manifest extraction here prevents simulation code from reading files.
+		# A network match compares it in its handshake. Reading the manifest stays here, so
+		# that no simulation code reads files.
 		print("Visual-pack handshake ready: %s v%d" % [pack_id, pack_version])
 
 

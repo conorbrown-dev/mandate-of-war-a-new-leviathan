@@ -25,6 +25,42 @@ mow::net::LinkState TcpLink::state() const {
     return socket_.is_connected() ? mow::net::LinkState::Connected : mow::net::LinkState::Connecting;
 }
 
+bool TcpLink::listen_on(const std::string& address, std::uint16_t port) {
+    if (!socket_.listen(port, address)) {
+        problem_ = "cannot listen on " + (address.empty() ? std::string("port ") : address + ":") + std::to_string(port);
+        return false;
+    }
+    setup_ = Setup::Listening;
+    return true;
+}
+
+bool TcpLink::connect_to(const std::string& host, std::uint16_t port) {
+    host_ = host;
+    port_ = port;
+    setup_ = Setup::Connecting;
+    if (!socket_.begin_connect(host, port)) {
+        problem_ = "cannot reach " + host + ":" + std::to_string(port);
+        return false;
+    }
+    return true;
+}
+
+void TcpLink::progress() {
+    if (state() != mow::net::LinkState::Connecting) return;
+    if (setup_ == Setup::Listening) {
+        if (socket_.try_accept() == TcpTransport::Progress::Done) problem_.clear();
+    } else if (setup_ == Setup::Connecting) {
+        const TcpTransport::Progress progress = socket_.poll_connect();
+        if (progress == TcpTransport::Progress::Done) {
+            problem_.clear();
+        } else if (progress == TcpTransport::Progress::Failed) {
+            // Nobody is listening yet, or nobody ever will: the caller decides when to give up.
+            problem_ = "the connection to " + host_ + ":" + std::to_string(port_) + " was refused";
+            socket_.begin_connect(host_, port_);
+        }
+    }
+}
+
 // Lockstep sends small messages that matter at once; without this, TCP may hold one
 // back until the previous one is acknowledged.
 void TcpLink::prepare_socket() {

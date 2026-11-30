@@ -4,6 +4,7 @@
 // Sockets stay plain ints everywhere else. Winsock handles fit in 32 bits, and
 // its invalid handle truncates to -1, so the existing < 0 checks keep working.
 
+#include <cerrno>
 #include <cstddef>
 
 #if defined(_WIN32)
@@ -53,13 +54,33 @@ inline void close_socket(int socket) {
 #endif
 }
 
-inline void set_nonblocking(int socket) {
+inline void set_blocking(int socket, bool blocking) {
 #if defined(_WIN32)
-    u_long enabled = 1;
+    u_long enabled = blocking ? 0 : 1;
     ::ioctlsocket(static_cast<SOCKET>(socket), FIONBIO, &enabled);
 #else
-    ::fcntl(socket, F_SETFL, ::fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
+    const int flags = ::fcntl(socket, F_GETFL, 0);
+    ::fcntl(socket, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK);
 #endif
+}
+
+inline void set_nonblocking(int socket) { set_blocking(socket, false); }
+
+// Whether the non-blocking connect that just returned an error is only still on its way.
+inline bool connect_pending() {
+#if defined(_WIN32)
+    return ::WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EINPROGRESS;
+#endif
+}
+
+// The error a socket is holding, 0 for none.
+inline int socket_error(int socket) {
+    int error = 0;
+    socklen_t size = sizeof(error);
+    if (::getsockopt(socket, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &size) != 0) return -1;
+    return error;
 }
 
 inline bool enable_option(int socket, int option) {

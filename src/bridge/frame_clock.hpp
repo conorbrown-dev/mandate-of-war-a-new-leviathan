@@ -19,6 +19,16 @@
 
 namespace rts::bridge {
 
+// Where a tick may have to wait for someone else, as in a network match. While one is set the
+// clock asks it for each tick instead of stepping the simulation, and the speed is 1: peers
+// tick together.
+class TickGate {
+public:
+    virtual ~TickGate() = default;
+    // Runs exactly one tick, or none: false when it cannot run now.
+    virtual bool run_tick() = 0;
+};
+
 class FrameClock {
 public:
     static constexpr double kTickMs = 50.0;
@@ -30,6 +40,9 @@ public:
     static constexpr int kDefaultMaxTicksPerFrame = 9;
     static constexpr double kMinSpeed = 0.25;
     static constexpr double kMaxSpeed = 1.75;
+    // While a gate holds a tick back, no more than this many ticks stay owed, so that the
+    // wait is not followed by a burst. The rest of the time is dropped.
+    static constexpr int kMaxOwedTicksWhileWaiting = 2;
 
     explicit FrameClock(Simulation& simulation, int max_ticks_per_frame = kDefaultMaxTicksPerFrame);
 
@@ -39,12 +52,16 @@ public:
     int advance(double real_seconds);
 
     // How far into the next tick the clock is, 0 up to (not including) 1.
-    double fraction() const { return accumulator_ms_ / kTickMs; }
+    double fraction() const;
 
-    // The pacing multiplier. A multiplayer session is always 1: peers must tick together.
-    // set_speed returns false, and changes nothing, for a value outside 0.25..1.75 (or NaN).
-    // In a multiplayer session it refuses every value and drops any earlier setting back to 1,
-    // so leaving the session does not bring an old fast speed back.
+    // Sets or (with null) clears the gate. Setting one drops the speed back to 1 for good:
+    // leaving a network match does not bring an old fast speed back. The gate must outlive
+    // its time here.
+    void set_gate(TickGate* gate);
+    bool speed_locked() const { return gate_ != nullptr; }
+
+    // The pacing multiplier. set_speed returns false, and changes nothing, for a value outside
+    // 0.25..1.75 (or NaN), and for every value while a gate is set.
     bool set_speed(double scale);
     double speed() const;
 
@@ -59,6 +76,7 @@ public:
 
 private:
     Simulation& simulation_;
+    TickGate* gate_ = nullptr;
     int max_ticks_;
     double speed_ = 1.0;
     double accumulator_ms_ = 0.0;
