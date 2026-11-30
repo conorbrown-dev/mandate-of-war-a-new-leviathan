@@ -64,7 +64,7 @@
 #include "ai/ai_player.hpp"
 #include "simulation/simulation_ai_player.hpp"
 #include "simulation/match_record.hpp"
-#include "production/requisition_manager.hpp"
+#include "production/requisition_system.hpp"
 
 namespace rts {
 
@@ -299,7 +299,7 @@ public:
     const std::vector<Projectile>& projectiles() const { return world_.projectiles.projectiles; }
     std::size_t shells_fired() const { return world_.projectiles.total_spawned; }
     const ProductionState& production() const { return world_.production; }
-    const RequisitionManager& requisition_manager() const { return requisition_manager_; }
+    const RequisitionState& requisitions() const { return world_.requisitions; }
     const CommandManager& command_manager() const { return world_.commands; }
     const ComponentManager& component_manager() const { return world_.components; }
     const AIManager& ai_manager() const { return *ai_manager_; }
@@ -708,7 +708,6 @@ private:
     // Systems and managers. None of these holds any of a match's state: each manager is bound to
     // its resource in world_.
     combat::TargetIndex target_index_;   // scratch of the fire pass, rebuilt by every pass that fires: not state
-    RequisitionManager requisition_manager_{world_.requisitions};
     std::unique_ptr<AiPlayer> ai_player_;
     std::unique_ptr<AIManager> ai_manager_;
     // The host: not part of a match.

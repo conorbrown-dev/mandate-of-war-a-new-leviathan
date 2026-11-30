@@ -23,7 +23,7 @@
 #include "logistics/logistics.hpp"
 #include "mow/sim/bytes.hpp"
 #include "pathfinding/pathfinding.hpp"
-#include "production/requisition_manager.hpp"
+#include "production/requisition_system.hpp"
 #include "simulation/control_point_battle.hpp"
 #include "simulation/ports.hpp"
 #include "simulation/power_grid.hpp"
@@ -137,10 +137,10 @@ void ReinforcementDelivery::write(ByteWriter& out) const {
     out.u32(package_.delivery_ticks);
 }
 
-void RequisitionManager::write(ByteWriter& out) const {
-    out.u32(state_.next_order_id);
-    out.u32(static_cast<uint32_t>(state_.orders.size()));
-    for (const RequisitionOrder& order : state_.orders) {  // order of request is the state
+void write_requisitions(ByteWriter& out, const RequisitionState& state) {
+    out.u32(state.next_order_id);
+    out.u32(static_cast<uint32_t>(state.orders.size()));
+    for (const RequisitionOrder& order : state.orders) {  // order of request is the state
         out.u32(order.order_id);
         out.u8(static_cast<uint8_t>(order.unit_type));
         out.u8(static_cast<uint8_t>(order.faction_id));
@@ -457,9 +457,9 @@ bool ReinforcementDelivery::read(ByteReader& in) {
     return in.ok();
 }
 
-bool RequisitionManager::read(ByteReader& in) {
-    state_.orders.clear();
-    state_.next_order_id = in.u32();
+bool read_requisitions(ByteReader& in, RequisitionState& state) {
+    state.orders.clear();
+    state.next_order_id = in.u32();
     const uint32_t count = in.u32();
     if (!plausible(in, count, 41)) return false;
     for (uint32_t i = 0; i < count; ++i) {
@@ -475,7 +475,7 @@ bool RequisitionManager::read(ByteReader& in) {
         order.in_progress = in.boolean();
         order.completed = in.boolean();
         order.cancelled = in.boolean();
-        state_.orders.push_back(order);
+        state.orders.push_back(order);
     }
     return in.ok();
 }

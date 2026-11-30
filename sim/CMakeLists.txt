@@ -94,7 +94,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/economy/resource_sites.cpp
     src/economy/stores.cpp
     src/production/production_state.cpp
-    src/production/requisition_manager.cpp
+    src/production/requisition_system.cpp
     src/network/serializer.cpp
     src/ecs/components/factions.cpp
     src/ecs/components/territorial_control.cpp

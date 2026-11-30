@@ -20,7 +20,7 @@
 #include "logistics/logistics_system.hpp"
 #include "logistics/return_leg_system.hpp"
 #include "movement/contact_grid_system.hpp"
-#include "production/requisition_manager.hpp"
+#include "support/requisition_rig.hpp"
 #include "simulation/movement_tuning.hpp"
 #include "simulation/simulation.hpp"
 #include "spatial/spatial_grid.hpp"
@@ -220,7 +220,7 @@ TEST(system_logistics_burns_endurance_and_fades_contacts) {
 }
 
 TEST(system_requisition_takes_up_orders_and_cancels_those_with_nowhere_to_arrive) {
-    RequisitionManager requisitions;
+    RequisitionRig requisitions;
     ProductionRig production;
     TerritorialControlManager territory;
     const FactionId side = FactionId::ELITE_PRECISION;

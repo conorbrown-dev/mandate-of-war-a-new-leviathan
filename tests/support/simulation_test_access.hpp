@@ -11,6 +11,7 @@
 #include "combat_rig.hpp"
 #include "logistics_rig.hpp"
 #include "production_rig.hpp"
+#include "requisition_rig.hpp"
 
 namespace rts {
 
@@ -33,7 +34,7 @@ struct SimulationTestAccess {
     SpatialGrid& spatial_grid() const { return simulation.world_.spatial; }
     // Production's and the economy's functions on the match's state.
     ProductionRig production_manager() const { return ProductionRig(simulation.world_.production); }
-    RequisitionManager& requisition_manager() const { return simulation.requisition_manager_; }
+    RequisitionRig requisition_manager() const { return RequisitionRig(simulation.world_.requisitions); }
     CommandManager& command_manager() const { return simulation.world_.commands; }
     ComponentManager& component_manager() const { return simulation.world_.components; }
     AIManager& ai_manager() const { return *simulation.ai_manager_; }

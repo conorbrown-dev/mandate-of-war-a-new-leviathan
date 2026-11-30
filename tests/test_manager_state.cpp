@@ -8,7 +8,7 @@
 #include "ecs/components/territorial_control.hpp"
 #include "logistics/logistics.hpp"
 #include "pathfinding/pathfinding.hpp"
-#include "production/requisition_manager.hpp"
+#include "support/requisition_rig.hpp"
 #include "simulation/control_point_battle.hpp"
 #include "simulation/ports.hpp"
 #include "simulation/power_grid.hpp"
@@ -112,7 +112,7 @@ TEST(control_point_reinforcement_and_requisition_state_are_fully_written) {
     check(change_is_visible<Delivery>(delivery_setup, [](Delivery& d) { d.select_airfield(fx(10.0f), fx(10.0f)); }), "selected airfield");
     check(change_is_visible<Delivery>(delivery_setup, [](Delivery& d) { d.reject("no airfield"); }), "rejection reason");
 
-    using Requisitions = RequisitionManager;
+    using Requisitions = RequisitionRig;
     const auto none = [](Requisitions&) {};
     check(!change_is_visible<Requisitions>(none, [](Requisitions&) {}), "requisition: untouched matches");
     check(change_is_visible<Requisitions>(none, [](Requisitions& r) {

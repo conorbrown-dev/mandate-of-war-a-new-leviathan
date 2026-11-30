@@ -224,7 +224,7 @@ void Simulation::run_system(SystemId id) {
                                        world_.production});
             break;
         case SystemId::Production: construction::production_system(world_.production); break;
-        case SystemId::Requisition: requisition_manager_.update(world_.territory, world_.run.tick); break;
+        case SystemId::Requisition: construction::requisition_system(world_.requisitions, world_.territory, world_.run.tick); break;
         case SystemId::Harvest: economy::harvest_system(world_.production, world_.components, world_.entities); break;
         case SystemId::Construction:
             construction::construction_system({world_.production, world_.sites, world_.terrain, world_.sight, world_.power_grid, world_.territory,
