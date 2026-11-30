@@ -112,17 +112,7 @@ public:
     size_t crashed_aircraft_count() const { return state_.crashed_aircraft_count; }
     size_t stranded_naval_count() const { return state_.stranded_naval_count; }
     void reset_counters() { state_.crashed_aircraft_count = 0; state_.stranded_naval_count = 0; }
-
-    // Verification/assertion methods for testing
-    bool verify_safe_return_calculation(EntityId aircraft_id, const Pathfinding& pathfinding,
-                                        Fixed tolerance = mow::sim::fixed_ratio(1, 10));
-    bool verify_crashed_state(EntityId aircraft_id, Amount expected_fuel_threshold);
-    bool verify_stranded_state(EntityId vessel_id, Amount expected_fuel_threshold);
-    bool verify_intelligence_staleness(EntityId intel_id, uint32_t current_tick, uint32_t ticks_since_update,
-                                       Amount expected_decay_per_tick = Amount::from_raw(100000));
-    int count_crashed_aircraft();
-    int count_stranded_naval();
-
+    
 private:
     // Its own state when it is made by itself (as tests do); a match's is in MatchWorld.
     std::unique_ptr<LogisticsState> own_;

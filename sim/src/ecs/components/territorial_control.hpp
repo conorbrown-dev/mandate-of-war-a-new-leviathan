@@ -54,9 +54,6 @@ enum class InstallationType : uint8_t {
     NAVAL_BASE = 6
 };
 
-// Zone grid forward declaration  
-class ZoneGrid;
-
 // Zone data for territorial control
 struct ZoneData {
     Fixed center_x, center_y;
@@ -71,9 +68,6 @@ struct ZoneData {
     uint32_t state_entry_tick = 0;
     std::vector<EntityId> assigned_units;
 };
-
-// Zone grid forward declaration
-class ZoneGrid;
 
 // A forward operating base takes its build time (balance.json, forward_base) to assemble and is
 // usable one tick after that: the progress used to be a float sum of 0.005 a tick, which after the
@@ -125,14 +119,8 @@ public:
     // assembles (territory/forward_base_system.hpp).
     std::vector<InstallationData>& installation_records() { return installations_; }
 
-    // Zone management
+    // Zones are saved state that only tests add to: no match makes one.
     void assign_zone(Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction);
-    void update_zone_state(Fixed x, Fixed y, Fixed radius, TerritorialControlState state);
-    
-    // Get zone information
-    ZoneType get_zone_at(Fixed x, Fixed y) const;
-    TerritorialControlState get_control_state(Fixed x, Fixed y) const;
-    FactionId get_controlling_faction(Fixed x, Fixed y) const;
     
     // Progression
     bool can_progress_to(ZoneType from, ZoneType to) const;
@@ -157,25 +145,11 @@ public:
     // Every finished installation, in the order they were added.
     std::vector<ActiveInstallation> active_installations() const;
     
-    // Unit-to-zone assignment
-    void assign_unit_to_zone(Entity entity, Fixed x, Fixed y);
-    void remove_unit_from_zone(Entity entity, Fixed x, Fixed y);
-    void update_unit_zone_assignment(Entity entity, Fixed x, Fixed y);
-    
-    // Zone progression
-    void update_zone_progression(Fixed x, Fixed y, Fixed radius);
-    void process_zone_progression();
-    
-    // Combat presence and security
-    void add_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction);
-    void remove_combat_presence(Fixed x, Fixed y, Fixed radius, FactionId faction);
     // Zone queries
     size_t zone_count() const { return zones_.size(); }
     const std::vector<ZoneData>& get_zones() const { return zones_; }
     
 
-    Amount get_security_score(Fixed x, Fixed y, FactionId faction) const;
-    
     // Lifecycle
     void reset();
     void update();   // one tick
