@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "test_framework.hpp"
 
 #include "ecs/component_manager.hpp"
