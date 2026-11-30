@@ -49,8 +49,11 @@ struct Meeting {
         const auto records = simulation.intelligence_records(viewer);
         return std::any_of(records.begin(), records.end(), [entity](const Intelligence& r) { return r.entity_id == entity; });
     }
-    FactionId side_of(EntityId entity) const {
-        return const_cast<Simulation&>(simulation).component_manager().get_component<Faction>(entity)->faction_id;
+    // False for a record of the viewer's own unit. (A record may outlive its unit: a unit
+    // destroyed out of sight is still remembered, and has no side to ask any more.)
+    bool is_own(FactionId viewer, EntityId entity) {
+        const auto* faction = simulation.component_manager().get_component<Faction>(entity);
+        return faction && faction->faction_id == viewer;
     }
 };
 
@@ -66,7 +69,7 @@ TEST(two_observing_sides_each_keep_only_their_own_intelligence) {
     for (const FactionId viewer : {kFirst, kSecond}) {
         for (const Intelligence& record : match.simulation.intelligence_records(viewer)) {
             check(record.observer == viewer, "a side is given only records it made");
-            check(match.side_of(record.entity_id) != viewer, "and they are of other sides' units");
+            check(!match.is_own(viewer, record.entity_id), "and none is of its own units");
         }
     }
     // The other side's record cannot be asked about either.
