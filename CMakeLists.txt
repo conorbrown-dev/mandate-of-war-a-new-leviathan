@@ -426,8 +426,8 @@ target_link_libraries(rts_skirmish_benchmark rts_content rts_simulation)
 target_include_directories(rts_skirmish_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 # Legacy characterization (migration S1). Compares scripted-scenario fingerprints
-# of the float simulation to tests/golden/legacy-<platform>.txt. Exit 77 (no
-# recording for this platform) shows as Skipped. Retired when stage D lands.
+# to tests/golden/legacy-<platform>.txt. Only the MSVC recording exists; exit 77
+# (no recording for this platform) shows as Skipped.
 add_executable(rts_legacy_golden tests/legacy_golden.cpp)
 target_link_libraries(rts_legacy_golden rts_content rts_simulation)
 target_include_directories(rts_legacy_golden PUBLIC ${CMAKE_SOURCE_DIR}/src)

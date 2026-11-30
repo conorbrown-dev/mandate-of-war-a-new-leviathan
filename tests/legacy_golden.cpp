@@ -1,12 +1,13 @@
 // Legacy characterization harness (migration step S1).
 //
-// Runs a fixed set of scripted scenarios through the CURRENT float simulation
-// and compares a per-tick fingerprint against a recording checked in under
-// tests/golden/. Its job is to prove that a structural migration step
-// (stages B and C of docs/architecture/migration-plan.md) changed no
-// gameplay. It is NOT a cross-platform determinism test: the recording is
-// float arithmetic from one compiler, so there is one file per platform, and
-// the whole harness is retired when stage D (fixed-point) lands.
+// Runs a fixed set of scripted scenarios through the simulation and compares a
+// per-tick fingerprint against a recording checked in under tests/golden/. It
+// began as the proof that a structural migration step changed no gameplay, when
+// the simulation was float arithmetic, so it keeps one file per platform; only
+// the MSVC one is recorded, and other platforms report Skipped. The user decided
+// on 2026-11-30 to keep it and record it again after the fixed-point changes.
+// The cross-platform goldens are tests/scripted_golden.cpp and
+// tests/skirmish_golden.cpp (one file each for every compiler and system).
 //
 //   rts_legacy_golden             compare against tests/golden/legacy-<platform>.txt
 //   rts_legacy_golden --record    (re)write that file; only for an approved change
