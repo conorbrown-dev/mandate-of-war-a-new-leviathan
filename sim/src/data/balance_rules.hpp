@@ -785,12 +785,12 @@ void visit_figures(Rules& rules, Visitor& v) {
         v.length("weapon_blast_radius_m", blast, L::none(), L::whole(10000));
     });
     v.group("native_skirmish", [&] {
-        auto& [capacity, refuel, rearm, fuel, munitions, naval_radius] = native_skirmish;
+        auto& [capacity, refuel, rearm, field_fuel, field_munitions, naval_radius] = native_skirmish;
         v.count("runway_capacity", capacity, 1, 1000);
         v.count("refuel_rate", refuel, 0, 1000000);
         v.count("rearm_rate", rearm, 0, 1000000);
-        v.amount("airbase_fuel", fuel, L::no_amount(), L::most(1000000000));
-        v.amount("airbase_munitions", munitions, L::no_amount(), L::most(1000000000));
+        v.amount("airbase_fuel", field_fuel, L::no_amount(), L::most(1000000000));
+        v.amount("airbase_munitions", field_munitions, L::no_amount(), L::most(1000000000));
         v.length("naval_recovery_radius_m", naval_radius, L::some(), L::whole(40000));
     });
 }
