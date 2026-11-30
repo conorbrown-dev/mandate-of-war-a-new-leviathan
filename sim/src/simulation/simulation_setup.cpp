@@ -32,14 +32,15 @@ Entity Simulation::create_unit(Fixed x, Fixed y) {
     
     Position pos = {x, y, Fixed::zero()};
     Velocity vel{};
-    Health hp = {Amount::from_int(100), Amount::from_int(100)};
+    const UntypedUnitRules& untyped = balance_rules().untyped_unit;
+    Health hp = {untyped.health, untyped.health};
     
     Material mat = {balance_rules().economy.unit_supply_start, balance_rules().economy.unit_supply_capacity, Amount::zero()};
     
     Faction faction = {FactionId::ELITE_PRECISION};
     
-    Weapon wep = {Amount::from_int(10), Fixed::from_int(100), mow::sim::kTicksPerSecond, Fixed::from_int(200),
-                  Fixed::from_ratio(1, 2), Fixed::zero(), 0};
+    Weapon wep = {untyped.weapon_damage, untyped.weapon_range, untyped.weapon_reload_ticks,
+                  untyped.weapon_projectile_speed, untyped.weapon_lead_bias, untyped.weapon_blast_radius, 0};
     
     world_.components.add_component(entity.id, pos);
     world_.components.add_component(entity.id, vel);

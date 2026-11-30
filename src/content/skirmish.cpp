@@ -1,3 +1,4 @@
+#include "data/balance_rules.hpp"
 #include "content/skirmish.hpp"
 #include "content/json/json_parser.hpp"
 #include "simulation/terrain.hpp"
@@ -163,11 +164,13 @@ bool Skirmish::load(const std::string& path) {
                 setup.hold_position(id);
             }
         }
-        Airbase airbase{}; airbase.x=edge::clamped_fixed(x[0]); airbase.y=edge::clamped_fixed(y[0]); airbase.runway_capacity=2;
-        airbase.refuel_rate=20; airbase.rearm_rate=10; airbase.max_fuel=airbase.current_fuel=Amount::from_int(10000);
-        airbase.max_munitions=airbase.current_munitions=Amount::from_int(10000); airbase.runway_usable=true;
+        Airbase airbase{}; airbase.x=edge::clamped_fixed(x[0]); airbase.y=edge::clamped_fixed(y[0]); airbase.runway_capacity=balance_rules().native_skirmish.runway_capacity;
+        airbase.refuel_rate=balance_rules().native_skirmish.refuel_rate; airbase.rearm_rate=balance_rules().native_skirmish.rearm_rate;
+        airbase.max_fuel=airbase.current_fuel=balance_rules().native_skirmish.airbase_fuel;
+        airbase.max_munitions=airbase.current_munitions=balance_rules().native_skirmish.airbase_munitions; airbase.runway_usable=true;
         setup.add_airbase(bases_[0],airbase);
-        setup.add_naval_base(bases_[0], edge::clamped_fixed(x[0]), edge::clamped_fixed(y[0]), Fixed::from_int(80));
+        setup.add_naval_base(bases_[0], edge::clamped_fixed(x[0]), edge::clamped_fixed(y[0]),
+                             balance_rules().native_skirmish.naval_recovery_radius);
         for(int i=0;i<planes;++i) {
             auto id=setup.create_unit(edge::clamped_fixed(x[0]),edge::clamped_fixed(y[0]+2*i),UnitType::ELITE_T1_FIGHTER,FactionId::ELITE_PRECISION);
             setup.set_aircraft_tank(id,edge::clamped_amount(aircraft_fuel));

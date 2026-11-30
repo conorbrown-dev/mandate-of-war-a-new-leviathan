@@ -77,7 +77,8 @@ void delivery_system(const DeliverySystemWorld& w) {
                 flight.drop_x - position->x, flight.drop_y - position->y));
             const auto* data = w.removal.components.get_component<UnitData>(flight.transport);
             const legacy::Single speed = speed_at_least_one(
-                data ? legacy::Single::from_fixed(data->speed) : single_whole(90));
+                data ? legacy::Single::from_fixed(data->speed)
+                     : single_whole(balance_rules().transport.fallback_cargo_aircraft_speed));
             if (distance <= legacy::Single::from_fixed(balance_rules().transport.paradrop_release_radius)) {
                 // Released over the zone: the unit comes down under canopy and
                 // the aircraft, unloaded, leaves the theatre.
@@ -176,7 +177,8 @@ void delivery_system(const DeliverySystemWorld& w) {
                 single_rounded(port->berth_y) - position->y));
             const auto* data = w.removal.components.get_component<UnitData>(ship);
             const legacy::Single speed = speed_at_least_one(
-                data ? legacy::Single::from_fixed(data->speed) : single_whole(7));
+                data ? legacy::Single::from_fixed(data->speed)
+                     : single_whole(balance_rules().transport.fallback_cargo_ship_speed));
             const auto berth_reach = legacy::Single::from_fixed(balance_rules().ports.berth_radius);
             voyage.arrive_tick = w.tick + sailing_ticks(distance, berth_reach, speed);
             // A ship waits at the berth until its side holds the port and there is room.

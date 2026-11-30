@@ -51,23 +51,24 @@ InstallationState installation_at(const TerritoryState& state, Fixed x, Fixed y)
             found.construction_cost = inst.construction_cost;
 
             // Setup bonuses based on installation type
+            const InstallationBonusRules& bonus = balance_rules().installations;
             switch (inst.type) {
                 case InstallationType::COMMAND_POST:
-                    found.production_bonus = Amount::from_ratio(2, 10);
-                    found.defense_bonus = Amount::from_ratio(3, 10);
-                    found.view_range_bonus = Fixed::from_int(50);
+                    found.production_bonus = bonus.command_post_production;
+                    found.defense_bonus = bonus.command_post_defense;
+                    found.view_range_bonus = bonus.command_post_view_range_bonus;
                     break;
                 case InstallationType::FORWARD_OPERATING_BASE:
-                    found.production_bonus = Amount::from_ratio(1, 10);
-                    found.defense_bonus = Amount::from_ratio(2, 10);
+                    found.production_bonus = bonus.forward_base_production;
+                    found.defense_bonus = bonus.forward_base_defense;
                     found.provides_logsitics = true;
                     break;
                 case InstallationType::LOGISTICS_HUB:
-                    found.production_bonus = Amount::from_ratio(15, 100);
+                    found.production_bonus = bonus.logistics_hub_production;
                     found.provides_logsitics = true;
                     break;
                 case InstallationType::DEFENSIVE_BATTERY:
-                    found.defense_bonus = Amount::from_ratio(4, 10);
+                    found.defense_bonus = bonus.defensive_battery_defense;
                     break;
                 case InstallationType::AIRFIELD:
                     found.supports_air_operations = true;

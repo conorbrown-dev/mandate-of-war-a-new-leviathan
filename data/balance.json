@@ -154,6 +154,8 @@
     "max_paradrop_stick": 6,
     "sea_lane_clearance_m": 700,
     "ship_capacity": 4,
+    "fallback_cargo_aircraft_speed_m_s": 90,
+    "fallback_cargo_ship_speed_m_s": 7,
     "convoy_window_seconds": 12
   },
   "reinforcement": {
@@ -177,6 +179,8 @@
     "ferry_ingress_offset_m": 4500,
     "orbit_radius_seconds_of_flight": 6,
     "orbit_radius_min_m": 400,
+    "airbase_recovery_radius_m": 500,
+    "carrier_recovery_radius_m": 300,
     "orbit_radius_max_m": 2500
   },
   "weapons": {
@@ -269,5 +273,39 @@
     "army_group_size": 8,
     "objective_patrol_offset_m": 15,
     "objective_corner_seconds": 10
+  },
+  "installations": {
+    "command_post_production_bonus": 0.2,
+    "command_post_defense_bonus": 0.3,
+    "command_post_view_range_bonus_m": 50,
+    "forward_base_production_bonus": 0.1,
+    "forward_base_defense_bonus": 0.2,
+    "logistics_hub_production_bonus": 0.15,
+    "defensive_battery_defense_bonus": 0.4
+  },
+  "zone_progress_rates": {
+    "recon": 1.5,
+    "seizure": 0.8,
+    "secure": 1.2,
+    "consolidation": 0.6,
+    "establishment": 0.5,
+    "other": 1
+  },
+  "untyped_unit": {
+    "health": 100,
+    "weapon_damage": 10,
+    "weapon_range_m": 100,
+    "weapon_reload_seconds": 1,
+    "weapon_projectile_speed_m_s": 200,
+    "weapon_lead_bias": 0.5,
+    "weapon_blast_radius_m": 0
+  },
+  "native_skirmish": {
+    "runway_capacity": 2,
+    "refuel_rate": 20,
+    "rearm_rate": 10,
+    "airbase_fuel": 10000,
+    "airbase_munitions": 10000,
+    "naval_recovery_radius_m": 80
   }
 }

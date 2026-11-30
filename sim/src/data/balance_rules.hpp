@@ -173,6 +173,9 @@ struct TransportRules {
     Fixed sea_lane_clearance = kUnsetLength;
     int ship_capacity = kUnsetCount;
     std::uint32_t convoy_window_ticks = kUnsetTicks;
+    // Metres a second, for a cargo aircraft or ship in transit that has no unit data of its own.
+    int fallback_cargo_aircraft_speed = kUnsetCount;
+    int fallback_cargo_ship_speed = kUnsetCount;
 };
 
 // The delivery a side with an airfield may call in.
@@ -202,6 +205,9 @@ struct AirRules {
     int orbit_radius_seconds = kUnsetCount;
     Fixed orbit_radius_min = kUnsetLength;
     Fixed orbit_radius_max = kUnsetLength;
+    // How near an airbase or a carrier an aircraft must be to use it.
+    Fixed airbase_recovery_radius = kUnsetLength;
+    Fixed carrier_recovery_radius = kUnsetLength;
 };
 
 struct WeaponRules {
@@ -355,6 +361,49 @@ struct AIThresholds {
     std::uint32_t objective_corner_ticks = kUnsetTicks;
 };
 
+// What each kind of installation reports about itself. No rule of a match reads these yet.
+struct InstallationBonusRules {
+    Amount command_post_production = kUnsetAmount;
+    Amount command_post_defense = kUnsetAmount;
+    Fixed command_post_view_range_bonus = kUnsetLength;
+    Amount forward_base_production = kUnsetAmount;
+    Amount forward_base_defense = kUnsetAmount;
+    Amount logistics_hub_production = kUnsetAmount;
+    Amount defensive_battery_defense = kUnsetAmount;
+};
+
+// How fast a territory zone of each kind would be taken. No match makes a zone.
+struct ZoneRateRules {
+    Amount recon = kUnsetAmount;
+    Amount seizure = kUnsetAmount;
+    Amount secure = kUnsetAmount;
+    Amount consolidation = kUnsetAmount;
+    Amount establishment = kUnsetAmount;
+    Amount other = kUnsetAmount;
+};
+
+// The body and gun of a unit made with no type (Simulation::create_unit): what a mod's unit
+// starts from, and what tests and the debug bridge place.
+struct UntypedUnitRules {
+    Amount health = kUnsetAmount;
+    Amount weapon_damage = kUnsetAmount;
+    Fixed weapon_range = kUnsetLength;
+    std::uint32_t weapon_reload_ticks = kUnsetTicks;
+    Fixed weapon_projectile_speed = kUnsetLength;
+    Fixed weapon_lead_bias = kUnsetLength;
+    Fixed weapon_blast_radius = kUnsetLength;
+};
+
+// The native skirmish's airfield and harbour (src/content/skirmish.cpp).
+struct NativeSkirmishRules {
+    int runway_capacity = kUnsetCount;
+    int refuel_rate = kUnsetCount;
+    int rearm_rate = kUnsetCount;
+    Amount airbase_fuel = kUnsetAmount;
+    Amount airbase_munitions = kUnsetAmount;
+    Fixed naval_recovery_radius = kUnsetLength;
+};
+
 struct BalanceRules {
     StructureRules structures;
     ForwardBaseRules forward_base;
@@ -372,6 +421,10 @@ struct BalanceRules {
     SightRules sight;
     MovementRules movement;
     AIThresholds ai;
+    InstallationBonusRules installations;
+    ZoneRateRules zone_progress_rates;
+    UntypedUnitRules untyped_unit;
+    NativeSkirmishRules native_skirmish;
 };
 
 // The figures of this process, taken from the definition source when a rule first needs them and
@@ -568,7 +621,8 @@ template <class Rules, class Visitor>
 void visit_figures(Rules& rules, Visitor& v) {
     namespace L = balance_limits;
     auto& [structures, forward_base, economy, orders, fuel, ports, power, transport, reinforcement, air, weapons,
-           unit_defaults, control_points, sight, movement, ai] = rules;
+           unit_defaults, control_points, sight, movement, ai, installations, zone_progress_rates, untyped_unit,
+           native_skirmish] = rules;
     v.group("structures", [&] { visit_structures(structures, v); });
     v.group("forward_base", [&] {
         auto& [material_cost, fuel_cost, build_ticks, installation_radius] = forward_base;
@@ -633,7 +687,8 @@ void visit_figures(Rules& rules, Visitor& v) {
     });
     v.group("transport", [&] {
         auto& [airlift, parachute, spacing, max_inbound, road_speed, rail_speed, road_width, release_radius, scatter,
-               max_stick, lane_clearance, ship_capacity, convoy_window] = transport;
+               max_stick, lane_clearance, ship_capacity, convoy_window, fallback_air_speed,
+               fallback_sea_speed] = transport;
         v.count("airlift_seconds", airlift, 0, 86400);
         v.count("parachute_seconds", parachute, 0, 3600);
         v.count("departure_spacing_seconds", spacing, 0, 3600);
@@ -648,6 +703,8 @@ void visit_figures(Rules& rules, Visitor& v) {
         v.length("sea_lane_clearance_m", lane_clearance, L::none(), L::whole(40000));
         v.count("ship_capacity", ship_capacity, 1, 10000);
         v.ticks("convoy_window_seconds", convoy_window, 0, L::kLongestTicks);
+        v.count("fallback_cargo_aircraft_speed_m_s", fallback_air_speed, 1, 10000);
+        v.count("fallback_cargo_ship_speed_m_s", fallback_sea_speed, 1, 10000);
     });
     v.group("reinforcement", [&] {
         auto& [unit_type, unit_id, material_cost, delivery, egress, pick_reach] = reinforcement;
@@ -659,7 +716,8 @@ void visit_figures(Rules& rules, Visitor& v) {
     });
     v.group("air", [&] {
         auto& [runway, safe_reserve, station_radius, leg_ticks, leg_meters, reserve_distance, pattern, reserve_seconds,
-               approach_speed, reserve_factor, ingress, orbit_seconds, orbit_min, orbit_max] = air;
+               approach_speed, reserve_factor, ingress, orbit_seconds, orbit_min, orbit_max, airbase_radius,
+               carrier_radius] = air;
         v.ticks("runway_operation_seconds", runway, 1, L::kLongestTicks);
         v.length("safe_return_distance_reserve_m", safe_reserve, L::none(), L::whole(40000));
         v.length("recon_station_radius_m", station_radius, L::some(), L::whole(10000));
@@ -674,6 +732,8 @@ void visit_figures(Rules& rules, Visitor& v) {
         v.count("orbit_radius_seconds_of_flight", orbit_seconds, 0, 3600);
         v.length("orbit_radius_min_m", orbit_min, L::one(), L::whole(40000));
         v.length("orbit_radius_max_m", orbit_max, L::one(), L::whole(40000));
+        v.length("airbase_recovery_radius_m", airbase_radius, L::some(), L::whole(40000));
+        v.length("carrier_recovery_radius_m", carrier_radius, L::some(), L::whole(40000));
     });
     v.group("weapons", [&] {
         auto& [ceiling, shell_ticks] = weapons;
@@ -694,6 +754,45 @@ void visit_figures(Rules& rules, Visitor& v) {
     });
     v.group("movement", [&] { visit_movement(movement, v); });
     v.group("ai", [&] { visit_ai_thresholds(ai, v); });
+    v.group("installations", [&] {
+        auto& [post_production, post_defense, post_view, base_production, base_defense, hub_production,
+               battery_defense] = installations;
+        v.amount("command_post_production_bonus", post_production, L::no_amount(), L::most(100));
+        v.amount("command_post_defense_bonus", post_defense, L::no_amount(), L::most(100));
+        v.length("command_post_view_range_bonus_m", post_view, L::none(), L::whole(40000));
+        v.amount("forward_base_production_bonus", base_production, L::no_amount(), L::most(100));
+        v.amount("forward_base_defense_bonus", base_defense, L::no_amount(), L::most(100));
+        v.amount("logistics_hub_production_bonus", hub_production, L::no_amount(), L::most(100));
+        v.amount("defensive_battery_defense_bonus", battery_defense, L::no_amount(), L::most(100));
+    });
+    v.group("zone_progress_rates", [&] {
+        auto& [recon, seizure, secure, consolidation, establishment, other] = zone_progress_rates;
+        v.amount("recon", recon, L::no_amount(), L::most(1000));
+        v.amount("seizure", seizure, L::no_amount(), L::most(1000));
+        v.amount("secure", secure, L::no_amount(), L::most(1000));
+        v.amount("consolidation", consolidation, L::no_amount(), L::most(1000));
+        v.amount("establishment", establishment, L::no_amount(), L::most(1000));
+        v.amount("other", other, L::no_amount(), L::most(1000));
+    });
+    v.group("untyped_unit", [&] {
+        auto& [health, damage, range, reload, shell_speed, lead_bias, blast] = untyped_unit;
+        v.amount("health", health, L::some_amount(), L::most(100000000));
+        v.amount("weapon_damage", damage, L::no_amount(), L::most(100000000));
+        v.length("weapon_range_m", range, L::none(), L::whole(40000));
+        v.ticks("weapon_reload_seconds", reload, 1, L::kLongestTicks);
+        v.length("weapon_projectile_speed_m_s", shell_speed, L::none(), L::whole(100000));
+        v.length("weapon_lead_bias", lead_bias, L::none(), L::whole(100));
+        v.length("weapon_blast_radius_m", blast, L::none(), L::whole(10000));
+    });
+    v.group("native_skirmish", [&] {
+        auto& [capacity, refuel, rearm, fuel, munitions, naval_radius] = native_skirmish;
+        v.count("runway_capacity", capacity, 1, 1000);
+        v.count("refuel_rate", refuel, 0, 1000000);
+        v.count("rearm_rate", rearm, 0, 1000000);
+        v.amount("airbase_fuel", fuel, L::no_amount(), L::most(1000000000));
+        v.amount("airbase_munitions", munitions, L::no_amount(), L::most(1000000000));
+        v.length("naval_recovery_radius_m", naval_radius, L::some(), L::whole(40000));
+    });
 }
 
 }  // namespace rts

@@ -1,6 +1,7 @@
 #include "logistics/flight_deck_orders.hpp"
 
 #include <algorithm>
+#include "data/balance_rules.hpp"
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/naval_vessel.hpp"
 #include "logistics/facility_lookup.hpp"
@@ -39,7 +40,7 @@ void add_airbase(const LogisticsWorld& w, EntityId airbase_id, const Airbase& ai
     RecoveryFacility facility;
     facility.x = airbase.x;
     facility.y = airbase.y;
-    facility.max_recovery_distance = Fixed::from_int(500);
+    facility.max_recovery_distance = balance_rules().air.airbase_recovery_radius;
     facility.type = RecoveryFacility::Type::AIRBASE;
     facility.capabilities = RecoveryFacility::AIR_RECOVERY;
     w.components.add_component<RecoveryFacility>(airbase_id, facility);
@@ -58,7 +59,7 @@ void add_carrier(const LogisticsWorld& w, EntityId carrier_id, const Carrier& ca
     RecoveryFacility facility;
     facility.x = carrier.x;
     facility.y = carrier.y;
-    facility.max_recovery_distance = Fixed::from_int(300);
+    facility.max_recovery_distance = balance_rules().air.carrier_recovery_radius;
     facility.type = RecoveryFacility::Type::CARRIER;
     facility.capabilities = RecoveryFacility::AIR_RECOVERY;
     w.components.add_component<RecoveryFacility>(carrier_id, facility);

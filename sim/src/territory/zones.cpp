@@ -2,6 +2,8 @@
 
 #include <array>
 
+#include "data/balance_rules.hpp"
+
 namespace rts::territory {
 
 void assign_zone(TerritoryState& state, Fixed x, Fixed y, Fixed radius, ZoneType zone_type, FactionId faction) {
@@ -44,19 +46,20 @@ Amount zone_progress_rate(ZoneType zone, FactionId /*faction*/) {
     // TODO: Implement faction-specific progress rates
 
     // Zone-specific rates
+    const ZoneRateRules& rates = balance_rules().zone_progress_rates;
     switch (zone) {
         case ZoneType::RECONZONE:
-            return Amount::from_ratio(15, 10);   // Recon is fast
+            return rates.recon;
         case ZoneType::SEIZUREZONE:
-            return Amount::from_ratio(8, 10);    // Seizure is slow (combat required)
+            return rates.seizure;
         case ZoneType::SECUREZONE:
-            return Amount::from_ratio(12, 10);   // Securing is moderately fast
+            return rates.secure;
         case ZoneType::CONSOLIDATIONZONE:
-            return Amount::from_ratio(6, 10);    // Consolidation requires infrastructure
+            return rates.consolidation;
         case ZoneType::ESTABLISHMENTZONE:
-            return Amount::from_ratio(5, 10);    // Establishment is slowest
+            return rates.establishment;
         default:
-            return Amount::one();
+            return rates.other;
     }
 }
 

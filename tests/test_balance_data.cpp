@@ -94,3 +94,40 @@ TEST(a_broken_balance_file_is_refused_with_the_figure_named) {
     refused("\"ports\": {", "\"harbours\": {", "balance.json: ports is missing");
     check(refusal(edited("\"ports\": {", "\"ports\": {\"notes\": \"words may stand anywhere\",")).empty(), "notes");
 }
+
+TEST(the_figures_that_left_the_code_hold_the_values_the_code_had) {
+    const BalanceRules rules = parse_balance_rules(shipped_balance());
+    check(rules.air.airbase_recovery_radius == Fixed::from_int(500) &&
+              rules.air.carrier_recovery_radius == Fixed::from_int(300),
+          "recovery radii");
+    check(rules.transport.fallback_cargo_aircraft_speed == 90 && rules.transport.fallback_cargo_ship_speed == 7,
+          "fallback speeds");
+    const UntypedUnitRules& unit = rules.untyped_unit;
+    check(unit.health == Amount::from_int(100) && unit.weapon_damage == Amount::from_int(10) &&
+              unit.weapon_range == Fixed::from_int(100) && unit.weapon_reload_ticks == 20 &&
+              unit.weapon_projectile_speed == Fixed::from_int(200) && unit.weapon_lead_bias == Fixed::from_ratio(1, 2) &&
+              unit.weapon_blast_radius == Fixed::zero(),
+          "the unit with no type");
+    const InstallationBonusRules& bonus = rules.installations;
+    check(bonus.command_post_production == Amount::from_ratio(2, 10) &&
+              bonus.command_post_defense == Amount::from_ratio(3, 10) &&
+              bonus.command_post_view_range_bonus == Fixed::from_int(50) &&
+              bonus.forward_base_production == Amount::from_ratio(1, 10) &&
+              bonus.forward_base_defense == Amount::from_ratio(2, 10) &&
+              bonus.logistics_hub_production == Amount::from_ratio(15, 100) &&
+              bonus.defensive_battery_defense == Amount::from_ratio(4, 10),
+          "installation bonuses");
+    const ZoneRateRules& rate = rules.zone_progress_rates;
+    check(rate.recon == Amount::from_ratio(15, 10) && rate.seizure == Amount::from_ratio(8, 10) &&
+              rate.secure == Amount::from_ratio(12, 10) && rate.consolidation == Amount::from_ratio(6, 10) &&
+              rate.establishment == Amount::from_ratio(5, 10) && rate.other == Amount::one(),
+          "zone rates");
+    const NativeSkirmishRules& field = rules.native_skirmish;
+    check(field.runway_capacity == 2 && field.refuel_rate == 20 && field.rearm_rate == 10 &&
+              field.airbase_fuel == Amount::from_int(10000) && field.airbase_munitions == Amount::from_int(10000) &&
+              field.naval_recovery_radius == Fixed::from_int(80),
+          "the native skirmish's airfield");
+    refused("\"carrier_recovery_radius_m\": 300,", "", "balance.json: air.carrier_recovery_radius_m is missing");
+    refused("\"runway_capacity\": 2,", "\"runway_capacity\": 0,",
+            "balance.json: balance figure native_skirmish.runway_capacity is missing or out of range");
+}
