@@ -207,11 +207,20 @@ path; `check_bridge_methods.py` refuses `debug_world()` outside a `DEBUG` method
 It reads text: it does not stop a deliberate `const_cast`, or a macro that builds
 a name.
 
-One query writes: `validate_command`, asked of a ship's `RETURN`, uses the
-nearest-naval-base lookup, which remembers its answer in a cache that is saved
-and hashed. A host reaches it through the issuers, so in a network match a
-refused or sinked order of that kind could change one peer's cache. This is as it
-was before R6 and was left, because changing it can change results.
+**Asking changes nothing.** In a network match one machine alone checks an order,
+previews it and fills its menus, so no question a host can ask between ticks may
+write saved or hashed state. One did until R7: `validate_command`, asked of a
+ship's `RETURN` (also through the issuers, for an order then refused or handed to
+the order sink), filled the nearest-naval-base cache, and the two peers parted.
+Now only the tick's judgement of a command it is applying
+(`check_applied_command`) remembers a lookup; a question reads the cache and
+writes nothing (`air::peek_nearest_recovery_facility`).
+`tests/test_query_purity.cpp` asks every public const method of `Simulation`,
+every issuer in front of an order sink, the bridge's snapshot and what the build
+catalog calls, and compares the hash and the save bytes; a second test there
+fails for a public const method or issuer the file does not name (it reads text:
+it does not see that the call is made, or a new free function a host could call).
+The flow-field cache that route questions fill is neither saved nor hashed.
 
 **The older "native skirmish" match** is still there.
 `godot/project/native_skirmish.gd`, a button on the main menu, calls
@@ -526,8 +535,8 @@ Most important first. The rules themselves are in `CLAUDE.md` and are unchanged.
 
 1. **Host writes** are refused by the compiler since R6
    ([above](#ways-a-host-changes-the-world-other-than-by-command)). Left: the
-   friend seams rest on a text check, `Skirmish` replay and lockstep use
-   `queue_received_commands`, and one command check writes a cache.
+   friend seams rest on a text check, and `Skirmish` replay and lockstep use
+   `queue_received_commands`.
 2. **Rules outside the simulation:** `Skirmish`'s end rule in
    `src/content/skirmish.cpp`.
 3. **Not fully ECS-shaped.** The component list, views, deferred changes, order
