@@ -11,7 +11,7 @@ const BIOME_HILLS := 3
 const BIOME_MOUNTAINS := 4
 
 
-# Reads the JSON heightfield format described in src/simulation/terrain.hpp.
+# Reads the JSON heightfield format described in sim/src/simulation/terrain.hpp.
 static func load_from_file(path: String) -> PackedFloat32Array:
 	var text := FileAccess.get_file_as_string(path)
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null

@@ -2,7 +2,7 @@
 """Generate Broken Strait's heightfield and presentation masks.
 
 Writes godot/project/scenarios/terrain.json (320x320 heights in meters, in the
-format documented in src/simulation/terrain.hpp) and terrain_masks.png (640x640
+format documented in sim/src/simulation/terrain.hpp) and terrain_masks.png (640x640
 RGBA). Output depends only on SEED.
 
 Mask channels:

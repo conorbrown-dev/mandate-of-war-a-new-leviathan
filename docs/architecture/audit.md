@@ -160,7 +160,7 @@ on committed `main`, so it does not include that work. Those are exactly the
 files the migration will touch first, so they should be committed or merged
 before any code moves. Raised again in the migration plan.
 
-## 7. Status of each finding (2026-11-28, after step S27)
+## 7. Status of each finding (2026-11-30, after step R5)
 
 Checked against the code on branch `arch-ecs-restructure`. "Resolved" means the
 finding no longer holds; step names are rows of `migration-plan.md`. The fuller
@@ -168,26 +168,26 @@ list of what still breaks the rules is in `README.md`.
 
 | # | Status | What is true today |
 |---|---|---|
-| 1 | Resolved (S4 to S6) | The renderer is gone; `Simulation` has no `NetworkManager` or replay writer, only a `NetworkPort` pointer (`sim/src/simulation/network_port.hpp`). `simulation.hpp` still includes the simulation's own old snapshot type, `sim/src/network/portable_snapshot.hpp`. |
+| 1 | Resolved (S4 to S6, R4) | The renderer is gone, `Simulation` has no `NetworkManager` or replay writer, and R4 removed the `NetworkPort` pointer and the old snapshot type with the old networking stack. |
 | 2 | Resolved (S5) | Sockets and `ws2_32` are in `rts_network` (`src/network/`). |
 | 3 | Resolved (S6, S14a) | No clock under `sim/`. Tick timing is in `src/bridge/frame_clock.cpp`; clocks remain in `src/network/`. |
 | 4 | Partly (S14a, S23b) | `Simulation::step()` is one tick and timers are ticks. The accumulator is `bridge::FrameClock`. `Skirmish::update(float)` in `src/content/skirmish.cpp` is a second float accumulator. |
-| 5 | Partly (S15 to S24) | Rules use `Fixed`, `Amount` and ticks. Left: the kept single-precision outcomes, reproduced in whole numbers, and floating point in the old snapshot and command codec (`sim/src/network/types.hpp`, `portable_snapshot.{hpp,cpp}`). See `sim/purity_allowlist.txt`. |
-| 6 | Resolved for the rules (S15 to S24) | The one `<cmath>` include under `sim/` is in `sim/src/network/types.hpp`, for the old input-command codec, which only `tests/test_network.cpp` was found to call. |
+| 5 | Resolved for the rules (S15 to S24, R4) | Rules use `Fixed`, `Amount` and ticks. The kept single-precision outcomes are reproduced in whole numbers (`sim/purity_allowlist.txt`). The old snapshot and float command codec went in R4. |
+| 6 | Resolved (S15 to S24, R4) | Nothing under `sim/` includes `<cmath>`. |
 | 7 | Resolved (S8, S9, S25a) | No unordered container under `sim/`; the purity check refuses new ones. |
 | 8 | Resolved (S11, S24) | Every `std::sort` under `sim/src/` carries a `total-order` note (the check verifies the note, not the claim). The airfield exit candidates use `std::stable_sort`. |
 | 9 | Resolved (S7, S25a) | Data is read by `src/content/` and handed over through `DefinitionSource`. `sim/src/util/host_io.hpp` still declares file calls (the rules use it for logging only), and `host_io.cpp` uses `<cstdio>` to format messages. |
-| 10 | Partly (S9, S13) | All deciding state is written, read and hashed by `write_full_state`. It is still held by managers, plain state structs and `Simulation` members, not by components or declared world resources. |
-| 11 | Resolved for the new paths (S9 to S13, S27) | `full_state_hash()` covers the whole state. The partial `state_hash()`, `Skirmish::checksum()` and `NetworkManager`'s snapshot digest still exist. |
-| 12 | Open (waits for the bridge to use `mow_net`) | The old float portable snapshot is still used by `src/network/` and `src/replay/`. It is not the save format. |
+| 10 | Resolved (S9, S13, R3b, R3c) | All deciding state is in one `MatchWorld` with a tested resource list, as components and resources, and is written, read and hashed by `write_full_state`. Some rules are still methods of resource classes (`README.md`). |
+| 11 | Resolved for the new paths (S9 to S13, S27, R4) | `full_state_hash()` covers the whole state. The partial `state_hash()` (the match record samples it) and `Skirmish::checksum()` still exist. |
+| 12 | Resolved (R4) | The float portable snapshot was removed with the old networking stack. `src/replay/` keeps an older container that only tests use. |
 | 13 | Resolved for the game (S12a to S12j, R1) | `BYPASS` is 0. The 14 `DEBUG` bridge methods do nothing unless the run asked for them at start-up. World set-up goes through `WorldSetup`, which refuses once a tick has run. `Simulation`'s mutators are still public C++, used by the tests. |
 | 14 | Resolved (S12e, S12f, R1) | The engineer's approach rule, build queue, structure-site snapping and the waiting-build overlap check are in the simulation (`Simulation::resolve_structure_site`). |
 | 15 | Resolved (S12g to S12i) | Roads, villages and buildings come from `sim/src/simulation/world_layout.cpp` with `Pcg32`. Godot's generator remains for vegetation. |
-| 16 | Partly (S25b) | Most figures are in `data/balance.json`, declared in `sim/src/data/balance_rules.hpp`; the unused GDScript starting-resource constants are gone. Still in code: search and placement patterns, airfield approach and taxi geometry, `create_unit`'s placeholder body and weapon, unused logistics and territory figures, fallbacks for incomplete rosters, and `Skirmish`'s airbase figures (see the S25b row and `README.md`). The files this row names are now `sim/src/simulation/simulation.cpp`, `sim/src/ecs/components/territorial_control.cpp`, `sim/src/production/production_manager.cpp`, `sim/src/logistics/logistics.hpp`, `sim/src/ecs/components/factions.hpp`, `sim/src/ecs/components/weapon.hpp`, `sim/src/simulation/movement_tuning.hpp` and `sim/src/ai/ai_manager.cpp`; the old line numbers no longer apply. |
+| 16 | Partly (S25b) | Most figures are in `data/balance.json`, declared in `sim/src/data/balance_rules.hpp`; the unused GDScript starting-resource constants are gone. Still in code: search and placement patterns, airfield approach and taxi geometry, `create_unit`'s placeholder body and weapon, unused logistics registration figures and zone progress rates (R5 removed the zone progression no code called), fallbacks for incomplete rosters, and `Skirmish`'s airbase figures (see the S25b row and `README.md`). The files this row names are now `sim/src/simulation/simulation.cpp`, `sim/src/ecs/components/territorial_control.cpp`, `sim/src/production/production_manager.cpp`, `sim/src/logistics/logistics.hpp`, `sim/src/ecs/components/factions.hpp`, `sim/src/ecs/components/weapon.hpp`, `sim/src/simulation/movement_tuning.hpp` and `sim/src/ai/ai_manager.cpp`; the old line numbers no longer apply. |
 | 17 | Partly (S24b-3 5C) | The command still carries two `int16` positions at 100 steps a metre (theatres of 327 m or less) or 1 (larger), so orders on larger maps are rounded to a metre. No floating point is used (`encode_command_steps` keeps the old rounding in whole numbers). The planned codec with raw `Fixed` values was not built. |
-| 18 | Open | `sim/src/simulation/simulation.hpp` is 846 lines and `simulation.cpp` 5,214. Files and wrappers moved out; the class was not broken up. |
+| 18 | Resolved (R3a to R3c) | `Simulation` is a facade split by job into `simulation*.cpp` and the command files; the systems are in module folders. `simulation.hpp` is still large (about 740 lines). |
 | 19 | Resolved (S4) | `src/gdextension/`, `src/render/` and `test_dl*.cpp` are deleted. Other stale material remains: `tests/economy/` and `tests/faction/` are built by nothing. |
-| 20 | Partly (S13a) | Runtime component type numbers are still given in first-use order, at most 64 (`sim/src/ecs/component_manager.hpp`). Saves and hashes use their own fixed list (`component_state.cpp`). |
+| 20 | Resolved (S13a, R3b) | Component type numbers come from one fixed list (`sim/src/ecs/component_types.hpp`), at most 64. Saves and hashes write their own fixed order (`component_state.cpp`). |
 
 Since section 5 was written the build and tests have been run, and MSVC and GCC
 have been compared: both reproduce `tests/golden/scripted_match.hashes` (S27

@@ -1,14 +1,14 @@
 # Architecture
 
 The architecture as the code on branch `arch-ecs-restructure` has it, checked
-against the source on 2026-11-28 (networking again on 2026-11-30, step R4). The rules the code is meant to meet are in
+against the source on 2026-11-28 (networking again on 2026-11-30, step R4; dead code, test status and gaps in step R5). The rules the code is meant to meet are in
 `CLAUDE.md`. Where the code does not meet them, this file says so: see
 [Where the code does not yet meet the rules](#where-the-code-does-not-yet-meet-the-rules).
 
 **In short:** the rules run in a deterministic C++ simulation that builds and
 tests with no Godot, and a match can be hashed, saved, replayed and compared
 across compilers. The restructure is not complete as `CLAUDE.md` describes the
-target: almost all of the rules are not yet ECS-shaped, C++ does not stop a host
+target: some rules are still methods of manager classes, C++ does not stop a host
 writing to a running match. The game can play a two-player lockstep match from
 developer tools, but has no multiplayer menu and its view plays one side only
 ([Multiplayer](#multiplayer)).
@@ -337,8 +337,10 @@ values; `src/bridge/arguments.hpp` and `orders.hpp` check the engine's numbers.
   spawn offsets); airfield approach and taxi geometry, which affects timing;
   optional scenario and layout defaults; fallback transport speeds;
   `Simulation::create_unit`'s placeholder body and weapon; logistics registration
-  helpers and territory scoring and installation bonuses that no match calls; and
-  `Skirmish`'s airbase figures.
+  helpers, zone progress rates and installation bonuses that no match uses; and
+  `Skirmish`'s airbase figures. Moving any of them into `data/` changes the
+  content hash, which `tests/golden/scripted_match.hashes` records, so it needs
+  that golden re-recorded in the same commit.
 
 ## Hashes, saves and replays
 
@@ -398,6 +400,18 @@ the CMake GCC and Clang path was not verified there.
 **Mutation tests** damage saves, replays, commands, lockstep messages and the
 older replay reader. They are random, so a hand-made save may still
 reach a state the loader should refuse, and a save is not signed.
+
+**Godot scenarios.** In step R5 (2026-11-30) the validation scenarios
+(`tools/validate.py`) were run on a build of the commit the restructure started
+from (`2a20c20`) and on this branch: the same ones pass, and the same four fail
+on both. `reinforcement_delivery_smoke` and `airfield_fighter_ferry` place their
+airfield on the command post; `road_construction` expects a map with no roads;
+`build_menu_hover` finds no descriptions for the infantry formations (21 checks).
+`road_construction` fails one check more here (`road.paid`), because it reads
+the stock before the tick that applies the order. With the airfield moved clear,
+the ferry scenario fails the same three checks on both builds (the pad's height
+variation, a 90 degree turn and the parking spot). "Resources still in use at
+exit" appears now and then on both builds.
 
 ## Multiplayer
 
