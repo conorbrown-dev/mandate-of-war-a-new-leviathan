@@ -438,6 +438,13 @@ target_link_libraries(mow_runner rts_content rts_simulation)
 target_include_directories(mow_runner PUBLIC ${CMAKE_SOURCE_DIR}/src)
 set_target_properties(mow_runner PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
+# One machine of a network match with no Godot, through the bridge core: run twice on one
+# machine, hosting and joining (the header of tools/mow_netplay.cpp). It uses 127.0.0.1 only.
+add_executable(mow_netplay tools/mow_netplay.cpp)
+target_link_libraries(mow_netplay rts_bridge_core rts_content rts_simulation)
+target_include_directories(mow_netplay PUBLIC ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(mow_netplay PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
 # Empty or corrupt executables must not be mistaken for passing suites.
 set_tests_properties(rts_tests rts_integration_tests PROPERTIES PASS_REGULAR_EXPRESSION "Results: [1-9][0-9]* passed, 0 failed")
 set_tests_properties(test_portable_snapshot PROPERTIES PASS_REGULAR_EXPRESSION "All portable_snapshot tests passed")
@@ -462,6 +469,12 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME scripted_golden_detects_a_change
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_scripted_golden.py $<TARGET_FILE:mow_scripted_golden> ${CMAKE_SOURCE_DIR})
     set_tests_properties(scripted_golden_detects_a_change PROPERTIES TIMEOUT 1800)
+    # Two processes play a network match over loopback TCP: identical hashes, a reported desync,
+    # refused content and a silent peer given up.
+    add_test(NAME netplay_two_processes
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_netplay.py $<TARGET_FILE:mow_netplay> ${CMAKE_SOURCE_DIR})
+    set_tests_properties(netplay_two_processes PROPERTIES TIMEOUT 600
+        PASS_REGULAR_EXPRESSION "netplay check passed")
     # mow_runner end to end: deterministic, save and load, record and replay, bad input refused.
     add_test(NAME runner_end_to_end
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_runner.py $<TARGET_FILE:mow_runner> ${CMAKE_SOURCE_DIR})
