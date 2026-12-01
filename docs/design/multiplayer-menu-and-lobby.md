@@ -1,13 +1,13 @@
 # Multiplayer menu and lobby: design proposal
 
-Status: **draft for review. Nothing here is built.** The choices marked **(review)** are proposals to change as you like.
+Status: **being built, with the suggested answers** (two players on a local network or VPN, fixed sides, no co-operative play against the computer, no chat, no internet server). Items 1 and 2 of the build list are done; the rest is not built. The choices marked **(review)** can still be changed.
 
 ## What exists today
 
 - A network match for two players works underneath the game: `net_host`, `net_join`, `net_leave` and `net_status` on the bridge (`gdextension/gd_extension.cpp`, `src/bridge/net_match.hpp`). It has been tried only on one computer.
 - Both computers must build the same world **before** they connect. The handshake then refuses a different game build, map, content, visual pack, settings or starting state, with a message. It does not send settings from the host to the joiner.
 - A match stops, and stays stopped, when refused, desynced, timed out (120 s to connect, 15 s of silence), disconnected or failed.
-- `main.gd` always plays side 0. **A joining player has no playable view yet.**
+- The playable view plays either side (items 1 and 2 below are done). Until there is a menu, `RTS_NET_HOST` and `RTS_NET_JOIN` start a network match.
 - There is no match discovery, no way through home routers (NAT traversal), no encryption and no sign-in.
 
 ## Scope of a first version (review)

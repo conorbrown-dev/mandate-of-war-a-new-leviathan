@@ -7,7 +7,12 @@ const UNIT_BASE_COLOR := Color(0.12, 0.62, 1.0, 1.0)
 const UNIT_SELECTED_COLOR := Color(1.0, 0.72, 0.08, 1.0)
 const PLAYER_FACTION_COLOR := Color(0.12, 0.62, 1.0, 1.0)
 const AI_FACTION_COLOR := Color(0.92, 0.20, 0.18, 1.0)
-const HUMAN_PLAYER_ID := 0
+## The side this screen plays: 0, or 1 for the player who joins a network match. Set
+## before the match starts. Everything drawn and every order given is from this side.
+var local_side := 0
+## True while the match is shared with another player over the network.
+var network_match := false
+const NETWORK_INPUT_DELAY_TICKS := 3
 const FACTION_UNIT_VISUAL_OVERRIDES := {
 	# The default Broken Strait player starts as faction 0 (Industrial). Its
 	# runway fighter retains the stable native type 9 while using its own F-15C
@@ -486,10 +491,10 @@ func _ready() -> void:
 	_setup_magnifier_view()
 	combat_effects = CombatEffectsScript.new()
 	combat_effects.name = "CombatEffects"
-	combat_effects.viewer = HUMAN_PLAYER_ID
+	combat_effects.viewer = local_side
 	combat_effects.height_at = _terrain_height_at
 	combat_effects.position_visible = func(event: Dictionary) -> bool:
-		return bool(extension.call("can_see", HUMAN_PLAYER_ID, float(event.x), float(event.y), bool(event.airborne)))
+		return bool(extension.call("can_see", local_side, float(event.x), float(event.y), bool(event.airborne)))
 	combat_effects.listener = camera
 	add_child(combat_effects)
 	# Territory data is still a development diagnostic; the centered table was
@@ -572,7 +577,7 @@ func _ready() -> void:
 		_start_control_point_skirmish.call_deferred()
 	elif OS.get_environment("RTS_REINFORCEMENT_DELIVERY_SMOKE") == "1":
 		_start_reinforcement_delivery_smoke.call_deferred()
-	elif OS.get_environment("RTS_AUTO_START_SKIRMISH") == "1":
+	elif OS.get_environment("RTS_AUTO_START_SKIRMISH") == "1" or not _network_request_from_environment().is_empty():
 		_on_start_skirmish_pressed.call_deferred()
 	if OS.get_environment("RTS_AUTO_START_NATIVE_SKIRMISH") == "1":
 		_on_native_skirmish_pressed.call_deferred()
@@ -592,21 +597,21 @@ func _start_control_point_skirmish() -> void:
 	var point := Vector2(-12100.0, 0.0)
 	var point_radius := 55.0
 	var packed_points := PackedFloat32Array([point.x, point.y, point_radius])
-	control_point_battle_enabled = bool(extension.call("control_point_battle_begin", packed_points, HUMAN_PLAYER_ID, 1, 3000.0))
+	control_point_battle_enabled = bool(extension.call("control_point_battle_begin", packed_points, local_side, _enemy_side(), 3000.0))
 	if not control_point_battle_enabled:
 		push_error("Failed to begin native control-point battle")
 		return
 	for row in range(3):
 		for column in range(4):
 			var spawn := point + Vector2(-150.0 + float(column) * 10.0, -12.0 + float(row) * 12.0)
-			var vehicle_id := int(extension.call("create_unit_with_type", spawn.x, spawn.y, 6, HUMAN_PLAYER_ID))
+			var vehicle_id := int(extension.call("create_unit_with_type", spawn.x, spawn.y, 6, local_side))
 			if vehicle_id > 0:
-				_register_presented_unit(vehicle_id, 6, HUMAN_PLAYER_ID, spawn)
+				_register_presented_unit(vehicle_id, 6, local_side, spawn)
 	for index in range(1):
 		var defender_spawn := point + Vector2(-15.0 + float(index) * 10.0, 12.0)
-		var defender_id := int(extension.call("create_unit_with_type", defender_spawn.x, defender_spawn.y, 8, 1))
+		var defender_id := int(extension.call("create_unit_with_type", defender_spawn.x, defender_spawn.y, 8, _enemy_side()))
 		if defender_id > 0:
-			_register_presented_unit(defender_id, 8, 1, defender_spawn)
+			_register_presented_unit(defender_id, 8, _enemy_side(), defender_spawn)
 	if control_point_presentation == null:
 		control_point_presentation = ControlPointPresentationScript.new()
 		add_child(control_point_presentation)
@@ -625,7 +630,7 @@ func _start_reinforcement_delivery_smoke() -> void:
 	_on_start_skirmish_pressed()
 	if not match_started:
 		return
-	extension.call("reinforcement_delivery_set_resources", HUMAN_PLAYER_ID, 600.0, 400.0)
+	extension.call("reinforcement_delivery_set_resources", local_side, 600.0, 400.0)
 	reinforcement_delivery_waiting_for_airfield = true
 	_activate_reinforcement_delivery_from_airfield()
 
@@ -636,6 +641,10 @@ func _activate_reinforcement_delivery_from_airfield() -> void:
 	# The simulation opens the delivery by itself when the first airfield completes (its
 	# scenario's reinforcement rule); this only notices that it has and shows it.
 	var opened: Dictionary = extension.call("reinforcement_delivery_state")
+	if int(opened.get("owner", 0)) != local_side:
+		reinforcement_delivery_waiting_for_airfield = false
+		reinforcement_delivery_status = ""
+		return
 	var opened_state := int(opened.get("state", 0))
 	if opened_state >= 1 and opened_state <= 4:
 		reinforcement_delivery_enabled = true
@@ -659,7 +668,7 @@ func _activate_reinforcement_delivery_from_airfield() -> void:
 func _setup_radio() -> void:
 	radio_announcer = RadioAnnouncerScript.new()
 	radio_announcer.name = "RadioAnnouncer"
-	radio_announcer.listener_faction = HUMAN_PLAYER_ID
+	radio_announcer.listener_faction = local_side
 	radio_announcer.prefs.load_saved()
 	add_child(radio_announcer)
 	radio_feed = RadioFeedScript.new()
@@ -778,7 +787,7 @@ func _on_strategic_command_select_zone() -> void:
 func _on_strategic_command_request_package() -> void:
 	if not reinforcement_delivery_enabled:
 		return
-	if bool(extension.call("reinforcement_delivery_request", HUMAN_PLAYER_ID)):
+	if bool(extension.call("reinforcement_delivery_request", local_side)):
 		reinforcement_delivery_status = "TRANSPORT INBOUND"
 	else:
 		reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "REQUEST REJECTED"))
@@ -789,11 +798,11 @@ func _on_strategic_command_request_package() -> void:
 func _sync_strategic_command() -> void:
 	if strategic_command_view == null or not strategic_command_view.visible or extension == null:
 		return
-	var delivery: Dictionary = extension.call("delivery_state", HUMAN_PLAYER_ID)
+	var delivery: Dictionary = extension.call("delivery_state", local_side)
 	var status := reinforcement_delivery_status
 	if status.is_empty():
 		status = "FORCES FLY IN TO YOUR AIRFIELD" if bool(delivery.get("has_site", false)) else "BUILD AN AIRFIELD TO RECEIVE FORCES"
-	strategic_command_view.set_state(extension.call("get_build_catalog", HUMAN_PLAYER_ID), delivery.get("inbound", []), _with_fuel_status(status))
+	strategic_command_view.set_state(extension.call("get_build_catalog", local_side), delivery.get("inbound", []), _with_fuel_status(status))
 
 
 # Forces are ordered here, not by the engineer. The unit is paid for now and
@@ -801,15 +810,15 @@ func _sync_strategic_command() -> void:
 func _on_strategic_command_order_unit(unit_type: int, mode: int = 0) -> void:
 	# A recon plane flies a flight plan, so its order waits for a right-click on the map.
 	if mode == 0:
-		for entry in extension.call("get_build_catalog", HUMAN_PLAYER_ID):
+		for entry in extension.call("get_build_catalog", local_side):
 			if int(entry.get("type", -1)) == unit_type and bool(entry.get("flight_plan", false)):
 				_begin_recon_targeting(unit_type)
 				return
-	var accepted := _order_unit_by_transport(unit_type) if mode == 0 else bool(extension.call("order_naval_unit", HUMAN_PLAYER_ID, unit_type)) if mode == 4 else bool(extension.call("order_ground_transport", HUMAN_PLAYER_ID, unit_type, mode))
+	var accepted := _order_unit_by_transport(unit_type) if mode == 0 else bool(extension.call("order_naval_unit", local_side, unit_type)) if mode == 4 else bool(extension.call("order_ground_transport", local_side, unit_type, mode))
 	ui_audio.play_cue("order_accepted" if accepted else "order_refused")
 	var refusal := ""
 	if not accepted:
-		for entry in extension.call("get_build_catalog", HUMAN_PLAYER_ID):
+		for entry in extension.call("get_build_catalog", local_side):
 			if int(entry.get("type", -1)) == unit_type:
 				var reason_key := "reason" if mode == 0 else "road_reason" if mode == 1 else "rail_reason" if mode == 2 else "sea_reason" if mode == 3 else "naval_reason"
 				refusal = String(entry.get(reason_key, ""))
@@ -823,9 +832,9 @@ func _on_strategic_command_order_unit(unit_type: int, mode: int = 0) -> void:
 # The native call answers at once, so the panel can say whether the order was
 # taken. A ground unit is paid for and sent; an aircraft joins the airfield queue.
 func _order_unit_by_transport(unit_type: int) -> bool:
-	if int(commander_ids.get(HUMAN_PLAYER_ID, -1)) < 0:
+	if int(commander_ids.get(local_side, -1)) < 0:
 		return false
-	return bool(extension.call("queue_faction_unit", HUMAN_PLAYER_ID, unit_type, 0.0, 0.0))
+	return bool(extension.call("queue_faction_unit", local_side, unit_type, 0.0, 0.0))
 
 
 func _with_fuel_status(status: String) -> String:
@@ -846,10 +855,17 @@ func _begin_recon_targeting(unit_type: int = RECON_PLANE_UNIT_TYPE) -> void:
 
 func _order_recon_flight(target: Vector2) -> bool:
 	recon_targeting = false
-	var before: int = (extension.call("get_hud_state", HUMAN_PLAYER_ID, int(commander_ids.get(HUMAN_PLAYER_ID, -1)), -1, 0.0, 0.0, false).get("production_queue", []) as Array).size()
+	if network_match:
+		# The order reaches the simulation after the network delay, so say only that it was sent.
+		var sent := _order_commander_unit(recon_unit_type, target)
+		_announce_intel("RECON FLIGHT ORDERED" if sent else "RECON FLIGHT REFUSED")
+		_sync_strategic_command()
+		_update_hud()
+		return sent
+	var before: int = (extension.call("get_hud_state", local_side, int(commander_ids.get(local_side, -1)), -1, 0.0, 0.0, false).get("production_queue", []) as Array).size()
 	_order_commander_unit(recon_unit_type, target)
 	extension.call("update_simulation", 50.0)
-	var queued: int = (extension.call("get_hud_state", HUMAN_PLAYER_ID, int(commander_ids.get(HUMAN_PLAYER_ID, -1)), -1, 0.0, 0.0, false).get("production_queue", []) as Array).size()
+	var queued: int = (extension.call("get_hud_state", local_side, int(commander_ids.get(local_side, -1)), -1, 0.0, 0.0, false).get("production_queue", []) as Array).size()
 	var accepted := queued > before
 	_announce_intel("RECON FLIGHT INBOUND" if accepted else "RECON FLIGHT REFUSED")
 	_sync_strategic_command()
@@ -871,7 +887,7 @@ func _order_paradrop(target: Vector2) -> bool:
 	var unit_type := paradrop_targeting_type
 	paradrop_targeting_type = -1
 	var count := paradrop_targeting_count
-	var refusal := String(extension.call("order_paradrop", HUMAN_PLAYER_ID, unit_type, target.x, target.y, count))
+	var refusal := String(extension.call("order_paradrop", local_side, unit_type, target.x, target.y, count))
 	_announce_intel(("PARADROP INBOUND" if count <= 1 else "PARADROP INBOUND // %d UNITS" % count) if refusal.is_empty() else "PARADROP REFUSED // " + refusal)
 	_sync_strategic_command()
 	_update_hud()
@@ -882,7 +898,7 @@ func _order_paradrop(target: Vector2) -> bool:
 func _sync_paradrop_markers() -> void:
 	var active := {}
 	var stick_sizes := {}
-	var delivery: Dictionary = extension.call("delivery_state", HUMAN_PLAYER_ID)
+	var delivery: Dictionary = extension.call("delivery_state", local_side)
 	# A drop's transport flies in over the map and can be shot down.
 	var lost := int(delivery.get("airdrops_lost", 0))
 	if lost > paradrops_lost_seen:
@@ -930,7 +946,7 @@ func _sync_paradrop_markers() -> void:
 
 
 func _request_fuel_shipment(by_sea := false) -> bool:
-	var accepted := bool(extension.call("fuel_shipment_request", HUMAN_PLAYER_ID, by_sea))
+	var accepted := bool(extension.call("fuel_shipment_request", local_side, by_sea))
 	ui_audio.play_cue("order_accepted" if accepted else "order_refused")
 	_sync_fuel_supply()
 	_sync_strategic_command()
@@ -939,7 +955,7 @@ func _request_fuel_shipment(by_sea := false) -> bool:
 
 
 func _sync_fuel_supply() -> void:
-	var supply: Dictionary = extension.call("fuel_supply_state", HUMAN_PLAYER_ID)
+	var supply: Dictionary = extension.call("fuel_supply_state", local_side)
 	var owners_changed := false
 	for depot in supply.get("depots", []):
 		var site: Dictionary = fuel_depot_state.get(int(depot.id), {})
@@ -949,7 +965,7 @@ func _sync_fuel_supply() -> void:
 		site.owner = int(depot.owner)
 		site.stock = float(depot.stock)
 		site.capturing = bool(depot.capturing)
-	for status in extension.call("material_sites_state", HUMAN_PLAYER_ID):
+	for status in extension.call("material_sites_state", local_side):
 		var material_site: Dictionary = material_site_state.get(int(status.id), {})
 		if material_site.is_empty() or bool(material_site.get("destroyed", false)):
 			continue
@@ -1359,8 +1375,20 @@ func _on_start_skirmish_pressed() -> void:
 	# The simulation builds the whole starting world from the scenario in data/scenarios/:
 	# terrain, bases, engineers, sites, grid, ports, the roads, villages and buildings, the
 	# AI and the victory rule. Everything below only draws it.
+	var network := _network_request_from_environment()
+	if network.has("error"):
+		push_error(String(network.error))
+		return
+	var doctrine := OS.get_environment("RTS_AI_DOCTRINE")
+	var difficulty := OS.get_environment("RTS_AI_DIFFICULTY")
+	if not network.is_empty():
+		# Both computers must build the same world: no scripted assault and no local AI choices.
+		local_side = int(network.side)
+		assault_enabled = false
+		doctrine = ""
+		difficulty = ""
 	var started: Dictionary = extension.call("scenario_start", SCENARIO_ID, map_size_km, assault_enabled,
-		OS.get_environment("RTS_AI_DOCTRINE"), OS.get_environment("RTS_AI_DIFFICULTY"))
+		doctrine, difficulty)
 	if not bool(started.get("ok", false)):
 		push_error("The scenario could not be started: %s" % String(started.get("error", "unknown")))
 		return
@@ -1380,6 +1408,9 @@ func _on_start_skirmish_pressed() -> void:
 		engine_audio.clear()
 	if radio_announcer != null:
 		radio_announcer.clear()
+		radio_announcer.listener_faction = local_side
+	if combat_effects != null:
+		combat_effects.viewer = local_side
 	if magnifier_view != null:
 		magnifier_view.set_enabled(true)
 	_create_unit_multimesh(2)
@@ -1448,7 +1479,7 @@ func _on_start_skirmish_pressed() -> void:
 	debug_panel.visible = false
 	help_label.visible = false
 	command_hud.visible = true
-	var player_spawn: Array = scenario_definition.player.get("spawn", [0.0, 0.0])
+	var player_spawn: Array = _side_definition(local_side).get("spawn", [0.0, 0.0])
 	var player_x := float(player_spawn[0])
 	var player_z := float(player_spawn[1])
 	camera_target = Vector3(player_x, _terrain_height_at(player_x, player_z), player_z)
@@ -1458,11 +1489,52 @@ func _on_start_skirmish_pressed() -> void:
 	target_camera_distance = 1500.0
 	_update_camera(1.0)
 	_update_hud()
+	if not network.is_empty():
+		_start_network_match(network)
 	print("Started %s with %d player Field Engineer and %d AI Field Engineer" % [
 		scenario_definition.display_name,
 		player_entity_ids.size(),
 		ai_entity_ids.size(),
 	])
+
+
+# Developer start of a network match, until there is a menu. RTS_NET_HOST=<port> hosts
+# as side 0; RTS_NET_JOIN=<address>:<port> joins as side 1. The host listens on this
+# computer only unless RTS_NET_LISTEN names another address.
+func _network_request_from_environment() -> Dictionary:
+	var host := OS.get_environment("RTS_NET_HOST")
+	var join := OS.get_environment("RTS_NET_JOIN")
+	if host.is_empty() and join.is_empty():
+		return {}
+	if join.is_empty() and host.is_valid_int():
+		var listen := OS.get_environment("RTS_NET_LISTEN")
+		return {"side": 0, "address": listen if not listen.is_empty() else "127.0.0.1", "port": int(host)}
+	var colon := join.rfind(":")
+	if host.is_empty() and colon > 0 and join.substr(colon + 1).is_valid_int():
+		return {"side": 1, "address": join.substr(0, colon), "port": int(join.substr(colon + 1))}
+	return {"error": "Set one of RTS_NET_HOST=<port> or RTS_NET_JOIN=<address>:<port>"}
+
+
+# The world is built and has run no tick: attach the other player.
+func _start_network_match(network: Dictionary) -> void:
+	var problem := String(extension.call("net_host" if local_side == 0 else "net_join",
+		String(network.address), int(network.port), NETWORK_INPUT_DELAY_TICKS))
+	network_match = problem.is_empty()
+	if not network_match:
+		push_error("The network match could not start: " + problem)
+		_announce_intel("NETWORK MATCH COULD NOT START // " + problem.to_upper())
+
+
+# Says why nothing is moving: waiting for the other player, or the match has stopped.
+func _update_network_status() -> void:
+	if not network_match:
+		return
+	var status: Dictionary = extension.call("net_status")
+	var phase := String(status.get("phase", ""))
+	if phase == "connecting" or phase == "handshaking":
+		_announce_intel("WAITING FOR THE OTHER PLAYER")
+	elif phase != "running":
+		_announce_intel("NETWORK MATCH ENDED // " + String(status.get("message", phase)).to_upper())
 
 
 func _exit_tree() -> void:
@@ -1488,13 +1560,14 @@ func _process(delta: float) -> void:
 	_enforce_game_speed_policy()
 	# Real seconds in; the bridge runs the ticks they buy and snapshots the result.
 	extension.call("advance", delta)
+	_update_network_status()
 	_update_match_state()
 	_sync_vision()
 	_sync_build_orders()
 	var simulation_call_ms := float(Time.get_ticks_usec() - simulation_start_us) / 1000.0
-	combat_effects.consume(extension.call("get_combat_events", combat_effects.cursor, HUMAN_PLAYER_ID))
+	combat_effects.consume(extension.call("get_combat_events", combat_effects.cursor, local_side))
 	radio_announcer.map_rect = Rect2(-terrain_world_width * 0.5, -terrain_world_height * 0.5, terrain_world_width, terrain_world_height)
-	radio_announcer.consume(extension.call("get_radio_events", radio_announcer.cursor, HUMAN_PLAYER_ID))
+	radio_announcer.consume(extension.call("get_radio_events", radio_announcer.cursor, local_side))
 	_sync_new_entities()
 	_sync_completed_roads()
 	_update_keyboard_pan(delta)
@@ -1559,7 +1632,7 @@ func _update_reinforcement_presentation() -> void:
 # sits parked on the airfield, as before.
 func _transport_flight_snapshot(anchor: Dictionary) -> Dictionary:
 	var flight_ms := Simulation_TRANSIT_MS
-	var inbound: Array = extension.call("delivery_state", HUMAN_PLAYER_ID).get("inbound", [])
+	var inbound: Array = extension.call("delivery_state", local_side).get("inbound", [])
 	var snapshot := anchor.duplicate()
 	snapshot["runway_offset"] = AIRFIELD_PAVING[0].center
 	snapshot["duration_ms"] = flight_ms
@@ -1715,7 +1788,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // RIGHT-CLICK ITS STRUCTURE // LEFT-CLICK CANCELS"
 			return
 		if reinforcement_delivery_enabled and event.keycode == KEY_F:
-			if bool(extension.call("reinforcement_delivery_request", HUMAN_PLAYER_ID)):
+			if bool(extension.call("reinforcement_delivery_request", local_side)):
 				reinforcement_delivery_status = "TRANSPORT INBOUND"
 			else:
 				reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "REQUEST REJECTED"))
@@ -1904,7 +1977,7 @@ func _spawn_commander_start() -> bool:
 
 
 func _player_engineer_id() -> int:
-	return int(engineer_ids.get(HUMAN_PLAYER_ID, -1))
+	return int(engineer_ids.get(local_side, -1))
 
 
 func _spawn_material_sites() -> void:
@@ -1962,8 +2035,8 @@ func _spawn_power_grid() -> void:
 		power_grid_view.friendly_color = PLAYER_FACTION_COLOR
 		power_grid_view.hostile_color = AI_FACTION_COLOR
 		add_child(power_grid_view)
-	power_grid_view.setup(extension, HUMAN_PLAYER_ID, _terrain_height_at,
-		func(x: float, y: float) -> bool: return bool(extension.call("can_see", HUMAN_PLAYER_ID, x, y)))
+	power_grid_view.setup(extension, local_side, _terrain_height_at,
+		func(x: float, y: float) -> bool: return bool(extension.call("can_see", local_side, x, y)))
 	var path := String(scenario_definition.get("power_grid", ""))
 	if path.is_empty():
 		power_grid_view.clear()
@@ -1982,8 +2055,8 @@ func _spawn_ports() -> void:
 		ports_view.friendly_color = PLAYER_FACTION_COLOR
 		ports_view.hostile_color = AI_FACTION_COLOR
 		add_child(ports_view)
-	ports_view.setup(extension, HUMAN_PLAYER_ID, _terrain_height_at,
-		func(x: float, y: float) -> bool: return bool(extension.call("can_see", HUMAN_PLAYER_ID, x, y)))
+	ports_view.setup(extension, local_side, _terrain_height_at,
+		func(x: float, y: float) -> bool: return bool(extension.call("can_see", local_side, x, y)))
 	var definitions: Array = scenario_definition.get("ports", [])
 	if definitions.is_empty():
 		ports_view.clear()
@@ -2018,9 +2091,9 @@ func _begin_battle() -> void:
 	extension.call("match_record_set_info", "started_at", Time.get_datetime_string_from_system(true))
 	extension.call("match_record_set_info", "player_faction", str(int(scenario_definition.player.faction_id)))
 	extension.call("match_record_set_info", "ai_faction", str(int(scenario_definition.ai.faction_id)))
-	for entry in [[scenario_definition.player, PLAYER_FACTION_COLOR], [scenario_definition.ai, AI_FACTION_COLOR]]:
-		var side: Dictionary = entry[0]
-		_add_command_post_view(int(side.faction_id), Vector2(float(side.spawn[0]), float(side.spawn[1])), entry[1])
+	for side: Dictionary in [scenario_definition.player, scenario_definition.ai]:
+		var color := PLAYER_FACTION_COLOR if int(side.faction_id) == local_side else AI_FACTION_COLOR
+		_add_command_post_view(int(side.faction_id), Vector2(float(side.spawn[0]), float(side.spawn[1])), color)
 	control_point_battle_status = String(scenario_definition.get("objective", ""))
 	_setup_fog()
 
@@ -2053,7 +2126,7 @@ func _add_transport_corridor_view(faction_id: int, mode: int, start: Vector2, fi
 	var root := Node3D.new()
 	root.name = "%s_Corridor_%d" % ["Road" if mode == 1 else "Rail", faction_id]
 	add_child(root)
-	root.visible = faction_id == HUMAN_PLAYER_ID
+	root.visible = faction_id == local_side
 	transport_corridor_views["%d:%d" % [faction_id, mode]] = root
 	var bed := MeshInstance3D.new()
 	bed.name = "Roadbed" if mode == 1 else "RailBallast"
@@ -2100,7 +2173,7 @@ func _add_transport_corridor_view(faction_id: int, mode: int, start: Vector2, fi
 func _sync_ground_transport_presentation() -> void:
 	if extension == null:
 		return
-	var inbound: Array = extension.call("delivery_state", HUMAN_PLAYER_ID).get("inbound", [])
+	var inbound: Array = extension.call("delivery_state", local_side).get("inbound", [])
 	var seen := {}
 	for force: Dictionary in inbound:
 		var mode := int(force.get("route_mode", 0))
@@ -2168,7 +2241,7 @@ func _sync_vision() -> void:
 	if revision == vision_revision_seen:
 		return
 	vision_revision_seen = revision
-	var state: Dictionary = extension.call("vision_state", HUMAN_PLAYER_ID)
+	var state: Dictionary = extension.call("vision_state", local_side)
 	var cells: PackedByteArray = state.get("cells", PackedByteArray())
 	var width := int(state.get("width", 0))
 	var height := int(state.get("height", 0))
@@ -2188,20 +2261,21 @@ func _sync_vision() -> void:
 	for id in extension.call("removed_entities"):
 		removed_entity_ids[int(id)] = true
 		aircraft_heights.erase(int(id))
-	var enemy_post := int(commander_ids.get(1, -1))
+	var enemy := _enemy_side()
+	var enemy_post := int(commander_ids.get(enemy, -1))
 	if not enemy_post_discovered and seen_enemy_ids.has(enemy_post):
 		enemy_post_discovered = true
-		var post: Node3D = command_post_views.get(1)
+		var post: Node3D = command_post_views.get(enemy)
 		if post != null:
 			post.visible = true
 		_announce_intel("ENEMY COMMAND POST LOCATED")
 	for mode in [1, 2]:
-		var key := "1:%d" % mode
+		var key := "%d:%d" % [enemy, mode]
 		var route_view: Node3D = transport_corridor_views.get(key)
 		if route_view != null and not route_view.visible:
-			var route: Dictionary = extension.call("transport_route", 1, mode)
+			var route: Dictionary = extension.call("transport_route", enemy, mode)
 			var terminal: Vector2 = route.get("terminal", Vector2.INF)
-			if terminal != Vector2.INF and bool(extension.call("can_see", HUMAN_PLAYER_ID, terminal.x, terminal.y)):
+			if terminal != Vector2.INF and bool(extension.call("can_see", local_side, terminal.x, terminal.y)):
 				route_view.visible = true
 	_refresh_site_intel()
 
@@ -2224,14 +2298,14 @@ func _refresh_site_intel() -> void:
 		if bool(site.get("destroyed", false)):
 			continue
 		var position: Vector2 = site.position
-		var newly_visible := bool(extension.call("can_see", HUMAN_PLAYER_ID, position.x, position.y))
+		var newly_visible := bool(extension.call("can_see", local_side, position.x, position.y))
 		if newly_visible and (not bool(site.get("discovered", false)) or int(site.get("known_owner", -1)) != int(site.owner)):
 			site.discovered = true
 			site.known_owner = int(site.owner)
 			changed = true
 	for site in fuel_depot_state.values():
 		var position: Vector2 = site.position
-		if not bool(extension.call("can_see", HUMAN_PLAYER_ID, position.x, position.y)):
+		if not bool(extension.call("can_see", local_side, position.x, position.y)):
 			continue
 		if not bool(site.discovered) or int(site.known_owner) != int(site.owner):
 			if not bool(site.discovered) and String(site.kind) == "military":
@@ -2241,7 +2315,7 @@ func _refresh_site_intel() -> void:
 			changed = true
 	if changed:
 		_rebuild_material_site_views()
-	var airfields: PackedFloat32Array = extension.call("enemy_airfields_in_sight", HUMAN_PLAYER_ID)
+	var airfields: PackedFloat32Array = extension.call("enemy_airfields_in_sight", local_side)
 	for index in range(0, airfields.size() - 1, 2):
 		var position := Vector2(airfields[index], airfields[index + 1])
 		var key := Vector2i(roundi(position.x), roundi(position.y))
@@ -2277,7 +2351,7 @@ func _add_command_post_view(faction_id: int, position: Vector2, color: Color) ->
 	root.name = "CommandPost_%d" % faction_id
 	root.set_meta("faction_id", faction_id)
 	root.position = Vector3(position.x, highest, position.y)
-	root.visible = faction_id == HUMAN_PLAYER_ID
+	root.visible = faction_id == local_side
 	add_child(root)
 	command_post_views[faction_id] = root
 
@@ -2307,8 +2381,32 @@ func _save_match_record() -> String:
 	return path
 
 
+func _enemy_side() -> int:
+	return 1 - local_side
+
+
+func _side_definition(side: int) -> Dictionary:
+	return scenario_definition.player if int(scenario_definition.player.faction_id) == side else scenario_definition.ai
+
+
+# The simulation reports by side number: result 0 is side 0's win, and its "player"
+# figures are side 0's. This tells the same from this side: result 0 is a victory here.
+func _local_match_state(state: Dictionary) -> Dictionary:
+	if local_side == 0:
+		return state
+	var mine := state.duplicate()
+	var result := int(state.get("result", -1))
+	if result == 0 or result == 1:
+		mine["result"] = 1 - result
+	for pair in [["key_sites_player", "key_sites_enemy"], ["key_site_hold_player_seconds", "key_site_hold_enemy_seconds"]]:
+		if state.has(pair[0]) and state.has(pair[1]):
+			mine[pair[0]] = state[pair[1]]
+			mine[pair[1]] = state[pair[0]]
+	return mine
+
+
 func _update_match_state() -> void:
-	var state: Dictionary = extension.call("match_state")
+	var state := _local_match_state(extension.call("match_state"))
 	var result := int(state.get("result", -1))
 	if result < 0:
 		if int(state.get("key_sites_required", 0)) > 0:
@@ -2320,7 +2418,7 @@ func _update_match_state() -> void:
 	match_finished = true
 	if match_record_path == "" and bool(extension.call("match_record_state").get("finished", false)):
 		match_record_path = _save_match_record()
-	var post: Node3D = command_post_views.get(1 if result == 0 else HUMAN_PLAYER_ID)
+	var post: Node3D = command_post_views.get(_enemy_side() if result == 0 else local_side)
 	if post != null and result != 2 and int(state.get("victory_reason", 0)) == 0:
 		post.visible = false
 	var seconds := int(float(state.get("seconds", 0.0)))
@@ -2336,9 +2434,11 @@ func _update_match_state() -> void:
 		match_end_panel.quit_requested.connect(func(): get_tree().quit())
 		ui_root.add_child(match_end_panel)
 	var accents := [MandateTokens.SUCCESS, MandateTokens.DANGER, MandateTokens.WARNING]
-	match_end_panel.show_result(titles[result], subtitles[result],
-		"MATCH TIME %d:%02d  //  ENEMY WAVES %d\nENEMY COMMANDER  %s  //  %s" % [seconds / 60, seconds % 60, int(state.get("waves", 0)),
-			String(ai_style_state.get("doctrine_name", "")).to_upper(), String(ai_style_state.get("difficulty_name", "")).to_upper()], accents[result])
+	var details := "MATCH TIME %d:%02d  //  NETWORK MATCH" % [seconds / 60, seconds % 60]
+	if not network_match:
+		details = "MATCH TIME %d:%02d  //  ENEMY WAVES %d\nENEMY COMMANDER  %s  //  %s" % [seconds / 60, seconds % 60, int(state.get("waves", 0)),
+			String(ai_style_state.get("doctrine_name", "")).to_upper(), String(ai_style_state.get("difficulty_name", "")).to_upper()]
+	match_end_panel.show_result(titles[result], subtitles[result], details, accents[result])
 
 
 func _clear_material_sites() -> void:
@@ -2358,7 +2458,7 @@ func _rebuild_material_site_views() -> void:
 		root.position = Vector3(position.x, _terrain_height_at(position.x, position.y), position.y)
 		resource_sites.add_child(root)
 		var owner := int(site.get("known_owner", -1))
-		var signal_color: Color = PLAYER_FACTION_COLOR if owner == HUMAN_PLAYER_ID else AI_FACTION_COLOR if owner == 1 else Color("#ffbd52")
+		var signal_color: Color = PLAYER_FACTION_COLOR if owner == local_side else AI_FACTION_COLOR if owner == _enemy_side() else Color("#ffbd52")
 		var hull := _demo_material(Color("#2b3537"))
 		var signal_material := _demo_material(signal_color, 1.2)
 		_add_box_model(root, Vector3(4.4, 0.55, 3.4), Vector3(0, 0.28, 0), hull)
@@ -2378,7 +2478,7 @@ func _add_fuel_depot_view(site: Dictionary) -> void:
 	root.position = Vector3(position.x, _terrain_height_at(position.x, position.y), position.y)
 	resource_sites.add_child(root)
 	var owner := int(site.get("known_owner", -1))
-	var signal_color: Color = PLAYER_FACTION_COLOR if owner == HUMAN_PLAYER_ID else AI_FACTION_COLOR if owner == 1 else Color("#d9d3c4")
+	var signal_color: Color = PLAYER_FACTION_COLOR if owner == local_side else AI_FACTION_COLOR if owner == _enemy_side() else Color("#d9d3c4")
 	var tank := _demo_material(Color("#5d6468"))
 	var signal_material := _demo_material(signal_color, 1.2)
 	_add_box_model(root, Vector3(9.0, 0.3, 6.0), Vector3(0, 0.15, 0), _demo_material(Color("#2b3537")))
@@ -2593,7 +2693,7 @@ func _issue_material_site_order(screen_position: Vector2) -> void:
 				capturer = id
 				break
 		if material_order_mode == 1:
-			extension.call("issue_harvest_commands", PackedInt32Array([capturer]), HUMAN_PLAYER_ID, site_position.x, site_position.y)
+			extension.call("issue_harvest_commands", PackedInt32Array([capturer]), local_side, site_position.x, site_position.y)
 		elif material_order_mode == 2 and extension.call("destroy_resource_site", capturer, site_position.x, site_position.y):
 			fuel_depot_state.erase(int(selected_site.id))
 		material_order_mode = 0
@@ -2601,7 +2701,7 @@ func _issue_material_site_order(screen_position: Vector2) -> void:
 		_update_hud()
 		return
 	if material_order_mode == 1:
-		var accepted: int = extension.call("issue_harvest_commands", PackedInt32Array([commander_id]), HUMAN_PLAYER_ID, site_position.x, site_position.y)
+		var accepted: int = extension.call("issue_harvest_commands", PackedInt32Array([commander_id]), local_side, site_position.x, site_position.y)
 		# The site changes hands when the engineer reaches it (native), and
 		# _sync_fuel_supply picks the new holder up from material_sites_state.
 		if accepted == 1:
@@ -2649,7 +2749,7 @@ func _unit_model_ground_clearance(unit_type: int) -> float:
 func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, world: Vector2) -> void:
 	if entity_to_instance.has(entity_id):
 		return
-	var player_controlled := faction_id == HUMAN_PLAYER_ID
+	var player_controlled := faction_id == local_side
 	var color := PLAYER_FACTION_COLOR if player_controlled else AI_FACTION_COLOR
 	var instance_index := entity_ids.size()
 	entity_ids.append(entity_id)
@@ -2697,7 +2797,7 @@ func _sync_new_entities() -> void:
 			continue
 		var position := Vector2(arrival_positions[arrival * 2], arrival_positions[arrival * 2 + 1])
 		var unit_type := maxi(arrival_types[arrival], 0)
-		if faction_id == HUMAN_PLAYER_ID and not pending_player_build_types.is_empty():
+		if faction_id == local_side and not pending_player_build_types.is_empty():
 			unit_type = pending_player_build_types.pop_front()
 		_register_presented_unit(entity_id, unit_type, faction_id, position)
 
@@ -2768,7 +2868,7 @@ func _update_range_envelopes() -> void:
 		wrapper.set_merged_ground_ranges(true)
 		if not wrapper.visible or wrapper.ranges_airborne():
 			continue
-		var side := HUMAN_PLAYER_ID if player_ids.has(entity_id) else 1
+		var side := local_side if player_ids.has(entity_id) else _enemy_side()
 		var center := Vector2(wrapper.global_position.x, wrapper.global_position.z)
 		for envelope in wrapper.range_envelopes():
 			var key := "%d:%s" % [side, envelope.kind]
@@ -2780,7 +2880,7 @@ func _update_range_envelopes() -> void:
 		var demo_root: Node3D = demo_unit_views[entity_id]
 		if not is_instance_valid(demo_root) or not demo_root.visible:
 			continue
-		var side := HUMAN_PLAYER_ID if player_ids.has(entity_id) else 1
+		var side := local_side if player_ids.has(entity_id) else _enemy_side()
 		var center := Vector2(demo_root.global_position.x, demo_root.global_position.z)
 		var ranges: PackedFloat32Array = extension.call("get_unit_range_profile", entity_id)
 		if ranges.size() != 3:
@@ -3149,12 +3249,14 @@ func _can_change_game_speed() -> bool:
 
 
 func _enforce_game_speed_policy() -> void:
+	if network_match:
+		return   # a network match keeps normal speed by itself
 	if not _can_change_game_speed() and float(extension.call("get_game_speed")) != 1.0:
 		extension.call("set_game_speed", 1.0)
 
 
 func _change_game_speed(direction: int) -> void:
-	if _can_change_game_speed():
+	if not network_match and _can_change_game_speed():
 		var current := float(extension.call("get_game_speed"))
 		var next := clampf(current + 0.25 * direction, 0.25, 1.75)
 		if next != current:
@@ -3235,7 +3337,7 @@ func _select_nearest(screen_position: Vector2) -> void:
 
 	# Units take the click first; then the player's own command post. The
 	# enemy's post is never selectable, only hovered once discovered.
-	if _command_post_under_cursor(HUMAN_PLAYER_ID, screen_position):
+	if _command_post_under_cursor(local_side, screen_position):
 		_select_command_post()
 		return
 
@@ -3257,7 +3359,7 @@ func _command_post_under_cursor(faction_id: int, screen_position: Vector2) -> bo
 	var post: Node3D = command_post_views.get(faction_id)
 	if post == null or not is_instance_valid(post) or not post.visible:
 		return false
-	if faction_id != HUMAN_PLAYER_ID and not enemy_post_discovered:
+	if faction_id != local_side and not enemy_post_discovered:
 		return false
 	if camera.is_position_behind(post.global_position):
 		return false
@@ -3274,7 +3376,7 @@ func _command_post_under_cursor(faction_id: int, screen_position: Vector2) -> bo
 
 
 func _select_command_post() -> void:
-	var post: Node3D = command_post_views.get(HUMAN_PLAYER_ID)
+	var post: Node3D = command_post_views.get(local_side)
 	if post == null or not is_instance_valid(post) or not post.visible:
 		return
 	_clear_selection()
@@ -3289,7 +3391,7 @@ func _select_command_post() -> void:
 func _deselect_command_post() -> void:
 	command_post_selected = false
 	command_post_notice = ""
-	var post: Node3D = command_post_views.get(HUMAN_PLAYER_ID)
+	var post: Node3D = command_post_views.get(local_side)
 	if post != null and is_instance_valid(post):
 		var ring := post.get_node_or_null("SelectionRing") as Node3D
 		if ring != null:
@@ -3304,23 +3406,23 @@ func _command_post_snapshot(faction_id: int, with_logistics := true) -> Dictiona
 	var health: Array = extension.call("get_unit_health", post_id) if post_id > 0 else []
 	var snapshot := {
 		"id": post_id,
-		"name": "FORWARD COMMAND POST" if faction_id == HUMAN_PLAYER_ID else "ENEMY COMMAND POST",
-		"role": "HEADQUARTERS  ·  ITS LOSS ENDS THE MATCH" if faction_id == HUMAN_PLAYER_ID else "HEADQUARTERS  ·  DESTROY IT TO WIN",
+		"name": "FORWARD COMMAND POST" if faction_id == local_side else "ENEMY COMMAND POST",
+		"role": "HEADQUARTERS  ·  ITS LOSS ENDS THE MATCH" if faction_id == local_side else "HEADQUARTERS  ·  DESTROY IT TO WIN",
 		"health": float(health[0]) if health.size() >= 2 else -1.0,
 		"max_health": float(health[1]) if health.size() >= 2 else -1.0,
 	}
-	if faction_id != HUMAN_PLAYER_ID or not with_logistics:
+	if faction_id != local_side or not with_logistics:
 		return snapshot
 	var names := {}
-	for entry in extension.call("get_build_catalog", HUMAN_PLAYER_ID):
+	for entry in extension.call("get_build_catalog", local_side):
 		names[int(entry.get("type", -1))] = String(entry.get("name", "UNIT")).to_upper()
 	var inbound: Array = []
-	for force in extension.call("delivery_state", HUMAN_PLAYER_ID).get("inbound", []):
+	for force in extension.call("delivery_state", local_side).get("inbound", []):
 		inbound.append({
 			"name": ("PARADROP " if bool(force.get("airdrop", false)) else "") + String(names.get(int(force.type), "UNIT")),
 			"seconds": float(force.remaining_ms) / 1000.0,
 		})
-	var supply: Dictionary = extension.call("fuel_supply_state", HUMAN_PLAYER_ID)
+	var supply: Dictionary = extension.call("fuel_supply_state", local_side)
 	if supply.has("shipment_remaining_ms"):
 		inbound.push_front({"name": "FUEL SHIPMENT  %.0f" % float(supply.get("shipment_load", 0.0)), "seconds": float(supply.shipment_remaining_ms) / 1000.0, "fuel": true})
 	snapshot["inbound"] = inbound
@@ -3343,12 +3445,12 @@ func _setup_command_post_panel() -> void:
 func _sync_command_post_panel() -> void:
 	if command_post_panel == null:
 		return
-	var post: Node3D = command_post_views.get(HUMAN_PLAYER_ID)
+	var post: Node3D = command_post_views.get(local_side)
 	if command_post_selected and (post == null or not is_instance_valid(post) or not post.visible or match_finished):
 		_deselect_command_post()
 	command_post_panel.visible = command_post_selected
 	if command_post_selected:
-		command_post_panel.set_state(_command_post_snapshot(HUMAN_PLAYER_ID))
+		command_post_panel.set_state(_command_post_snapshot(local_side))
 
 
 func _update_hover_context(pointer := Vector2.INF) -> void:
@@ -3398,12 +3500,12 @@ func _update_hover_context(pointer := Vector2.INF) -> void:
 			if distance < nearest_distance:
 				nearest_distance = distance
 				var owner := int(site.known_owner)
-				var allegiance: String = "FRIENDLY" if owner == HUMAN_PLAYER_ID else "HOSTILE" if owner >= 0 else "UNCLAIMED"
+				var allegiance: String = "FRIENDLY" if owner == local_side else "HOSTILE" if owner >= 0 else "UNCLAIMED"
 				next_context = {
 					"key": "fuel:%d:%d:%d" % [int(site.id), owner, int(float(site.stock) / 50.0)],
 					"title": "%s // %s" % [allegiance, site.name],
 					"detail": "FUEL STOCK %.0f / %.0f  //  2 THEN RIGHT-CLICK TO CAPTURE" % [float(site.stock), float(site.capacity)],
-					"accent": Color("#7ad99b") if owner == HUMAN_PLAYER_ID else Color("#ff6d65") if owner >= 0 else Color("#ffbd52"),
+					"accent": Color("#7ad99b") if owner == local_side else Color("#ff6d65") if owner >= 0 else Color("#ffbd52"),
 				}
 	if next_context.is_empty() and match_started and power_grid_view != null and power_grid_view.active:
 		var ground := _screen_ground_point(pointer)
@@ -3413,11 +3515,11 @@ func _update_hover_context(pointer := Vector2.INF) -> void:
 	# Command posts: our own always, the enemy's only once discovered. Its
 	# integrity shows only while it is in sight; otherwise the last fix.
 	if next_context.is_empty() and match_started:
-		for faction_id in [HUMAN_PLAYER_ID, 1]:
+		for faction_id in [local_side, _enemy_side()]:
 			if not _command_post_under_cursor(faction_id, pointer):
 				continue
 			var post := _command_post_snapshot(faction_id, false)
-			var friendly: bool = faction_id == HUMAN_PLAYER_ID
+			var friendly: bool = faction_id == local_side
 			var in_sight: bool = friendly or seen_enemy_ids.has(int(post.id))
 			var integrity := "INTEGRITY %.0f / %.0f" % [post.health, post.max_health] if in_sight and float(post.max_health) > 0.0 else "LAST KNOWN POSITION"
 			next_context = {
@@ -4077,7 +4179,7 @@ func _issue_move_order(screen_position: Vector2, queued := false) -> void:
 	var accepted_count: int = extension.call(
 		"issue_move_commands",
 		selected_ids,
-		HUMAN_PLAYER_ID,
+		local_side,
 		target.x,
 		target.y,
 		UNIT_SPACING,
@@ -4094,7 +4196,7 @@ func _issue_move_order(screen_position: Vector2, queued := false) -> void:
 ## Mean of the selected units' last queued destinations, or INF when none of
 ## them has a move order.
 func _queued_order_end() -> Vector2:
-	var waypoints: Array = extension.call("get_unit_waypoints", selected_ids, HUMAN_PLAYER_ID)
+	var waypoints: Array = extension.call("get_unit_waypoints", selected_ids, local_side)
 	var total := Vector2.ZERO
 	var count := 0
 	for unit_waypoints in waypoints:
@@ -4173,8 +4275,8 @@ func _update_unit_routes(delta: float) -> void:
 	if unit_route_refresh_seconds > 0.0:
 		return
 	unit_route_refresh_seconds = UNIT_ROUTE_REFRESH_SECONDS
-	var routes: Array = extension.call("get_unit_routes", selected_ids, HUMAN_PLAYER_ID)
-	var waypoints: Array = extension.call("get_unit_waypoints", selected_ids, HUMAN_PLAYER_ID)
+	var routes: Array = extension.call("get_unit_routes", selected_ids, local_side)
+	var waypoints: Array = extension.call("get_unit_waypoints", selected_ids, local_side)
 	unit_route_renderer.show_routes(routes, waypoints)
 
 
@@ -4191,7 +4293,7 @@ func _refuse_command_post_order() -> void:
 func _issue_stop_order() -> void:
 	if selected_ids.is_empty():
 		return
-	var accepted_count: int = extension.call("issue_stop_commands", selected_ids, HUMAN_PLAYER_ID)
+	var accepted_count: int = extension.call("issue_stop_commands", selected_ids, local_side)
 	if accepted_count != selected_ids.size():
 		push_warning("Stop order rejected by authoritative command validation")
 		return
@@ -4204,14 +4306,14 @@ func _issue_stop_order() -> void:
 
 
 func _order_fob(screen_position: Vector2) -> void:
-	var commander_id := int(commander_ids.get(HUMAN_PLAYER_ID, -1))
+	var commander_id := int(commander_ids.get(local_side, -1))
 	if selected_ids.is_empty() or commander_id < 0:
 		fob_build_mode = false
 		return
 	var target := _screen_ground_point(screen_position)
 	if target == Vector2.INF:
 		return
-	var accepted := int(extension.call("issue_install_commands", selected_ids, HUMAN_PLAYER_ID, target.x, target.y, 1))
+	var accepted := int(extension.call("issue_install_commands", selected_ids, local_side, target.x, target.y, 1))
 	if accepted == selected_ids.size():
 		fob_build_target = target
 		fob_was_constructing = false
@@ -4227,16 +4329,17 @@ func _queue_commander_unit(unit_type: int, target: Vector2 = Vector2.ZERO) -> vo
 
 
 # Strategic Command orders come through here too, whatever is selected.
-func _order_commander_unit(unit_type: int, target: Vector2) -> void:
-	var commander_id := int(commander_ids.get(HUMAN_PLAYER_ID, -1))
+func _order_commander_unit(unit_type: int, target: Vector2) -> bool:
+	var commander_id := int(commander_ids.get(local_side, -1))
 	if commander_id < 0:
-		return
-	var accepted_count: int = extension.call("issue_build_commands", PackedInt32Array([commander_id]), HUMAN_PLAYER_ID, target.x, target.y, unit_type)
+		return false
+	var accepted_count: int = extension.call("issue_build_commands", PackedInt32Array([commander_id]), local_side, target.x, target.y, unit_type)
 	if accepted_count == 1:
 		pending_player_build_types.append(unit_type)
 		_update_hud()
 	else:
 		push_warning("Field Engineer could not queue this unit")
+	return accepted_count == 1
 
 ## Tells the engineer to build here, replacing what it was going to build (or, with
 ## `queued`, adding to it). The simulation does the walking and the placing.
@@ -4252,7 +4355,7 @@ func _order_commander_to_build(build_type: int, target: Vector2, queued := false
 
 
 func _send_build_order(commander_id: int, build_type: int, target: Vector2, queued: bool) -> bool:
-	if not bool(extension.call("issue_engineer_build", commander_id, HUMAN_PLAYER_ID, build_type, target.x, target.y, queued)):
+	if not bool(extension.call("issue_engineer_build", commander_id, local_side, build_type, target.x, target.y, queued)):
 		push_warning("Field Engineer could not take this build order")
 		return false
 	# Show it now; the simulation's list takes over from the next tick.
@@ -4262,7 +4365,7 @@ func _send_build_order(commander_id: int, build_type: int, target: Vector2, queu
 	else:
 		queued_build_orders.clear()
 		pending_build_order = order
-	build_orders_predicted_at_tick = int(extension.call("get_tick_clock")[0])
+	build_orders_predicted_at_tick = int(extension.call("get_tick_clock")[0]) + (NETWORK_INPUT_DELAY_TICKS if network_match else 0)
 	_sync_queued_build_markers()
 	return true
 
@@ -4457,7 +4560,7 @@ func _confirm_tactical_mode(screen_position: Vector2, queued: bool) -> bool:
 
 func _select_delivery_airfield(target: Vector2) -> void:
 	reinforcement_delivery_selecting = false
-	if bool(extension.call("reinforcement_delivery_select_zone", HUMAN_PLAYER_ID, target.x, target.y)):
+	if bool(extension.call("reinforcement_delivery_select_zone", local_side, target.x, target.y)):
 		reinforcement_delivery_status = "AIRFIELD SELECTED"
 	else:
 		reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "ZONE REJECTED"))
@@ -4571,7 +4674,7 @@ func _handle_hotkey(keycode: Key, event: InputEventKey) -> bool:
 			return true
 		"reinforcement_request":
 			if reinforcement_delivery_enabled:
-				if bool(extension.call("reinforcement_delivery_request", HUMAN_PLAYER_ID)):
+				if bool(extension.call("reinforcement_delivery_request", local_side)):
 					reinforcement_delivery_status = "TRANSPORT INBOUND"
 				else:
 					reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "REQUEST REJECTED"))
@@ -4720,7 +4823,7 @@ func _handle_road_click(target: Vector2) -> void:
 		push_warning("Road placement rejected: road must remain on traversable land with manageable slope")
 		return
 	var engineer_id := _player_engineer_id()
-	var queued := bool(extension.call("queue_road", engineer_id, HUMAN_PLAYER_ID, road_start.x, road_start.y, target.x, target.y))
+	var queued := bool(extension.call("queue_road", engineer_id, local_side, road_start.x, road_start.y, target.x, target.y))
 	if not queued:
 		push_warning("Road construction rejected: insufficient resources or unavailable engineer")
 	_cancel_tactical_modes()
@@ -4842,7 +4945,7 @@ func _set_build_ghost_valid(valid: bool, earthworks := false) -> void:
 func _queue_commander_structure(structure_type: int, target: Vector2, require_selection := true) -> bool:
 	if require_selection and not selected_ids.has(_player_engineer_id()):
 		return false
-	if bool(extension.call("queue_faction_structure", HUMAN_PLAYER_ID, structure_type, target.x, target.y)):
+	if bool(extension.call("queue_faction_structure", local_side, structure_type, target.x, target.y)):
 		pending_structure_position = target
 		_update_hud()
 		return true
@@ -5112,16 +5215,16 @@ func _issue_attack_order(screen_position: Vector2) -> int:
 			nearest_distance = dist
 			nearest_enemy_id = entity_id
 
-	var enemy_post := int(commander_ids.get(1, -1))
+	var enemy_post := int(commander_ids.get(_enemy_side(), -1))
 	if enemy_post > 0 and seen_enemy_ids.has(enemy_post) and _native_unit_position(enemy_post).distance_to(Vector2(mouse_x, mouse_z)) < nearest_distance:
 		nearest_enemy_id = enemy_post
 
 	# A visible enemy port is a target too: a unit nearer the click wins, but
 	# with none within 150 m the click is on the port.
 	if nearest_enemy_id < 0 or nearest_distance > 150.0:
-		var port_target := int(extension.call("port_attack_target", HUMAN_PLAYER_ID, mouse_x, mouse_z))
+		var port_target := int(extension.call("port_attack_target", local_side, mouse_x, mouse_z))
 		if port_target >= 0:
-			var port_orders: int = extension.call("issue_attack_commands", selected_ids, HUMAN_PLAYER_ID, port_target)
+			var port_orders: int = extension.call("issue_attack_commands", selected_ids, local_side, port_target)
 			if port_orders != selected_ids.size():
 				push_warning("Attack order on a port rejected by authoritative command validation")
 				return -1
@@ -5129,7 +5232,7 @@ func _issue_attack_order(screen_position: Vector2) -> int:
 			return port_target
 
 	if nearest_enemy_id >= 0:
-		var accepted_count: int = extension.call("issue_attack_commands", selected_ids, HUMAN_PLAYER_ID, nearest_enemy_id)
+		var accepted_count: int = extension.call("issue_attack_commands", selected_ids, local_side, nearest_enemy_id)
 		if accepted_count != selected_ids.size():
 			push_warning("Attack order rejected by authoritative command validation")
 			return -1
@@ -5221,13 +5324,13 @@ func _update_hud() -> void:
 	_activate_reinforcement_delivery_from_airfield()
 	_update_steering_debug()
 	var scenario_name: String = scenario_definition.get("display_name", "Scale profile")
-	var commander_id := int(commander_ids.get(HUMAN_PLAYER_ID, -1))
+	var commander_id := int(commander_ids.get(local_side, -1))
 	var selected_for_hud := selected_ids[0] if selected_ids.size() == 1 else -1
 	var inspect_fob := fob_build_target != Vector2.INF
 	var fob_x := fob_build_target.x if inspect_fob else 0.0
 	var fob_y := fob_build_target.y if inspect_fob else 0.0
 	var hud_state: Dictionary = extension.call(
-		"get_hud_state", HUMAN_PLAYER_ID, commander_id, selected_for_hud, fob_x, fob_y, inspect_fob
+		"get_hud_state", local_side, commander_id, selected_for_hud, fob_x, fob_y, inspect_fob
 	)
 	debug_label.text = ("%s\nPlayer: %d  Enemy: %d  Selected: %d\nFPS: %d  Sim: %.2f ms" % [
 		scenario_name,

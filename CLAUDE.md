@@ -11,7 +11,7 @@ Do all work in a dedicated git worktree on its own task branch, never in the pri
 Near-future RTS in C++ and Godot. The game rules run in a deterministic, engine-independent C++ simulation built as an ECS. Godot handles rendering, input, audio, and UI around it. Read this file fully before changing code.
 
 ## Commands
-Migration status: steps S0 to S28 of `docs/architecture/migration-plan.md` have been worked through, but the code does not yet meet this file everywhere and some parts of the plan are not done (a lockstep match has no menu and the playable view plays one side only, no CI gate, among others). See "What is left" there and the gaps list in `docs/architecture/README.md`. Everything builds from the root CMake project; `sim/` is also a CMake project of its own.
+Migration status: steps S0 to S28 of `docs/architecture/migration-plan.md` have been worked through, but the code does not yet meet this file everywhere and some parts of the plan are not done (a lockstep match has no menu or lobby yet, no CI gate, among others). See "What is left" there and the gaps list in `docs/architecture/README.md`. Everything builds from the root CMake project; `sim/` is also a CMake project of its own.
 
 - Build everything (works today, Windows MSVC or Linux g++): `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build --config Release`. This fetches godot-cpp.
 - Build and test the whole simulation alone (`mow_sim` plus the legacy rules code `mow_sim_legacy`), no Godot, network or downloads (works today): `cmake -S sim -B build-sim && cmake --build build-sim && ctest --test-dir build-sim --output-on-failure`.

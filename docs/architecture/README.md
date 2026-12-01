@@ -520,16 +520,26 @@ and the same with `--join=51300`. `net_host` takes the local address to listen
 on and `net_join` the host's, so two machines would work the same way; that has
 not been tried.
 
+**To play it in the game** (until there is a menu): start one copy with
+`RTS_NET_HOST=<port>` and another with `RTS_NET_JOIN=<address>:<port>`. The host
+plays side 0 and the joiner side 1 (`local_side` in `main.gd`); both start at
+once, with no assault and no computer opponent. The host listens on this computer
+only unless `RTS_NET_LISTEN` names another address. The contract scenario
+`netplay_view` plays two such copies against each other, and `side_two` plays the
+second side offline.
+
 **Not done, or still assuming one human:**
 
 - No lobby or menu (a product decision). No discovery (the old LAN discovery went
   with the old stack), NAT traversal, encryption or authentication.
-- **The playable view cannot join.** `main.gd` plays side 0 throughout
-  (`HUMAN_PLAYER_ID`), so a joining player 1 has no view.
 - The scenario's reinforcement-delivery rule belongs to its first side
-  (`world_builder.cpp`); the match's "player" and "enemy" sides, `match_state`'s
+  (`world_builder.cpp`), so only the host has it; the view offers it only to its
+  owner. The match's "player" and "enemy" sides, `match_state`'s
   `key_sites_player` and `key_sites_enemy`, the match record's `player_post` and
-  `Skirmish` (side 0, not networkable) are written from side 0's point of view.
+  `Skirmish` (side 0, not networkable) are written from side 0's point of view;
+  the view turns the match result and key-site figures round for side 1.
+- In a network match the view says why the match stopped in its status line only;
+  there is no end screen for it and no way back to a menu.
 - The AI is the scenario's second side only; a match of two humans against an AI
   is not set up (`NetMatch` takes two players; `mow_net` itself takes three).
 - **Fog is enforced by the view.** Each lockstep machine holds the whole state,

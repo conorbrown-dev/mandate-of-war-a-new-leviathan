@@ -715,6 +715,7 @@ protected:
         const auto& delivery = rts::runtime_simulation()->reinforcement_delivery();
         Dictionary state;
         state["state"] = static_cast<int>(delivery.state());
+        state["owner"] = static_cast<int>(delivery.owner());   // the one side this delivery is for
         state["reason"] = delivery_refusal_.is_empty() ? String(delivery.reason().c_str()) : delivery_refusal_;
         state["x"] = rts::edge::to_float(delivery.zone_x());
         state["y"] = rts::edge::to_float(delivery.zone_y());

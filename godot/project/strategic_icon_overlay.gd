@@ -181,7 +181,7 @@ func _append_resource_marker(markers: Array[Dictionary], site: Dictionary, kind:
 	if not viewport_bounds.grow(30.0).has_point(anchor):
 		return
 	var known_owner := int(site.get("known_owner", -1))
-	var affiliation := "unclaimed" if known_owner < 0 else ("friendly" if known_owner == match_view.HUMAN_PLAYER_ID else "hostile")
+	var affiliation := "unclaimed" if known_owner < 0 else ("friendly" if known_owner == match_view.local_side else "hostile")
 	markers.append({
 		"id": int(site.id), "kind": kind, "site_kind": String(site.get("kind", "materials")),
 		"known_owner": known_owner, "affiliation": affiliation,
