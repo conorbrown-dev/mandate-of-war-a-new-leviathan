@@ -84,6 +84,7 @@ CONTRACT_SCENARIOS = {
     "mouse_orders": ("test_mouse_orders.gd", "MOUSE_ORDERS checks="),
     "side_two": ("test_side_two.gd", "SIDE_TWO checks="),
     "netplay_view": ("test_netplay_view.gd", "NETPLAY_VIEW checks="),
+    "multiplayer_menu": ("test_multiplayer_menu.gd", "MULTIPLAYER_MENU checks="),
     "queued_builds": ("test_queued_builds.gd", "QUEUED_BUILDS checks="),
     "ground_transport": ("test_ground_transport.gd", "GROUND_TRANSPORT checks="),
     "power_grid": ("test_power_grid.gd", "POWER_GRID checks="),

@@ -249,6 +249,56 @@ TEST(two_bridge_cores_play_a_scripted_network_match_with_identical_states_at_eve
     check(match.machine[0].simulation.command_log().size() == match.machine[1].simulation.command_log().size(), "the same log");
 }
 
+TEST(two_players_meet_in_a_lobby_over_tcp_and_play_the_match_it_starts_even_if_one_loads_slowly) {
+    const ScenarioDefinition definition = shipped_definition();
+    Machine machine[2];
+    const auto port = static_cast<std::uint16_t>(43000 + std::chrono::steady_clock::now().time_since_epoch().count() % 2000);
+    check(machine[0].session.host_lobby("127.0.0.1", port, "Ana", {40, 4}).empty(), "hosts");
+    check(!machine[0].session.host_lobby("127.0.0.1", port, "Ana", {40, 4}).empty(), "one lobby at a time");
+    check(!machine[0].session.begin_network_from_lobby(settings_for(0)).empty(), "no match before the lobby has started");
+    check(machine[1].session.join_lobby("127.0.0.1", port, "Ben").empty(), "joins");
+    const auto lobbies_until = [&](const std::function<bool()>& done, const std::string& what) {
+        for (int i = 0; i < 4000 && !done(); ++i) {
+            for (auto& m : machine) m.session.update_lobby(0.001);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        check(done(), what);
+    };
+    using mow::net::LobbyState;
+    lobbies_until([&] { return machine[0].session.lobby()->state() == LobbyState::Open &&
+                              machine[1].session.lobby()->state() == LobbyState::Open &&
+                              machine[1].session.lobby()->has_settings(); }, "both are in the lobby");
+    check(machine[1].session.lobby()->peer_name() == "Ana" && machine[1].session.lobby()->settings().input_delay_ticks == 4,
+          "the joiner sees the host and its settings");
+    check(machine[0].session.lobby()->set_ready(true) && machine[1].session.lobby()->set_ready(true), "both ready");
+    lobbies_until([&] { return machine[0].session.lobby()->can_start(); }, "the host may start");
+    check(machine[0].session.lobby()->start(), "starts");
+    lobbies_until([&] { return machine[0].session.lobby()->state() == LobbyState::Started &&
+                              machine[1].session.lobby()->state() == LobbyState::Started; }, "both started");
+
+    // The host loads first. The other takes longer than any silence allowed in play.
+    machine[0].build(definition);
+    check(machine[0].session.lobby() != nullptr, "building the world leaves the lobby alone");
+    check(machine[0].session.begin_network_from_lobby(settings_for(0)).empty(), "the host attaches");
+    check(machine[0].session.lobby() == nullptr, "and the lobby is done with");
+    for (int i = 0; i < 120; ++i) machine[0].session.advance(0.1);   // 12 s against a 2 s silence limit
+    check(machine[0].phase() == NetPhase::Handshaking, "the host waits for a slow loader: " + machine[0].why());
+    machine[1].build(definition);
+    check(machine[1].session.begin_network_from_lobby(settings_for(1)).empty(), "the joiner attaches");
+    for (int i = 0; i < 4000 && (machine[0].tick() < 40 || machine[1].tick() < 40); ++i) {
+        for (auto& m : machine) m.session.advance(0.05);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (int side = 0; side < 2; ++side) {
+        check(machine[side].phase() == NetPhase::Running, machine[side].why());
+        check(machine[side].session.network_status().local_player == side, "each is its own side");
+    }
+    for (uint32_t tick = 1; tick <= 40; ++tick) {
+        check(machine[0].hashes.at(tick) == machine[1].hashes.at(tick), "identical at tick " + std::to_string(tick));
+    }
+    for (auto& m : machine) m.session.leave_network();
+}
+
 TEST(an_order_for_the_other_player_or_outside_a_running_match_is_refused_and_queued_nowhere) {
     LoopbackMatch match;
     // The first machine attaches and waits: nobody has said hello.

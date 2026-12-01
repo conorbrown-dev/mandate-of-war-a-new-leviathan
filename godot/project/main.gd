@@ -12,7 +12,15 @@ const AI_FACTION_COLOR := Color(0.92, 0.20, 0.18, 1.0)
 var local_side := 0
 ## True while the match is shared with another player over the network.
 var network_match := false
-const NETWORK_INPUT_DELAY_TICKS := 3
+## Ticks between giving an order and it happening in a network match.
+var network_delay_ticks := 3
+## A network match the lobby has agreed on, for the next start. Empty otherwise.
+var pending_network: Dictionary = {}
+## True once the network match has run, and once its end has been shown.
+var network_ran := false
+var network_end_shown := false
+var multiplayer_menu: Control
+var multiplayer_button: Button
 const FACTION_UNIT_VISUAL_OVERRIDES := {
 	# The default Broken Strait player starts as faction 0 (Industrial). Its
 	# runway fighter retains the stable native type 9 while using its own F-15C
@@ -81,6 +89,7 @@ const VisualRootScript = preload("res://unit_visual_root.gd")
 const VisualSpawnBridgeScript = preload("res://visual_spawn_bridge.gd")
 const VisualPresentationPolicyScript = preload("res://visual_presentation_policy.gd")
 const VisualPackCompatibilityScript = preload("res://visual_pack_compatibility.gd")
+const MultiplayerMenuScript = preload("res://ui/components/multiplayer_menu.gd")
 const UiTypographyScript = preload("res://ui_typography.gd")
 const ResponsiveUiScript = preload("res://ui/responsive_ui.gd")
 const StrategicUnitIconScript = preload("res://strategic_unit_icon.gd")
@@ -551,6 +560,7 @@ func _ready() -> void:
 	start_button.pressed.connect(_on_start_skirmish_pressed)
 	native_skirmish_button.pressed.connect(_on_native_skirmish_pressed)
 	command_hud.build_requested.connect(_begin_build_placement)
+	_setup_multiplayer_menu()
 
 	# The native map loader deliberately exposes map metadata, not the starting
 	# rosters.  The validated scenario definition is therefore the authority for
@@ -581,6 +591,56 @@ func _ready() -> void:
 		_on_start_skirmish_pressed.call_deferred()
 	if OS.get_environment("RTS_AUTO_START_NATIVE_SKIRMISH") == "1":
 		_on_native_skirmish_pressed.call_deferred()
+
+
+func _setup_multiplayer_menu() -> void:
+	multiplayer_button = preload("res://ui/components/mandate_button.gd").new()
+	multiplayer_button.name = "MultiplayerButton"
+	multiplayer_button.text = "MULTIPLAYER"
+	multiplayer_button.variant = "secondary"
+	multiplayer_button.tooltip_text = "Play against another person on your network or VPN"
+	multiplayer_button.pressed.connect(_open_multiplayer_menu)
+	var row := start_button.get_parent()
+	row.add_child(multiplayer_button)
+	row.move_child(multiplayer_button, start_button.get_index() + 1)
+	multiplayer_menu = MultiplayerMenuScript.new()
+	multiplayer_menu.name = "MultiplayerMenu"
+	multiplayer_menu.extension = extension
+	multiplayer_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	multiplayer_menu.match_ready.connect(_on_lobby_match_ready)
+	multiplayer_menu.back_to_menu_requested.connect(_return_to_main_menu)
+	ui_root.add_child(multiplayer_menu)
+
+
+func _open_multiplayer_menu() -> void:
+	if match_started or extension == null:
+		return
+	multiplayer_menu.extension = extension
+	multiplayer_menu.open()
+
+
+# The lobby has agreed: build the world from its settings and attach the match.
+func _on_lobby_match_ready(status: Dictionary) -> void:
+	pending_network = {"lobby": true, "side": 0 if bool(status.is_host) else 1,
+		"delay": int(status.input_delay_ticks), "peer_name": String(status.peer_name)}
+	_apply_map_size(int(status.map_size_km))
+	# Building the world takes a while and blocks drawing: let the loading screen appear.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_on_start_skirmish_pressed()
+	pending_network = {}
+	if match_started and network_match:
+		multiplayer_menu.visible = false
+	else:
+		multiplayer_menu.show_ended("The match could not be started.", fuel_supply_status, true)
+
+
+func _return_to_main_menu() -> void:
+	if extension != null:
+		extension.call("lobby_leave")
+		extension.call("net_leave")
+	match_started = false
+	get_tree().reload_current_scene()
 
 
 func _on_native_skirmish_pressed() -> void:
@@ -1375,7 +1435,7 @@ func _on_start_skirmish_pressed() -> void:
 	# The simulation builds the whole starting world from the scenario in data/scenarios/:
 	# terrain, bases, engineers, sites, grid, ports, the roads, villages and buildings, the
 	# AI and the victory rule. Everything below only draws it.
-	var network := _network_request_from_environment()
+	var network := pending_network if not pending_network.is_empty() else _network_request_from_environment()
 	if network.has("error"):
 		push_error(String(network.error))
 		return
@@ -1387,6 +1447,9 @@ func _on_start_skirmish_pressed() -> void:
 		assault_enabled = false
 		doctrine = ""
 		difficulty = ""
+	network_match = false
+	network_ran = false
+	network_end_shown = false
 	var started: Dictionary = extension.call("scenario_start", SCENARIO_ID, map_size_km, assault_enabled,
 		doctrine, difficulty)
 	if not bool(started.get("ok", false)):
@@ -1517,15 +1580,22 @@ func _network_request_from_environment() -> Dictionary:
 
 # The world is built and has run no tick: attach the other player.
 func _start_network_match(network: Dictionary) -> void:
-	var problem := String(extension.call("net_host" if local_side == 0 else "net_join",
-		String(network.address), int(network.port), NETWORK_INPUT_DELAY_TICKS))
+	var problem := ""
+	if bool(network.get("lobby", false)):
+		network_delay_ticks = int(network.delay)
+		problem = String(extension.call("net_start_from_lobby"))
+	else:
+		network_delay_ticks = 3
+		problem = String(extension.call("net_host" if local_side == 0 else "net_join",
+			String(network.address), int(network.port), network_delay_ticks))
 	network_match = problem.is_empty()
 	if not network_match:
 		push_error("The network match could not start: " + problem)
 		_announce_intel("NETWORK MATCH COULD NOT START // " + problem.to_upper())
 
 
-# Says why nothing is moving: waiting for the other player, or the match has stopped.
+# Says why nothing is moving: waiting for the other player, or the match has stopped,
+# which gets a screen of its own with the way back to the menu.
 func _update_network_status() -> void:
 	if not network_match:
 		return
@@ -1533,8 +1603,14 @@ func _update_network_status() -> void:
 	var phase := String(status.get("phase", ""))
 	if phase == "connecting" or phase == "handshaking":
 		_announce_intel("WAITING FOR THE OTHER PLAYER")
-	elif phase != "running":
+	elif phase == "running":
+		network_ran = true
+	else:
 		_announce_intel("NETWORK MATCH ENDED // " + String(status.get("message", phase)).to_upper())
+		if not network_end_shown and not match_finished and multiplayer_menu != null:
+			network_end_shown = true
+			multiplayer_menu.show_ended(MultiplayerMenuScript.match_end_sentence(phase, network_ran),
+				String(status.get("message", "")), true)
 
 
 func _exit_tree() -> void:
@@ -2430,7 +2506,7 @@ func _update_match_state() -> void:
 		match_end_panel = MatchEndPanelScript.new()
 		match_end_panel.name = "MatchEnd"
 		match_end_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		match_end_panel.play_again_requested.connect(func(): get_tree().reload_current_scene())
+		match_end_panel.play_again_requested.connect(_return_to_main_menu)
 		match_end_panel.quit_requested.connect(func(): get_tree().quit())
 		ui_root.add_child(match_end_panel)
 	var accents := [MandateTokens.SUCCESS, MandateTokens.DANGER, MandateTokens.WARNING]
@@ -2438,6 +2514,7 @@ func _update_match_state() -> void:
 	if not network_match:
 		details = "MATCH TIME %d:%02d  //  ENEMY WAVES %d\nENEMY COMMANDER  %s  //  %s" % [seconds / 60, seconds % 60, int(state.get("waves", 0)),
 			String(ai_style_state.get("doctrine_name", "")).to_upper(), String(ai_style_state.get("difficulty_name", "")).to_upper()]
+	match_end_panel.set_again_label("BACK TO MENU" if network_match else "PLAY AGAIN")
 	match_end_panel.show_result(titles[result], subtitles[result], details, accents[result])
 
 
@@ -4365,7 +4442,7 @@ func _send_build_order(commander_id: int, build_type: int, target: Vector2, queu
 	else:
 		queued_build_orders.clear()
 		pending_build_order = order
-	build_orders_predicted_at_tick = int(extension.call("get_tick_clock")[0]) + (NETWORK_INPUT_DELAY_TICKS if network_match else 0)
+	build_orders_predicted_at_tick = int(extension.call("get_tick_clock")[0]) + (network_delay_ticks if network_match else 0)
 	_sync_queued_build_markers()
 	return true
 

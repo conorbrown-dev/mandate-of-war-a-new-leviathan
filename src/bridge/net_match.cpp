@@ -156,7 +156,11 @@ void NetMatch::follow_session() {
     switch (session_->state()) {
         case mow::net::SessionState::Idle: break;
         case mow::net::SessionState::Handshaking: phase_ = NetPhase::Handshaking; break;
-        case mow::net::SessionState::Running: phase_ = NetPhase::Running; break;
+        case mow::net::SessionState::Running:
+            // Waiting to hear who the other player is was not silence in play.
+            if (phase_ != NetPhase::Running) silent_seconds_ = 0.0;
+            phase_ = NetPhase::Running;
+            break;
         case mow::net::SessionState::Refused: finish(NetPhase::Refused, session_->failure_reason()); break;
         case mow::net::SessionState::Desynced:
             if (const auto report = session_->take_desync_report()) desync_tick_ = report->tick;
@@ -213,9 +217,11 @@ void NetMatch::elapse(double real_seconds, int ticks) {
         return;
     }
     silent_seconds_ += seconds;
-    if (silent_seconds_ >= settings_.silence_timeout_seconds) {
+    const double limit = phase_ == NetPhase::Handshaking && settings_.handshake_timeout_seconds > 0.0
+        ? settings_.handshake_timeout_seconds : settings_.silence_timeout_seconds;
+    if (silent_seconds_ >= limit) {
         finish(NetPhase::TimedOut, players_in(waiting_for_) + " has not answered for " +
-                                       whole_seconds(settings_.silence_timeout_seconds) +
+                                       whole_seconds(limit) +
                                        (phase_ == NetPhase::Handshaking
                                             ? std::string(" (no hello arrived)")
                                             : " (waiting at tick " + std::to_string(simulation_.simulation_tick() + 1) + ")"));

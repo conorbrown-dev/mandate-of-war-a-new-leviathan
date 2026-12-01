@@ -89,6 +89,7 @@ add_library(mow_net STATIC
     net/src/wire.cpp
     net/src/lockstep.cpp
     net/src/loopback.cpp
+    net/src/lobby.cpp
 )
 set_target_properties(mow_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(mow_net PUBLIC ${CMAKE_SOURCE_DIR}/net/include)
@@ -376,6 +377,7 @@ add_executable(rts_integration_tests
     tests/test_world_layout.cpp
     tests/test_lockstep_wire.cpp
     tests/test_lockstep.cpp
+    tests/test_lobby.cpp
     tests/test_determinism.cpp
     tests/test_host_access.cpp
     tests/test_framework.hpp

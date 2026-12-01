@@ -63,6 +63,10 @@ struct NetSettings {
     // leave the match waiting.
     double connect_timeout_seconds = 120.0;
     double silence_timeout_seconds = 15.0;
+    // How long a connected peer may take to say who it is. A match started from a lobby waits
+    // here while the other computer builds its world, which can take longer than any silence in
+    // play. 0: the silence limit.
+    double handshake_timeout_seconds = 0.0;
     mow::net::MatchIdentity identity;
 };
 
