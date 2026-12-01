@@ -5,14 +5,14 @@ extends Control
 ## are the simulation's own. An ordered unit is paid for at once, then flies in
 ## and lands at the player's airfield; the panel shows what is still on its way.
 ## Light units can instead be dropped by parachute onto ground the player can
-## see, with no airfield: PARADROP, then a click on the map.
+## see, with no airfield: PARADROP, then a right-click on the map.
 ##
 ## Layout: a centred modal window over a dimmed battlefield. Header (title,
 ## G/Esc hint, close), category tabs, a status line, a grid of unit cards, and a
 ## footer with forces in flight and logistics requests.
 
 signal order_unit(unit_type: int, mode: int)
-## A paratroop drop: the unit and how many jump. The map click that picks the
+## A paratroop drop: the unit and how many jump. The map right-click that picks the
 ## drop zone follows, and the native rules decide whether it is allowed.
 signal order_paradrop(unit_type: int, count: int)
 signal request_fuel
@@ -436,7 +436,7 @@ func _add_card(entry: Dictionary) -> void:
 	holder.add_child(order)
 	if bool(entry.get("airdrop", false)):
 		# A drop needs no airfield, so only the airfield refusal leaves it open.
-		# Whether the chosen ground is watched is checked when it is clicked.
+		# Whether the chosen ground is watched is checked when it is right-clicked.
 		var drop_open := available or reason == "AIRFIELD REQUIRED FOR REINFORCEMENTS"
 		var paradrop := ButtonComponent.new()
 		paradrop.name = "Paradrop"
@@ -446,7 +446,7 @@ func _add_card(entry: Dictionary) -> void:
 		paradrop.icon_id = &"logistics.airlift"
 		paradrop.disabled = not drop_open
 		paradrop.custom_minimum_size.y = 40
-		paradrop.tooltip_text = "Drop %d by parachute onto ground you can see, for %d Materials. No airfield needed; then click the map." % [stick, int(float(entry.get("material", 0.0))) * stick]
+		paradrop.tooltip_text = "Drop %d by parachute onto ground you can see, for %d Materials. No airfield needed; then right-click the map; left-click cancels." % [stick, int(float(entry.get("material", 0.0))) * stick]
 		paradrop.pressed.connect(func(): order_paradrop.emit(int(entry.get("type", -1)), stick))
 		paradrop.mouse_entered.connect(show_description.bind(entry))
 		holder.add_child(paradrop)

@@ -31,9 +31,9 @@ func _load_default_hotkeys() -> void:
 		{"key": "KEY_MIDDLE", "label": "Middle drag", "category": "Camera", "action": "pan_camera", "description": "Pan camera"},
 		{"key": "KEY_SPACE", "label": "Hold Space", "category": "Camera", "action": "free_camera", "description": "Free camera; drag to look around"},
 
-		{"key": "KEY_LMB", "label": "Left click / drag", "category": "Selection and orders", "action": "", "description": "Select a unit, or box-select"},
+		{"key": "KEY_LMB", "label": "Left click / drag", "category": "Selection and orders", "action": "", "description": "Select a unit, or box-select; cancels a waiting placement or target"},
 		{"key": "KEY_SHIFT_LMB", "label": "Shift + left click", "category": "Selection and orders", "action": "", "description": "Add to selection"},
-		{"key": "KEY_RMB", "label": "Right click", "category": "Selection and orders", "action": "move_order", "description": "Move to position"},
+		{"key": "KEY_RMB", "label": "Right click", "category": "Selection and orders", "action": "move_order", "description": "Move to position; places a waiting build or target"},
 		{"key": "KEY_CTRL_RMB", "label": "Ctrl + right click", "category": "Selection and orders", "action": "attack_order", "description": "Attack"},
 		{"key": "KEY_SHIFT_RMB", "label": "Shift + right click", "category": "Selection and orders", "action": "", "description": "Queue waypoint"},
 		{"key": "KEY_SHIFT", "label": "Hold Shift", "category": "Selection and orders", "action": "", "description": "Show selected units' routes"},

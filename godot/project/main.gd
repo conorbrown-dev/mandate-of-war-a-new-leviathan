@@ -302,7 +302,6 @@ var road_views: Dictionary = {}
 var _road_materials: Dictionary = {}
 var transport_corridor_views: Dictionary = {}
 var ground_transport_views: Dictionary = {}
-var blueprint_pointer_down := false
 var pending_completed_structures: Array[Dictionary] = []
 var selected_structure_view: Node3D
 var command_feedback_marker: MeshInstance3D
@@ -357,13 +356,13 @@ var removed_entity_ids: Dictionary = {}
 var last_known_contacts := PackedFloat32Array()
 var radar_contacts := PackedFloat32Array()
 var recon_targeting := false
-# The unit type the next map click drops by parachute, or -1.
+# The unit type the next map right-click drops by parachute, or -1.
 var paradrop_targeting_type := -1
-# How many jump in the drop waiting for its map click.
+# How many jump in the drop waiting for its map right-click.
 var paradrop_targeting_count := 1
 var paradrop_markers := {}
 var paradrops_lost_seen := 0
-# The recon plane the next map click sends (any unit with a flight plan).
+# The recon plane the next map right-click sends (any unit with a flight plan).
 var recon_unit_type := RECON_PLANE_UNIT_TYPE
 # Drawn cruise height per unit type, from its visual definition.
 var presented_cruise_heights: Dictionary = {}
@@ -769,8 +768,9 @@ func _close_strategic_command() -> void:
 func _on_strategic_command_select_zone() -> void:
 	if not reinforcement_delivery_enabled:
 		return
+	_cancel_tactical_modes()
 	reinforcement_delivery_selecting = true
-	reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // LEFT-CLICK ITS STRUCTURE"
+	reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // RIGHT-CLICK ITS STRUCTURE // LEFT-CLICK CANCELS"
 	_close_strategic_command()
 	_update_hud()
 
@@ -799,7 +799,7 @@ func _sync_strategic_command() -> void:
 # Forces are ordered here, not by the engineer. The unit is paid for now and
 # lands at the airfield when its build and flight time are up.
 func _on_strategic_command_order_unit(unit_type: int, mode: int = 0) -> void:
-	# A recon plane flies a flight plan, so its order waits for a map click.
+	# A recon plane flies a flight plan, so its order waits for a right-click on the map.
 	if mode == 0:
 		for entry in extension.call("get_build_catalog", HUMAN_PLAYER_ID):
 			if int(entry.get("type", -1)) == unit_type and bool(entry.get("flight_plan", false)):
@@ -834,14 +834,14 @@ func _with_fuel_status(status: String) -> String:
 	return fuel_supply_status if status.is_empty() else "%s // %s" % [status, fuel_supply_status]
 
 
-# The next map click sets the flight plan. The plane uses no airfield: it comes in
+# The next right-click on the map sets the flight plan. The plane uses no airfield: it comes in
 # from off the map, flies straight there, and leaves when its time on station ends.
 func _begin_recon_targeting(unit_type: int = RECON_PLANE_UNIT_TYPE) -> void:
 	_cancel_tactical_modes()
 	_close_strategic_command()
 	recon_unit_type = unit_type
 	recon_targeting = true
-	_announce_intel("SELECT RECON TARGET")
+	_announce_intel("SELECT RECON TARGET // RIGHT-CLICK THE MAP // LEFT-CLICK CANCELS")
 
 
 func _order_recon_flight(target: Vector2) -> bool:
@@ -857,14 +857,14 @@ func _order_recon_flight(target: Vector2) -> bool:
 	return accepted
 
 
-# The next map click picks the drop zone. Native rules decide: the ground must
+# The next right-click on the map picks the drop zone. Native rules decide: the ground must
 # be watched right now, and the unit is paid for and counts against the cap.
 func _begin_paradrop_targeting(unit_type: int, count: int = 1) -> void:
 	_cancel_tactical_modes()
 	_close_strategic_command()
 	paradrop_targeting_type = unit_type
 	paradrop_targeting_count = count
-	_announce_intel("SELECT DROP ZONE // GROUND YOU CAN SEE" if count <= 1 else "SELECT DROP ZONE FOR %d UNITS // GROUND YOU CAN SEE" % count)
+	_announce_intel(("SELECT DROP ZONE // GROUND YOU CAN SEE" if count <= 1 else "SELECT DROP ZONE FOR %d UNITS // GROUND YOU CAN SEE" % count) + " // RIGHT-CLICK // LEFT-CLICK CANCELS")
 
 
 func _order_paradrop(target: Vector2) -> bool:
@@ -1690,7 +1690,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if strategic_command_view != null and strategic_command_view.visible:
 			_close_strategic_command()
 			return
-		if build_mode_type >= 0 or fob_build_mode or material_order_mode != 0 or recon_targeting or paradrop_targeting_type >= 0:
+		if _tactical_mode_active():
 			_cancel_tactical_modes()
 			return
 		_show_exit_confirm()
@@ -1710,8 +1710,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_request_fuel_shipment()
 			return
 		if reinforcement_delivery_enabled and event.keycode == KEY_D:
+			_cancel_tactical_modes()
 			reinforcement_delivery_selecting = true
-			reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // LEFT-CLICK ITS STRUCTURE"
+			reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // RIGHT-CLICK ITS STRUCTURE // LEFT-CLICK CANCELS"
 			return
 		if reinforcement_delivery_enabled and event.keycode == KEY_F:
 			if bool(extension.call("reinforcement_delivery_request", HUMAN_PLAYER_ID)):
@@ -1720,8 +1721,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "REQUEST REJECTED"))
 			return
 		if event.keycode == KEY_8:
+			_cancel_tactical_modes()
 			fob_build_mode = selected_ids.size() > 0
-			material_order_mode = 0
 			_update_hud()
 			return
 		if event.keycode == KEY_6:
@@ -1757,71 +1758,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				zoom_focus_pending = false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
-				if recon_targeting:
-					_order_recon_flight(_screen_to_world(event.position))
-					return
-				if paradrop_targeting_type >= 0:
-					_order_paradrop(_screen_to_world(event.position))
-					return
-				if reinforcement_delivery_selecting:
-					var airfield_target := _screen_to_world(event.position)
-					reinforcement_delivery_selecting = false
-					if bool(extension.call("reinforcement_delivery_select_zone", HUMAN_PLAYER_ID, airfield_target.x, airfield_target.y)):
-						reinforcement_delivery_status = "AIRFIELD SELECTED"
-					else:
-						reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "ZONE REJECTED"))
-					return
-				if fob_build_mode:
-					return
-				if road_build_mode:
-					return
 				var selected_blueprint := _blueprint_at_screen(event.position)
 				if selected_blueprint >= 0:
 					_begin_build_placement(selected_blueprint)
-					blueprint_pointer_down = true
 					return
-				if build_mode_type >= 0:
+				# While an order waits for its location, a left-click only cancels it.
+				if _tactical_mode_active():
+					_cancel_tactical_modes()
+					_update_hud()
 					return
 				selecting = true
 				selection_start = event.position
 				selection_end = event.position
 				_update_selection_rect()
 			else:
-				if fob_build_mode:
-					_order_fob(event.position)
-					return
-				if road_build_mode:
-					_handle_road_click(_screen_to_world(event.position))
-					return
-				if blueprint_pointer_down:
-					blueprint_pointer_down = false
-					return
-				if build_mode_type >= 0:
-					var target := _screen_to_world(event.position)
-					if _resolve_build_target(build_mode_type, target) == Vector2.INF:
-						ui_audio.play_cue("order_refused")
-						return
-					if event.shift_pressed:
-						# Shift adds to the engineer's build queue and keeps placing.
-						_queue_build_placement(build_mode_type, target)
-						selecting = false
-						selection_rect.visible = false
-						return
-					# A plain click replaces the queue, as a plain move order does.
-					_order_commander_to_build(build_mode_type, target)
-					build_mode_type = -1
-					if build_mode_type < 0 and build_ghost != null: build_ghost.queue_free(); build_ghost = null
-					selecting = false
-					selection_rect.visible = false
-				else:
-					_finish_selection(event.position)
+				_finish_selection(event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Right-click always commands movement. A targeting or placement mode is
-			# dropped first, then the click falls through to the move order.
-			if build_mode_type >= 0 or fob_build_mode or recon_targeting or paradrop_targeting_type >= 0:
-				_cancel_tactical_modes()
-			if material_order_mode != 0:
-				_issue_material_site_order(event.position)
+			# Right-click gives the location a waiting order asks for. With nothing
+			# waiting it commands the selected units.
+			if _confirm_tactical_mode(event.position, event.shift_pressed):
 				return
 			# RTS primary command: right-click sends selected units to the terrain
 			# position.  Attack is deliberately an explicit modifier so an empty
@@ -2588,6 +2543,7 @@ func _set_material_order_mode(mode: int) -> void:
 	if not friendly_selected:
 		_clear_selection()
 		_set_selected(commander_id, true)
+	_cancel_tactical_modes()
 	material_order_mode = mode
 	_update_hud()
 
@@ -4466,16 +4422,71 @@ func _begin_build_placement(build_type: int) -> void:
 	if commander_id < 0 or not selected_ids.has(commander_id):
 		push_warning("Select the Field Engineer before placing a build")
 		return
+	_cancel_tactical_modes()
 	build_mode_type = build_type
 	selecting = false
 	selection_rect.visible = false
 
 
+## True while an order waits for the map location a right-click gives it.
+func _tactical_mode_active() -> bool:
+	return recon_targeting or paradrop_targeting_type >= 0 or reinforcement_delivery_selecting \
+		or fob_build_mode or road_build_mode or build_mode_type >= 0 or material_order_mode != 0
+
+
+## Gives the waiting order the clicked location. False when none is waiting.
+func _confirm_tactical_mode(screen_position: Vector2, queued: bool) -> bool:
+	if recon_targeting:
+		_order_recon_flight(_screen_to_world(screen_position))
+	elif paradrop_targeting_type >= 0:
+		_order_paradrop(_screen_to_world(screen_position))
+	elif reinforcement_delivery_selecting:
+		_select_delivery_airfield(_screen_to_world(screen_position))
+	elif fob_build_mode:
+		_order_fob(screen_position)
+	elif road_build_mode:
+		_handle_road_click(_screen_to_world(screen_position))
+	elif build_mode_type >= 0:
+		_confirm_build_placement(_screen_to_world(screen_position), queued)
+	elif material_order_mode != 0:
+		_issue_material_site_order(screen_position)
+	else:
+		return false
+	return true
+
+
+func _select_delivery_airfield(target: Vector2) -> void:
+	reinforcement_delivery_selecting = false
+	if bool(extension.call("reinforcement_delivery_select_zone", HUMAN_PLAYER_ID, target.x, target.y)):
+		reinforcement_delivery_status = "AIRFIELD SELECTED"
+	else:
+		reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "ZONE REJECTED"))
+
+
+# A refused site keeps placement armed, so the player can try another.
+func _confirm_build_placement(target: Vector2, queued: bool) -> void:
+	if _resolve_build_target(build_mode_type, target) == Vector2.INF:
+		ui_audio.play_cue("order_refused")
+		return
+	if queued:
+		# Shift adds to the engineer's build queue and keeps placing.
+		_queue_build_placement(build_mode_type, target)
+		return
+	# A plain click replaces the queue, as a plain move order does.
+	_order_commander_to_build(build_mode_type, target)
+	_cancel_tactical_modes()
+
+
 func _cancel_tactical_modes() -> void:
+	# A prompt must not outlive the choice it asks for.
+	if recon_targeting or paradrop_targeting_type >= 0:
+		fuel_supply_status = ""
+	if reinforcement_delivery_selecting:
+		reinforcement_delivery_selecting = false
+		reinforcement_delivery_status = ""
 	recon_targeting = false
 	paradrop_targeting_type = -1
 	build_mode_type = -1
-	blueprint_pointer_down = false
 	road_build_mode = false
 	road_start = Vector2.INF
 	fob_build_mode = false
@@ -4551,8 +4562,9 @@ func _handle_hotkey(keycode: Key, event: InputEventKey) -> bool:
 			return true
 		"reinforcement_select":
 			if reinforcement_delivery_enabled:
+				_cancel_tactical_modes()
 				reinforcement_delivery_selecting = true
-				reinforcement_delivery_status = "SELECT DELIVERY ZONE // LEFT-CLICK THE CYAN AREA"
+				reinforcement_delivery_status = "SELECT DELIVERY ZONE // RIGHT-CLICK THE CYAN AREA // LEFT-CLICK CANCELS"
 				return true
 		"fuel_shipment_request":
 			_request_fuel_shipment()
@@ -4565,8 +4577,8 @@ func _handle_hotkey(keycode: Key, event: InputEventKey) -> bool:
 					reinforcement_delivery_status = String(extension.call("reinforcement_delivery_state").get("reason", "REQUEST REJECTED"))
 				return true
 		"fob_build":
+			_cancel_tactical_modes()
 			fob_build_mode = selected_ids.size() > 0
-			material_order_mode = 0
 			_update_hud()
 			return true
 		"build_structure_1":
@@ -5228,11 +5240,11 @@ func _update_hud() -> void:
 	var tactical_resources: Array = hud_state.get("tactical_resources", [])
 	var selection_detail := "Drag-select a force to inspect it."
 	if material_order_mode == 1:
-		selection_detail = "CLAIM MODE  •  RIGHT-CLICK A MATERIAL FACILITY, FUEL DEPOT, POWER STATION OR POWER LINE"
+		selection_detail = "CLAIM MODE  •  RIGHT-CLICK A MATERIAL FACILITY, FUEL DEPOT, POWER STATION OR POWER LINE  •  LEFT-CLICK CANCELS"
 	elif material_order_mode == 2:
-		selection_detail = "DEMOLISH MODE  •  RIGHT-CLICK A MATERIAL FACILITY, FUEL DEPOT OR POWER LINE"
+		selection_detail = "DEMOLISH MODE  •  RIGHT-CLICK A MATERIAL FACILITY, FUEL DEPOT OR POWER LINE  •  LEFT-CLICK CANCELS"
 	elif fob_build_mode:
-		selection_detail = "FOB PLACEMENT  •  LEFT-CLICK TERRAIN"
+		selection_detail = "FOB PLACEMENT  •  RIGHT-CLICK TERRAIN  •  LEFT-CLICK CANCELS"
 	var selected_unit: Dictionary = {}
 	var selected_off_road: PackedFloat32Array = hud_state.get("selected_off_road", PackedFloat32Array())
 	if selected_ids.size() == 1:
