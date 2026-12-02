@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "about": "Looks of the Materials sites and fuel depots (presentation only). A site picks its look by the look field in main.gd MATERIAL_SITES or scenarios/fuel_depots.json; a site without one takes fallback[kind][id mod count]. Positions are metres in the site frame: x east, z south, -Z the front; trucks are instances of truck, barrels one MultiMesh of barrel.",
+  "truck": {
+    "scene": "res://assets/source_3d/sites/semi_tanker.glb",
+    "size_m": [
+      2.71,
+      3.25,
+      18
+    ],
+    "triangles": 3588,
+    "triangle_budget": 4000,
+    "sources": [
+      "https://sketchfab.com/3d-models/frieghtliner-oil-tanker-41ac5e159b5a49819206f196509c0427"
+    ]
+  },
+  "barrel": {
+    "scene": "res://assets/source_3d/sites/fuel_barrel.glb",
+    "size_m": [
+      0.58,
+      0.89,
+      0.56
+    ],
+    "triangles": 285,
+    "triangle_budget": 300,
+    "sources": [
+      "https://sketchfab.com/3d-models/korean-military-drum-barrel-77179440b070419a91890b0e3222dd86"
+    ]
+  },
+  "fallback": {
+    "material": [
+      "steel_mill",
+      "chip_fab",
+      "tire_factory",
+      "ammo_bunkers"
+    ],
+    "fuel_civilian": [
+      "refinery",
+      "tank_farm"
+    ],
+    "fuel_military": [
+      "fuel_yard"
+    ]
+  },
+  "looks": {
+    "steel_mill": {
+      "scene": "res://assets/source_3d/sites/steel_mill.glb",
+      "size_m": [
+        59.77,
+        24,
+        44
+      ],
+      "min_m": [
+        -33.93,
+        0,
+        -22
+      ],
+      "max_m": [
+        25.84,
+        24,
+        22
+      ],
+      "triangles": 18254,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/low-poly-detailed-factory-8b752d3f2dd34ef3b507f5f6e5a83606",
+        "https://sketchfab.com/3d-models/blast-furnance-960fad8750b1493180b6cd9d38d7e480"
+      ]
+    },
+    "chip_fab": {
+      "scene": "res://assets/source_3d/sites/chip_fab.glb",
+      "size_m": [
+        44.48,
+        26.93,
+        48
+      ],
+      "min_m": [
+        -22.24,
+        0,
+        -24
+      ],
+      "max_m": [
+        22.24,
+        26.93,
+        24
+      ],
+      "triangles": 17089,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/warehouse-a427b4ee8afa457c97c8985d1a90b8e8"
+      ]
+    },
+    "tire_factory": {
+      "scene": "res://assets/source_3d/sites/tire_factory.glb",
+      "size_m": [
+        45.71,
+        36,
+        33.18
+      ],
+      "min_m": [
+        -22.21,
+        0,
+        -16.59
+      ],
+      "max_m": [
+        23.5,
+        36,
+        16.59
+      ],
+      "triangles": 14967,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/low-poly-factory-a5e53371d0804162bd45cf05956da358",
+        "https://sketchfab.com/3d-models/pile-of-tires-ad237e62d688426b92425dd8ada4c7d3"
+      ]
+    },
+    "ammo_bunkers": {
+      "scene": "res://assets/source_3d/sites/ammo_bunkers.glb",
+      "size_m": [
+        54.58,
+        9.94,
+        26
+      ],
+      "min_m": [
+        -27.29,
+        0,
+        -13
+      ],
+      "max_m": [
+        27.29,
+        9.94,
+        13
+      ],
+      "triangles": 10419,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/quonset-hut-5213606fbe334f64b929dfedffcf71af"
+      ]
+    },
+    "refinery": {
+      "scene": "res://assets/source_3d/sites/refinery.glb",
+      "size_m": [
+        53.34,
+        32.61,
+        53.98
+      ],
+      "min_m": [
+        -26.66,
+        0,
+        -27
+      ],
+      "max_m": [
+        26.68,
+        32.61,
+        26.98
+      ],
+      "triangles": 18599,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/large-industrial-factory-or-refinery-complex-599735133b5b4641907f72c55ef3c8bb"
+      ]
+    },
+    "tank_farm": {
+      "scene": "res://assets/source_3d/sites/tank_farm.glb",
+      "size_m": [
+        33.99,
+        17.19,
+        40
+      ],
+      "min_m": [
+        -21.99,
+        0,
+        -20
+      ],
+      "max_m": [
+        11.99,
+        17.19,
+        20
+      ],
+      "triangles": 9811,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/large-industrial-storage-tanks-bd3ac97071104b64bc388a155b64f79e"
+      ],
+      "trucks": [
+        {
+          "position": [
+            17.0,
+            0.0
+          ],
+          "yaw_degrees": 0
+        },
+        {
+          "position": [
+            22.0,
+            0.0
+          ],
+          "yaw_degrees": 0
+        }
+      ]
+    },
+    "fuel_yard": {
+      "scene": "res://assets/source_3d/sites/fuel_yard.glb",
+      "size_m": [
+        24.78,
+        15,
+        41.3
+      ],
+      "min_m": [
+        -29.39,
+        0,
+        -20.65
+      ],
+      "max_m": [
+        -4.61,
+        15,
+        20.65
+      ],
+      "triangles": 255,
+      "triangle_budget": 20000,
+      "sources": [
+        "https://sketchfab.com/3d-models/locomotive-storage-building-c1c431c2ee324a1a9a130ad36ca5377d"
+      ],
+      "trucks": [
+        {
+          "position": [
+            11.0,
+            -1.0
+          ],
+          "yaw_degrees": 0
+        },
+        {
+          "position": [
+            16.0,
+            1.0
+          ],
+          "yaw_degrees": 0
+        },
+        {
+          "position": [
+            21.0,
+            -1.0
+          ],
+          "yaw_degrees": 0
+        }
+      ],
+      "barrels": {
+        "columns_x": [
+          -1.5,
+          -0.8,
+          1.4,
+          2.1,
+          4.3,
+          5.0
+        ],
+        "z_from": -10.0,
+        "z_to": 10.0,
+        "z_step": 0.75
+      }
+    }
+  }
+}

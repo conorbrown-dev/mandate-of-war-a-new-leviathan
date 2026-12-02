@@ -1,0 +1,33 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 24.78,
+    "y": 15,
+    "z": 41.3
+  },
+  "min_m": [
+    -29.39,
+    0,
+    -20.65
+  ],
+  "max_m": [
+    -4.61,
+    15,
+    20.65
+  ],
+  "triangles": 255,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Locomotive Storage Building",
+      "author": "CommonSpence",
+      "url": "https://sketchfab.com/3d-models/locomotive-storage-building-c1c431c2ee324a1a9a130ad36ca5377d",
+      "license": "CC BY 4.0",
+      "download_sha256": "cc85e205ee8addc8b55dda15bfdef6db4ab0638ebd4c7a2ce9260383f75b2e58"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 255 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Locomotive Storage Building as the shed; barrels and semi tankers are separate instances. Credit in godot/project/credits.json."
+}

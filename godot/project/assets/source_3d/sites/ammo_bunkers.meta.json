@@ -1,0 +1,33 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 54.58,
+    "y": 9.94,
+    "z": 26
+  },
+  "min_m": [
+    -27.29,
+    0,
+    -13
+  ],
+  "max_m": [
+    27.29,
+    9.94,
+    13
+  ],
+  "triangles": 10419,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Quonset Hut",
+      "author": "John",
+      "url": "https://sketchfab.com/3d-models/quonset-hut-5213606fbe334f64b929dfedffcf71af",
+      "license": "CC BY 4.0",
+      "download_sha256": "319b3b274df312ae41cd515851e8df9a628381ceafe1b95e698e88cf73e42199"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 10419 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Three Quonset Huts in a row as earth-covered magazines. Credit in godot/project/credits.json."
+}

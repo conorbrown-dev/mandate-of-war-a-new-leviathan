@@ -60,6 +60,7 @@ CONTRACT_SCENARIOS = {
     "high_altitude_recon": ("test_high_altitude_recon.gd", "HIGH_ALTITUDE_RECON checks="),
     "aircraft_presentation": ("test_aircraft_presentation.gd", "AIRCRAFT_PRESENTATION checks="),
     "credits": ("test_credits.gd", "CREDITS checks="),
+    "site_models": ("test_site_models.gd", "SITE_MODELS checks="),
     "visual_registry": ("test_visual_registry.gd", "VISUAL_REGISTRY"),
     "visual_spawn_bridge": ("test_visual_spawn_bridge.gd", "VISUAL_SPAWN_BRIDGE"),
     "visual_presentation_policy": ("test_visual_presentation_policy.gd", "VISUAL_PRESENTATION_POLICY"),

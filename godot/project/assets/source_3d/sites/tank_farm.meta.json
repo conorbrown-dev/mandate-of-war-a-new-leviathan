@@ -1,0 +1,33 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 33.99,
+    "y": 17.19,
+    "z": 40
+  },
+  "min_m": [
+    -21.99,
+    0,
+    -20
+  ],
+  "max_m": [
+    11.99,
+    17.19,
+    20
+  ],
+  "triangles": 9811,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Large Industrial Storage Tanks",
+      "author": "Duane's Mind",
+      "url": "https://sketchfab.com/3d-models/large-industrial-storage-tanks-bd3ac97071104b64bc388a155b64f79e",
+      "license": "CC BY 4.0",
+      "download_sha256": "57f8af41a804fb9f231437c73c5fcd1d11047a4aac42aaa43f0b52dd8d3558e8"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 9811 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Large Industrial Storage Tanks; the semi tankers are separate instances. Credit in godot/project/credits.json."
+}

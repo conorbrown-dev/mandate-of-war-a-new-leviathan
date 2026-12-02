@@ -20,6 +20,20 @@ headless runner (the game does not use them yet).
   CTests. Godot scenarios were not run for this check; what was run for each step
   is in the plan's rows.
 
+## Site models: Materials sites and fuel depots (2026-12-02)
+
+The four Materials sites and six fuel depots are drawn from models now, not from boxes and cylinders.
+Each site picks a look by its `look` field (`MATERIAL_SITES` in `main.gd`, `scenarios/fuel_depots.json`):
+900 Rare Metals a steel mill, 901 Silicon a microchip fab, 902 Polymer Feedstock a tyre factory, 903
+Composites ammunition bunkers, 910 and 912 a refinery, 911 and 913 a tank farm with two semi tankers,
+920 and 921 a fuel yard with a shed, rows of barrels and three semi tankers. A site with no look takes
+`fallback[kind][id mod count]` in `visuals/site_models.json`. `site_models.gd` loads and caches the
+scenes; trucks are instances and barrels one MultiMesh. The owner's colour is a flag on a mast and a
+ring on the ground. Presentation only: the simulation, `data/` and the goldens are unchanged, and the
+sites are not obstacles. The ammunition bunkers are about 10 m tall, under the 15 m the other sites
+reach, because earth-covered magazines are low. Sources and credits:
+`godot/project/assets/source_3d/sites/CREDITS.md`. Test: `test_site_models.gd` (contract `site_models`).
+
 ## Warships, issue #26 (2026-12-02)
 
 Every faction has four warships, built at a held port like the patrol boats (unit ids
