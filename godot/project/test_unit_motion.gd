@@ -70,7 +70,7 @@ func _test_model_facing() -> void:
 		measured += 1
 		# Ships are far longer than any ground vehicle, and a port is a fixed
 		# harbour built from a whole quay, so neither is held to the vehicle limit.
-		var naval := visual_id.contains("destroyer") or visual_id.contains("carrier") or visual_id.contains("cargo_ship") or visual_id.contains("patrol_boat")
+		var naval := visual_id.contains(".naval.") or visual_id.contains("destroyer") or visual_id.contains("carrier") or visual_id.contains("cargo_ship") or visual_id.contains("patrol_boat")
 		var structure := visual_id.contains(".port.")
 		var aircraft := visual_id.contains("fighter") or visual_id.contains("vtol") or visual_id.contains("recon_plane") or visual_id.contains("strategic_recon") or visual_id.contains("airlifter")
 		if not naval and not aircraft and not structure:

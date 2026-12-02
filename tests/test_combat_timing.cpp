@@ -53,7 +53,15 @@ const PinnedWeapon kArmed[] = {
     {"ELITE_RIFLE_BRIGADE", 0.25f, 6},        {"ELITE_RIFLE_DIVISION", 0.1f, 2},
     {"MASS_RIFLE_COMPANY", 0.5f, 10},         {"MASS_RIFLE_BRIGADE", 0.25f, 6},
     {"MASS_RIFLE_DIVISION", 0.1f, 2},         {"INDUSTRIAL_RIFLE_COMPANY", 0.5f, 10},
-    {"INDUSTRIAL_RIFLE_BRIGADE", 0.25f, 6},   {"INDUSTRIAL_RIFLE_DIVISION", 0.1f, 2}};
+    {"INDUSTRIAL_RIFLE_BRIGADE", 0.25f, 6},   {"INDUSTRIAL_RIFLE_DIVISION", 0.1f, 2},
+    {"INDUSTRIAL_TACTICAL_MISSILE", 14.0f, 280}, {"ELITE_TACTICAL_MISSILE", 16.0f, 320},
+    {"MASS_TACTICAL_MISSILE", 11.0f, 220},
+    {"ELITE_SUBMARINE", 6.0f, 120},           {"ELITE_DESTROYER", 1.5f, 31},
+    {"ELITE_CRUISER", 3.0f, 61},              {"ELITE_BATTLESHIP", 6.0f, 120},
+    {"MASS_SUBMARINE", 6.0f, 120},            {"MASS_DESTROYER", 1.5f, 31},
+    {"MASS_CRUISER", 3.0f, 61},               {"MASS_BATTLESHIP", 6.0f, 120},
+    {"INDUSTRIAL_SUBMARINE", 6.0f, 120},      {"INDUSTRIAL_DESTROYER", 1.5f, 31},
+    {"INDUSTRIAL_CRUISER", 3.0f, 61},         {"INDUSTRIAL_BATTLESHIP", 6.0f, 120}};
 // The units that never fire: no damage, or nothing they can aim at. Each still carries a weapon
 // with a reload time of one second, and so a first-shot delay.
 const char* const kUnarmed[] = {"ELITE_AIRLIFTER",   "MASS_AIRLIFTER",   "INDUSTRIAL_AIRLIFTER",
@@ -312,7 +320,8 @@ TEST(every_first_shot_delay_is_the_one_single_precision_gave_for_all_97_id_remai
     }
     check(summary == "1,2,2,161;2,4,6,350;3,7,10,653;5,10,16,1015;6,13,20,1260;"
               "7,15,25,1502;7,17,27,1623;8,19,31,1867;9,23,37,2231;10,26,41,2474;"
-              "11,28,45,2716;26,63,100,6112;31,76,120,7325;",
+              "11,28,45,2716;15,38,61,3687;26,63,100,6112;31,76,120,7325;"
+              "56,138,220,13385;71,175,280,17021;81,200,320,19428;",
           "the recorded first-shot delays: " + summary);
 }
 

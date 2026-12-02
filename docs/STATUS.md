@@ -20,6 +20,29 @@ headless runner (the game does not use them yet).
   CTests. Godot scenarios were not run for this check; what was run for each step
   is in the plan's rows.
 
+## Warships, issue #26 (2026-12-02)
+
+Every faction has four warships, built at a held port like the patrol boats (unit ids
+38–49): a submarine, a destroyer, a cruiser and a battleship (Mass: a battlecruiser).
+Their stats are a first pass. Elite ships cost more and reach further, Mass ships are
+cheaper, faster and lighter, and Industrial ships carry the most armour. Destroyers
+and cruisers can fire at aircraft; submarines and battleships cannot.
+
+Submarines run submerged (`submerged_detection_range` in `data/unit_faction_stats.json`,
+130–150 m). A side sees one only while one of its own ships or ground units is within
+that range, besides having sight of the spot. Aircraft and radar never find one. The
+rule sits in `sim/src/fog_of_war/sight.hpp` (`is_heard`), so combat, the AI, the radio and the
+presentation all follow it, and it is deterministic. The range is at least the boat's weapon
+range, so whatever it attacks can find it and fire back. Tests: `tests/test_naval_warships.cpp`.
+
+The twelve models are CC BY 4.0 Sketchfab downloads, reduced to about 16k triangles
+with 256 px WebP textures and credited on the Credits panel and in
+`godot/project/assets/source_3d/reference_models/CREDITS.md`. Submarines get a new
+map symbol function, `naval_subsurface`.
+
+The tactical missile launchers of #25 were merged onto this branch at the same time;
+their ids are 35–37 here.
+
 ## GitHub issues #11–#13 (2026-11-10)
 
 Esc now opens a themed confirmation with Stay in Match focused by default and

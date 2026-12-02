@@ -27,11 +27,23 @@ inline bool is_airborne(const ComponentManager& components, EntityId entity) {
     const auto* aircraft = components.get_component<Aircraft>(entity);
     return aircraft && aircraft->status != Aircraft::Status::ON_GROUND && aircraft->status != Aircraft::Status::CRASHED;
 }
-// Whether the side sees the unit's own place: in the sky for one in the air.
-inline bool is_watched(const SightView& view, FactionId faction, EntityId entity, Fixed x, Fixed y) {
-    return is_airborne(view.components, entity) ? view.sight.vision.visible_in_sky(faction, x, y) : view.sight.vision.visible(faction, x, y);
-}
 bool has_unit_near(const SightView& view, FactionId faction, Fixed x, Fixed y, Fixed radius);
+// A submerged submarine's detection range in metres (its unit data's submerged_detection_range);
+// zero for every unit that is not a submarine.
+Fixed submerged_detection_range(const ComponentManager& components, EntityId entity);
+// Whether the side finds the boat if it is a submerged submarine: one of the side's own ships or
+// ground units is within its detection range. Aircraft and radar never find one. Always true for
+// any other unit.
+inline bool is_heard(const SightView& view, FactionId faction, EntityId entity, Fixed x, Fixed y) {
+    const Fixed range = submerged_detection_range(view.components, entity);
+    return range <= Fixed::zero() || has_unit_near(view, faction, x, y, range);
+}
+// Whether the side sees the unit's own place: in the sky for one in the air. A submerged
+// submarine must also be heard.
+inline bool is_watched(const SightView& view, FactionId faction, EntityId entity, Fixed x, Fixed y) {
+    if (is_airborne(view.components, entity)) return view.sight.vision.visible_in_sky(faction, x, y);
+    return view.sight.vision.visible(faction, x, y) && is_heard(view, faction, entity, x, y);
+}
 bool is_visible_to(const SightView& view, FactionId faction, EntityId target);
 EntityId find_nearest_visible_enemy(const SightView& view, FactionId faction, Fixed from_x, Fixed from_y, Fixed max_range);
 bool is_position_visible_to(const SightView& view, FactionId faction, Fixed x, Fixed y);

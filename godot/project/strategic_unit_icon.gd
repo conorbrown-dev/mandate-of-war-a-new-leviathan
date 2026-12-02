@@ -15,7 +15,7 @@ static func mesh_for(unit_type: int) -> Mesh:
 		"missile": return _lozenge(size)
 		"fighter", "recon_aircraft", "cargo_aircraft": return _triangle(3, size)
 		"attack_helicopter": return _triangle(4, size)
-		"naval_surface": return _ellipse(8, size)
+		"naval_surface", "naval_subsurface": return _ellipse(8, size)
 		"command": return _hexagon(size)
 		_: return _circle(8, size)
 

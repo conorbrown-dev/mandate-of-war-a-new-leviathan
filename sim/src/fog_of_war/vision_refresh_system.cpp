@@ -124,7 +124,8 @@ void refresh_vision(const VisionRefreshWorld& w) {
             const auto* owner = w.view.components.get_component<Faction>(entity);
             const auto* position = w.view.components.get_component<Position>(entity);
             if (!owner || !position || owner->faction_id == faction || units::is_dead(w.view.components, entity) ||
-                is_watched(w.view, faction, entity, position->x, position->y)) continue;
+                is_watched(w.view, faction, entity, position->x, position->y) ||
+                submerged_detection_range(w.view.components, entity) > Fixed::zero()) continue;   // radar finds no submerged boat
             const Fixed at_x = position->x, at_y = position->y;
             const bool detected = is_airborne(w.view.components, entity) ? w.sight.intel.visible_in_sky(faction, at_x, at_y)
                                                       : w.sight.intel.visible(faction, at_x, at_y);

@@ -320,7 +320,8 @@ TEST(every_unit_in_the_data_finishes_building_on_the_same_tick_as_before) {
     const auto ticks = unit_ticks();
     for (const auto& [milliseconds, count] : ticks) std::cout << "  PIN unit " << milliseconds << " ms: " << count << '\n';
     const std::map<int, int> expected{{5000, 100}, {6000, 120}, {7500, 150}, {8000, 160}, {10000, 200},
-                                      {12000, 240}, {15000, 300}, {20000, 400}, {30000, 600}, {60000, 1200}};
+                                      {12000, 240}, {15000, 300}, {18000, 360}, {20000, 400}, {25000, 500},
+                                      {28000, 560}, {30000, 600}, {60000, 1200}};
     verify(ticks == expected, "the build times in the data and their ticks");
 }
 

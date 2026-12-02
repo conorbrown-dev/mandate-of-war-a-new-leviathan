@@ -677,7 +677,7 @@ void AIManager::produce_for_assault(EntityId base) {
         if (!construction::can_queue_unit(production, base, state_.faction_id, type) || !can_receive(type)) continue;
         if (is_scout(prototype)) scout = preferred_scout(scout, type);
         else if (is_recon_plane(prototype)) { if (type == cheapest_plane) plane = type; }
-        else if (!prototype.is_aircraft && !prototype.is_naval && !prototype.construction_unit && !is_infantry_formation(prototype)) fighters.push_back(type);
+        else if (!prototype.is_aircraft && !prototype.is_naval && !prototype.construction_unit && !prototype.support_unit && !is_infantry_formation(prototype)) fighters.push_back(type);
     }
     // Fighters wait while scouts are short, or a scout sits behind them in the queue.
     for (EntityId unit : state_.visible_units) {

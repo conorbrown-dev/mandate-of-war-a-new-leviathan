@@ -114,6 +114,9 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
     if (auto icon = obj.get("strategic_icon"); icon && icon->type() == JsonValue::Type::String) {
         prototype.strategic_icon = icon->as_string();
     }
+    if (auto support = obj.get("support_unit"); support && support->type() == JsonValue::Type::Bool) {
+        prototype.support_unit = support->as_bool();
+    }
     if (auto construction = obj.get("construction_unit"); construction && construction->type() == JsonValue::Type::Bool) {
         prototype.construction_unit = construction->as_bool();
     }
@@ -273,6 +276,12 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
         prototype.energy_consumption_rate = amount(burn_rate);
         if (prototype.operational_energy <= Amount::zero() || prototype.energy_consumption_rate <= Amount::zero())
             throw std::runtime_error("Invalid naval endurance data");
+    }
+    if (const auto submerged = obj.get("submerged_detection_range"); submerged) {
+        if (!prototype.is_naval || submerged->type() != JsonValue::Type::Number ||
+            submerged->as_number() <= zero() || submerged->as_number() > whole_number(10000))
+            throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid submerged_detection_range");
+        prototype.submerged_detection_range = geometry(*submerged);
     }
     if (!prototype.is_aircraft && !prototype.is_naval) {
         auto steering = obj.get("steering");

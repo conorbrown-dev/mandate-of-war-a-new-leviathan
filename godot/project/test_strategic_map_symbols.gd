@@ -23,6 +23,8 @@ const EXPECTED_FUNCTION := {
 	"Breakwater Patrol Boat": "naval_surface",
 	"Pike Patrol Boat": "naval_surface", "Sentinel Patrol Boat": "naval_surface",
 	"Seaspan Freighter": "naval_surface", "Dockhorse Freighter": "naval_surface", "Bulkhead Freighter": "naval_surface",
+	"Tactical Missile Launcher": "missile", "Pinpoint Tactical Missile Launcher": "missile", "Barrage Tactical Missile Launcher": "missile",
+	"Trident Submarine": "naval_subsurface", "Aegis Destroyer": "naval_surface", "Bulwark Cruiser": "naval_surface", "Sovereign Battleship": "naval_surface", "Wolfpack Submarine": "naval_subsurface", "Picket Destroyer": "naval_surface", "Volley Cruiser": "naval_surface", "Bastion Battlecruiser": "naval_surface", "Ironfish U-Boat": "naval_subsurface", "Forge Destroyer": "naval_surface", "Foundry Cruiser": "naval_surface", "Anvil Battleship": "naval_surface",
 }
 # Build-catalog symbol (UI icon registry id) that agrees with each map function.
 const CATALOG_SYMBOL := {
@@ -37,7 +39,8 @@ const CATALOG_SYMBOL := {
 	"attack_helicopter": ["attack_helicopter"],
 	"recon_aircraft": ["recon_aircraft"],
 	"cargo_aircraft": ["transport_aircraft"],
-	"naval_surface": ["patrol_boat"],
+	"naval_surface": ["patrol_boat", "destroyer", "cruiser", "battleship"],
+	"naval_subsurface": ["submarine_attack"],
 }
 const FRAME := {
 	"land": {"friendly": "rectangle", "hostile": "diamond"},
