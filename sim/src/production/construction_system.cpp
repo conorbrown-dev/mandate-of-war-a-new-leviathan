@@ -7,6 +7,7 @@
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
 #include "ecs/components/naval_vessel.hpp"
+#include "production/build_grid.hpp"
 #include "production/construction_sites.hpp"
 #include "simulation/motion_math.hpp"
 #include "simulation/structure_sites.hpp"
@@ -15,10 +16,11 @@
 namespace rts::construction {
 
 namespace {
-// Ground units caught inside a finished structure step out to the nearest walkable ground beyond
-// its footprint, so a builder is never sealed in.
+// Ground units caught inside a structure's blocked ground step out to the nearest walkable ground
+// beyond its footprint, so a builder is never sealed in.
 void evict_ground_units(const ConstructionWorld& w, Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
-    // block_world_rectangle also takes half a cell beyond the footprint.
+    // block_world_footprint closes every cell the footprint overlaps, which reaches at most a cell
+    // beyond it.
     const Fixed cell = w.movement.grids.ground.cell_extent();
     const Fixed reach_x = half_x + cell;
     const Fixed reach_y = half_y + cell;
@@ -62,31 +64,49 @@ void evict_ground_units(const ConstructionWorld& w, Fixed x, Fixed y, Fixed half
         }
     }
 }
+// A structure's ground is closed to units and anyone on it moved off: from the moment its own
+// construction job starts, and again (changing nothing) when it is finished.
+void block_structure_ground(const ConstructionWorld& w, uint8_t structure_type, Fixed x, Fixed y) {
+    const GridFootprint footprint = snap_structure(build_grid(w.movement.grids.ground), structure_type, x, y);
+    if (footprint.cells_x == 0) return;
+    w.movement.grids.ground.block_world_footprint(footprint.x, footprint.y, footprint.half_x, footprint.half_y);
+    evict_ground_units(w, footprint.x, footprint.y, footprint.half_x, footprint.half_y);
+}
+
+// Structures whose own job made its first tick of progress this tick (production runs earlier in
+// the same tick): after their earthworks, if they had any.
+void block_started_structures(const ConstructionWorld& w) {
+    for (const auto& [id, line] : w.production.production_lines) {   // in id order
+        (void)id;
+        if (line.active_jobs == 0 || line.queue.empty()) continue;
+        const auto& entry = line.queue.front();
+        if (entry.type != ConstructionQueueEntry::Type::BUILDING || entry.structure_type == EARTHWORKS_JOB ||
+            entry.done_ticks != 1) continue;
+        block_structure_ground(w, entry.structure_type, entry.target_x, entry.target_y);
+    }
+}
 }  // namespace
 
 void construction_system(const ConstructionWorld& w) {
+    block_started_structures(w);
     // Spawn units for completed constructions
     auto& completed = w.production.completed_constructions;
     for (size_t index = 0; index < completed.size(); ++index) {
         const auto& comp = completed[index];
         if (comp.is_structure && comp.structure_type == EARTHWORKS_JOB) {
-            for (const auto& claim : w.sites.claims) {
+            for (auto& claim : w.sites.claims) {
                 if (claim.x == comp.x && claim.y == comp.y) {
                     w.terrain.flatten_rect(claim.x, claim.y, claim.half_x, claim.half_y, claim.pad_height);
+                    claim.earthworks_pending = false;
                     break;
                 }
             }
             continue;
         }
         if (comp.is_structure) {
-			// Block the same footprint placement claimed, then move out any ground
-			// unit standing on it: pathfinding cannot start from a blocked cell.
-			const StructureSiteRules rules = structure_site_rules(comp.structure_type);
-			constexpr Fixed kUnknownHalf = Fixed::from_int(30);
-			const Fixed half_width = rules.footprint_x > Fixed::zero() ? rules.footprint_x / Fixed::from_int(2) : kUnknownHalf;
-			const Fixed half_height = rules.footprint_y > Fixed::zero() ? rules.footprint_y / Fixed::from_int(2) : kUnknownHalf;
-			w.movement.grids.ground.block_world_rectangle(comp.x, comp.y, half_width, half_height);
-			evict_ground_units(w, comp.x, comp.y, half_width, half_height);
+			// Its ground was closed when its job started; a job that started and finished in one
+			// tick, or one from before, is closed now. Then anyone standing on it is moved off.
+			block_structure_ground(w, comp.structure_type, comp.x, comp.y);
 			w.sight.sources.push_back({comp.faction_id, comp.x, comp.y,
 			                           structure_view_range(comp.structure_type), structure_eye_height(comp.structure_type)});
 			if (w.power.active())

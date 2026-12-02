@@ -16,13 +16,10 @@
 namespace rts {
 
 namespace {
-// The directions and rings a refused click is searched in (they were main.gd's).
-constexpr uint32_t kSnapDirections = 16;
-constexpr int kSnapRings = 4;
+// The most rings of build cells a site search looks through.
+constexpr std::int64_t kMostSnapRings = 64;
 // Far beyond any theatre: nothing is searched there, and no sum below can overflow.
 constexpr Fixed kFarthestSnapMeters = Fixed::from_raw(INT64_C(10000000) * Fixed::kOneRaw);
-// To the nearest 1/256 m.
-Fixed on_snap_step(Fixed value) { return Fixed::from_raw(((value.raw() + 128) >> 8) * 256); }
 }  // namespace
 
 size_t Simulation::issue_ground_transport_command(FactionId faction, UnitType type, GroundTransport mode) {
@@ -159,7 +156,8 @@ std::string Simulation::structure_order_refusal(FactionId faction, uint8_t struc
     if (structure_type > 3) return "UNKNOWN STRUCTURE";
     const EntityId line = construction::faction_line(world_.production, faction);
     if (line == INVALID_ENTITY) return "NO COMMAND POST";
-    const StructureSite site = assess_structure_site(structure_type, x, y);
+    const construction::GridFootprint cells = snap_structure_site(structure_type, x, y);
+    const StructureSite site = assess_structure_site(structure_type, cells.x, cells.y);
     if (!site.buildable) return "SITE NOT BUILDABLE";
     if (!construction::can_queue_structure(world_.production, line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
         return "CANNOT AFFORD OR QUEUE THIS STRUCTURE";
@@ -263,9 +261,12 @@ std::string Simulation::engineer_build_refusal(EntityId engineer, FactionId fact
     const auto* owner = world_.components.get_component<Faction>(engineer);
     if (!owner || owner->faction_id != faction) return "NOT THIS SIDE'S ENGINEER";
     if (build_type >= 100) {
-        const std::string refusal = structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), x, y);
+        // Judged where the order will put it: snapped to the build grid.
+        const construction::GridFootprint site = snap_structure_site(static_cast<uint8_t>(build_type - 100), x, y);
+        if (site.cells_x == 0) return "UNKNOWN STRUCTURE";
+        const std::string refusal = structure_order_refusal(faction, static_cast<uint8_t>(build_type - 100), site.x, site.y);
         if (!refusal.empty()) return refusal;
-        if (construction::overlaps_builds(world_.grids.ground, waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), x, y, command_metres(1))) {
+        if (construction::overlaps_builds(map_view(), waiting_builds(engineer), static_cast<uint8_t>(build_type - 100), site.x, site.y)) {
             return "SITE TAKEN BY A WAITING BUILD";
         }
         return {};
@@ -297,31 +298,39 @@ std::deque<PendingBuild> Simulation::waiting_builds(EntityId engineer) const {
 }
 
 bool Simulation::structure_site_occupied(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y) const {
-    return structure_site_claimed(structure_type, x, y) ||
-           construction::overlaps_builds(world_.grids.ground, waiting_builds(engineer), structure_type, x, y, Fixed::zero());
+    const construction::GridFootprint site = snap_structure_site(structure_type, x, y);
+    return structure_site_claimed(structure_type, site.x, site.y) ||
+           construction::overlaps_builds(map_view(), waiting_builds(engineer), structure_type, site.x, site.y);
 }
 
 std::optional<Simulation::SitePlace> Simulation::resolve_structure_site(EntityId engineer, uint8_t structure_type,
                                                                         Fixed x, Fixed y, Fixed tolerance) const {
-    if (structure_site_rules(structure_type).footprint_x <= Fixed::zero()) return std::nullopt;
+    if (mow::sim::abs(x) > kFarthestSnapMeters || mow::sim::abs(y) > kFarthestSnapMeters) return std::nullopt;
+    const construction::BuildGrid grid = build_grid();
+    const construction::GridFootprint pointed = construction::snap_structure(grid, structure_type, x, y);
+    if (pointed.cells_x == 0) return std::nullopt;
     const std::deque<PendingBuild> waiting = waiting_builds(engineer);
-    const auto occupied = [&](Fixed at_x, Fixed at_y) {
-        return structure_site_claimed(structure_type, at_x, at_y) ||
-               construction::overlaps_builds(world_.grids.ground, waiting, structure_type, at_x, at_y, Fixed::zero());
+    const auto occupied = [&](const construction::GridFootprint& site) {
+        return structure_site_claimed(structure_type, site.x, site.y) ||
+               construction::overlaps_builds(map_view(), waiting, structure_type, site.x, site.y);
     };
     // An occupied spot stays under the cursor: the player is pointing at a structure.
-    if (occupied(x, y)) return std::nullopt;
-    if (validate_structure_placement(structure_type, x, y)) return SitePlace{x, y, false};
-    if (tolerance <= Fixed::zero() || tolerance > kFarthestSnapMeters || mow::sim::abs(x) > kFarthestSnapMeters ||
-        mow::sim::abs(y) > kFarthestSnapMeters) return std::nullopt;
-    for (int ring = 1; ring <= kSnapRings; ++ring) {
-        const Fixed radius = mow::sim::mul_div(tolerance, ring, kSnapRings);
-        for (uint32_t step = 0; step < kSnapDirections; ++step) {
-            const auto angle = mow::sim::Angle::from_turn_fraction(step, kSnapDirections);
-            const Fixed at_x = on_snap_step(x + radius * mow::sim::cos(angle));
-            const Fixed at_y = on_snap_step(y + radius * mow::sim::sin(angle));
-            if (!occupied(at_x, at_y) && validate_structure_placement(structure_type, at_x, at_y)) {
-                return SitePlace{at_x, at_y, true};
+    if (occupied(pointed)) return std::nullopt;
+    if (validate_structure_placement(structure_type, pointed.x, pointed.y)) return SitePlace{pointed.x, pointed.y, false};
+    if (tolerance <= Fixed::zero() || tolerance > kFarthestSnapMeters) return std::nullopt;
+    // Rings of build cells out to the tolerance; each ring by row (north first), then by column
+    // (west first), so ties break the same way everywhere.
+    const Fixed cell = grid.cell();
+    const std::int64_t rings = cell > Fixed::zero() ? std::min<std::int64_t>((tolerance.raw() / cell.raw()), kMostSnapRings) : 0;
+    for (std::int64_t ring = 1; ring <= rings; ++ring) {
+        for (std::int64_t row = -ring; row <= ring; ++row) {
+            for (std::int64_t column = -ring; column <= ring; ++column) {
+                if (std::max(row < 0 ? -row : row, column < 0 ? -column : column) != ring) continue;
+                const construction::GridFootprint site = construction::structure_at_cells(
+                    grid, structure_type, pointed.first_x + column, pointed.first_y + row);
+                if (!occupied(site) && validate_structure_placement(structure_type, site.x, site.y)) {
+                    return SitePlace{site.x, site.y, true};
+                }
             }
         }
     }

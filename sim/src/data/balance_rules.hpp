@@ -83,6 +83,9 @@ struct StructureRules {
     StructureKindRules floodlight;
     EarthworksRules earthworks;
     ObserverRules observers;
+    // The build grid: how many build cells span one ground navigation cell each way (a 125 m cell on
+    // a 40 km theatre gives 31.25 m build cells at 4). Structures stand on whole build cells.
+    int build_cells_per_nav_cell = kUnsetCount;
 };
 
 struct ForwardBaseRules {
@@ -485,7 +488,7 @@ void visit_structure_kind(Rules& rules, Visitor& v) {
 template <class Rules, class Visitor>
 void visit_structures(Rules& rules, Visitor& v) {
     namespace L = balance_limits;
-    auto& [outpost, radar, airfield, floodlight, earthworks, observers] = rules;
+    auto& [outpost, radar, airfield, floodlight, earthworks, observers, build_cells_per_nav_cell] = rules;
     v.group("forward_outpost", [&] { visit_structure_kind(outpost, v); });
     v.group("radar_mast", [&] { visit_structure_kind(radar, v); });
     v.group("airfield", [&] { visit_structure_kind(airfield, v); });
@@ -507,6 +510,7 @@ void visit_structures(Rules& rules, Visitor& v) {
         v.length("ground_eye_height_m", ground_eye, L::none(), L::whole(10000));
         v.length("aircraft_eye_height_m", aircraft_eye, L::none(), L::whole(40000));
     });
+    v.count("build_cells_per_nav_cell", build_cells_per_nav_cell, 1, 64);
 }
 
 template <class Rules, class Visitor>

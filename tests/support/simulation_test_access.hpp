@@ -41,6 +41,7 @@ struct SimulationTestAccess {
     AIManager& ai_manager() const { return *simulation.ai_manager_; }
     AiPlayer& ai_player() const { return *simulation.ai_player_; }
     Terrain& terrain() const { return simulation.world_.terrain; }
+    SiteState& sites() const { return simulation.world_.sites; }
     TerritoryRig territorial_control() const { return TerritoryRig(simulation.world_.territory); }
     TerritoryRig territorial_control_manager() const { return TerritoryRig(simulation.world_.territory); }
     TerritoryState& territory() const { return simulation.world_.territory; }

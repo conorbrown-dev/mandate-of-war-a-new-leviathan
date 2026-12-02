@@ -163,9 +163,9 @@ TEST(engineer_builds_replay_to_the_same_state_on_every_tick) {
     check(first.back() != first[100], "including the log of placed builds");
 }
 
-// Where a structure order may be put (R1). main.gd used to decide this; the figures are what it
-// did: boxes of the two footprints and one navigation cell between them (125 m here, so two 60 m
-// outposts need 185 m), and a refused spot searched on four rings of sixteen directions.
+// Where a structure order may be put, on the build grid. On a 40 km theatre a build cell is 31.25 m
+// (a quarter of a 125 m navigation cell), an outpost covers 2 x 2 cells (62.5 m) and stands centred
+// on a grid line, and footprints may meet edge to edge. A refused spot is searched cell by cell.
 namespace {
 // A flat theatre of this width: every spot well inside the western landmass can be built on.
 struct Flat {
@@ -200,21 +200,24 @@ struct Flat {
 
 TEST(a_structure_may_not_overlap_one_the_engineer_is_waiting_to_build) {
     Flat flat;
+    // -15500 and -1500 are grid lines (the grid starts at -20000, 31.25 m a cell).
     check(flat.resolve(-15500.0f, -1500.0f).has_value(), "clear ground is taken");
     check(flat.order(-15500.0f, -1500.0f), "the first build is ordered");
     for (const char* stage : {"queued, before any tick", "in the engineer's list"}) {
         check(!flat.resolve(-15500.0f, -1500.0f, 500.0f), stage);   // pointing at it is never moved
-        check(!flat.resolve(-15315.125f, -1500.0f), "184.875 m to the side overlaps");
-        check(!flat.resolve(-15500.0f, -1685.0f + 0.125f), "184.875 m along the other way overlaps");
-        const auto beside = flat.resolve(-15315.0f, -1500.0f);
-        check(beside.has_value() && !beside->moved, "exactly touching, 185 m, is clear");
-        check(flat.resolve(-15315.0f, -1315.125f).has_value(), "clear in one direction is clear");
-        check(!flat.resolve(-15315.125f, -1315.125f), "overlapping in both is not");
-        check(!flat.order(-15400.0f, -1500.0f, true) && !flat.order(-15400.0f, -1500.0f, false), "the order is refused too");
-        check(flat.simulation.engineer_build_refusal(flat.engineer, kSide, kOutpost, fx(-15400.0f), fx(-1500.0f)) ==
+        check(!flat.resolve(-15468.75f, -1500.0f), "one cell to the side overlaps");
+        check(!flat.resolve(-15500.0f, -1468.75f), "one cell along the other way overlaps");
+        const auto beside = flat.resolve(-15437.5f, -1500.0f);
+        check(beside.has_value() && !beside->moved && beside->x == fx(-15437.5f), "edge to edge, 62.5 m, is clear");
+        check(flat.resolve(-15437.5f, -1468.75f).has_value(), "clear in one direction is clear");
+        check(!flat.resolve(-15468.75f, -1468.75f), "overlapping in both is not");
+        check(flat.resolve(-15450.0f, -1500.0f).has_value(), "a point that snaps edge to edge is clear");
+        check(!flat.resolve(-15470.0f, -1500.0f), "a point that snaps one cell over is not");
+        check(!flat.order(-15468.75f, -1500.0f, true) && !flat.order(-15468.75f, -1500.0f, false), "the order is refused too");
+        check(flat.simulation.engineer_build_refusal(flat.engineer, kSide, kOutpost, fx(-15468.75f), fx(-1500.0f)) ==
               "SITE TAKEN BY A WAITING BUILD", "and says why");
-        check(flat.simulation.structure_site_occupied(flat.engineer, 0, fx(-15400.0f), fx(-1500.0f)) &&
-              !flat.simulation.structure_site_occupied(INVALID_ENTITY, 0, fx(-15400.0f), fx(-1500.0f)), "it is this engineer's list");
+        check(flat.simulation.structure_site_occupied(flat.engineer, 0, fx(-15468.75f), fx(-1500.0f)) &&
+              !flat.simulation.structure_site_occupied(INVALID_ENTITY, 0, fx(-15468.75f), fx(-1500.0f)), "it is this engineer's list");
         flat.simulation.step();
     }
 }
@@ -232,8 +235,8 @@ TEST(an_order_that_replaces_the_list_also_replaces_what_is_waited_for) {
 TEST(a_command_that_overlaps_a_waiting_build_is_rejected_when_it_runs) {
     Flat flat;
     flat.send(-15500.0f, -1500.0f, false);
-    flat.send(-15400.0f, -1500.0f, true);    // nobody asked: it overlaps the first
-    flat.send(-15200.0f, -1500.0f, true);    // clear
+    flat.send(-15469.0f, -1500.0f, true);    // nobody asked: it snaps one cell over the first
+    flat.send(-15438.0f, -1500.0f, true);    // snaps edge to edge with the first: clear
     flat.simulation.step();
     check(flat.pending() == 2, "the overlapping build is not taken on");
     flat.send(-15500.0f, -1500.0f, false);   // replacing over its own waiting site is refused as well
@@ -242,36 +245,57 @@ TEST(a_command_that_overlaps_a_waiting_build_is_rejected_when_it_runs) {
 }
 
 TEST(a_build_accepted_before_its_place_was_rounded_still_runs) {
-    // 25 km: a cell is 78.125 m, so two outposts need 138.125 m, and a command carries whole metres.
+    // 25 km: a navigation cell is 78.125 m and a build cell 19.53125 m, so an outpost is four cells,
+    // 78.125 m. The command carries whole metres, and the simulation snaps what it carries.
     Flat flat(25000.0f);
+    const construction::GridFootprint first = flat.simulation.snap_structure_site(0, fx(-9000.0f), fx(-1500.0f));
+    check(first.cells_x == 4 && first.half_x == fx(39.0625f), "four cells, 78.125 m");
     check(flat.order(-9000.0f, -1500.0f), "first");
     flat.simulation.step();
-    check(flat.order(-8861.8f, -1500.0f, true), "138.2 m away is accepted");
+    const float beside = fl(first.x + first.half_x * Fixed::from_int(2));
+    check(flat.order(beside, -1500.0f, true), "edge to edge is accepted");
     flat.simulation.step();
-    check(flat.pending() == 2, "and taken on, although the command rounds it to 138 m away");
+    check(flat.pending() == 2, "and taken on, although the command rounds it to whole metres");
+    check(waiting_of(flat.simulation, flat.engineer).back().target.x == fx(beside), "at the snapped site");
 }
 
-TEST(a_click_that_misses_buildable_ground_moves_to_the_nearest_ring) {
+TEST(a_click_that_misses_buildable_ground_moves_to_the_nearest_ring_of_cells) {
     Flat flat;
-    // The western landmass ends at x = -5500: an outpost centred at -5520 hangs over the water.
-    check(!flat.resolve(-5520.0f, 0.0f), "without tolerance the spot is refused");
-    check(!flat.resolve(-5520.0f, 0.0f, 4.0f), "and with too little");
-    const auto moved = flat.resolve(-5520.0f, 0.0f, 100.0f);
-    // Ring 1 is 25 m. East and the next five steps still reach the water; step 6, 135 degrees, is
-    // the first that does not: 25 * 0.7071 = 17.68 m west and south, on a 1/256 m step.
+    // The western landmass ends at x = -5500. A point at -5480 snaps to an outpost centred on
+    // -5468.75, which hangs over the water.
+    check(!flat.simulation.validate_structure_placement(0, fx(-5468.75f), fx(0.0f)), "the snapped site is in the water");
+    check(!flat.resolve(-5480.0f, 0.0f), "without tolerance the spot is refused");
+    check(!flat.resolve(-5480.0f, 0.0f, 20.0f), "and with less than a cell");
+    const auto moved = flat.resolve(-5480.0f, 0.0f, 100.0f);
     check(moved.has_value() && moved->moved, "it is moved");
-    check(std::abs(fl(moved->x) - (-5537.677f)) < 0.01f && std::abs(fl(moved->y) - 17.677f) < 0.01f, "to the sixth step of the first ring");
-    check(moved->x.raw() % 256 == 0 && moved->y.raw() % 256 == 0, "on a step a host's numbers hold");
+    check(flat.simulation.snap_structure_site(0, moved->x, moved->y).x == moved->x &&
+              flat.simulation.snap_structure_site(0, moved->x, moved->y).y == moved->y, "onto the grid");
+    // The first site that can be built on in ring order: rings of cells outward, each by row (north
+    // first) and then by column (west first).
+    const construction::BuildGrid grid = flat.simulation.build_grid();
+    const construction::GridFootprint pointed = flat.simulation.snap_structure_site(0, fx(-5480.0f), fx(0.0f));
+    std::optional<std::pair<Fixed, Fixed>> expected;
+    for (int ring = 1; ring <= 3 && !expected; ++ring) {
+        for (int row = -ring; row <= ring && !expected; ++row) {
+            for (int column = -ring; column <= ring && !expected; ++column) {
+                if (std::max(std::abs(row), std::abs(column)) != ring) continue;
+                const auto site = construction::structure_at_cells(grid, 0, pointed.first_x + column, pointed.first_y + row);
+                if (flat.simulation.validate_structure_placement(0, site.x, site.y)) expected = std::make_pair(site.x, site.y);
+            }
+        }
+    }
+    check(expected && moved->x == expected->first && moved->y == expected->second, "the first in ring, row, column order");
+    check(moved->x < fx(-5500.0f), "west of the shore");
     check(flat.simulation.validate_structure_placement(0, moved->x, moved->y), "which can be built on");
     check(flat.order(fl(moved->x), fl(moved->y)), "and ordered");
-    check(!flat.resolve(-5520.0f, 0.0f, 100.0f).has_value() || flat.resolve(-5520.0f, 0.0f, 100.0f)->x != moved->x,
-          "the search passes over a waiting site");
-    check(!flat.resolve(-5520.0f, 0.0f, 100.0f, 9).has_value(), "an unknown structure has no site");
+    const auto next = flat.resolve(-5480.0f, 0.0f, 100.0f);
+    check(!next.has_value() || next->x != moved->x || next->y != moved->y, "the search passes over a waiting site");
+    check(!flat.resolve(-5480.0f, 0.0f, 100.0f, 9).has_value(), "an unknown structure has no site");
 }
 
 TEST(claimed_ground_under_the_pointer_is_refused_not_moved) {
     Flat flat;
     check(!flat.resolve(-17500.0f, -1500.0f, 2000.0f), "the command post is never stepped around");
     check(test_access(flat.simulation).queue_structure(test_access(flat.simulation).production_manager().faction_line(kSide), kSide, 0, fx(-15500.0f), fx(-1500.0f)), "claimed");
-    check(!flat.resolve(-15400.0f, -1500.0f, 2000.0f), "nor a claimed site");
+    check(!flat.resolve(-15468.75f, -1500.0f, 2000.0f), "nor a claimed site");
 }

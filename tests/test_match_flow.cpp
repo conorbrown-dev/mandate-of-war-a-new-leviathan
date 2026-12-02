@@ -802,6 +802,8 @@ TEST(the_ai_builds_its_own_airfield_and_its_forces_land_there) {
     Fixed airfield_x, airfield_y;
     test_access(simulation).territorial_control_manager().get_active_installation_position(FactionId::MASS_WARFARE, InstallationType::AIRFIELD, airfield_x, airfield_y);
     const float field_x = fl(airfield_x), field_y = fl(airfield_y);
+    const construction::GridFootprint snapped = simulation.snap_structure_site(2, airfield_x, airfield_y);
+    verify(snapped.cells_x == 8 && snapped.x == airfield_x && snapped.y == airfield_y, "on the build grid, like the player's");
     verify(std::hypot(field_x - fl(simulation.get_unit_x(match.front.enemy_post)), field_y - fl(simulation.get_unit_y(match.front.enemy_post))) < 4000.0f,
            "near its command post");
     for (int tick = 0; tick < 20 * 120 && match.ground_forces() == 0; ++tick) simulation.step();

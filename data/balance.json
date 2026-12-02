@@ -76,7 +76,8 @@
       "command_post_eye_height_m": 15,
       "ground_eye_height_m": 4,
       "aircraft_eye_height_m": 1500
-    }
+    },
+    "build_cells_per_nav_cell": 4
   },
   "forward_base": {
     "material_cost": 500,

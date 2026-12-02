@@ -187,6 +187,21 @@ void Pathfinding::block_world_rectangle(Fixed x, Fixed y, Fixed half_width, Fixe
     }
 }
 
+void Pathfinding::block_world_footprint(Fixed x, Fixed y, Fixed half_width, Fixed half_height) {
+    if (half_width <= Fixed::zero() || half_height <= Fixed::zero()) return;
+    // The last cell is the one holding a point a raw unit short of the far edge.
+    const Fixed short_of = Fixed::from_raw(1);
+    const int min_x = std::max(cell_of(x - half_width, origin_x_), 0);
+    const int max_x = std::min(cell_of(x + half_width - short_of, origin_x_), grid_width_ - 1);
+    const int min_y = std::max(cell_of(y - half_height, origin_y_), 0);
+    const int max_y = std::min(cell_of(y + half_height - short_of, origin_y_), grid_height_ - 1);
+    for (int row = min_y; row <= max_y; ++row) {
+        for (int column = min_x; column <= max_x; ++column) {
+            set_cell(column, row, false);
+        }
+    }
+}
+
 bool Pathfinding::is_walkable(int x, int y) const {
     if (x < 0 || x >= grid_width_ || y < 0 || y >= grid_height_) {
         return false;

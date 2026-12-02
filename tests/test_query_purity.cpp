@@ -173,6 +173,8 @@ void ask_everything(Simulation& simulation, Audit& audit, const test::ReturnShip
     ASK(assess_structure_site, for (const auto& [x, y] : places) for (uint8_t s = 0; s < 4; ++s) match.assess_structure_site(s, x, y));
     ASK(validate_structure_placement, for (const auto& [x, y] : places) match.validate_structure_placement(2, x, y));
     ASK(structure_site_claimed, for (const auto& [x, y] : places) match.structure_site_claimed(2, x, y));
+    ASK(build_grid, (void)match.build_grid());
+    ASK(snap_structure_site, for (const auto& [x, y] : places) (void)match.snap_structure_site(2, x, y));
     ASK(validate_engineer_placement, for (const auto& [x, y] : places) match.validate_engineer_placement(x, y));
     ASK(validate_road_placement, for (const auto& [x, y] : places) match.validate_road_placement(x, y, x + Fixed::from_int(400), y));
     ASK(is_land_position, for (const auto& [x, y] : places) match.is_land_position(x, y));

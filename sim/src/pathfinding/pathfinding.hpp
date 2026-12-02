@@ -72,6 +72,8 @@ public:
     void block_world_area(Fixed world_x, Fixed world_y, Fixed radius);
     // Closes the cells a rectangle covers, and half a cell beyond it.
     void block_world_rectangle(Fixed world_x, Fixed world_y, Fixed half_width, Fixed half_height);
+    // Closes exactly the cells a rectangle overlaps: a cell its edge only touches stays open.
+    void block_world_footprint(Fixed world_x, Fixed world_y, Fixed half_width, Fixed half_height);
     bool is_walkable(int x, int y) const;
     void clear_blocks();
     void clear_cache();
@@ -85,6 +87,9 @@ public:
     // The cell a position is in, or INT_MIN when it is absurdly far away.
     int to_grid_x(Fixed x) const { return cell_of(x, origin_x_); }
     int to_grid_y(Fixed y) const { return cell_of(y, origin_y_); }
+    // The grid's west and north edges.
+    Fixed west_edge() const { return origin_x_; }
+    Fixed north_edge() const { return origin_y_; }
     // The centres of the first and last cells each way.
     Fixed west_centre() const { return cell_centre(0, origin_x_); }
     Fixed east_centre() const { return cell_centre(grid_width_ - 1, origin_x_); }

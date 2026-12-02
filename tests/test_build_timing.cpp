@@ -170,8 +170,12 @@ std::vector<Job> earthworks_jobs(const std::string& terrain_path, std::uint8_t t
         auto& store = test_access(simulation).production_manager().storages().at(post).tactical;
         store.materials = {Amount::from_int(1000000), Amount::from_int(1000000), Amount::zero()};
         store.fuel = {Amount::from_int(1000000), Amount::from_int(1000000)};
-        const float seconds = old_earthworks_seconds(test_access(simulation).terrain(), static_cast<float>(x), static_cast<float>(y),
-                                                     footprint_x, footprint_y);
+        // The site and footprint the order will have: snapped to the build grid, whole build cells.
+        const construction::GridFootprint cells = simulation.snap_structure_site(type, fx(static_cast<float>(x)), fx(static_cast<float>(y)));
+        verify(cells.cells_x > 0 && fl(cells.half_x) * 2.0f >= footprint_x && fl(cells.half_y) * 2.0f >= footprint_y,
+               "the footprint is whole build cells, rounded up");
+        const float seconds = old_earthworks_seconds(test_access(simulation).terrain(), fl(cells.x), fl(cells.y),
+                                                     fl(cells.half_x) * 2.0f, fl(cells.half_y) * 2.0f);
         const std::uint32_t revision = test_access(simulation).terrain().revision();
         if (simulation.issue_faction_structure_command(side, type, fx(static_cast<float>(x)), fx(static_cast<float>(y))) != 1) continue;
         simulation.step();   // the command is carried out and the job takes its first tick
@@ -342,7 +346,9 @@ TEST(earthworks_for_an_outpost_finish_on_the_same_tick_as_before) {
     const auto jobs = earthworks_jobs(ramp, 0, 60.0f, 60.0f, site_grid(24, 6, 1500, 1500), false);
     print("outpost", jobs);
     check_jobs(jobs, "outpost");
-    check_spread(jobs, 144, 450, 621, 77050, 0, "outpost");
+    // Pinned again for the build grid: each site is snapped and the 60 m footprint is two 31.25 m
+    // cells (62.5 m), so the ground under it is deeper. Every job still matches the float timing.
+    check_spread(jobs, 144, 464, 642, 79545, 0, "outpost");
 }
 
 TEST(earthworks_for_an_airfield_finish_on_the_same_tick_as_before_up_to_the_longest) {
@@ -350,7 +356,9 @@ TEST(earthworks_for_an_airfield_finish_on_the_same_tick_as_before_up_to_the_long
     const auto jobs = earthworks_jobs(ramp, 2, 250.0f, 750.0f, site_grid(24, 4, 1500, 2000), false);
     print("airfield", jobs);
     check_jobs(jobs, "airfield");
-    check_spread(jobs, 96, 1385, 1800, 161745, 44, "airfield");
+    // Pinned again for the build grid: the 250 x 750 m footprint is exactly 8 x 24 cells, but each
+    // site is snapped, which moves one site's earthworks by a tick.
+    check_spread(jobs, 96, 1385, 1800, 161746, 44, "airfield");
 }
 
 TEST(finished_earthworks_level_the_ground_on_the_same_tick_as_before) {

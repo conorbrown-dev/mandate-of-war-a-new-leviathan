@@ -159,7 +159,7 @@ void Simulation::run_system(SystemId id) {
             movement::separation_system({movement_world(), world_.entities, world_.spatial, world_.terrain, map_view()});
             break;
         case SystemId::EngineerBuilds:
-            construction::engineer_build_system({{movement_world()}, world_.production, world_.sites, site_view(),
+            construction::engineer_build_system({{movement_world(), map_view()}, world_.production, world_.sites, site_view(),
                                                  transport_order_world(), world_.build_log});
             break;
         case SystemId::Combat:

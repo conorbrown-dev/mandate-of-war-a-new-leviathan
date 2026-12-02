@@ -112,6 +112,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/logistics/flight_orders.cpp
     src/logistics/logistics_system.cpp
     src/production/construction_sites.cpp
+    src/production/build_grid.cpp
     src/environment/road_system.cpp
     src/units/unit_roster.cpp
     src/units/unit_removal.cpp

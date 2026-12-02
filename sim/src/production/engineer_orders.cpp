@@ -31,11 +31,12 @@ bool start_engineer_build(const EngineerOrderWorld& w, EntityId engineer, Pendin
     Fixed standoff = balance_rules().orders.unit_build_standoff;
     if (build.build_type >= 100) {
         // Stand just past the structure's clearance, on the side the engineer comes from.
-        const StructureSiteRules rules = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
+        const GridFootprint cells = snap_structure(map_build_grid(w.map), static_cast<uint8_t>(build.build_type - 100),
+                                                   target_x, target_y);
         const Fixed cell = w.movement.grids.ground.cell_extent();
         const Fixed clearance = cell + cell / Fixed::from_int(2);
-        const Fixed half_x = rules.footprint_x / Fixed::from_int(2) + clearance;
-        const Fixed half_y = rules.footprint_y / Fixed::from_int(2) + clearance;
+        const Fixed half_x = cells.cells_x > 0 ? cells.half_x + clearance : Fixed::zero();
+        const Fixed half_y = cells.cells_y > 0 ? cells.half_y + clearance : Fixed::zero();
         if (half_x > Fixed::zero() && half_y > Fixed::zero()) {
             // How far along that direction the clearance box is left: by its nearer face.
             Fixed edge = Fixed::max();
@@ -58,36 +59,49 @@ bool start_engineer_build(const EngineerOrderWorld& w, EntityId engineer, Pendin
     return true;
 }
 
-// Whether a structure here would overlap one of these builds. `slack` shrinks the distance
-// that counts as overlapping.
-bool overlaps_builds(const Pathfinding& ground, const std::deque<PendingBuild>& waiting, uint8_t structure_type,
-                     Fixed x, Fixed y, Fixed slack) {
-    const Fixed two = Fixed::from_int(2);
-    const StructureSiteRules rules = structure_site_rules(structure_type);
-    // The same clearance a claimed site keeps (site_claimed).
-    const Fixed margin = ground.cell_extent() - slack;
+// Whether a structure here would overlap one of these builds, or share a height sample with one while
+// either of them needs earthworks.
+bool overlaps_builds(const MapView& map, const std::deque<PendingBuild>& waiting, uint8_t structure_type,
+                     Fixed x, Fixed y) {
+    const BuildGrid grid = map_build_grid(map);
+    const GridFootprint here = snap_structure(grid, structure_type, x, y);
+    if (here.cells_x == 0) return false;
+    bool earthworks_known = false, earthworks = false;
     for (const PendingBuild& build : waiting) {
         if (build.build_type < 100) continue;
-        const StructureSiteRules other = structure_site_rules(static_cast<uint8_t>(build.build_type - 100));
-        if (mow::sim::abs(x - build.target.x) < rules.footprint_x / two + other.footprint_x / two + margin &&
-            mow::sim::abs(y - build.target.y) < rules.footprint_y / two + other.footprint_y / two + margin) {
-            return true;
+        const uint8_t other_type = static_cast<uint8_t>(build.build_type - 100);
+        const GridFootprint other = snap_structure(grid, other_type, build.target.x, build.target.y);
+        if (other.cells_x == 0) continue;
+        if (footprints_overlap(here.x, here.y, here.half_x, here.half_y, other.x, other.y, other.half_x, other.half_y)) return true;
+        if (!footprints_share_heights(map, here.x, here.y, here.half_x, here.half_y, other.x, other.y, other.half_x, other.half_y)) continue;
+        if (!earthworks_known) {
+            earthworks = assess_structure_ground(map, structure_type, here.x, here.y).earthworks;
+            earthworks_known = true;
         }
+        if (earthworks || assess_structure_ground(map, other_type, other.x, other.y).earthworks) return true;
     }
     return false;
 }
 
-// An ENGINEER_BUILD order as it runs. `command_step` is the finest distance a command's
-// position can tell apart.
+// An ENGINEER_BUILD order as it runs. A structure's site is snapped to the build grid from the
+// position the order carries, so one position always gives one site on every machine.
 void order_engineer_build(const EngineerOrderWorld& w, EntityId engineer, uint16_t build_type, Fixed x, Fixed y,
-                          bool queued, Fixed command_step) {
+                          bool queued) {
+    if (build_type >= 100) {
+        const GridFootprint site = snap_structure(map_build_grid(w.map), static_cast<uint8_t>(build_type - 100), x, y);
+        if (site.cells_x == 0) {
+            log_message("VALIDATE_FAIL: unknown structure (entity=%u type=%u)\n", engineer, build_type);
+            return;
+        }
+        x = site.x;
+        y = site.y;
+    }
     // The order is judged again as it runs: a structure may not overlap one the engineer is
-    // already waiting to build. The command carries the place rounded to its step, which may
-    // bring a site that was accepted up to half a step closer, so a step is allowed for.
+    // already waiting to build.
     if (build_type >= 100) {
         const auto* waiting = w.movement.components.get_component<EngineerBuilds>(engineer);
-        if (waiting && overlaps_builds(w.movement.grids.ground, {waiting->list.begin(), waiting->list.end()},
-                                       static_cast<uint8_t>(build_type - 100), x, y, command_step)) {
+        if (waiting && overlaps_builds(w.map, {waiting->list.begin(), waiting->list.end()},
+                                       static_cast<uint8_t>(build_type - 100), x, y)) {
             log_message("VALIDATE_FAIL: build site overlaps a waiting build (entity=%u type=%u)\n", engineer, build_type);
             return;
         }

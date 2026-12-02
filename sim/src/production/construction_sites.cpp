@@ -2,6 +2,7 @@
 
 #include "data/balance_rules.hpp"
 #include "spatial/spatial_grid.hpp"
+#include "production/build_grid.hpp"
 
 namespace rts::construction {
 
@@ -22,26 +23,42 @@ bool is_land_position(const MapView& map, Fixed x, Fixed y) {
     return map.grids.ground.is_walkable(map.grids.ground.to_grid_x(x), map.grids.ground.to_grid_y(y));
 }
 
-bool site_claimed(const SiteView& view, Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
-    // Levelling moves whole height cells, so keep one cell of clearance from
-    // ground another structure already stands on.
-    const Fixed margin = view.map.grids.ground.cell_extent();
+BuildGrid map_build_grid(const MapView& map) { return build_grid(map.grids.ground); }
+
+// Whether two footprints overlap. Footprints may meet edge to edge, as on any grid.
+bool footprints_overlap(Fixed x, Fixed y, Fixed half_x, Fixed half_y, Fixed other_x, Fixed other_y,
+                        Fixed other_half_x, Fixed other_half_y) {
+    return mow::sim::abs(other_x - x) < other_half_x + half_x && mow::sim::abs(other_y - y) < other_half_y + half_y;
+}
+
+// Whether two footprints touch a common height sample, which earthworks at either would move.
+bool footprints_share_heights(const MapView& map, Fixed x, Fixed y, Fixed half_x, Fixed half_y, Fixed other_x,
+                              Fixed other_y, Fixed other_half_x, Fixed other_half_y) {
+    return map.terrain.sample_span(x, y, half_x, half_y)
+        .shares_with(map.terrain.sample_span(other_x, other_y, other_half_x, other_half_y));
+}
+
+bool site_claimed(const SiteView& view, Fixed x, Fixed y, Fixed half_x, Fixed half_y, bool needs_earthworks) {
     for (const auto& claim : view.sites.claims) {
-        if (mow::sim::abs(claim.x - x) < claim.half_x + half_x + margin &&
-            mow::sim::abs(claim.y - y) < claim.half_y + half_y + margin) {
+        if (footprints_overlap(x, y, half_x, half_y, claim.x, claim.y, claim.half_x, claim.half_y)) return true;
+        // Levelling sets whole height samples, so ground still to be levelled shares none.
+        if ((needs_earthworks || claim.earthworks_pending) &&
+            footprints_share_heights(view.map, x, y, half_x, half_y, claim.x, claim.y, claim.half_x, claim.half_y)) {
             return true;
         }
     }
     return false;
 }
 
-bool command_post_site_claimed(const SiteView& view, Fixed x, Fixed y, Fixed half_x, Fixed half_y) {
-    const Fixed two = Fixed::from_int(2);
+bool command_post_site_claimed(const SiteView& view, Fixed x, Fixed y, Fixed half_x, Fixed half_y, bool needs_earthworks) {
+    const BuildGrid grid = map_build_grid(view.map);
     for (size_t index = 0; index < kSideCount; ++index) {
         const EntityId base = construction::faction_line(view.production, static_cast<FactionId>(index));
         if (base == INVALID_ENTITY || !view.entities.is_alive(base)) continue;
-        if (mow::sim::abs(position_x(view.components, base) - x) < balance_rules().structures.observers.command_post_footprint_x / two + half_x &&
-            mow::sim::abs(position_y(view.components, base) - y) < balance_rules().structures.observers.command_post_footprint_y / two + half_y) {
+        // The post stands off the grid; it holds every build cell its footprint touches.
+        const GridFootprint post = command_post_cells(grid, position_x(view.components, base), position_y(view.components, base));
+        if (footprints_overlap(x, y, half_x, half_y, post.x, post.y, post.half_x, post.half_y)) return true;
+        if (needs_earthworks && footprints_share_heights(view.map, x, y, half_x, half_y, post.x, post.y, post.half_x, post.half_y)) {
             return true;
         }
     }
@@ -55,10 +72,13 @@ StructureSite assess_structure_ground(const MapView& map, uint8_t structure_type
     const StructureSiteRules rules = structure_site_rules(structure_type);
     if (rules.footprint_x <= Fixed::zero()) return site;
 
-    const Fixed half_x = rules.footprint_x / Fixed::from_int(2);
-    const Fixed half_y = rules.footprint_y / Fixed::from_int(2);
-    const Fixed sample_x = rules.footprint_x / Fixed::from_int(4);
-    const Fixed sample_y = rules.footprint_y / Fixed::from_int(4);
+    // The footprint in whole build cells, measured over (x, y).
+    const GridFootprint cells = snap_structure(map_build_grid(map), structure_type, x, y);
+    if (cells.cells_x == 0) return site;
+    const Fixed half_x = cells.half_x;
+    const Fixed half_y = cells.half_y;
+    const Fixed sample_x = half_x / Fixed::from_int(2);
+    const Fixed sample_y = half_y / Fixed::from_int(2);
     const Fixed half_cell = map.grids.ground.cell_extent() / Fixed::from_int(2);
     const Fixed west = map.grids.ground.west_centre() - half_cell;
     const Fixed east = map.grids.ground.east_centre() + half_cell;
@@ -121,28 +141,33 @@ StructureSite assess_structure_ground(const MapView& map, uint8_t structure_type
 
 StructureSite assess_structure_site(const SiteView& view, uint8_t structure_type, Fixed x, Fixed y,
                                     bool check_command_post, bool check_site_claims) {
-    const StructureSiteRules rules = structure_site_rules(structure_type);
-    if (rules.footprint_x <= Fixed::zero()) return StructureSite{};
-
-    const Fixed half_x = rules.footprint_x / Fixed::from_int(2);
-    const Fixed half_y = rules.footprint_y / Fixed::from_int(2);
-    if ((check_site_claims && site_claimed(view, x, y, half_x, half_y)) ||
-        (check_command_post && command_post_site_claimed(view, x, y, half_x, half_y))) return StructureSite{};
-    return assess_structure_ground(view.map, structure_type, x, y);
+    const GridFootprint cells = snap_structure(map_build_grid(view.map), structure_type, x, y);
+    if (cells.cells_x == 0) return StructureSite{};
+    const StructureSite ground = assess_structure_ground(view.map, structure_type, x, y);
+    if (!ground.buildable) return StructureSite{};
+    if ((check_site_claims && site_claimed(view, x, y, cells.half_x, cells.half_y, ground.earthworks)) ||
+        (check_command_post && command_post_site_claimed(view, x, y, cells.half_x, cells.half_y, ground.earthworks))) {
+        return StructureSite{};
+    }
+    return ground;
 }
 
-// Whether the footprint overlaps ground another structure or a command post stands on.
+// Whether the footprint overlaps ground another structure or a command post stands on, or would
+// share a height sample with ground being levelled.
 bool structure_site_claimed(const SiteView& view, uint8_t structure_type, Fixed x, Fixed y) {
-    const StructureSiteRules rules = structure_site_rules(structure_type);
-    if (rules.footprint_x <= Fixed::zero()) return false;
-    const Fixed half_x = rules.footprint_x / Fixed::from_int(2);
-    const Fixed half_y = rules.footprint_y / Fixed::from_int(2);
-    return site_claimed(view, x, y, half_x, half_y) || command_post_site_claimed(view, x, y, half_x, half_y);
+    const GridFootprint cells = snap_structure(map_build_grid(view.map), structure_type, x, y);
+    if (cells.cells_x == 0) return false;
+    const bool earthworks = assess_structure_ground(view.map, structure_type, x, y).earthworks;
+    return site_claimed(view, x, y, cells.half_x, cells.half_y, earthworks) ||
+           command_post_site_claimed(view, x, y, cells.half_x, cells.half_y, earthworks);
 }
 
 // Queues the structure, with an earthworks job first when the ground needs it.
 bool queue_structure(SiteState& sites, ProductionState& production, const SiteView& view, EntityId line,
                      FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
+    // Sites arrive snapped (the order is snapped as it enters the simulation); anything else is refused.
+    const BuildGrid grid = map_build_grid(view.map);
+    if (!on_build_grid(grid, structure_type, x, y)) return false;
     const StructureSite site = assess_structure_site(view, structure_type, x, y);
     if (!site.buildable) return false;
     if (!construction::can_queue_structure(production, line, faction, structure_type, site.material, site.fuel, site.earthworks ? 1 : 0)) {
@@ -152,8 +177,8 @@ bool queue_structure(SiteState& sites, ProductionState& production, const SiteVi
         construction::queue_earthworks(production, line, faction, structure_type, x, y, site.material, site.fuel, site.seconds);
     }
     construction::queue_structure(production, line, faction, structure_type, x, y);
-    const StructureSiteRules rules = structure_site_rules(structure_type);
-    sites.claims.push_back({x, y, rules.footprint_x / Fixed::from_int(2), rules.footprint_y / Fixed::from_int(2), site.pad_height});
+    const GridFootprint cells = snap_structure(grid, structure_type, x, y);
+    sites.claims.push_back({x, y, cells.half_x, cells.half_y, site.pad_height, site.earthworks});
     return true;
 }
 

@@ -45,6 +45,15 @@ public:
     Fixed height_at(Fixed x, Fixed y) const;
     // Sets every height point touching the rectangle to one level.
     bool flatten_rect(Fixed x, Fixed y, Fixed half_x, Fixed half_y, Fixed level);
+    // The height points a rectangle touches, the ones flatten_rect would set: columns
+    // first_x..last_x and rows first_y..last_y, both ends included.
+    struct SampleSpan {
+        int first_x = 0, last_x = -1, first_y = 0, last_y = -1;
+        bool shares_with(const SampleSpan& other) const {
+            return first_x <= other.last_x && other.first_x <= last_x && first_y <= other.last_y && other.first_y <= last_y;
+        }
+    };
+    SampleSpan sample_span(Fixed x, Fixed y, Fixed half_x, Fixed half_y) const;
     uint32_t revision() const { return revision_; }
     // A new match counts its changes to the ground from nothing.
     void restart_revision() { revision_ = 0; }
