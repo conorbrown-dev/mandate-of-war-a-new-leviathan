@@ -1,0 +1,40 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 59.77,
+    "y": 24,
+    "z": 44
+  },
+  "min_m": [
+    -33.93,
+    0,
+    -22
+  ],
+  "max_m": [
+    25.84,
+    24,
+    22
+  ],
+  "triangles": 18254,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Low-Poly detailed factory",
+      "author": "ajmason3D",
+      "url": "https://sketchfab.com/3d-models/low-poly-detailed-factory-8b752d3f2dd34ef3b507f5f6e5a83606",
+      "license": "CC BY 4.0",
+      "download_sha256": "4439b841f9f3b3e961eb69e7ad2c3505e9fa351714e08f91fba6a0cca0603eea"
+    },
+    {
+      "model": "Blast Furnance",
+      "author": "Arling",
+      "url": "https://sketchfab.com/3d-models/blast-furnance-960fad8750b1493180b6cd9d38d7e480",
+      "license": "CC BY 4.0",
+      "download_sha256": "99765afc74a8579f4dbd3bc07dbf69aed879ce926ad74bc3aca5cdce4366a6af"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 111889 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Low-Poly detailed factory with the Blast Furnace beside it, scaled up to read as a blast furnace and kept whole (its ladders and frame are thin), so only the plant is reduced. Credit in godot/project/credits.json."
+}

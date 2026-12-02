@@ -1,0 +1,33 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 53.34,
+    "y": 32.61,
+    "z": 53.98
+  },
+  "min_m": [
+    -26.66,
+    0,
+    -27
+  ],
+  "max_m": [
+    26.68,
+    32.61,
+    26.98
+  ],
+  "triangles": 18599,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Large industrial factory or refinery complex",
+      "author": "Chenzoss",
+      "url": "https://sketchfab.com/3d-models/large-industrial-factory-or-refinery-complex-599735133b5b4641907f72c55ef3c8bb",
+      "license": "CC BY 4.0",
+      "download_sha256": "177054ddae07d90693cfa49d57f3f87422cdaf4f2f394944dec9e1134735e10e"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 120003 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Large industrial factory or refinery complex. Credit in godot/project/credits.json."
+}

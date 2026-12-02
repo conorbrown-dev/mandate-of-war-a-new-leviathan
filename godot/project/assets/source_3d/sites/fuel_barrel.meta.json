@@ -1,0 +1,33 @@
+{
+  "category": "prop",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 0.58,
+    "y": 0.89,
+    "z": 0.56
+  },
+  "min_m": [
+    -0.29,
+    0,
+    -0.28
+  ],
+  "max_m": [
+    0.29,
+    0.89,
+    0.28
+  ],
+  "triangles": 285,
+  "triangle_budget": 300,
+  "sources": [
+    {
+      "model": "Korean Military drum barrel",
+      "author": "Kwon_Hyuk",
+      "url": "https://sketchfab.com/3d-models/korean-military-drum-barrel-77179440b070419a91890b0e3222dd86",
+      "license": "CC BY 4.0",
+      "download_sha256": "819c1fd99c55121fee0632d1cd92b6deaec9b3acbfe2f67424850a9a8151b2a3"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 756 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Korean Military drum barrel. Credit in godot/project/credits.json."
+}

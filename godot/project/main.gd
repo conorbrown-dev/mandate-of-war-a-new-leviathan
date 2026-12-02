@@ -117,14 +117,15 @@ const PowerGridViewScript := preload("res://power_grid_view.gd")
 const PortsViewScript := preload("res://ports_view.gd")
 const CommandPostPanelScript := preload("res://ui/components/command_post_panel.gd")
 const MagnifierViewScript := preload("res://ui/components/magnifier_view.gd")
+const SiteModels := preload("res://site_models.gd")
 const ArmorTexture := preload("res://assets/units/near_future_armor_tile_v1.png")
 ## The scenario the skirmish starts (a directory under data/scenarios/).
 const SCENARIO_ID := "broken_strait"
 const MATERIAL_SITES := [
-	{"id": 900, "name": "RARE METALS", "position": Vector2(-10500, -3500), "owner": -1, "color": Color("#ffbd52")},
-	{"id": 901, "name": "SILICON", "position": Vector2(-15500, 4000), "owner": -1, "color": Color("#47d9ff")},
-	{"id": 902, "name": "POLYMER FEEDSTOCK", "position": Vector2(-17500, -8500), "owner": 1, "color": Color("#ce82ff")},
-	{"id": 903, "name": "COMPOSITES", "position": Vector2(-12500, -9500), "owner": 1, "color": Color("#7ad99b")},
+	{"id": 900, "look": "steel_mill", "name": "RARE METALS", "position": Vector2(-10500, -3500), "owner": -1, "color": Color("#ffbd52")},
+	{"id": 901, "look": "chip_fab", "name": "SILICON", "position": Vector2(-15500, 4000), "owner": -1, "color": Color("#47d9ff")},
+	{"id": 902, "look": "tire_factory", "name": "POLYMER FEEDSTOCK", "position": Vector2(-17500, -8500), "owner": 1, "color": Color("#ce82ff")},
+	{"id": 903, "look": "ammo_bunkers", "name": "COMPOSITES", "position": Vector2(-12500, -9500), "owner": 1, "color": Color("#7ad99b")},
 ]
 
 @onready var camera: Camera3D = $Camera3D
@@ -1987,6 +1988,7 @@ func _spawn_fuel_depots() -> void:
 			"id": id,
 			"name": String(definition.get("name", "FUEL DEPOT")),
 			"kind": String(definition.get("kind", "civilian")),
+			"look": String(definition.get("look", "")),
 			"position": position,
 			"owner": owner,
 			"stock": stock,
@@ -2404,13 +2406,9 @@ func _rebuild_material_site_views() -> void:
 		resource_sites.add_child(root)
 		var owner := int(site.get("known_owner", -1))
 		var signal_color: Color = PLAYER_FACTION_COLOR if owner == HUMAN_PLAYER_ID else AI_FACTION_COLOR if owner == 1 else Color("#ffbd52")
-		var hull := _demo_material(Color("#2b3537"))
-		var signal_material := _demo_material(signal_color, 1.2)
-		_add_box_model(root, Vector3(4.4, 0.55, 3.4), Vector3(0, 0.28, 0), hull)
-		_add_cylinder_model(root, 0.95, 1.35, Vector3(0, 0.95, 0), hull)
-		_add_box_model(root, Vector3(0.22, 2.2, 0.22), Vector3(-1.55, 1.25, -0.85), signal_material)
-		_add_box_model(root, Vector3(0.22, 2.2, 0.22), Vector3(1.55, 1.25, -0.85), signal_material)
-		_add_cylinder_model(root, 0.25, 0.16, Vector3(0, 1.72, 0), signal_material)
+		var look := SiteModels.look_for(int(site.id), "material", String(site.get("look", "")))
+		root.add_child(SiteModels.build(look))
+		_add_site_signal(root, SiteModels.size_of(look), signal_color)
 	for site in fuel_depot_state.values():
 		if bool(site.discovered):
 			_add_fuel_depot_view(site)
@@ -2424,12 +2422,34 @@ func _add_fuel_depot_view(site: Dictionary) -> void:
 	resource_sites.add_child(root)
 	var owner := int(site.get("known_owner", -1))
 	var signal_color: Color = PLAYER_FACTION_COLOR if owner == HUMAN_PLAYER_ID else AI_FACTION_COLOR if owner == 1 else Color("#d9d3c4")
-	var tank := _demo_material(Color("#5d6468"))
+	var look := SiteModels.look_for(int(site.id), SiteModels.kind_of_depot(String(site.get("kind", "civilian"))), String(site.get("look", "")))
+	root.add_child(SiteModels.build(look))
+	_add_site_signal(root, SiteModels.size_of(look), signal_color)
+
+
+## The owner's colour at a site: a flag on a mast at its front-right corner and a ring on the ground
+## around it.
+func _add_site_signal(root: Node3D, size: Vector3, signal_color: Color) -> void:
 	var signal_material := _demo_material(signal_color, 1.2)
-	_add_box_model(root, Vector3(9.0, 0.3, 6.0), Vector3(0, 0.15, 0), _demo_material(Color("#2b3537")))
-	for offset in [Vector3(-2.6, 0, 0), Vector3(0, 0, 0), Vector3(2.6, 0, 0)]:
-		_add_cylinder_model(root, 1.15, 2.4, offset + Vector3(0, 1.5, 0), tank)
-		_add_cylinder_model(root, 1.2, 0.18, offset + Vector3(0, 1.9, 0), signal_material)
+	var mast_height := size.y + 6.0
+	var corner := Vector3(size.x * 0.5 + 2.0, 0.0, -size.z * 0.5 - 2.0)
+	var mast := _add_box_model(root, Vector3(0.45, mast_height, 0.45), corner + Vector3(0, mast_height * 0.5, 0), _demo_material(Color("#2b3537")))
+	mast.name = "SignalMast"
+	var flag := _add_box_model(root, Vector3(4.5, 2.6, 0.2), corner + Vector3(2.45, mast_height - 1.5, 0), signal_material)
+	flag.name = "SignalFlag"
+	var ring := MeshInstance3D.new()
+	ring.name = "SignalRing"
+	var torus := TorusMesh.new()
+	var radius := maxf(size.x, size.z) * 0.5 + 5.0
+	torus.inner_radius = radius - 0.9
+	torus.outer_radius = radius
+	torus.rings = 48
+	torus.ring_segments = 4
+	ring.mesh = torus
+	ring.material_override = signal_material
+	ring.scale = Vector3(1.0, 0.25, 1.0)
+	ring.position = Vector3(0, 0.3, 0)
+	root.add_child(ring)
 
 
 var power_feeder_count := 0

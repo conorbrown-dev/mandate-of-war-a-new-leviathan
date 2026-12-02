@@ -34,6 +34,15 @@ func _init() -> void:
 			var uid := source.trim_prefix("sketchfab/").get_slice(" ", 0)
 			check(urls.any(func(url): return String(url).ends_with(uid)), "%s has an in-game credit" % definition.visual_id)
 	check(sourced == 28, "the three recon models, the Skybridge's Chinook, nine infantry formations, the three tactical missile launchers and the twelve warships are Sketchfab-sourced (%d)" % sourced)
+	# The Materials sites and fuel depots: every source model of every look has an in-game credit.
+	var sites: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://visuals/site_models.json"))
+	var site_sources := {}
+	for entry: Dictionary in sites.looks.values() + [sites.truck, sites.barrel]:
+		for url in entry.get("sources", []):
+			site_sources[String(url)] = true
+	for url in site_sources:
+		check(urls.has(url), "site model source %s has an in-game credit" % url)
+	check(site_sources.size() == 11, "the eleven site source models are Sketchfab-sourced (%d)" % site_sources.size())
 	var panel: Control = AudioSettingsScript.new()
 	root.add_child(panel)
 	await process_frame

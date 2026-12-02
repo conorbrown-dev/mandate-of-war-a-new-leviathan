@@ -1,0 +1,33 @@
+{
+  "category": "vehicle",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 2.71,
+    "y": 3.25,
+    "z": 18
+  },
+  "min_m": [
+    -1.35,
+    0,
+    -9
+  ],
+  "max_m": [
+    1.35,
+    3.25,
+    9
+  ],
+  "triangles": 3588,
+  "triangle_budget": 4000,
+  "sources": [
+    {
+      "model": "Frieghtliner Oil Tanker",
+      "author": "ROGUE",
+      "url": "https://sketchfab.com/3d-models/frieghtliner-oil-tanker-41ac5e159b5a49819206f196509c0427",
+      "license": "CC BY 4.0",
+      "download_sha256": "d5fe80d5d0d0eda9b229cdc10abcb8616d35f4b7cdc692478d6df6e637b02f16"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 7930 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Frieghtliner Oil Tanker, cab towards -Z. Credit in godot/project/credits.json."
+}

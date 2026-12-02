@@ -1,0 +1,40 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 45.71,
+    "y": 36,
+    "z": 33.18
+  },
+  "min_m": [
+    -22.21,
+    0,
+    -16.59
+  ],
+  "max_m": [
+    23.5,
+    36,
+    16.59
+  ],
+  "triangles": 14967,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Low Poly Factory",
+      "author": "Fishboe",
+      "url": "https://sketchfab.com/3d-models/low-poly-factory-a5e53371d0804162bd45cf05956da358",
+      "license": "CC BY 4.0",
+      "download_sha256": "39b45e4aa39144dd1e991b0541048be7646ce2fbbf36a805ba77cb70de54053f"
+    },
+    {
+      "model": "pile of tires",
+      "author": "Angerenage",
+      "url": "https://sketchfab.com/3d-models/pile-of-tires-ad237e62d688426b92425dd8ada4c7d3",
+      "license": "CC BY 4.0",
+      "download_sha256": "eb77b4442758ec9d904909a8e41babdf721de733bb988600644676ed6fa9f8c6"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 14967 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Low Poly Factory with three piles of tyres (the lowest of the three levels of detail in the tyre file). Credit in godot/project/credits.json."
+}

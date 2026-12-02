@@ -1,0 +1,33 @@
+{
+  "category": "site",
+  "godot_forward": "-Z",
+  "godot_up": "+Y",
+  "origin": "site centre on the ground (base at y = 0)",
+  "bounds_m": {
+    "x": 44.48,
+    "y": 26.93,
+    "z": 48
+  },
+  "min_m": [
+    -22.24,
+    0,
+    -24
+  ],
+  "max_m": [
+    22.24,
+    26.93,
+    24
+  ],
+  "triangles": 17089,
+  "triangle_budget": 20000,
+  "sources": [
+    {
+      "model": "Warehouse",
+      "author": "Fabio Rinaldo Roloff",
+      "url": "https://sketchfab.com/3d-models/warehouse-a427b4ee8afa457c97c8985d1a90b8e8",
+      "license": "CC BY 4.0",
+      "download_sha256": "77a31bb125b30b965cdc226052023fe3ee668a3a6804485eef19f079648a8180"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary downloads (1k textures where offered; 17089 triangles in all) composed and reduced with glTF-Transform and meshoptimizer: each part scaled to metres, metallic factors capped at 0.35 so untextured metal does not read black, merged by material, simplified to the budget with small loose parts pruned, textures resized to 256 px WebP. Warehouse, scaled to a fab hall. Credit in godot/project/credits.json."
+}
