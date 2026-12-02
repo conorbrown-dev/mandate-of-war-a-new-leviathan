@@ -1605,6 +1605,10 @@ func _update_network_status() -> void:
 		_announce_intel("WAITING FOR THE OTHER PLAYER")
 	elif phase == "running":
 		network_ran = true
+		# A stalled connection is shown at once, with the time left before the match is given up.
+		var silent := float(status.get("silent_seconds", 0.0))
+		if silent >= 2.0:
+			_announce_intel("WAITING FOR THE OTHER PLAYER // %d S // THE MATCH ENDS AFTER %d S" % [int(silent), int(float(status.get("silence_limit_seconds", 60.0)))])
 	else:
 		_announce_intel("NETWORK MATCH ENDED // " + String(status.get("message", phase)).to_upper())
 		if not network_end_shown and not match_finished and multiplayer_menu != null:

@@ -237,6 +237,7 @@ void LockstepSession::on_batch(Peer& peer, CommandBatch&& batch) {
         return;
     }
     const std::uint32_t tick = batch.tick;
+    peer.heard_through = std::max(peer.heard_through, tick);
     if (!peer.batches.emplace(tick, std::move(batch.commands)).second) {
         end(SessionState::Failed, player_name(peer.player) + " sent a second batch for tick " + std::to_string(tick));
     }
@@ -283,6 +284,13 @@ void LockstepSession::compare_checkpoints() {
         confirmed_tick_ = checkpoint.tick;
         unconfirmed_.pop_front();
     }
+}
+
+std::uint32_t LockstepSession::heard_through(std::uint8_t player) const {
+    for (const Peer& peer : peers_) {
+        if (peer.player == player) return peer.heard_through;
+    }
+    return 0;
 }
 
 std::optional<DesyncReport> LockstepSession::take_desync_report() {

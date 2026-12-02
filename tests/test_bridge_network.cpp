@@ -95,10 +95,12 @@ struct LoopbackMatch {
         const ScenarioDefinition definition = shipped_definition();
         for (auto& m : machine) m.build(definition);
     }
-    void attach() {
+    void attach(double silence_seconds = 2.0) {
         for (uint8_t side = 0; side < 2; ++side) {
+            NetSettings settings = settings_for(side);
+            settings.silence_timeout_seconds = silence_seconds;
             const std::string problem =
-                machine[side].session.begin_network(std::make_unique<LoopbackEnd>(link.end(side)), settings_for(side));
+                machine[side].session.begin_network(std::make_unique<LoopbackEnd>(link.end(side)), settings);
             check(problem.empty(), "attaches: " + problem);
         }
     }
@@ -297,6 +299,77 @@ TEST(two_players_meet_in_a_lobby_over_tcp_and_play_the_match_it_starts_even_if_o
         check(machine[0].hashes.at(tick) == machine[1].hashes.at(tick), "identical at tick " + std::to_string(tick));
     }
     for (auto& m : machine) m.session.leave_network();
+}
+
+// What a player met in the field: after eighteen minutes of play the orders from one machine to the
+// other stopped arriving for twenty seconds, the other direction still flowing, and both gave up.
+// The length of the wait is a choice; the two things that must hold are that a short outage does
+// not end a match, and that a match that does give up says which way the messages stopped.
+namespace {
+
+struct Outage {
+    LoopbackMatch match;
+    bool cut = false;
+    explicit Outage(double silence_seconds) {
+        match.link.set_delay(1, [this](uint64_t, std::span<const uint8_t>) { return cut ? mow::net::LoopbackLink::kHold : 0u; });
+        match.attach(silence_seconds);
+    }
+    void frames(int count) {
+        for (int i = 0; i < count; ++i) match.frame();
+    }
+};
+
+}  // namespace
+
+TEST(a_twenty_second_one_way_outage_does_not_end_a_match_and_the_view_is_told_how_long_it_has_waited) {
+    Outage outage(60.0);
+    outage.match.run_to(60);
+    outage.cut = true;          // the second player's messages stop reaching the first
+    outage.frames(400);         // twenty seconds
+    for (int side = 0; side < 2; ++side) {
+        const auto status = outage.match.machine[side].session.network_status();
+        check(status.phase == NetPhase::Running, "still running after the outage: " + outage.match.machine[side].why());
+        check(status.silence_limit_seconds == 60.0, "the limit is shown");
+        check(status.silent_seconds > 15.0 && status.silent_seconds < 25.0, "the wait is counted: " + std::to_string(status.silent_seconds));
+    }
+    // The first player is the one that heard nothing; the second ran ahead by the input delay.
+    check(outage.match.machine[1].tick() >= outage.match.machine[0].tick() + 3, "the second player had run ahead");
+    outage.cut = false;
+    outage.match.link.release_held(1);
+    outage.match.run_to(200);
+    outage.match.settle();
+    outage.match.check_identical(200);
+    for (const Machine& machine : outage.match.machine) {
+        check(machine.phase() == NetPhase::Running && machine.session.network_status().silent_seconds < 1.0, "and it goes on: " + machine.why());
+    }
+}
+
+TEST(a_match_given_up_after_silence_says_how_far_each_side_had_heard_and_sent) {
+    Outage outage(15.0);        // the old limit
+    outage.match.run_to(60);
+    outage.cut = true;
+    outage.frames(400);
+    const auto first = outage.match.machine[0].session.network_status();
+    const auto second = outage.match.machine[1].session.network_status();
+    // Whichever gives up first closes the link, so the other may say the link was lost instead.
+    check(first.phase == NetPhase::TimedOut && (second.phase == NetPhase::TimedOut || second.phase == NetPhase::Disconnected),
+          outage.match.machine[0].why() + " / " + outage.match.machine[1].why());
+    const uint32_t stalled = outage.match.machine[0].tick();
+    check(first.message.find("player 1 has not answered for 15 seconds") != std::string::npos, first.message);
+    check(first.message.find("waiting at tick " + std::to_string(stalled + 1)) != std::string::npos, first.message);
+    check(first.message.find("last order heard from it was for tick " + std::to_string(stalled)) != std::string::npos, first.message);
+    check(first.message.find("ours had been sent through tick " + std::to_string(stalled + 3)) != std::string::npos, first.message);
+    // Told the other way round, as it would be if its own limit ran out first: it had heard
+    // everything the first player sent.
+    Outage mirrored(15.0);
+    mirrored.match.run_to(60);
+    mirrored.cut = true;
+    for (int i = 0; i < 400 && mirrored.match.machine[1].phase() == NetPhase::Running; ++i) {
+        mirrored.match.machine[1].session.advance(0.05);   // only the second player's clock runs
+    }
+    const auto alone = mirrored.match.machine[1].session.network_status();
+    check(alone.phase == NetPhase::TimedOut && alone.message.find("player 0 has not answered") != std::string::npos &&
+          alone.message.find("last order heard from it was for tick ") != std::string::npos, alone.message);
 }
 
 TEST(an_order_for_the_other_player_or_outside_a_running_match_is_refused_and_queued_nowhere) {

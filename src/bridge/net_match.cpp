@@ -220,11 +220,16 @@ void NetMatch::elapse(double real_seconds, int ticks) {
     const double limit = phase_ == NetPhase::Handshaking && settings_.handshake_timeout_seconds > 0.0
         ? settings_.handshake_timeout_seconds : settings_.silence_timeout_seconds;
     if (silent_seconds_ >= limit) {
-        finish(NetPhase::TimedOut, players_in(waiting_for_) + " has not answered for " +
-                                       whole_seconds(limit) +
-                                       (phase_ == NetPhase::Handshaking
-                                            ? std::string(" (no hello arrived)")
-                                            : " (waiting at tick " + std::to_string(simulation_.simulation_tick() + 1) + ")"));
+        // Which way the messages stopped is the first thing to know about a stall: what we had
+        // heard from the other player, and how far our own orders had been sent.
+        std::string detail = " (no hello arrived)";
+        if (phase_ != NetPhase::Handshaking) {
+            const auto peer = static_cast<std::uint8_t>(std::countr_zero(static_cast<unsigned>(waiting_for_ | 0x80u)));
+            detail = " (waiting at tick " + std::to_string(simulation_.simulation_tick() + 1) + "; the last order heard from it was for tick " +
+                     std::to_string(session_->heard_through(peer)) + ", ours had been sent through tick " +
+                     std::to_string(session_->sealed_through()) + ")";
+        }
+        finish(NetPhase::TimedOut, players_in(waiting_for_) + " has not answered for " + whole_seconds(limit) + detail);
     }
 }
 
@@ -237,6 +242,8 @@ NetStatus NetMatch::status() const {
     status.confirmed_tick = session_ ? session_->confirmed_tick() : 0;
     status.desync_tick = desync_tick_;
     status.waiting_for = over() ? 0 : waiting_for_;
+    status.silent_seconds = phase_ == NetPhase::Running && waiting_for_ != 0 ? silent_seconds_ : 0.0;
+    status.silence_limit_seconds = settings_.silence_timeout_seconds;
     status.message = message_;
     if (phase_ == NetPhase::Connecting) {
         status.message = link_->problem().empty() ? std::string("waiting for the connection") : link_->problem();

@@ -6,7 +6,7 @@ Status: **first version built, with the suggested answers** (two players on a lo
 
 - A network match for two players works underneath the game: `net_host`, `net_join`, `net_leave` and `net_status` on the bridge (`gdextension/gd_extension.cpp`, `src/bridge/net_match.hpp`). It has been tried only on one computer.
 - Both computers must build the same world **before** they connect. The handshake then refuses a different game build, map, content, visual pack, settings or starting state, with a message. It does not send settings from the host to the joiner.
-- A match stops, and stays stopped, when refused, desynced, timed out (120 s to connect, 15 s of silence), disconnected or failed.
+- A match stops, and stays stopped, when refused, desynced, timed out (120 s to connect, 60 s of silence), disconnected or failed.
 - Before this was built, the match could only be started by developer tools.
 - There is no match discovery, no way through home routers (NAT traversal), no encryption and no sign-in.
 

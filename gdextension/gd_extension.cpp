@@ -1535,6 +1535,8 @@ public:
         view["confirmed_tick"] = static_cast<int64_t>(status.confirmed_tick);
         view["desync_tick"] = static_cast<int64_t>(status.desync_tick);
         view["waiting_for"] = static_cast<int64_t>(status.waiting_for);
+        view["silent_seconds"] = status.silent_seconds;
+        view["silence_limit_seconds"] = status.silence_limit_seconds;
         return view;
     }
     // The whole-state hash, as sixteen hexadecimal digits. About 9 ms on a large match: a
