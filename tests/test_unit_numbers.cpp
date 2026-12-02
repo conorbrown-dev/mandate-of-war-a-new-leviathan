@@ -111,11 +111,11 @@ TEST(unit_numbers_every_amount_in_the_catalog_is_the_datas_figure) {
         damage += prototype.weapon.damage.raw();
     });
     // The totals over the shipped roster, in millionths.
-    verify(units == 34, "34 units ship");
-    verify(hp == 42403000000 && cost == 32625000000, "total health and price");
+    verify(units == 37, "37 units ship");
+    verify(hp == 42883000000 && cost == 35225000000, "total health and price");
     verify(payload == 75000000 && energy == 500913000000 && material == 97000000, "total stores");
-    verify(burn == 8055000 && ammunition_burn == 160000 && road == 65000000, "total burn rates");
-    verify(damage == 730430000, "total damage");
+    verify(burn == 8055000 && ammunition_burn == 160000 && road == 92000000, "total burn rates");
+    verify(damage == 1140430000, "total damage");
 }
 
 TEST(unit_numbers_a_new_unit_carries_the_datas_figures) {

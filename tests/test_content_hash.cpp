@@ -496,7 +496,7 @@ TEST(the_content_hash_of_fixed_content_is_the_same_on_every_compiler) {
     HeightfieldDefinition terrain{2, 1, {Fixed::from_int(-3), Fixed::from_ratio(1, 3)}};
     scenario.terrain_path = "anywhere";
     const std::string hash = content::to_hex(content::content_hash(definitions, scenario, &terrain));
-    check(hash == "7cd94af953e25964bbf9f0e53fcc4362b5b8606cb696ecea205b4480f9305f6d", "the pinned hash, got " + hash);
+    check(hash == "2907ca86e82dcbf2d7334b05797fa5261f08f542cb6a619ea40bc3a8902a0581", "the pinned hash, got " + hash);
     scenario.terrain_path = "somewhere else";
     check(content::to_hex(content::content_hash(definitions, scenario, &terrain)) == hash, "the path is not hashed");
 }

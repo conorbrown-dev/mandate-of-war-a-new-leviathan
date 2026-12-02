@@ -2,8 +2,8 @@
 # One file for every compiler and system. Written by mow_scripted_golden --record; do not edit by hand.
 # A new recording is committed together with the rule or data change that caused it.
 format 1
-content-hash 5bb331c8b4598b6f1b83d512a90814f66a28973a1792173fcffa075db75d1b0a
-scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=cc712b930ca6e91d601480c8ee53882aab55ade716995895106084a12b0d33be
+content-hash 76635fe92d42b700ccb1d90ce9f488b1c7cd1f717dd80d07c795dc5edd2edd59
+scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=28b0b43dbc0ece271bdc27fd894b52b833ed7c853b8e065529077ea3af31f94d
   0 509d6cf9b890166a
   50 e8b6ab1d2afa3c76
   100 dfbc89bb8127bba4
@@ -54,7 +54,7 @@ scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=cc712b930ca6e91
   count ground.unit_ticks_under_way 33535
   count script.orders_refused 2
   count script.orders_taken 17
-scenario control_points ticks=1800 every=50 seed=12 km=40 content=ed8501cd4f9067917a5c12eb92901382db221c426bd654a7c770b43264043f18
+scenario control_points ticks=1800 every=50 seed=12 km=40 content=b0171cfd443d82fac53dfc1d5faa2eba787e613d6e78b575d2f60196146c516c
   0 8a5be80a05ef2ad2
   50 248aa6d031a8a56e
   100 1305169702f87116
@@ -100,7 +100,7 @@ scenario control_points ticks=1800 every=50 seed=12 km=40 content=ed8501cd4f9067
   count control_point.changed_state 6
   count ground.unit_ticks_under_way 2397
   count script.orders_taken 7
-scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=c745ee4f948fa2047a778dba1017cb372a6f6bf82c363d82205785501cecf668
+scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=fb9ccb99ab437d0b2248664a98bcc57f89a91f30aa99725facffd208fc13e1a6
   0 3fc4b44159619210
   100 08c2b15b8d42815f
   200 53a20c32839642e9
@@ -240,7 +240,7 @@ scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=c
   count reinforcement.requested 1
   count road.completed 1
   count script.orders_taken 46
-scenario ai_against_idle_turtle ticks=6000 every=100 seed=14 km=40 content=cb9b0de932ab9ba65d3b27fc497ca4c7360f0804ac9ca92a943b79efafab2234
+scenario ai_against_idle_turtle ticks=6000 every=100 seed=14 km=40 content=49e45654167bf292fd070e0e7aa1ca442234d0f0e0e4beb8221fe3df4f37d9bd
   0 6d25910490009a39
   100 49039c085512c013
   200 a25352eab5364fbb
@@ -313,7 +313,7 @@ scenario ai_against_idle_turtle ticks=6000 every=100 seed=14 km=40 content=cb9b0
   count ground.unit_ticks_under_way 22630
   count naval.vessel_ticks_under_way 13977
   count recon.flight 2
-scenario ai_against_ai_balanced_swarm ticks=24000 every=200 seed=1 km=40 content=d0076ffeaf683161c6a0c4d6a87e4ca1819e747301a05d11d87896be78d8b16b
+scenario ai_against_ai_balanced_swarm ticks=24000 every=200 seed=1 km=40 content=3c0f554c0097e453991d2f630f186865124ce2da629ca0cde4273b56465c0de6
   0 cecb0a21085efd06
   200 c51b48c59fd1451c
   400 43ed6353f0d1a88d
@@ -403,7 +403,7 @@ scenario ai_against_ai_balanced_swarm ticks=24000 every=200 seed=1 km=40 content
   count naval.vessel_ticks_under_way 71237
   count port.changed_hands 1
   count recon.flight 2
-scenario ai_against_ai_tech_turtle ticks=12000 every=200 seed=2024 km=40 content=e2894d5ca6b112611f134478509e25ee307d2e6631d3ffb7c070c4b8a7e08ef1
+scenario ai_against_ai_tech_turtle ticks=12000 every=200 seed=2024 km=40 content=311a6d6547a486079dc1fa751853f589805186b5f90368731866f0e91a7917b7
   0 243c588b93fc8ba0
   200 43423b5532bdb46f
   400 6f375ae8f0255aab

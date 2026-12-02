@@ -70,14 +70,14 @@ public:
         const auto& [name, material_cost, build_time, hp, speed, range, view_range, type, faction, research, is_naval,
                      is_aircraft, requires_runway, payload, operational_range, operational_energy, operational_material,
                      airborne_ticks, loiter_ticks, flight_altitude, energy_rate, material_rate, visual_id, content_id, key,
-                     nato_symbol, strategic_icon, construction_unit, airdrop, cargo_transport, fuel_per_km, weapon,
+                     nato_symbol, strategic_icon, construction_unit, support_unit, airdrop, cargo_transport, fuel_per_km, weapon,
                      capabilities, acceleration, deceleration, turn_rate, turn_rate_at_speed, turn_radius, reverse_speed,
                      reverse_threshold, reverse_angle, response, maneuver_turn_rate, can_pivot, intel_range, footprint,
                      soldiers, echelon, figures] = unit;
         all(name, material_cost, build_time, hp, speed, range, view_range, type, faction, research, is_naval, is_aircraft,
             requires_runway, payload, operational_range, operational_energy, operational_material, airborne_ticks,
             loiter_ticks, flight_altitude, energy_rate, material_rate, visual_id, content_id, key, nato_symbol,
-            strategic_icon, construction_unit, airdrop, cargo_transport, fuel_per_km, weapon, capabilities, acceleration,
+            strategic_icon, construction_unit, support_unit, airdrop, cargo_transport, fuel_per_km, weapon, capabilities, acceleration,
             deceleration, turn_rate, turn_rate_at_speed, turn_radius, reverse_speed, reverse_threshold, reverse_angle,
             response, maneuver_turn_rate, can_pivot, intel_range, footprint, soldiers, echelon, figures);
     }

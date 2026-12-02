@@ -29,7 +29,10 @@
     "INDUSTRIAL_RIFLE_DIVISION": "Rifle division: 12,000 soldiers on foot, using no fuel. Engages ground targets only, out to 140 m; it cannot fire at aircraft. Its fire weakens as it loses soldiers.",
     "ELITE_PATROL_BOAT": "Naval patrol boat. Operates on water. Engages ground targets only, out to 90 m; it cannot fire at aircraft.",
     "MASS_PATROL_BOAT": "Cheap patrol boat that works the coast. Operates on water. Engages ground targets only, out to 90 m; it cannot fire at aircraft.",
-    "INDUSTRIAL_PATROL_BOAT": "Armoured patrol boat. Operates on water. Engages ground targets only, out to 90 m; it cannot fire at aircraft."
+    "INDUSTRIAL_PATROL_BOAT": "Armoured patrol boat. Operates on water. Engages ground targets only, out to 90 m; it cannot fire at aircraft.",
+    "INDUSTRIAL_TACTICAL_MISSILE": "Tactical missile launcher for long-range support. Engages ground targets only, out to 260 m, with a slow, heavy salvo; it cannot fire at aircraft.",
+    "ELITE_TACTICAL_MISSILE": "Precision tactical missile launcher. Engages ground targets only, out to 300 m, the longest reach of any Elite unit; it cannot fire at aircraft.",
+    "MASS_TACTICAL_MISSILE": "Barrage rocket launcher that saturates an area. Engages ground targets only, out to 220 m; it cannot fire at aircraft."
   },
   "structures": {
     "FORWARD_OUTPOST": "Forward observation post. Gives 400 m of sight from a 20 m vantage point. It has no weapons.",

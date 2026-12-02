@@ -114,6 +114,9 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
     if (auto icon = obj.get("strategic_icon"); icon && icon->type() == JsonValue::Type::String) {
         prototype.strategic_icon = icon->as_string();
     }
+    if (auto support = obj.get("support_unit"); support && support->type() == JsonValue::Type::Bool) {
+        prototype.support_unit = support->as_bool();
+    }
     if (auto construction = obj.get("construction_unit"); construction && construction->type() == JsonValue::Type::Bool) {
         prototype.construction_unit = construction->as_bool();
     }
