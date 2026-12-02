@@ -277,6 +277,12 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
         if (prototype.operational_energy <= Amount::zero() || prototype.energy_consumption_rate <= Amount::zero())
             throw std::runtime_error("Invalid naval endurance data");
     }
+    if (const auto submerged = obj.get("submerged_detection_range"); submerged) {
+        if (!prototype.is_naval || submerged->type() != JsonValue::Type::Number ||
+            submerged->as_number() <= zero() || submerged->as_number() > whole_number(10000))
+            throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid submerged_detection_range");
+        prototype.submerged_detection_range = geometry(*submerged);
+    }
     if (!prototype.is_aircraft && !prototype.is_naval) {
         auto steering = obj.get("steering");
         if (!steering || steering->type() != JsonValue::Type::Object) {

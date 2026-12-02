@@ -171,6 +171,10 @@ struct UnitPrototype {
     std::string echelon = "";
     // How many soldier figures the presentation draws at full strength.
     int figures = 0;
+    // Submarines: above zero, the boat runs submerged. A side sees it only while one of its own
+    // ships or ground units is within this many metres, besides having sight of the spot
+    // (fog_of_war/sight.hpp). Zero for every other unit.
+    Fixed submerged_detection_range;
 };
 
 // Share of its soldiers a unit still has, from 0 to 1. An infantry formation fights with the

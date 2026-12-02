@@ -4,6 +4,8 @@
 
 #include "ecs/components/aircraft.hpp"
 #include "ecs/components/faction.hpp"
+#include "ecs/components/factions.hpp"
+#include "ecs/components/naval_vessel.hpp"
 #include "ecs/components/weapon.hpp"
 #include "simulation/motion_math.hpp"
 
@@ -20,12 +22,22 @@ bool has_unit_near(const SightView& view, FactionId faction, Fixed x, Fixed y, F
     return false;
 }
 
+Fixed submerged_detection_range(const ComponentManager& components, EntityId entity) {
+    if (!components.get_component<NavalVessel>(entity)) return Fixed::zero();
+    const auto* data = components.get_component<UnitData>(entity);
+    if (!data) return Fixed::zero();
+    const auto& prototypes = get_unit_prototypes();
+    const auto found = prototypes.find(static_cast<UnitType>(data->unit_type));
+    return found == prototypes.end() ? Fixed::zero() : found->second.submerged_detection_range;
+}
+
 bool is_visible_to(const SightView& view, FactionId faction, EntityId target) {
     const auto* position = view.components.get_component<Position>(target);
     const auto* hp = view.components.get_component<Health>(target);
     if (!position || !hp || hp->is_dead || hp->current <= Amount::zero()) return false;
     if (view.sight.active) return is_watched(view, faction, target, position->x, position->y);
-    return is_position_visible_to(view, faction, position->x, position->y);
+    return is_position_visible_to(view, faction, position->x, position->y) &&
+           is_heard(view, faction, target, position->x, position->y);
 }
 
 EntityId find_nearest_visible_enemy(const SightView& view, FactionId faction, Fixed from_x, Fixed from_y,
@@ -46,7 +58,8 @@ EntityId find_nearest_visible_enemy(const SightView& view, FactionId faction, Fi
         
         const Fixed dx = position->x - from_x, dy = position->y - from_y;
         if (motion::squared_less(dx, dy, best_x, best_y) &&
-            (!view.sight.active || is_watched(view, faction, enemy, position->x, position->y))) {
+            (view.sight.active ? is_watched(view, faction, enemy, position->x, position->y)
+                               : is_heard(view, faction, enemy, position->x, position->y))) {
             best_x = dx;
             best_y = dy;
             nearest = enemy;

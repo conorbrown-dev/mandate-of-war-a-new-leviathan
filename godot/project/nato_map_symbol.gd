@@ -34,7 +34,8 @@ const FUNCTIONS := {
 	"recon_aircraft": {"dimension": "air", "label": "Fixed-wing reconnaissance", "letters": "R"},
 	"cargo_aircraft": {"dimension": "air", "label": "Fixed-wing cargo", "letters": "C"},
 	"attack_helicopter": {"dimension": "air", "label": "Rotary-wing attack", "letters": "A"},
-	"naval_surface": {"dimension": "sea", "label": "Sea surface combatant (patrol)"},
+	"naval_surface": {"dimension": "sea", "label": "Sea surface combatant"},
+	"naval_subsurface": {"dimension": "sea", "label": "Submarine"},
 }
 
 
@@ -201,6 +202,15 @@ static func _draw_function(canvas: CanvasItem, center: Vector2, function: String
 			canvas.draw_colored_polygon(hull, LINE_COLOR)
 			_line(canvas, center, Vector2(100, 104), Vector2(100, 78), 1.6)
 			_line(canvas, center, Vector2(88, 86), Vector2(112, 86), 1.4)
+		"naval_subsurface":
+			# Submarine hull below a waterline, with its sail.
+			_line(canvas, center, Vector2(60, 96), Vector2(140, 96), 1.2)
+			var boat := PackedVector2Array([
+				_p(center, 64, 112), _p(center, 76, 104), _p(center, 128, 104), _p(center, 138, 112),
+				_p(center, 128, 120), _p(center, 76, 120)])
+			canvas.draw_colored_polygon(boat, LINE_COLOR)
+			canvas.draw_colored_polygon(PackedVector2Array([
+				_p(center, 92, 104), _p(center, 96, 92), _p(center, 106, 92), _p(center, 108, 104)]), LINE_COLOR)
 
 
 ## APP-6 unit-size marks above the frame: one bar for a company, a cross for a

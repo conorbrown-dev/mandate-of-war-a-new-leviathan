@@ -35,3 +35,28 @@ model is CC Attribution 4.0, so it is credited as CC BY 4.0 here and on the Cred
 2026-11-25 as Sketchfab's glTF-binary conversion with 1k textures (SHA-256
 `43f1716e4dd40ed34ba4bffaf6f8b73ecbd96af97e5a634c06fe48ba279d07df`). It is the figure that every infantry
 formation (company, brigade and division, all three factions) draws: see `infantry_formation.gd`.
+
+## Warship models (issue #26)
+
+| File | Model | Author | Source | Licence |
+|---|---|---|---|---|
+| `elite_submarine_ohio.glb` | Ohio Class Submarine SSBN (14.2k triangles, kept whole) | waelXcm (waelXcm) | [Sketchfab](https://sketchfab.com/3d-models/ohio-class-submarine-ssbn-c9adff3a72d7462f8f82a35459a582d2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `elite_destroyer_arleigh_burke.glb` | 1:1 Low poly US NAVY DDG-51 USS Arleigh Burke. (49.4k triangles, reduced to about 16k) | Yi Tsung Lee (WTigerTw) | [Sketchfab](https://sketchfab.com/3d-models/11-low-poly-us-navy-ddg-51-uss-arleigh-burke-17be09c31c6047e4a5969b68c29eba03) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `elite_cruiser_ticonderoga.glb` | Ticonderoga Missile Cruiser (93.4k triangles, reduced to about 16k) | waelXcm (waelXcm) | [Sketchfab](https://sketchfab.com/3d-models/ticonderoga-missile-cruiser-397bd2b7bcd946e4b508869f4ca1e1cf) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `elite_battleship_new_jersey.glb` | USS New Jersey BB-62 (94.1k triangles, reduced to about 16k) | SB-129 (hrd4588) | [Sketchfab](https://sketchfab.com/3d-models/uss-new-jersey-bb-62-a15fd7f36eda4be28f2b3b6d7ccb10d0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `mass_submarine_kilo.glb` | Kilo Class Submarine (28.6k triangles, reduced to about 16k) | Art Blender (ArtBlender) | [Sketchfab](https://sketchfab.com/3d-models/kilo-class-submarine-b7b2b557ebfa422b961d44b546369b08) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `mass_destroyer_udaloy.glb` | UDALOY-1 DESTROYER SHIP (25.1k triangles, reduced to about 16k) | Muhamad Mirza Arrafi (MirzaArrafiERV_45) | [Sketchfab](https://sketchfab.com/3d-models/udaloy-1-destroyer-ship-8cb72ce27b8a4cfcacd7dbc7825206af) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `mass_cruiser_slava.glb` | Russian Slava-class cruiser (17.1k triangles, reduced to about 16k) | 42manako (42manako) | [Sketchfab](https://sketchfab.com/3d-models/russian-slava-class-cruiser-726f8cb290a346bfb066b773f76f5112) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `mass_battleship_kirov.glb` | Kirov-class cruiser (66.1k triangles, reduced to about 16k) | SB-129 (hrd4588) | [Sketchfab](https://sketchfab.com/3d-models/kirov-class-cruiser-ca6deeb84f6d470fa8c05e6dbbafc4e4) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `industrial_submarine_type_vii.glb` | Submarine_U-Boat_ Type_VII_ Model (93.0k triangles, reduced to about 16k) | CraZyHoorK (CraZyHoorK) | [Sketchfab](https://sketchfab.com/3d-models/submarine-u-boat--type-vii--model-859e239610244048bc33f5a1f10534ca) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `industrial_destroyer_samidare.glb` | Samidare destroyer (140.2k triangles, reduced to about 16k) | everlasting17th (everlastinggrey) | [Sketchfab](https://sketchfab.com/3d-models/samidare-destroyer-b37939147c854e61857f5b248f9efd29) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `industrial_cruiser_agano.glb` | Japanese Light Cruiser 5-阿贺野（Agano） (284.3k triangles, reduced to about 16k) | 全斗焕 (lxyun_2) | [Sketchfab](https://sketchfab.com/3d-models/japanese-light-cruiser-5-agano-f7607f3d330f4f8896c3b67f73f5c510) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `industrial_battleship_bismarck.glb` | Bismark battleship (258.1k triangles, reduced to about 16k) | everlasting17th (everlastinggrey) | [Sketchfab](https://sketchfab.com/3d-models/bismark-battleship-dfc8b1756ce3419287a9e43a9b9dd21c) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+Each model's own Sketchfab page lists its licence as CC Attribution 4.0 (checked 2026-12-01 through the Sketchfab
+API). Downloaded 2026-12-02 as Sketchfab's glTF-binary conversion with 1k textures; the SHA-256 of each download is in
+its `.meta.json`. Each was reduced with glTF-Transform and meshoptimizer: meshes merged by material, simplified to
+about 16k triangles with small loose parts pruned, textures resized to 256 px WebP, the hull turned so the bow points
+to -Z, scaled to a game length (submarine 40 m, destroyer 50 m, cruiser 62 m, battleship 80 m) and the origin moved
+to the bottom centre. The Type VII's display stand was cut away. The Kirov-class model stands in for the Mass
+battlecruiser. All twelve are credited here and on the Credits panel.

@@ -248,8 +248,9 @@ TEST(sea_forces_and_warships_launch_and_are_due_on_the_same_ticks) {
                        Fixed::from_int(-100), Fixed::from_int(150), side), "a port");
             verify(test_access(yard.simulation).order_naval_unit(faction, type), "ordered");
             const std::uint32_t due = yard.after(yard.newest().arrive_tick);
-            verify(due == old_ticks(build_of(type)) && yard.after(yard.newest().launch_tick) == due && due == 300,
-                   "a patrol boat takes 300 ticks, not " + std::to_string(due));
+            const bool patrol_boat = get_unit_prototypes().at(type).nato_symbol == "patrol_boat";
+            verify(due == old_ticks(build_of(type)) && yard.after(yard.newest().launch_tick) == due && (!patrol_boat || due == 300),
+                   get_unit_prototypes().at(type).key + " is launched on its build tick, not " + std::to_string(due));
         }
     }
     verify(checked > 900, "the sweep ran");

@@ -1,0 +1,13 @@
+{
+  "category": "naval",
+  "godot_forward": "-Z (bow at -Z); turned and scaled to metres when reduced, so the visual definition uses scale 1 and no turn",
+  "godot_up": "+Y",
+  "bounds_m": {
+    "x": 6.348,
+    "y": 19.604,
+    "z": 62
+  },
+  "triangles_all_exported_meshes": 11537,
+  "collision_recommendation": "Use simple BoxShape3D/CapsuleShape3D or custom RTS footprint data; do not use render mesh collision per unit.",
+  "source_pipeline": "Sketchfab glTF-binary download (1k textures, 93.4k triangles, SHA-256 b5a949fe42ca7075a8e1dd2c10769d131e0f2201780f8b043349e6a507f01b13) reduced with glTF-Transform and meshoptimizer: meshes merged by material, simplified (small loose parts pruned) to about 16k triangles, textures resized to 256 px WebP, hull scaled to 62 m long, origin at the bottom centre. Credit in godot/project/credits.json."
+}

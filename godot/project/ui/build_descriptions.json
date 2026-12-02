@@ -32,7 +32,19 @@
     "INDUSTRIAL_PATROL_BOAT": "Armoured patrol boat. Operates on water. Engages ground targets only, out to 90 m; it cannot fire at aircraft.",
     "INDUSTRIAL_TACTICAL_MISSILE": "Tactical missile launcher for long-range support. Engages ground targets only, out to 260 m, with a slow, heavy salvo; it cannot fire at aircraft.",
     "ELITE_TACTICAL_MISSILE": "Precision tactical missile launcher. Engages ground targets only, out to 300 m, the longest reach of any Elite unit; it cannot fire at aircraft.",
-    "MASS_TACTICAL_MISSILE": "Barrage rocket launcher that saturates an area. Engages ground targets only, out to 220 m; it cannot fire at aircraft."
+    "MASS_TACTICAL_MISSILE": "Barrage rocket launcher that saturates an area. Engages ground targets only, out to 220 m; it cannot fire at aircraft.",
+    "ELITE_SUBMARINE": "Quiet attack submarine. Operates on water. Engages ground targets only, out to 120 m; it cannot fire at aircraft. Runs submerged: the enemy sees it only with a ship or ground unit within 150 m, never from the air or by radar.",
+    "MASS_SUBMARINE": "Cheap diesel attack submarine meant to hunt in packs. Operates on water. Engages ground targets only, out to 100 m; it cannot fire at aircraft. Runs submerged: the enemy sees it only with a ship or ground unit within 130 m, never from the air or by radar.",
+    "INDUSTRIAL_SUBMARINE": "Rugged attack submarine. Operates on water. Engages ground targets only, out to 110 m; it cannot fire at aircraft. Runs submerged: the enemy sees it only with a ship or ground unit within 140 m, never from the air or by radar.",
+    "ELITE_DESTROYER": "Fast missile destroyer that screens the fleet. Operates on water. Engages both ground and air targets, out to 145 m.",
+    "MASS_DESTROYER": "Light, fast destroyer fielded in numbers. Operates on water. Engages both ground and air targets, out to 115 m.",
+    "INDUSTRIAL_DESTROYER": "Heavily plated destroyer. Operates on water. Engages both ground and air targets, out to 130 m.",
+    "ELITE_CRUISER": "Guided-missile cruiser. Operates on water. Engages both ground and air targets, out to 200 m.",
+    "MASS_CRUISER": "Missile cruiser built for volume of fire. Operates on water. Engages both ground and air targets, out to 160 m.",
+    "INDUSTRIAL_CRUISER": "Armoured cruiser. Operates on water. Engages both ground and air targets, out to 180 m.",
+    "ELITE_BATTLESHIP": "Battleship with the longest naval guns in the Elite fleet. Operates on water. Engages ground targets only, out to 285 m; it cannot fire at aircraft.",
+    "MASS_BATTLESHIP": "Battlecruiser: big guns on a lighter hull. Operates on water. Engages ground targets only, out to 235 m; it cannot fire at aircraft.",
+    "INDUSTRIAL_BATTLESHIP": "Battleship with the heaviest armour afloat. Operates on water. Engages ground targets only, out to 260 m; it cannot fire at aircraft."
   },
   "structures": {
     "FORWARD_OUTPOST": "Forward observation post. Gives 400 m of sight from a 20 m vantage point. It has no weapons.",

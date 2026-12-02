@@ -33,7 +33,7 @@ func _init() -> void:
 			sourced += 1
 			var uid := source.trim_prefix("sketchfab/").get_slice(" ", 0)
 			check(urls.any(func(url): return String(url).ends_with(uid)), "%s has an in-game credit" % definition.visual_id)
-	check(sourced == 16, "the three recon models, the Skybridge's Chinook, nine infantry formations and the three tactical missile launchers are Sketchfab-sourced (%d)" % sourced)
+	check(sourced == 28, "the three recon models, the Skybridge's Chinook, nine infantry formations, the three tactical missile launchers and the twelve warships are Sketchfab-sourced (%d)" % sourced)
 	var panel: Control = AudioSettingsScript.new()
 	root.add_child(panel)
 	await process_frame
