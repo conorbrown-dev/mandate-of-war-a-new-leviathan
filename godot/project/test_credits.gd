@@ -43,6 +43,14 @@ func _init() -> void:
 	for url in site_sources:
 		check(urls.has(url), "site model source %s has an in-game credit" % url)
 	check(site_sources.size() == 11, "the eleven site source models are Sketchfab-sourced (%d)" % site_sources.size())
+	# The earthmovers shown while a site is levelled.
+	var earthmovers: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://visuals/earthmovers.json"))
+	var earthmover_sources := {}
+	for model: Dictionary in earthmovers.models:
+		earthmover_sources[String(model.source)] = true
+	for url in earthmover_sources:
+		check(urls.has(url), "earthmover source %s has an in-game credit" % url)
+	check(earthmover_sources.size() == 2, "the bulldozer and the excavator are Sketchfab-sourced (%d)" % earthmover_sources.size())
 	var panel: Control = AudioSettingsScript.new()
 	root.add_child(panel)
 	await process_frame

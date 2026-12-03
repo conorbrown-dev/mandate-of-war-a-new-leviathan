@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "The machines drawn on a site while its earthworks run (presentation only: no units, commands or state). earthworks_view.gd places them inside the cell footprint.",
+  "models": [
+    {
+      "kind": "bulldozer",
+      "scene": "res://assets/source_3d/earthworks/earthmover_bulldozer.glb",
+      "size_m": [
+        3.7,
+        2.89,
+        7
+      ],
+      "triangles": 1344,
+      "source": "https://sketchfab.com/3d-models/bulldozer-6d085d26e4c940e2852be770d45aa5bf"
+    },
+    {
+      "kind": "excavator",
+      "scene": "res://assets/source_3d/earthworks/earthmover_excavator.glb",
+      "size_m": [
+        5.25,
+        6.31,
+        10
+      ],
+      "triangles": 1628,
+      "source": "https://sketchfab.com/3d-models/escavadeira-7e489a124c1f4f0eb4226663c8adca5c"
+    }
+  ]
+}

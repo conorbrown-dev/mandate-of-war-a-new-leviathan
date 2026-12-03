@@ -140,6 +140,7 @@ protected:
         ClassDB::bind_method(D_METHOD("reset_simulation"), &RtsExtension::reset_simulation);
         ClassDB::bind_method(D_METHOD("configure_world_size", "width", "height"), &RtsExtension::configure_world_size);
         ClassDB::bind_method(D_METHOD("get_structure_site", "structure_type", "x", "y"), &RtsExtension::get_structure_site);
+        ClassDB::bind_method(D_METHOD("get_active_earthworks"), &RtsExtension::get_active_earthworks);
         ClassDB::bind_method(D_METHOD("get_terrain_revision"), &RtsExtension::get_terrain_revision);
         ClassDB::bind_method(D_METHOD("get_terrain_heights"), &RtsExtension::get_terrain_heights);
         ClassDB::bind_method(D_METHOD("skirmish_set_ai_enabled", "enabled"), &RtsExtension::skirmish_set_ai_enabled);
@@ -1125,6 +1126,9 @@ public:
         return catalog;
     }
 
+    // A structure of this kind snapped to the build grid from (x, y), and what its ground takes:
+    // the site, its cell footprint and the grid (for the placement preview), whether it can be
+    // built, is claimed, needs earthworks and their price.
     Dictionary get_structure_site(int64_t structure_type, double x, double y) const {
         Dictionary result;
         if (structure_type < 0 || structure_type > 3) return result;
@@ -1133,9 +1137,15 @@ public:
         const auto at_y = rts::edge::fixed_from(static_cast<float>(y));
         rts::StructureSite site{};
         bool claimed = false;
+        const rts::Simulation& simulation = *rts::runtime_simulation();
+        const rts::construction::BuildGrid grid = simulation.build_grid();
+        rts::construction::GridFootprint cells{};
         if (at_x && at_y) {
-            site = rts::runtime_simulation()->assess_structure_site(static_cast<uint8_t>(structure_type), *at_x, *at_y);
-            claimed = rts::runtime_simulation()->structure_site_claimed(static_cast<uint8_t>(structure_type), *at_x, *at_y);
+            cells = simulation.snap_structure_site(static_cast<uint8_t>(structure_type), *at_x, *at_y);
+            site = simulation.assess_structure_site(static_cast<uint8_t>(structure_type), cells.x, cells.y);
+            claimed = simulation.structure_site_claimed(static_cast<uint8_t>(structure_type), cells.x, cells.y);
+            result["x"] = rts::edge::to_float(cells.x);
+            result["y"] = rts::edge::to_float(cells.y);
         }
         result["buildable"] = site.buildable;
         result["claimed"] = claimed;
@@ -1143,18 +1153,48 @@ public:
         result["material"] = rts::edge::to_float(site.material);
         result["fuel"] = rts::edge::to_float(site.fuel);
         result["seconds"] = std::bit_cast<float>(site.seconds.bits());
-        // Half-extents of ground that stays walkable around the finished
-        // structure: its footprint, the navigation cells blocking rounds out
-        // to, and one clear cell for the builder to stand on.
-        const auto rules = rts::structure_site_rules(static_cast<uint8_t>(structure_type));
-        const float cell = rts::edge::to_float(rts::runtime_simulation()->pathfinding().cell_extent());
-        const float footprint_x = rts::edge::to_float(rules.footprint_x), footprint_y = rts::edge::to_float(rules.footprint_y);
-        result["clearance_x"] = footprint_x * 0.5f + cell * 1.5f;
-        result["clearance_y"] = footprint_y * 0.5f + cell * 1.5f;
-        result["footprint_x"] = footprint_x;
-        result["footprint_y"] = footprint_y;
-        result["claim_margin"] = cell;
+        // The footprint in whole build cells, and the grid it stands on.
+        const float half_x = rts::edge::to_float(cells.half_x), half_y = rts::edge::to_float(cells.half_y);
+        result["cells_x"] = cells.cells_x;
+        result["cells_y"] = cells.cells_y;
+        result["footprint_x"] = half_x * 2.0f;
+        result["footprint_y"] = half_y * 2.0f;
+        result["cell"] = rts::edge::to_float(grid.cell());
+        result["grid_west"] = rts::edge::to_float(grid.west);
+        result["grid_north"] = rts::edge::to_float(grid.north);
+        // Half-extents of ground that stays walkable around the structure: its footprint, the
+        // navigation cells it closes, and one clear cell for the builder to stand on.
+        const float cell = rts::edge::to_float(simulation.pathfinding().cell_extent());
+        result["clearance_x"] = half_x + cell * 1.5f;
+        result["clearance_y"] = half_y + cell * 1.5f;
+        result["claim_margin"] = 0.0f;   // footprints may meet edge to edge
         return result;
+    }
+
+    // Every earthworks job under way, on every line: where it is levelling (its cell footprint),
+    // how far it has got and whose it is. For the earthmovers drawn on the site; one read a frame.
+    Array get_active_earthworks() const {
+        Array jobs;
+        const rts::Simulation& simulation = *rts::runtime_simulation();
+        for (const auto& [id, line] : simulation.production().production_lines) {
+            (void)id;
+            if (line.queue.empty()) continue;
+            const auto& entry = line.queue.front();
+            if (entry.type != rts::ConstructionQueueEntry::Type::BUILDING || entry.structure_type != rts::EARTHWORKS_JOB ||
+                entry.done_ticks == 0) continue;
+            const auto cells = simulation.snap_structure_site(entry.graded_structure, entry.target_x, entry.target_y);
+            if (cells.cells_x == 0) continue;
+            Dictionary job;
+            job["x"] = rts::edge::to_float(cells.x);
+            job["y"] = rts::edge::to_float(cells.y);
+            job["half_x"] = rts::edge::to_float(cells.half_x);
+            job["half_y"] = rts::edge::to_float(cells.half_y);
+            job["structure_type"] = static_cast<int64_t>(entry.graded_structure);
+            job["faction"] = static_cast<int64_t>(entry.faction_id);
+            job["progress"] = build_fraction(entry);
+            jobs.append(job);
+        }
+        return jobs;
     }
 
     int64_t get_terrain_revision() const {
@@ -1329,8 +1369,7 @@ public:
         const auto place = rts::bridge::resolve_structure_site(*rts::runtime_simulation(), engineer,
             static_cast<uint8_t>(structure_type), x, y, tolerance);
         if (!place) return refused;
-        // A place that was not moved goes back exactly as it came.
-        if (!place->moved) return Vector2(static_cast<float>(x), static_cast<float>(y));
+        // Always the snapped site, so the order, its marker and the structure stand in one place.
         return Vector2(rts::edge::to_float(place->x), rts::edge::to_float(place->y));
     }
 

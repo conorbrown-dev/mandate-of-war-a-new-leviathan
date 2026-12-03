@@ -1,0 +1,23 @@
+{
+  "category": "vehicle (presentation only)",
+  "godot_forward": "-Z (blade or arm towards -Z)",
+  "godot_up": "+Y",
+  "origin": "bottom centre",
+  "bounds_m": {
+    "x": 5.25,
+    "y": 6.31,
+    "z": 10
+  },
+  "triangles": 1628,
+  "triangle_budget": 4000,
+  "sources": [
+    {
+      "model": "Escavadeira",
+      "author": "Tomás Turchi",
+      "url": "https://sketchfab.com/3d-models/escavadeira-7e489a124c1f4f0eb4226663c8adca5c",
+      "license": "CC BY 4.0",
+      "download_sha256": "c4d16e35423efb62b6aa76ed9b0b47ddc0ca6a0f8b1a0ad328db7725be65c543"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary download (1628 triangles) turned with glTF-Transform so its front is -Z, scaled to 10 m long, metallic capped at 0.35, textures 256 px WebP, origin at the bottom centre. Credit in godot/project/credits.json."
+}

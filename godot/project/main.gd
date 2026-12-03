@@ -117,6 +117,8 @@ const PowerGridViewScript := preload("res://power_grid_view.gd")
 const PortsViewScript := preload("res://ports_view.gd")
 const CommandPostPanelScript := preload("res://ui/components/command_post_panel.gd")
 const MagnifierViewScript := preload("res://ui/components/magnifier_view.gd")
+const BuildGridViewScript := preload("res://build_grid_view.gd")
+const EarthworksViewScript := preload("res://earthworks_view.gd")
 const SiteModels := preload("res://site_models.gd")
 const ArmorTexture := preload("res://assets/units/near_future_armor_tile_v1.png")
 ## The scenario the skirmish starts (a directory under data/scenarios/).
@@ -295,6 +297,10 @@ var completed_structure_views: Array[Node3D] = []
 var build_mode_type := -1
 var build_ghost: Node3D
 var build_ghost_material: ShaderMaterial
+## The build grid drawn round the placement ghost, and the earthmovers on sites being levelled.
+var build_grid_view: MeshInstance3D
+var earthworks_view: Node3D
+var _earthworks_sync_seconds := 0.0
 var road_build_mode := false
 var road_start := Vector2.INF
 var road_preview: MeshInstance3D
@@ -1492,6 +1498,7 @@ func _process(delta: float) -> void:
 	_update_match_state()
 	_sync_vision()
 	_sync_build_orders()
+	_sync_earthworks_view(delta)
 	var simulation_call_ms := float(Time.get_ticks_usec() - simulation_start_us) / 1000.0
 	combat_effects.consume(extension.call("get_combat_events", combat_effects.cursor, HUMAN_PLAYER_ID))
 	radio_announcer.map_rect = Rect2(-terrain_world_width * 0.5, -terrain_world_height * 0.5, terrain_world_width, terrain_world_height)
@@ -1811,7 +1818,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					# A plain click replaces the queue, as a plain move order does.
 					_order_commander_to_build(build_mode_type, target)
 					build_mode_type = -1
-					if build_mode_type < 0 and build_ghost != null: build_ghost.queue_free(); build_ghost = null
+					if build_mode_type < 0 and build_ghost != null: build_ghost.queue_free(); build_ghost = null; _hide_build_grid()
 					selecting = false
 					selection_rect.visible = false
 				else:
@@ -4504,6 +4511,7 @@ func _cancel_tactical_modes() -> void:
 		build_ghost.queue_free()
 		build_ghost = null
 	build_ghost_material = null
+	_hide_build_grid()
 	if road_preview != null:
 		road_preview.queue_free()
 		road_preview = null
@@ -4828,15 +4836,19 @@ func _update_build_ghost() -> void:
 		add_child(build_ghost)
 	var ghost_valid := true
 	var ghost_earthworks := false
+	var site := {}
 	if build_mode_type >= 100 and extension != null:
 		var resolved_target := _resolve_build_target(build_mode_type, ghost_target)
 		ghost_valid = resolved_target != Vector2.INF
-		if ghost_valid:
-			ghost_target = resolved_target
-			var site: Dictionary = extension.call("get_structure_site", build_mode_type - 100, ghost_target.x, ghost_target.y)
-			ghost_earthworks = bool(site.get("earthworks", false))
+		# The ghost moves cell by cell: on the resolved site, or (refused) on the cell under the cursor.
+		site = extension.call("get_structure_site", build_mode_type - 100,
+			resolved_target.x if ghost_valid else ghost_target.x, resolved_target.y if ghost_valid else ghost_target.y)
+		if site.has("x"):
+			ghost_target = Vector2(float(site.x), float(site.y))
+		ghost_earthworks = ghost_valid and bool(site.get("earthworks", false))
 	_set_build_ghost_valid(ghost_valid, ghost_earthworks)
 	build_ghost.position = Vector3(ghost_target.x, _terrain_height_at(ghost_target.x, ghost_target.y) + 0.08, ghost_target.y)
+	_show_build_grid(site, ghost_valid, ghost_earthworks)
 
 
 func _set_build_ghost_valid(valid: bool, earthworks := false) -> void:
@@ -4846,6 +4858,42 @@ func _set_build_ghost_valid(valid: bool, earthworks := false) -> void:
 	if valid:
 		tint = Color("#ffc83d", 0.55) if earthworks else Color("#ff6b2c", 0.52)
 	build_ghost_material.set_shader_parameter("tint", tint)
+
+
+## The faint build grid round the ghost, its footprint outlined in the ghost's colour.
+func _show_build_grid(site: Dictionary, valid: bool, earthworks: bool) -> void:
+	if site.is_empty():
+		_hide_build_grid()
+		return
+	if build_grid_view == null:
+		build_grid_view = BuildGridViewScript.new()
+		build_grid_view.name = "BuildGrid"
+		add_child(build_grid_view)
+	var tint := Color("#ff334d")
+	if valid:
+		tint = Color("#ffc83d") if earthworks else Color("#ff6b2c")
+	build_grid_view.show_site(site, tint, _terrain_height_at)
+
+
+func _hide_build_grid() -> void:
+	if build_grid_view != null:
+		build_grid_view.hide_grid()
+
+
+## Earthmovers on the sites being levelled: the player's own, and others in sight. Read a few times
+## a second; the machines move every frame.
+func _sync_earthworks_view(delta: float) -> void:
+	_earthworks_sync_seconds -= delta
+	if _earthworks_sync_seconds > 0.0:
+		return
+	_earthworks_sync_seconds = 0.2
+	if earthworks_view == null:
+		earthworks_view = EarthworksViewScript.new()
+		earthworks_view.name = "Earthworks"
+		add_child(earthworks_view)
+	var shown := func(job: Dictionary) -> bool:
+		return int(job.faction) == HUMAN_PLAYER_ID or bool(extension.call("can_see", HUMAN_PLAYER_ID, float(job.x), float(job.y)))
+	earthworks_view.sync(extension.call("get_active_earthworks"), _terrain_height_at, shown)
 
 func _queue_commander_structure(structure_type: int, target: Vector2, require_selection := true) -> bool:
 	if require_selection and not selected_ids.has(_player_engineer_id()):

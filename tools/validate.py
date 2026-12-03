@@ -83,6 +83,7 @@ CONTRACT_SCENARIOS = {
     "radio_voice_source": ("test_radio_voice_source.gd", "RADIO_VOICE_SOURCE checks="),
     "build_menu_hover": ("test_build_menu_hover.gd", "BUILD_MENU_HOVER checks="),
     "queued_builds": ("test_queued_builds.gd", "QUEUED_BUILDS checks="),
+    "build_grid_view": ("test_build_grid_view.gd", "BUILD_GRID_VIEW checks="),
     "ground_transport": ("test_ground_transport.gd", "GROUND_TRANSPORT checks="),
     "power_grid": ("test_power_grid.gd", "POWER_GRID checks="),
     "slice4_briefing": ("test_slice4_briefing.gd", "SLICE4_BRIEFING checks="),

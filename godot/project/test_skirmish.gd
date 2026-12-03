@@ -436,11 +436,13 @@ func _run() -> void:
 	var terrain_colors: PackedColorArray = view.terrain_mesh_arrays[Mesh.ARRAY_COLOR]
 	check(terrain_colors[graded_grid.y * 320 + graded_grid.x].g > 0.9, "levelled ground is painted as bare earth")
 	var pad_edge := Vector2(-16500.0, -1500.0)
+	# Sites snap to the build grid, so walk until the site snapped from the cursor is refused.
+	var pad_site := func(at: Vector2) -> Dictionary: return view.extension.call("get_structure_site", 0, at.x, at.y)
 	for _step in range(800):
-		if not bool(view.extension.call("validate_structure_placement", 0, pad_edge.x, pad_edge.y)):
+		if not bool(pad_site.call(pad_edge).get("buildable", false)):
 			break
 		pad_edge.x -= 5.0
-	check(not bool(view.extension.call("validate_structure_placement", 0, pad_edge.x, pad_edge.y)), "approximate build fixture finds an invalid location beside a valid one")
+	check(not bool(pad_site.call(pad_edge).get("buildable", false)), "approximate build fixture finds an invalid location beside a valid one")
 	var snapped_build: Vector2 = view._resolve_build_target(100, pad_edge)
 	check(snapped_build != Vector2.INF and snapped_build.distance_to(pad_edge) <= view._click_tolerance_meters() and bool(view.extension.call("validate_structure_placement", 0, snapped_build.x, snapped_build.y)), "zoomed-out build order moves to a valid spot beside the cursor")
 	view.camera_distance = 420.0
