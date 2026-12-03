@@ -83,7 +83,9 @@ code.
 | Side, faction | One of three factions; today a player is one faction | `FactionId` |
 | Command post | A side's base; losing it loses the match | `Simulation::create_faction_base`, `begin_match` |
 | Field Engineer | The construction unit; it builds structures, earthworks and roads | `UnitPrototype::construction_unit`, `ENGINEER_BUILD`, `EngineerBuilds` (`ecs/components/orders.hpp`) |
-| Earthworks | Levelling uneven ground before a structure can stand on it | `simulation/structure_sites.hpp`, `Terrain::flatten_rect` |
+| Build grid | The grid every player structure stands on: each ground nav cell split into `structures.build_cells_per_nav_cell` cells a side, lined up with the nav grid's west and north edges. A site is snapped to it when it is ordered | `construction::BuildGrid`, `snap_structure` (`production/build_grid.hpp`) |
+| Build cell | One square of the build grid, 31.25 m on a 40 km theatre. A footprint is rounded up to whole cells: an outpost is 2×2, an airfield 8×24 | `footprint_cells`, `GridFootprint` |
+| Earthworks | Levelling uneven ground, over the site's whole cells, before a structure can stand on it. Two sites side by side may not share a height sample while either one's earthworks are pending. The game shows earthmovers on the site while it runs; they are only a picture | `simulation/structure_sites.hpp`, `Terrain::flatten_rect`, `SiteClaim::earthworks_pending`; `godot/project/earthworks_view.gd` |
 | Materials | The building and ordering currency; held in stores, extracted at Materials sites | `Material`, `TacticalResources`, `Storage`, `ResourceNode`, `Extractor` |
 | Fuel | Shipped in, or taken from civilian and military depots. Nothing on the map produces it | `Fuel`, `FuelShipment`, `FuelCapture` (`simulation/fuel_supply.hpp`) |
 | Power | Megawatts delivered over lines from stations to loads; lines can be captured, cut and repaired | `PowerGrid`, `PowerNode`, `PowerLine`, `PowerOrder` |

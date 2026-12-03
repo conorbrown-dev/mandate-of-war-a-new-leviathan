@@ -20,6 +20,24 @@ headless runner (the game does not use them yet).
   CTests. Godot scenarios were not run for this check; what was run for each step
   is in the plan's rows.
 
+## Build grid, branch `build-grid` (2026-12-03)
+
+Player structures snap to a build grid of 31.25 m cells, four to a ground nav
+cell (`structures.build_cells_per_nav_cell`), with footprints rounded up to
+whole cells (outpost, radar mast and floodlight 2×2, airfield 8×24). Engineer
+orders, `queue_structure`, the click search (`resolve_structure_site`: rings of
+cells, then rows, then columns) and the AI's airfield all go through one
+snap. Sites may stand edge to edge; while either needs earthworks they may not
+share a height sample (`SiteClaim::earthworks_pending`, in the hash and in
+saves, format 31). The blanket claim margin is gone. A structure blocks the nav
+cells it overlaps, and evicts units from them, from the tick its construction
+job starts. In the game the placement ghost moves cell by cell over a faint
+grid with its footprint outlined, and earthmovers (two CC BY Sketchfab models,
+credited) work the site while its earthworks run. Tests: `test_build_grid.cpp`
+and the Godot scenario `build_grid_view`. Goldens and the build-timing,
+terrain-vision and content-hash pins were re-recorded; reasons are in the
+commit messages.
+
 ## Site models: Materials sites and fuel depots (2026-12-02)
 
 The four Materials sites and six fuel depots are drawn from models now, not from boxes and cylinders.
