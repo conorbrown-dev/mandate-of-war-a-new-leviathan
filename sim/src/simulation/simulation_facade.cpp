@@ -121,8 +121,17 @@ bool Simulation::structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y
     return construction::structure_site_claimed(site_view(), structure_type, x, y);
 }
 
+construction::BuildGrid Simulation::build_grid() const { return construction::build_grid(world_.grids.ground); }
+
+construction::GridFootprint Simulation::snap_structure_site(uint8_t structure_type, Fixed x, Fixed y) const {
+    return construction::snap_structure(build_grid(), structure_type, x, y);
+}
+
+// A structure order entering the simulation: its site is snapped to the build grid here.
 bool Simulation::queue_structure(EntityId line, FactionId faction, uint8_t structure_type, Fixed x, Fixed y) {
-    return construction::queue_structure(world_.sites, world_.production, site_view(), line, faction, structure_type, x, y);
+    const construction::GridFootprint site = snap_structure_site(structure_type, x, y);
+    if (site.cells_x == 0) return false;
+    return construction::queue_structure(world_.sites, world_.production, site_view(), line, faction, structure_type, site.x, site.y);
 }
 
 bool Simulation::validate_engineer_placement(Fixed x, Fixed y) const {

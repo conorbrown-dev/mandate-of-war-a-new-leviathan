@@ -63,8 +63,7 @@ func _valid_sites(view: Node, wanted: int) -> Array[Vector2]:
 	for candidate in candidates:
 		var clear: bool = candidate[0] > 350.0
 		for other in grounds:
-			# Native site claims include a 125 m navigation-cell margin around
-			# each 60 m outpost; 270 m separates even diagonal placements.
+			# Outposts are 62.5 m on the build grid; 270 m keeps the three well apart.
 			clear = clear and other.distance_to(candidate[2]) > 270.0
 		if clear:
 			screens.append(candidate[1])
@@ -106,7 +105,9 @@ func _run() -> void:
 	var expected: Array[Vector2] = [view.pending_build_order.target, view.queued_build_orders[0].target, view.queued_build_orders[1].target]
 	for index in range(3):
 		var ground: Vector2 = view._screen_to_world(sites[index])
-		check(expected[index].distance_to(ground) < 1.0, "placement %d keeps its clicked site and its order" % (index + 1))
+		var snapped: Dictionary = view.extension.call("get_structure_site", OUTPOST - 100, ground.x, ground.y)
+		check(expected[index].distance_to(Vector2(float(snapped.x), float(snapped.y))) < 0.01 and expected[index].distance_to(ground) < 23.0,
+			"placement %d keeps its clicked site, snapped to the build grid, and its order" % (index + 1))
 	view.build_ghost = view._make_build_ghost(OUTPOST)
 	view.add_child(view.build_ghost)
 	check(view._resolve_build_target(OUTPOST, expected[0]) == Vector2.INF, "pending engineer site makes the ghost invalid")
@@ -183,7 +184,7 @@ func _run() -> void:
 	_click(view, replacement_sites[1], true)
 	check(view.queued_build_orders.size() == 1, "a new Shift queue starts")
 	_click(view, replacement_sites[2], false)
-	check(view.queued_build_orders.is_empty() and not view.pending_build_order.is_empty() and (view.pending_build_order.target as Vector2).distance_to(view._screen_to_world(replacement_sites[2])) < 1.0, "a plain click replaces the queue with its own site")
+	check(view.queued_build_orders.is_empty() and not view.pending_build_order.is_empty() and (view.pending_build_order.target as Vector2).distance_to(view._screen_to_world(replacement_sites[2])) < 23.0, "a plain click replaces the queue with its own site (snapped to the grid)")
 	check(view.build_mode_type == -1 and markers.get_child_count() == 1, "a plain click ends placement and leaves one marker")
 	_finish(view)
 

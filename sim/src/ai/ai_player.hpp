@@ -21,6 +21,7 @@
 #include "ecs/entity.hpp"
 #include "network/types.hpp"
 #include "pathfinding/pathfinding.hpp"
+#include "production/build_grid.hpp"
 #include "production/production.hpp"
 #include "simulation/fuel_supply.hpp"
 #include "simulation/number_types.hpp"
@@ -62,6 +63,8 @@ public:
     virtual bool has_active_installation(FactionId faction, InstallationType type) const = 0;
     virtual bool structure_queued(FactionId faction, uint8_t structure_type) const = 0;
     virtual StructureSite assess_structure_site(uint8_t structure_type, Fixed x, Fixed y) const = 0;
+    // A structure of this kind snapped to the build grid from a point, as an order for it would be.
+    virtual construction::GridFootprint snap_structure_site(uint8_t structure_type, Fixed x, Fixed y) const = 0;
 
     // Whether an order would be taken now.
     virtual bool needs_delivery(UnitType type) const = 0;

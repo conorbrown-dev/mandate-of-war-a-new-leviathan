@@ -894,8 +894,12 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
             const motion::Angle bearing = motion::turn_fraction(static_cast<std::uint32_t>(step), static_cast<std::uint32_t>(steps));
             // A command rounds its position to single precision on the way to whole steps, so the site
             // assessed is rounded so too.
-            const Fixed x = transport::single_rounded(home.x + mow::sim::cos(bearing) * ring);
-            const Fixed y = transport::single_rounded(home.y + mow::sim::sin(bearing) * ring);
+            // Snapped to the build grid the way the order will be, from the place the command carries.
+            const construction::GridFootprint cells = player_->snap_structure_site(kAirfield,
+                transport::single_rounded(home.x + mow::sim::cos(bearing) * ring),
+                transport::single_rounded(home.y + mow::sim::sin(bearing) * ring));
+            if (cells.cells_x == 0) continue;
+            const Fixed x = cells.x, y = cells.y;
             const StructureSite site = player_->assess_structure_site(kAirfield, x, y);
             if (!site.buildable ||
                 !construction::can_queue_structure(production, base, state_.faction_id, kAirfield, site.material, site.fuel, site.earthworks ? 1 : 0)) continue;
@@ -903,8 +907,8 @@ bool AIManager::find_airfield_site(EntityId base, Fixed& site_x, Fixed& site_y) 
             bool open = true;
             for (int row = 0; row < 5 && open; ++row) {
                 for (int column = 0; column < 5 && open; ++column) {
-                    const Fixed sample_x = x - half_x + mow::sim::mul_div(rules.footprint_x, column, 4);
-                    const Fixed sample_y = y - half_y + mow::sim::mul_div(rules.footprint_y, row, 4);
+                    const Fixed sample_x = x - cells.half_x + mow::sim::mul_div(cells.half_x, column, 2);
+                    const Fixed sample_y = y - cells.half_y + mow::sim::mul_div(cells.half_y, row, 2);
                     open = navigation.is_walkable(navigation.to_grid_x(sample_x), navigation.to_grid_y(sample_y));
                 }
             }

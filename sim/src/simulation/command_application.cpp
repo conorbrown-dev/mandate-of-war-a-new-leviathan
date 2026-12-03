@@ -151,9 +151,9 @@ void Simulation::process_command_internal(const InputCommand& cmd) {
             break;
         }
         case static_cast<uint8_t>(CommandType::ENGINEER_BUILD): {
-            construction::order_engineer_build({movement_world()}, static_cast<EntityId>(cmd.entity_id), static_cast<uint16_t>(cmd.extra & 0xFFFFu),
-                                 command_metres(cmd.target_x), command_metres(cmd.target_y),
-                                 (cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) != 0, command_metres(1));
+            construction::order_engineer_build({movement_world(), map_view()}, static_cast<EntityId>(cmd.entity_id),
+                                 static_cast<uint16_t>(cmd.extra & 0xFFFFu), command_metres(cmd.target_x), command_metres(cmd.target_y),
+                                 (cmd.extra & ENGINEER_BUILD_QUEUE_FLAG) != 0);
             break;
         }
         case static_cast<uint8_t>(CommandType::QUEUE_UNIT): {

@@ -76,6 +76,20 @@ happens outside the skirmish.
 Maps exported by the map editor use the same `terrain.json` format beside their
 YAML files.
 
+## Structures
+
+The `structures` section of `data/balance.json` sets the structure rules.
+`build_cells_per_nav_cell` (1–64, now 4) is how many build cells span one
+ground nav cell, so a build cell is 31.25 m on a 40 km theatre. Each
+structure's footprint in metres is rounded up to whole build cells: the 60 m
+outpost, radar mast and floodlight take 2×2 cells (62.5 m) and the airfield
+8×24 (250 × 750 m). A side with an even number of cells centres on a grid
+line, an odd side on the middle of a cell. Sites may touch edge to edge, but
+not overlap, and not share a terrain height sample while either needs
+earthworks. Units are kept off a structure's nav cells from the moment its
+construction starts. Map sites (Materials sites, fuel depots, command posts)
+are placed by the scenario and not snapped.
+
 ## Balance
 
 `data/balance_matchups.json` sets the budget and each faction's standard army.

@@ -53,12 +53,19 @@ int clamp_index(std::int64_t value) {
 }
 }  // namespace
 
+Terrain::SampleSpan Terrain::sample_span(Fixed cx, Fixed cy, Fixed hx, Fixed hy) const {
+    SampleSpan span;
+    span.first_x = clamp_index(grid_position(cx - hx, world_width_).floor_int());
+    span.last_x = clamp_index(ceil_int(grid_position(cx + hx, world_width_)));
+    span.first_y = clamp_index(grid_position(cy - hy, world_height_).floor_int());
+    span.last_y = clamp_index(ceil_int(grid_position(cy + hy, world_height_)));
+    return span;
+}
+
 bool Terrain::flatten_rect(Fixed cx, Fixed cy, Fixed hx, Fixed hy, Fixed height) {
     if (heights_.empty()) return false;
-    const int first_x = clamp_index(grid_position(cx - hx, world_width_).floor_int());
-    const int last_x = clamp_index(ceil_int(grid_position(cx + hx, world_width_)));
-    const int first_y = clamp_index(grid_position(cy - hy, world_height_).floor_int());
-    const int last_y = clamp_index(ceil_int(grid_position(cy + hy, world_height_)));
+    const SampleSpan span = sample_span(cx, cy, hx, hy);
+    const int first_x = span.first_x, last_x = span.last_x, first_y = span.first_y, last_y = span.last_y;
     for (int row = first_y; row <= last_y; ++row) {
         for (int column = first_x; column <= last_x; ++column) {
             heights_[static_cast<size_t>(row) * GRID_SIZE + static_cast<size_t>(column)] = height;

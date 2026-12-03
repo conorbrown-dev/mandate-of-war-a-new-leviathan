@@ -65,18 +65,25 @@ TEST(earthworks_are_priced_and_timed_exactly_from_the_ground) {
     verify(site.seconds == legacy::Single::from_int(6 + 9 * 2), "24 seconds");
 }
 
-TEST(finished_earthworks_find_their_site_between_whole_metres) {
+TEST(finished_earthworks_find_their_snapped_site) {
     HalfSlope ground;
     auto& simulation = ground.simulation;
-    // Coordinates no float holds exactly in metres: the finished job must still find its own claim.
+    // A place off the grid: the order is snapped as it enters, the job keeps the snapped place, and the
+    // finished job finds its own claim there. (On this 319 m map a build cell is a quarter metre.)
     const Fixed x = Fixed::from_raw(7 * Fixed::kOneRaw + 12345), y = Fixed::from_raw(-3 * Fixed::kOneRaw - 54321);
+    const construction::GridFootprint site = simulation.snap_structure_site(0, x, y);
+    verify(site.cells_x == 240 && site.cells_y == 240 && site.half_x == Fixed::from_int(30), "60 m is 240 quarter-metre cells");
+    verify(site.x != x && site.y != y, "the place is off the grid");
     verify(test_access(simulation).queue_structure(ground.post, kSide, 0, x, y), "the outpost is queued");
     const auto& queue = test_access(simulation).production_manager().production_lines().at(ground.post).queue;
-    verify(queue.size() == 2 && queue.front().target_x == x && queue.front().target_y == y, "the job keeps the exact place");
+    verify(queue.size() == 2 && queue.front().target_x == site.x && queue.front().target_y == site.y, "the job keeps the snapped place");
+    verify(test_access(simulation).sites().claims.back().earthworks_pending, "the claim waits for its earthworks");
     const std::uint32_t revision = test_access(simulation).terrain().revision();
     for (int tick = 0; tick < 20 * 30; ++tick) simulation.step();
     verify(test_access(simulation).terrain().revision() == revision + 1, "the ground is levelled");
-    verify(test_access(simulation).terrain().height_at(x - Fixed::from_int(20), y) == test_access(simulation).terrain().height_at(x + Fixed::from_int(20), y),
+    verify(!test_access(simulation).sites().claims.back().earthworks_pending, "and the claim no longer waits");
+    verify(test_access(simulation).terrain().height_at(site.x - Fixed::from_int(20), site.y) ==
+               test_access(simulation).terrain().height_at(site.x + Fixed::from_int(20), site.y),
            "and is level across the pad");
 }
 
@@ -136,10 +143,11 @@ TEST(a_unit_caught_inside_a_finished_building_leaves_by_the_nearest_side_the_fir
     fill(simulation, post);
     verify(test_access(simulation).queue_structure(post, kSide, 0, Fixed::from_int(1000), Fixed::zero()), "an outpost is queued");
     // At the centre every side is equally near: the unit goes east, the side listed first, one
-    // footprint half (30 m) and two 125 m cells out.
+    // footprint half (two 31.25 m build cells, so 31.25 m) and two 125 m cells out. It is moved
+    // when the outpost's construction starts.
     const int caught = test_access(simulation).create_unit_with_type(fx(1000.0f), fx(0.0f), UnitType::ELITE_MAIN_BATTLE_TANK, kSide);
     verify(caught > 0, "a tank stands on the site");
     for (int tick = 0; tick < 400; ++tick) simulation.step();
-    verify(fl(simulation.get_unit_x(static_cast<EntityId>(caught))) == 1280.0f &&
+    verify(fl(simulation.get_unit_x(static_cast<EntityId>(caught))) == 1281.25f &&
            fl(simulation.get_unit_y(static_cast<EntityId>(caught))) == 0.0f, "it comes out east");
 }

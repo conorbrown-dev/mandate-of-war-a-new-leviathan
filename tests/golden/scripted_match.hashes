@@ -2,8 +2,8 @@
 # One file for every compiler and system. Written by mow_scripted_golden --record; do not edit by hand.
 # A new recording is committed together with the rule or data change that caused it.
 format 1
-content-hash 0695980881f61df9c2586db650c6cff3a76687a779e6672e89d6a3cebde2aaa1
-scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=df161412d09d3e440cc1e81c0606bd14725e5d35e11bb97399ccaddb84db8679
+content-hash cb39526a60e2af5aca9e7c69af687b76bc8e3944bb89751be7a5238a8a940913
+scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=3cde3e7c5083ab0bd2945b45e1c3ef68addf7bfa1a4e9054503995edcfca3f3c
   0 509d6cf9b890166a
   50 e8b6ab1d2afa3c76
   100 dfbc89bb8127bba4
@@ -54,7 +54,7 @@ scenario ground_combat ticks=1800 every=50 seed=11 km=40 content=df161412d09d3e4
   count ground.unit_ticks_under_way 33535
   count script.orders_refused 2
   count script.orders_taken 17
-scenario control_points ticks=1800 every=50 seed=12 km=40 content=4b8d677abdce91b920cf7e96cbc760cc3827de51ae2b4bd4127d37f95965a20f
+scenario control_points ticks=1800 every=50 seed=12 km=40 content=9f688b21902a59c9d42cc21fcd1f5361ca073806b722dbbcaf9b7b5b7d83cd25
   0 8a5be80a05ef2ad2
   50 248aa6d031a8a56e
   100 1305169702f87116
@@ -100,104 +100,104 @@ scenario control_points ticks=1800 every=50 seed=12 km=40 content=4b8d677abdce91
   count control_point.changed_state 6
   count ground.unit_ticks_under_way 2397
   count script.orders_taken 7
-scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=1299e65165c0e723549ba8c55744bb5d6c08c4094a5ab81da77da69a4aa2a76e
-  0 3fc4b44159619210
-  100 08c2b15b8d42815f
-  200 53a20c32839642e9
-  300 85b38151e6f5f94f
-  400 b6ac5811e8e6f28c
-  500 96f084a9ee4bac02
-  600 1c548e209703c124
-  700 2b236b7c66b88446
-  800 790337f87449ed8e
-  900 f96aeff8f20cb846
-  1000 6ebc3a24583c5c01
-  1100 a69babb599b0f55b
-  1200 2de760daf48f0422
-  1300 118d2ab15c7eb753
-  1400 9cf948f641b74fc8
-  1500 c3a0ed1bce59dbaa
-  1600 94306ddd20c14d60
-  1700 788986dcf1ab50f8
-  1800 fa61008c52d1b209
-  1900 395fb904b5b38fb3
-  2000 c394987b7b2de3ee
-  2100 4c5f4851980de418
-  2200 b985f839a0a6d026
-  2300 76cfa25f40ebfee2
-  2400 06214926a7da2c6c
-  2500 4d80ecb5b932e2d6
-  2600 1f2185cfa5f5ae46
-  2700 80678c0d484335a3
-  2800 d345c84c183f9591
-  2900 e8a2091518ae8b5e
-  3000 524223f09e3377b4
-  3100 d8b8e6053d119fb4
-  3200 3de06e0272bcf943
-  3300 314881cd7b39aa5d
-  3400 e93682faed770773
-  3500 d7692636f1ba8edc
-  3600 8d45419884e99282
-  3700 43fea4477a531f3e
-  3800 cc1c88b970be7c4d
-  3900 69157a0a94a6a5e1
-  4000 7af77021435e1408
-  4100 5793e7042f3ab072
-  4200 c89b82dac730467c
-  4300 0a65329cdad132b7
-  4400 7d0e41f744a20799
-  4500 79042dc0fcc4d60f
-  4600 4fba482d11a14729
-  4700 e6223b43396d7938
-  4800 172b7312656838e7
-  4900 74dd68deda438b4a
-  5000 a1de3680c9dd3341
-  5100 aa49b226409181ef
-  5200 93b44920e567a70e
-  5300 c3801c2eb42e01cc
-  5400 bf7e556fec6b1755
-  5500 62b8491dfaa4edb1
-  5600 66054bc43888d9c1
-  5700 e7d826002990169b
-  5800 19f76cf2d78bcf2c
-  5900 1292c2c4c80b7891
-  6000 83e75c28aaa89721
-  6100 83512623ba174949
-  6200 aab01408b326f075
-  6300 95692cae1abb56f8
-  6400 b3624094ab1a3653
-  6500 2855a9db2736bb73
-  6600 beb7d68587163578
-  6700 65cab75cd0d5ca61
-  6800 9eea84bbd538e2d1
-  6900 4a3f5e63de9f07ca
-  7000 58f5ec76869fde7a
-  7100 749cdf8fd32b0564
-  7200 db8782ec9aae69c9
-  7300 51b7104e314ec72d
-  7400 cf3a991d99a41b9c
-  7500 2c65a2778b638748
-  7600 d4b05fa008384f5f
-  7700 e51acc05a25de11c
-  7800 cb9d4920bdc6314c
-  7900 9ad86c1a368b63f1
-  8000 5ff096c45946c8fa
-  8100 29c594dc4f110abc
-  8200 e491977a4a1c8bd8
-  8300 fde57d89395ec73c
-  8400 1ec2e759268e1f72
-  8500 070383b2680122c8
-  8600 4ee98115be2a8db3
-  8700 80a613a049b31fd0
-  8800 a09f4d8d6b4dc986
-  8900 dbeddcdbaf6e770d
-  9000 45149e936011f620
-  final tick=9000 entities=24 result=-1 commands=46 hash=45149e936011f620
+scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=68e8c1f98f4a872f5c67901b992cf35abb3a30b9f0f4542645e74e1792e8d7c5
+  0 3e58bdc400a6c9c1
+  100 cd0f8b9e0b9713fa
+  200 319ca9a6e44a3ea4
+  300 fa71c8b0f0c984df
+  400 a20262c0c91a2d75
+  500 44963ab10d91ac48
+  600 ff11675e8950e119
+  700 69e9b5d6146b9920
+  800 48467fe7fd50bba4
+  900 fc2866086b0400d4
+  1000 de1c269008ce064a
+  1100 631affca56d728c6
+  1200 6b11bf866e430416
+  1300 668ea4adc85aad0f
+  1400 23bd6a8d1a00f8e8
+  1500 754aa49ea39f23ee
+  1600 2f15abfcaef22e21
+  1700 95ae70552bce0222
+  1800 5a21f3751fa6c9c5
+  1900 ee2cb8d759b2e230
+  2000 0fff37761e4d5ec2
+  2100 8ab0b33a866c0cac
+  2200 5fe42b3f1fe3b42f
+  2300 92c9f38185702437
+  2400 028c145ea0eb7749
+  2500 080997c9bd5b769c
+  2600 b8d837870db09317
+  2700 577ca5b239e75161
+  2800 f4cec83e58da3a93
+  2900 aa6ac684373e8ed3
+  3000 c4db59a7286c98f0
+  3100 e64f240f8fc6f68c
+  3200 d907a8bac9e0a92d
+  3300 df49cbd2c544f3c6
+  3400 7f5b0a3573154530
+  3500 73e565751f82d61a
+  3600 70b3072e3c7f00ab
+  3700 2ac83e3faef7dfe2
+  3800 ec29e0483ac56a41
+  3900 86e3a2ae1eff1695
+  4000 e23ce5df2f764c22
+  4100 96cd5065f3d2e162
+  4200 ef9854496fbb959a
+  4300 beabd78ef37c5429
+  4400 d44423471b2f40b9
+  4500 3b78c804c5712fd1
+  4600 a22dda696f5be963
+  4700 cc2888c1d1e53690
+  4800 e1147cdca5d05306
+  4900 e00bf6b1bf1fc413
+  5000 5ba9108281135153
+  5100 595cdde28aec54e3
+  5200 441099c404647186
+  5300 01de42e2331e7e36
+  5400 bc7e9c02c91412ce
+  5500 0f21745b0d0cabe3
+  5600 080fc4c2f4e5c4d5
+  5700 6d9267fcd9fbe476
+  5800 67353625956089f2
+  5900 fad284b51358f190
+  6000 3a4e189fb8abba3a
+  6100 b296b7eec1422222
+  6200 8ab90cc3b397ca47
+  6300 a0a3021b1873c091
+  6400 b3823496d47b4f76
+  6500 d2f53e2214ac8787
+  6600 f6f8c0ca9fe81319
+  6700 937cf5f7e0c5a99d
+  6800 1a6edede4958f384
+  6900 c0d2eabad0d15be3
+  7000 9a469712a424b3ee
+  7100 8335aa1d062242c0
+  7200 ecdd4052b867ed14
+  7300 5bd1d0d695f29ae3
+  7400 842c6a41ba81ee6b
+  7500 7f5f92dc69584f66
+  7600 f980843f1148252f
+  7700 bcd073417e02bd71
+  7800 90be7e52ff120202
+  7900 1477f8d15b5f60a8
+  8000 2425593b0bbe06d8
+  8100 f5d1f4898e02a208
+  8200 9187b59b18a1a4db
+  8300 42fab7e43ca1d5af
+  8400 96853b1b99fae699
+  8500 0b37e2c8c0daafe4
+  8600 451e15b0818048ed
+  8700 666cd8bc72e96d81
+  8800 27d975bae2de667a
+  8900 2d6851776d1d771c
+  9000 b19a8097226c3f09
+  final tick=9000 entities=27 result=-1 commands=46 hash=b19a8097226c3f09
   count air.became_airborne 1
   count air.ferry_landed 1
   count air.landed 1
   count air.sortie_home 2
-  count combat.units_gone 5
+  count combat.units_gone 6
   count command.build.side0 8
   count command.destroy_site.side0 1
   count command.engineer_build.side0 1
@@ -212,11 +212,13 @@ scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=1
   count construction.airfield_working 1
   count construction.forward_base_working 1
   count delivery.ended.air 1
+  count delivery.ended.paradrop 3
   count delivery.ended.rail 1
   count delivery.ended.road 1
   count delivery.ended.sea 2
   count delivery.ended.warship 1
   count delivery.ordered.air 1
+  count delivery.ordered.paradrop 3
   count delivery.ordered.rail 1
   count delivery.ordered.road 1
   count delivery.ordered.sea 2
@@ -228,7 +230,7 @@ scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=1
   count fuel.shipment_ended.sea 1
   count fuel.shipment_sent.air 1
   count fuel.shipment_sent.sea 1
-  count ground.unit_ticks_under_way 3829
+  count ground.unit_ticks_under_way 3988
   count naval.vessel_ticks_under_way 10761
   count port.changed_hands 1
   count power.line_changed_hands 1
@@ -240,251 +242,258 @@ scenario logistics_and_construction ticks=9000 every=100 seed=13 km=40 content=1
   count reinforcement.requested 1
   count road.completed 1
   count script.orders_taken 46
-scenario ai_against_idle_turtle ticks=6000 every=100 seed=14 km=40 content=83b70bf21f79a5c3c330e8f8759ff1e9d830d81cb0359f7d2b34c030b79ebb84
+scenario ai_against_idle_turtle ticks=6000 every=100 seed=14 km=40 content=8b6aff2013e9bcb3d89b2a48db57b62796fa2db150de29d107b4ff98c87ef4b8
   0 6d25910490009a39
-  100 49039c085512c013
-  200 a25352eab5364fbb
-  300 cbe212b669c38e8d
-  400 ff433c5323c26f99
-  500 eff31609320f06b9
-  600 b1b1075ab9f26885
-  700 17f7f22d7923ff4e
-  800 759980011b0e79b2
-  900 e64f9e6c3413c2d6
-  1000 8e00f758e3ee079e
-  1100 19e07931404eddae
-  1200 980bd64e4ccdd875
-  1300 46a6f51fafc9513a
-  1400 f300a184e0b8e825
-  1500 715cd0a645a84e87
-  1600 4a40a13af73454f2
-  1700 b02bab7559e489ca
-  1800 e28557bb39d78cab
-  1900 e5417f31c39cdd2a
-  2000 d1354b52a55cc9aa
-  2100 988d48a2c952cf39
-  2200 6aac6ab986420ab6
-  2300 f5cd3bdb3e813b93
-  2400 ba8abf094b0e0812
-  2500 34c2c682e15311e3
-  2600 8957c53d1c5bd891
-  2700 e943881dd1217e7f
-  2800 017c2036b52f87ee
-  2900 68f4bf874e721715
-  3000 336765fc0cd0efd6
-  3100 d73e14bf341cb6b6
-  3200 dad87e63a58badf2
-  3300 e6e43f8a752254a0
-  3400 be5bfdca391afb85
-  3500 bee0cfcc12cdfa36
-  3600 c57fe386cfcf5a6b
-  3700 67a8fbf76fbb1aa3
-  3800 bce09ed07346ef66
-  3900 7198ee5c2acc39a6
-  4000 59a6e2c2aaf78d71
-  4100 a952e6a8d7f2a3b0
-  4200 6efeaca2d99d829c
-  4300 b63e817d1aac5226
-  4400 64c46cb2d44cb2ad
-  4500 c1dd94ce610b0ec3
-  4600 3d1f78ec1056269b
-  4700 fab459ac6dd6331a
-  4800 19aabacb6b2a96f4
-  4900 74a1e7f323b0a506
-  5000 d43f12fe10fa8251
-  5100 331c0f19713f3eef
-  5200 5ec5f058f1b0ba46
-  5300 008f43774f64afe4
-  5400 b18327a50cef6bbf
-  5500 59796069a2f82f78
-  5600 fa9ed50a0237d9f7
-  5700 a91acb966838f268
-  5800 819a1e5f1b3209bb
-  5900 d0a3af388e8b6b52
-  6000 fb1f51b77781f767
-  final tick=6000 entities=71 result=-1 commands=696 hash=fb1f51b77781f767
+  100 a9edde14fc3ecc17
+  200 6b46f33c4b26e21f
+  300 5b13faa2dbacda81
+  400 62a223bc8504b269
+  500 851af95bc9045bb1
+  600 075535a8de5c7165
+  700 40b3848c6148b746
+  800 1468f84cc7c47726
+  900 5c99e3f29cbba50c
+  1000 35000c009b77e3c0
+  1100 e148017fcd547fa2
+  1200 cafcfcebabbe163b
+  1300 18c7cc4608a309d6
+  1400 e2bb6537d8c648bb
+  1500 a95e92f63d01ba42
+  1600 60706c5d0f841f6f
+  1700 bbcedb84316575b4
+  1800 d600d605309c94b9
+  1900 bc9201d629dcd703
+  2000 655f87263fdbbf2c
+  2100 6dc3665fbc39ef01
+  2200 1e1388eb015739f9
+  2300 e40c8af74e19e65d
+  2400 4ab8af409973b580
+  2500 94dbdd413a292ec1
+  2600 7c93c493e0327410
+  2700 7b60330236a2f2b3
+  2800 f6a676966ee15342
+  2900 f5ed01e17400a9dd
+  3000 01d128fd8f4c0e18
+  3100 d7a8fb8d9a6c8909
+  3200 2e2a51d27988bdb3
+  3300 685aab27c9ea439b
+  3400 5dd763992a85b153
+  3500 c9c6230fc1955d97
+  3600 6dbca385110bf926
+  3700 f01e2d02fe5eebc9
+  3800 f547234cdb6f5a30
+  3900 1d6ef31c561d211a
+  4000 6e2053988b75626f
+  4100 5b79b60bf48133ec
+  4200 8c2f171a2d8bd804
+  4300 1c13411063116ef5
+  4400 e66aeb35bfd4acb2
+  4500 ba7173bc72f2dd04
+  4600 02e0a09b1eead0a6
+  4700 ffaed97325343b27
+  4800 c5524e0ea23fdc23
+  4900 c5f94be82d60a87b
+  5000 699efe7d10be557c
+  5100 37bc6cf6b51ee354
+  5200 29adc583ade70b6e
+  5300 10d3eded1a511a55
+  5400 25796b6b67961174
+  5500 3d140963194e2635
+  5600 69c88f157d87cd61
+  5700 14a5e7b740173ed2
+  5800 a03900e237cc95b7
+  5900 1a4da3cd0de62f38
+  6000 8c94c91a55b18cd1
+  final tick=6000 entities=71 result=-1 commands=697 hash=8c94c91a55b18cd1
   count command.build.side1 77
   count command.harvest.side1 599
-  count command.move.side1 20
+  count command.move.side1 21
   count construction.airfield_working 1
   count delivery.ended.air 60
   count delivery.ordered.air 65
   count delivery.ordered.sea 9
-  count ground.unit_ticks_under_way 22630
+  count ground.unit_ticks_under_way 21612
   count naval.vessel_ticks_under_way 13977
   count recon.flight 2
-scenario ai_against_ai_balanced_swarm ticks=24000 every=200 seed=1 km=40 content=e242a65460097dd6c14cc405cac8e824e011b674db95d85be790eed9060b9541
+scenario ai_against_ai_balanced_swarm ticks=24000 every=200 seed=1 km=40 content=7ac72a213b344a3e01b45221acab570ceb97836e3d10b6842bb8f0b68e57a0cc
   0 cecb0a21085efd06
-  200 c51b48c59fd1451c
-  400 43ed6353f0d1a88d
-  600 c1a4257f2cdbecd5
-  800 b8e54baafa8739d9
-  1000 365af7ae0bdf319f
-  1200 1932659238915677
-  1400 a972878c23885537
-  1600 55397d264638ccca
-  1800 544579c3597f0aaf
-  2000 95d509db03391c73
-  2200 9424b61f7d1f4208
-  2400 6c07149c240cd969
-  2600 a1adf58927f2422d
-  2800 e730d8429145f541
-  3000 16f15d0b6c772bcf
-  3200 f5c1cea125633077
-  3400 efe5244fe0b0135d
-  3600 8636f919193c1807
-  3800 4f087eb77d78e2b0
-  4000 4732b4b03ce98176
-  4200 e9506c4901519526
-  4400 300dea63523058e7
-  4600 c3f254cf6425d69d
-  4800 c4c6d320aa0ee297
-  5000 2c2cc4272a47d486
-  5200 e3de0d8b16f6e9ca
-  5400 5bac6d206f6ecdfc
-  5600 4edb69df6914ed39
-  5800 7cda2e3b3760a724
-  6000 978a92bcc33be35e
-  6200 48ca6c3b5a657443
-  6400 91aea423f9f66167
-  6600 54a73037f5c5e18d
-  6800 baec0908731210eb
-  7000 a57baeb917d7e7d0
-  7200 90c86033ddd5894e
-  7400 c637cdcfe4438f9c
-  7600 4148109f7faa9d03
-  7800 c0b917c6c99a189c
-  8000 0c70c6ddec9c72e2
-  8200 8f5191e69d0d31a9
-  8400 cff49d78fa76528a
-  8600 a643a6fb9cfa337b
-  8800 d5a1a4e4a47a5945
-  9000 c9f9a6345fcca9aa
-  9200 fb28266025a06fd0
-  9400 0535a4f175c831a2
-  9600 efb3710cd3e11f18
-  9800 b27dd5a0be9e9aa7
-  10000 92e6910d2947f160
-  10200 a7ae85b4eb6d7d8e
-  10400 d05d144b8aba7538
-  10600 10b0946fc5b7d891
-  10800 be33ec113eef905f
-  11000 a1e00a18373e906c
-  11200 89d324370e0eb0ee
-  11400 62ce9e9b9f5adfaf
-  11600 02f3741a84f8e597
-  11800 f0e0bb8d30a8fd3f
-  12000 b5ab01bd89dd33c0
-  12200 e6a283fb403cd65c
-  12400 0578d3b9a65b1d43
-  12600 a6a750e946cc90ab
-  12800 8415373528feede4
-  final tick=12953 entities=85 result=1 commands=23723 hash=ba964695e77c0bb9
-  count combat.events 216
-  count combat.units_gone 16
-  count command.attack.side1 84
+  200 02262408ff48cf76
+  400 44673a1bf8aa982f
+  600 92217e6711864867
+  800 f965c2e59871b2ff
+  1000 76eb39e4cf2e8595
+  1200 1c05d46cd65074f9
+  1400 fbce0d32e9812e2a
+  1600 7a00d9865f93aeb9
+  1800 5d6d512f692a7614
+  2000 715039dd165c730f
+  2200 a99135dde758e7ee
+  2400 e192328e791d831d
+  2600 aa052d62a8f54992
+  2800 f0726850dcd63cea
+  3000 d46e2e4599c50ba0
+  3200 9aaaeadb72098fb4
+  3400 7fbf43f8eba3f694
+  3600 6dc4f424f53d593a
+  3800 1e488716c53cf058
+  4000 d2bdbcb27638ecb4
+  4200 fd19906fa7565105
+  4400 31206691f6d3f361
+  4600 08adb6dff319b444
+  4800 27737b2024bb3465
+  5000 fc28a25846e75325
+  5200 270725beb6fbf226
+  5400 29ae5b33533a96c3
+  5600 a97fd6617ee5f589
+  5800 830caa10d9e304ae
+  6000 7d589c122e9f4d45
+  6200 8088d3d02ca1ba4b
+  6400 cd57f823a57eb58b
+  6600 5bacb9b76e7284fb
+  6800 02596b517f4242b8
+  7000 c29eff32c225b8c0
+  7200 e53a0e39eb6119f3
+  7400 4b340d538db2bcf0
+  7600 52e39f8b40c715d3
+  7800 3f8fcacbf6ccbc4a
+  8000 88355f592de3935d
+  8200 7347ca6de543e147
+  8400 518a63f9ac065c21
+  8600 2bf56dda238115d3
+  8800 cfdfe25238aa9f0f
+  9000 ba94bd0534fad90a
+  9200 d6a9e7c8bd867e3f
+  9400 6f8082f46bb76bb9
+  9600 739ab38c9853ea25
+  9800 9930b0db1f1895e5
+  10000 24ef3e929c88868c
+  10200 534fc8843367b293
+  10400 c027d7887aa2bf4a
+  10600 ec45a8d24a89b086
+  10800 a0fd5f1a284d9a49
+  11000 9b341a26a9120c74
+  11200 e7447237dd24c5b7
+  11400 d0c81fe3b97e57ca
+  11600 e3bda0ffe0d9f5bd
+  11800 475c9c337be57745
+  12000 c080a397a822152c
+  12200 a9d6499acc6aad07
+  12400 69bba186a0065834
+  12600 de0e141c8ac54634
+  12800 5baa94265cee88a0
+  13000 e17731f78f5fe460
+  13200 58fa591b1dd598cf
+  13400 5a60f976889e6999
+  13600 4ca1289920b7e8fc
+  13800 1c3e929dc7ba40f4
+  14000 6f79f29c70569a7f
+  final tick=14071 entities=114 result=1 commands=28255 hash=eea74f6c7ba53e1d
+  count combat.events 223
+  count combat.units_gone 22
+  count command.attack.side0 2
+  count command.attack.side1 86
   count command.build.side0 14
-  count command.build.side1 89
-  count command.harvest.side0 647
-  count command.harvest.side1 647
-  count command.move.side0 3290
-  count command.move.side1 18848
-  count command.stop.side0 20
-  count command.stop.side1 84
+  count command.build.side1 115
+  count command.harvest.side0 703
+  count command.harvest.side1 703
+  count command.move.side0 4142
+  count command.move.side1 22375
+  count command.stop.side0 29
+  count command.stop.side1 86
   count construction.airfield_working 2
-  count delivery.ended.air 45
-  count delivery.ended.paradrop 2
-  count delivery.ended.sea 24
-  count delivery.ordered.air 45
-  count delivery.ordered.paradrop 2
-  count delivery.ordered.sea 48
-  count ground.unit_ticks_under_way 537931
+  count delivery.ended.air 52
+  count delivery.ended.paradrop 6
+  count delivery.ended.sea 41
+  count delivery.ordered.air 54
+  count delivery.ordered.paradrop 8
+  count delivery.ordered.sea 60
+  count ground.unit_ticks_under_way 651375
   count match.decided 1
-  count naval.vessel_ticks_under_way 71237
+  count naval.vessel_ticks_under_way 78126
   count port.changed_hands 1
   count recon.flight 2
-scenario ai_against_ai_tech_turtle ticks=12000 every=200 seed=2024 km=40 content=b3b87c31d78a75905a59708993aa3ed2c07455688d5be218980a033c4c459843
+scenario ai_against_ai_tech_turtle ticks=12000 every=200 seed=2024 km=40 content=d206465233bd4112b8b88a5a231220a56f620dbd10f05202c2f66e2259e05397
   0 243c588b93fc8ba0
-  200 43423b5532bdb46f
-  400 6f375ae8f0255aab
-  600 213eca6637c00765
-  800 5b83b279441b51a2
-  1000 63fec28dca5246b9
-  1200 6bbb14852d13a2a1
-  1400 9867efb1354784d3
-  1600 e298b3ec7949cd3b
-  1800 fc2492e3ca7726b0
-  2000 15ddca1d8f166580
-  2200 51000715a4573175
-  2400 43d3ac9a4dcd2154
-  2600 13b45ccdfd063f92
-  2800 b8e44db1790c011f
-  3000 731b89b81075d7b6
-  3200 be78c5b16d3143cd
-  3400 b32805f822f2082c
-  3600 05313cf159b36707
-  3800 332d0c06a2da5a6c
-  4000 af26656adec2c509
-  4200 f76f2a966a3c6df9
-  4400 79040e1fbc5da6ce
-  4600 301e9c530121644f
-  4800 8ae4be3fe591cb71
-  5000 dd2c72c8d7e8c466
-  5200 1e22234327a6ccc9
-  5400 ed31cf0d32e354fd
-  5600 e26d8d404df53594
-  5800 83254032aef80445
-  6000 a946e14290596e59
-  6200 c595dd4ad04593d5
-  6400 f7e3e290aa442087
-  6600 e9f77ae39f399fd7
-  6800 e5a38ad30d96a13c
-  7000 116900719fafc8d4
-  7200 5669ddd9a39f62b0
-  7400 9022d0f0c86d3c79
-  7600 f611c6257511e71a
-  7800 acd5c32ea30cde8d
-  8000 306d90075c29c516
-  8200 47291d5e40198411
-  8400 f0ee61c661e191b5
-  8600 0d491dec034eefbf
-  8800 2883aa033dbee50c
-  9000 8dc65121135f8ac1
-  9200 7216ae3bea31905d
-  9400 70310a6adad3ae72
-  9600 d69db31e86a60a17
-  9800 ae69d1d9aa37d501
-  10000 c47b6a6c6cb6fdc8
-  10200 22342db94f48cd62
-  10400 342ed6d3e8a6b97f
-  10600 a449d0b7b133c418
-  10800 68ffc16b0f4a4595
-  11000 ed3ac23a1498251a
-  11200 c12cbcd1d94b3175
-  11400 db5170bdd2c00b56
-  11600 f9d50b4cc6f91ac3
-  11800 b84b7898d86dafda
-  12000 f220fabd59021ebd
-  final tick=12000 entities=124 result=-1 commands=55830 hash=f220fabd59021ebd
-  count combat.events 133
-  count combat.units_gone 22
-  count command.attack.side0 62
-  count command.attack.side1 28
+  200 a1990a505ef337d5
+  400 ac04a434f6e1a691
+  600 18289772f18845df
+  800 d2ad3eb5f340c658
+  1000 56785313397f93c3
+  1200 d58090d015a1456b
+  1400 a53cf572cc3d0614
+  1600 c3acd5b4bf3b1d2e
+  1800 8e967be86c9e3eb3
+  2000 e215a1f41676693f
+  2200 f3d57fac3837ac77
+  2400 19dcbfa4e78f4e03
+  2600 b3244edb67c61373
+  2800 0e48ab33d3731637
+  3000 dacf4be9cab7ef0f
+  3200 9860fd98f945112b
+  3400 c5e971a1de8f88fd
+  3600 eecbc9b116591713
+  3800 9af727f3af326cb0
+  4000 dcf2e7e5a48aed2a
+  4200 ec78715f85676391
+  4400 12e47fd6de344621
+  4600 21921e3df7c17ade
+  4800 e11b5600f3bcd0ba
+  5000 b5c9d19dda20bac9
+  5200 1b3e4450663a04e0
+  5400 26d4a48fa6af0eb8
+  5600 09823720f2e84863
+  5800 6ff9bf545b8d858a
+  6000 e55c897c6b49f0de
+  6200 0427d71504925023
+  6400 fbacbd1f3564628d
+  6600 e40e983dcc3e123e
+  6800 263948e221c7e84f
+  7000 5072e195c8fbbe21
+  7200 f02b94085e4007b1
+  7400 f4936dda7477a6d3
+  7600 1a61eb7ae849c63d
+  7800 79bfcc7fea630f63
+  8000 e7e1706b012aaff3
+  8200 debfbefc2fc29c7a
+  8400 203384b7907bc8a8
+  8600 6d4f090b02548af1
+  8800 55c3d2edf792feae
+  9000 c6c65337b93c8d47
+  9200 eeeb21eee873c7a9
+  9400 0a1f0f9fa6f797de
+  9600 da38e1343e5ce4e9
+  9800 95b87d9b5efd19dc
+  10000 8c122d4e5e5e58f6
+  10200 da8d8156ea2ef213
+  10400 b3f8a27e2e329445
+  10600 bb6f819c6e0feef5
+  10800 2f17927eb1e8ff26
+  11000 497a9c0db045037f
+  11200 4f06eb56c4c1807c
+  11400 ff9ed35af6b77e97
+  11600 d5a58a92b3abf4c7
+  11800 485e33e6c5b8f394
+  12000 1a2efa0670411aa2
+  final tick=12000 entities=129 result=-1 commands=57374 hash=1a2efa0670411aa2
+  count combat.events 142
+  count combat.units_gone 17
+  count command.attack.side0 52
+  count command.attack.side1 79
   count command.build.side0 10
-  count command.build.side1 133
+  count command.build.side1 134
   count command.harvest.side0 1199
   count command.harvest.side1 1199
-  count command.move.side0 1504
-  count command.move.side1 51587
-  count command.stop.side0 78
-  count command.stop.side1 30
+  count command.move.side0 1618
+  count command.move.side1 52942
+  count command.stop.side0 60
+  count command.stop.side1 81
   count construction.airfield_working 2
-  count delivery.ended.air 74
-  count delivery.ended.paradrop 4
+  count delivery.ended.air 73
+  count delivery.ended.paradrop 2
   count delivery.ended.sea 2
-  count delivery.ordered.air 79
-  count delivery.ordered.paradrop 5
+  count delivery.ordered.air 78
+  count delivery.ordered.paradrop 4
   count delivery.ordered.sea 2
-  count ground.unit_ticks_under_way 628710
+  count ground.unit_ticks_under_way 635882
   count naval.vessel_ticks_under_way 5383
   count recon.flight 5

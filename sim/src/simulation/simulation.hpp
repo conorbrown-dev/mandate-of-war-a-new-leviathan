@@ -164,11 +164,12 @@ public:
     // the same engineer's builds (counting build orders queued for it that no tick has run yet).
     bool structure_site_occupied(EntityId engineer, uint8_t structure_type, Fixed x, Fixed y) const;
     // Where an order for this structure goes when the player points at (x, y) with a click that is
-    // `tolerance` metres inexact. An occupied spot is refused, never moved. A free spot that can
-    // be built on is taken as it is. Otherwise the nearest of 16 directions on 4 rings out to
-    // the tolerance, nearest ring first, that is free and can be built on; the moved place is on
-    // a 1/256 m step, which a host's single-precision numbers hold exactly. Empty: refused. A
-    // read-only query, for the preview and for giving the order.
+    // `tolerance` metres inexact. The point is snapped to the build grid first (snap_structure_site).
+    // An occupied snapped site is refused, never moved. A free one that can be built on is taken.
+    // Otherwise the build cells round it are tried ring by ring out to the tolerance, each ring by
+    // row and then by column, and the first free one that can be built on is taken. Empty:
+    // refused. `moved` is true when the site is not the one snapped from the point. A read-only
+    // query, for the preview and for giving the order.
     struct SitePlace {
         Fixed x, y;
         bool moved = false;
@@ -352,6 +353,10 @@ public:
     bool is_land_position(Fixed x, Fixed y) const;
     bool validate_structure_placement(uint8_t structure_type, Fixed x, Fixed y) const;
     bool structure_site_claimed(uint8_t structure_type, Fixed x, Fixed y) const;
+    // The build grid, and a structure of this kind snapped to it from a point: the one snap every
+    // order, the preview and the AI use (production/build_grid.hpp).
+    construction::BuildGrid build_grid() const;
+    construction::GridFootprint snap_structure_site(uint8_t structure_type, Fixed x, Fixed y) const;
     StructureSite assess_structure_site(uint8_t structure_type, Fixed x, Fixed y, bool check_command_post = true, bool check_site_claims = true) const;
     bool validate_engineer_placement(Fixed x, Fixed y) const;
     bool validate_road_placement(Fixed start_x, Fixed start_y, Fixed end_x, Fixed end_y) const;

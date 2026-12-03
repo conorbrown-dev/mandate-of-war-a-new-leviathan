@@ -243,7 +243,9 @@ TEST(sight_questions_about_a_position_round_it_down) {
 }
 
 // Earthworks ordered at a place given to the hundredth of a metre, which no binary fraction holds,
-// close to the middle of a small map, where single precision is finer than Fixed.
+// close to the middle of a small map, where single precision is finer than Fixed. Since the build
+// grid the order is snapped to a quarter-metre build cell as it enters, so the first and last rows
+// were pinned again (the other two snap onto the same height samples as before).
 TEST(earthworks_at_places_no_binary_fraction_holds_leave_the_same_ground) {
     content::install_file_host_io();
     std::vector<float> data(320 * 320, 0.0f);
@@ -256,10 +258,10 @@ TEST(earthworks_at_places_no_binary_fraction_holds_leave_the_same_ground) {
     write_heightfield(path, 320, 320, data);
     struct Row { float x, y; const char* wanted; };
     const Row rows[] = {
-        {10.37f, -20.11f, "102400 e7d592724b8061d4"},
+        {10.37f, -20.11f, "102400 6a530811c031d464"},
         {-0.0000076f, 0.0000229f, "102400 1bbf7fd4de541c61"},
         {63.999996f, -127.00001f, "102400 920b34541cf0db35"},
-        {-30.505f, 40.505f, "102400 3a9e797763b5bca1"},
+        {-30.505f, 40.505f, "102400 a2250fc0c48e4d93"},
     };
     std::string all;
     for (const Row& row : rows) {

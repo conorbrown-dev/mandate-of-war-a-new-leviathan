@@ -2,7 +2,7 @@
 # One file for every compiler and system. Written by mow_skirmish_golden --record; do not edit by hand.
 # A new recording is committed together with the rule or data change that caused it.
 format 1
-content-hash 0695980881f61df9c2586db650c6cff3a76687a779e6672e89d6a3cebde2aaa1
+content-hash cb39526a60e2af5aca9e7c69af687b76bc8e3944bb89751be7a5238a8a940913
 scenario ai_match every=50
   50 match=4faa4a70372acabd full=d0b335023b3a8d65
   100 match=13e069a0f159a5c9 full=567707d5242cdc9e

@@ -84,6 +84,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
         put_fixed(out, claim.x); put_fixed(out, claim.y);
         put_fixed(out, claim.half_x); put_fixed(out, claim.half_y);
         put_fixed(out, claim.pad_height);
+        out.u8(claim.earthworks_pending ? 1 : 0);
     }
     out.u32(static_cast<uint32_t>(world_.fuel.captures.size()));
     for (const FuelCapture& capture : world_.fuel.captures) {
@@ -394,13 +395,16 @@ bool Simulation::read_state_fields(ByteReader& in) {
     // Ground sites and supply.
     stage = "sites and supply";
     const uint32_t claims = in.u32();
-    if (!plausible(in, claims, 40)) return fail();
+    if (!plausible(in, claims, 41)) return fail();
     for (uint32_t i = 0; i < claims; ++i) {
         SiteClaim claim{};
         claim.x = get_fixed(in); claim.y = get_fixed(in);
         claim.half_x = get_fixed(in); claim.half_y = get_fixed(in);
         claim.pad_height = get_fixed(in);
         if (!VisionMap::is_a_height(claim.pad_height)) return fail();   // earthworks give the ground this height
+        const uint8_t pending = in.u8();
+        if (pending > 1) return fail();
+        claim.earthworks_pending = pending == 1;
         world_.sites.claims.push_back(claim);
     }
     const uint32_t fuel_captures = in.u32();

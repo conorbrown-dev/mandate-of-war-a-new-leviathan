@@ -80,6 +80,9 @@ struct UnitRoster {
 // which is how finished earthworks find the pad to level.
 struct SiteClaim {
     Fixed x, y, half_x, half_y, pad_height;
+    // True from queueing until the site's earthworks job finishes; a site that needs none never has
+    // it. While it is set no other footprint may share one of the site's height samples.
+    bool earthworks_pending = false;
 };
 
 // Claimed building ground, and the units on their way to take a Materials site.

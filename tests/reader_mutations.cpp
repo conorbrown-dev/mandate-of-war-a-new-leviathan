@@ -689,11 +689,17 @@ TEST(a_save_with_ground_or_an_eye_higher_than_any_is_refused) {
     post.i64(observers.command_post_view_range.raw());
     const std::size_t eye_at = offset_of(good, post.data()) + post.size();
 
-    // The claim on the site: its place and half its footprint, then the height it will be levelled to.
-    const StructureSiteRules rules = structure_site_rules(0);
+    // The claim on the site: its place and half its footprint on the build grid, then the height it
+    // will be levelled to, then whether its earthworks are still to be done.
+    const construction::GridFootprint cells = source.snap_structure_site(0, site_x, site_y);
     mow::sim::ByteWriter claim;
-    for (const Fixed value : {site_x, site_y, rules.footprint_x / Fixed::from_int(2), rules.footprint_y / Fixed::from_int(2)}) claim.i64(value.raw());
+    for (const Fixed value : {cells.x, cells.y, cells.half_x, cells.half_y}) claim.i64(value.raw());
     const std::size_t pad_at = offset_of(good, claim.data()) + claim.size();
+    const std::size_t pending_at = pad_at + 8;
+    check(good[pending_at] <= 1, "the earthworks flag is a byte of 0 or 1");
+    for (const std::uint64_t flag : {2ull, 255ull}) {
+        must_be_refused("a claim's earthworks flag of " + std::to_string(flag), with_field(good, pending_at, 1, good[pending_at], flag));
+    }
 
     for (const Fixed height : bad_heights) {
         const std::string metres = std::to_string(height.round_int()) + " m";

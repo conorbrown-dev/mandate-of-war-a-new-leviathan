@@ -45,6 +45,9 @@ public:
     StructureSite assess_structure_site(uint8_t structure_type, Fixed x, Fixed y) const override {
         return match_.assess_structure_site(structure_type, x, y);
     }
+    construction::GridFootprint snap_structure_site(uint8_t structure_type, Fixed x, Fixed y) const override {
+        return match_.snap_structure_site(structure_type, x, y);
+    }
 
     bool needs_delivery(UnitType type) const override { return match_.needs_delivery(type); }
     std::string delivery_refusal(FactionId faction, UnitType type) const override {

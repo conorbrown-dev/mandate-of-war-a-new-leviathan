@@ -14,7 +14,7 @@ namespace rts::construction {
 
 struct ConstructionWorld {
     ProductionState& production;
-    const SiteState& sites;
+    SiteState& sites;                         // earthworks done clear a claim's flag
     Terrain& terrain;
     SightState& sight;                        // a finished structure watches
     PowerGrid& power;

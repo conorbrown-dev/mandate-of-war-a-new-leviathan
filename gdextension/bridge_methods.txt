@@ -32,7 +32,8 @@ start_simulation | DRIVER | session control
 stop_simulation | DRIVER | session control
 reset_simulation | DRIVER | session control
 configure_world_size | DEBUG | dev: test scripts size a bespoke world; the game starts through scenario_start
-get_structure_site | QUERY | 
+get_structure_site | QUERY | the snapped site, its cell footprint and the build grid, and what its ground takes
+get_active_earthworks | QUERY | every earthworks job under way: its site, cell footprint and progress, for the earthmovers drawn there
 get_terrain_revision | QUERY | 
 get_terrain_heights | QUERY | 
 skirmish_set_ai_enabled | DEBUG | dev: test scripts switch the AI off to stage a fight

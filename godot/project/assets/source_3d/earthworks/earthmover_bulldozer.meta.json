@@ -1,0 +1,23 @@
+{
+  "category": "vehicle (presentation only)",
+  "godot_forward": "-Z (blade or arm towards -Z)",
+  "godot_up": "+Y",
+  "origin": "bottom centre",
+  "bounds_m": {
+    "x": 3.7,
+    "y": 2.89,
+    "z": 7
+  },
+  "triangles": 1344,
+  "triangle_budget": 4000,
+  "sources": [
+    {
+      "model": "Bulldozer",
+      "author": "Tomás Turchi",
+      "url": "https://sketchfab.com/3d-models/bulldozer-6d085d26e4c940e2852be770d45aa5bf",
+      "license": "CC BY 4.0",
+      "download_sha256": "852ece3dc548f83a2ee3f142bfb48c8d38fc1dfa7502e8a511b66c47aefcd7ce"
+    }
+  ],
+  "source_pipeline": "Sketchfab glTF-binary download (1344 triangles) turned with glTF-Transform so its front is -Z, scaled to 7 m long, metallic capped at 0.35, textures 256 px WebP, origin at the bottom centre. Credit in godot/project/credits.json."
+}
