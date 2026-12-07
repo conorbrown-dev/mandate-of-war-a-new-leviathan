@@ -257,6 +257,11 @@ add_executable(rts_combat_benchmark benchmark/combat_benchmark.cpp)
 target_link_libraries(rts_combat_benchmark rts_content rts_simulation)
 target_include_directories(rts_combat_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
+# A whole 40 km match with fog, AI on both sides and buildings going up (docs/PERFORMANCE.md).
+add_executable(rts_match_benchmark benchmark/match_benchmark.cpp)
+target_link_libraries(rts_match_benchmark rts_content rts_simulation)
+target_include_directories(rts_match_benchmark PUBLIC ${CMAKE_SOURCE_DIR}/src)
+
 # === Installation ===
 
 install(TARGETS mow_sim_legacy mow_sim

@@ -136,3 +136,42 @@ on this machine is about 5 percent.
 ## S9g: canonical fire order (2026-11-25)
 
 `SpatialGrid::query_all()` and `query_in_region()` now return ascending entity ids. They used to follow the standard library's hash order over the cell map (and arrival order inside a cell), which is why fire order differed between compilers. `rts_combat_benchmark 2000 100`, Release, MSVC 19.44, three runs each: average tick 6.70, 6.70, 6.77 ms before; 7.19, 7.22, 7.36 ms after (about +7%, p50 5.7 to 6.5 ms). Sorting `query_in_region` on top of `query_all` made no measurable difference. The benchmark's final state hash changed with the order, as expected.
+
+# A whole-match benchmark (2026-12-07)
+
+Release build, Linux x86_64 in a 4-core cloud container, GCC 13.3. Native time
+only: no Godot, no rendering, no frame-rate claim. This machine is slower than
+the Ryzen and M1 machines above, so compare the numbers with each other, not
+with earlier sections.
+
+## The match benchmark
+
+`./build/rts_match_benchmark [ticks] [seed]` (`benchmark/match_benchmark.cpp`)
+plays the shipped 40 km Broken Strait map with fog of war on, the scenario's AI
+against a second AI on the player's side (as the scripted golden's AI-against-AI
+match does), both building, ordering forces and fighting. It runs up to 24,000
+ticks (20 minutes) and stops when a side wins. It fails if nothing was built or
+nobody fought. It times two things:
+
+- **tick**: one simulation step plus the player-side AI.
+- **sync**: `Simulation::full_state_hash()`, which a network match takes every
+  20 ticks to check that both computers agree. Timed on those ticks only, and
+  not part of "tick".
+
+Seed 1 ends at tick 10,845 (about 9 minutes) with the enemy winning. It starts
+with 4 units and peaks at 163, with 5 constructions. Three runs:
+
+| | avg | p50 | p95 | p99 | max |
+|---|---:|---:|---:|---:|---:|
+| tick (ms) | 0.32 to 0.33 | 0.21 | 1.05 | 1.39 | 9.9 to 12.6 |
+| sync (ms) | 12.1 to 12.2 | 12.1 | 14.0 | 14.6 to 16.1 | 17.7 to 19.8 |
+
+Final state hash `27b7513d579041f8` every run.
+
+What this says: a match the AI plays today stays small (163 units at most), and
+its ticks cost a third of a millisecond. The network state check, taken once a
+second, costs about 37 times an average tick, more than any single tick but the
+rare spike. That is the check performance plan item 3 targets. Big crowds are
+still measured by the skirmish, combat and scale benchmarks, which this one does
+not replace.
+
