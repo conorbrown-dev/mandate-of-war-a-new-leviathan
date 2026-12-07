@@ -310,15 +310,27 @@ void Pathfinding::write(ByteWriter& out) const {
 
 void SpatialGrid::write(ByteWriter& out) const {
     out.i64(cell_size_.raw());
-    // Cells go out in ascending key order (the map's own) and the entities inside a cell in
-    // ascending id: queries return sorted ids, so arrival order inside a cell is history and not
-    // part of the state.
-    out.u32(static_cast<uint32_t>(grid_.size()));
-    for (const auto& [key, entities] : grid_) {
+    // Cells go out in ascending key order and the entities inside a cell in ascending id: queries
+    // return sorted ids, so arrival order is history and not part of the state. The cells are
+    // worked out from the positions here, since inside the grid units are kept in finer buckets.
+    std::vector<std::pair<CellKey, EntityId>> listed;
+    listed.reserve(count_);
+    for (size_t id = 0; id < slots_.size(); ++id) {
+        const Slot& slot = slots_[id];
+        if (slot.present) listed.emplace_back(cell_key(slot.x, slot.y), static_cast<EntityId>(id));
+    }
+    std::sort(listed.begin(), listed.end());   // total-order: ids are unique
+    uint32_t cells = 0;
+    for (size_t i = 0; i < listed.size(); ++i)
+        if (i == 0 || listed[i].first != listed[i - 1].first) ++cells;
+    out.u32(cells);
+    std::vector<EntityId> members;
+    for (size_t i = 0; i < listed.size();) {
+        const CellKey key = listed[i].first;
+        members.clear();
+        for (; i < listed.size() && listed[i].first == key; ++i) members.push_back(listed[i].second);
         out.i64(key.first);
         out.i64(key.second);
-        std::vector<EntityId> members = entities;
-        std::sort(members.begin(), members.end());   // total-order: ids are unique
         state_io::put_ids(out, members);
     }
     out.u32(static_cast<uint32_t>(count_));
@@ -729,17 +741,20 @@ bool SpatialGrid::read(ByteReader& in) {
     clear();
     cell_size_ = Fixed::from_raw(in.i64());
     if (!in.ok() || !(cell_size_ > Fixed::zero())) return false;
+    bucket_raw_ = bucket_raw_for(cell_size_);
     const uint32_t cells = in.u32();
     if (!plausible(in, cells, 20)) return false;
     std::vector<std::pair<EntityId, CellKey>> members_seen;
+    std::map<CellKey, bool> saved_cells;
     for (uint32_t i = 0; i < cells; ++i) {
         const int64_t x = in.i64();
         const int64_t y = in.i64();
         std::vector<EntityId> members;
-        if (!get_ids(in, members)) return false;
+        // write() never lists an empty cell.
+        if (!get_ids(in, members) || members.empty()) return false;
         const CellKey key{x, y};
         for (const EntityId id : members) members_seen.emplace_back(id, key);
-        if (!grid_.emplace(key, std::move(members)).second) return false;
+        if (!saved_cells.emplace(key, true).second) return false;
     }
     const uint32_t positions = in.u32();
     if (!plausible(in, positions, 20)) return false;
@@ -763,7 +778,13 @@ bool SpatialGrid::read(ByteReader& in) {
         if (id >= slots_.size() || !slots_[id].present || placed[id]) return false;
         if (key != cell_key(slots_[id].x, slots_[id].y)) return false;
         placed[id] = 1;
-        slots_[id].cell = key;
+    }
+    // The buckets, filled in ascending id.
+    for (size_t id = 0; id < slots_.size(); ++id) {
+        Slot& slot = slots_[id];
+        if (!slot.present) continue;
+        slot.cell = bucket_key(slot.x, slot.y);
+        grid_[slot.cell].push_back(static_cast<EntityId>(id));
     }
     return in.ok();
 }

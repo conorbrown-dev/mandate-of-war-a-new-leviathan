@@ -16,7 +16,7 @@ namespace rts::combat {
 
 namespace {
 void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager,
-                  const presentation::CombatEventWorld* report);
+                  const presentation::CombatEventWorld* report, std::vector<EntityId>& entities);
 void apply_shell_damage(EntityId entity_id, Amount damage, ComponentManager& component_manager,
                         const presentation::CombatEventWorld* report);
 }  // namespace
@@ -65,6 +65,8 @@ void shell_system(ProjectileState& state, SpatialGrid& spatial_grid, ComponentMa
     const Fixed tick_ms = Fixed::from_int(mow::sim::kTickMilliseconds);
     const Fixed zero = Fixed::zero(), one = Fixed::one(), two = Fixed::from_int(2);
     const Fixed smallest_radius = Fixed::from_ratio(1, 2);
+    // One buffer for every query this tick.
+    std::vector<EntityId> candidates;
 
     for (auto& p : state.projectiles) {
         if (!p.active) continue;
@@ -84,9 +86,9 @@ void shell_system(ProjectileState& state, SpatialGrid& spatial_grid, ComponentMa
         const Fixed radius = mow::sim::max(smallest_radius, p.aoe_radius);
         // The circle round this step is taken at single precision, as it always was: a hull just on
         // its edge is in or out by the last millimetre.
-        const auto candidates = spatial_grid.query_in_region(combat::held_single(old_x + dx / two),
-                                                             combat::held_single(old_y + dy / two),
-                                                             combat::held_single(motion::length(dx, dy) / two + radius));
+        spatial_grid.query_in_region(combat::held_single(old_x + dx / two),
+                                     combat::held_single(old_y + dy / two),
+                                     combat::held_single(motion::length(dx, dy) / two + radius), candidates);
         const Fixed never = two;
         Fixed impact = never;   // how far along this step the first hull is met, 0 to 1
         for (auto id : candidates) {
@@ -111,7 +113,7 @@ void shell_system(ProjectileState& state, SpatialGrid& spatial_grid, ComponentMa
         const Fixed travel = mow::sim::min(impact, one);
         p.x = combat::held_single(old_x + dx * travel);
         p.y = combat::held_single(old_y + dy * travel);
-        if (impact <= one) check_impact(p, spatial_grid, component_manager, report);
+        if (impact <= one) check_impact(p, spatial_grid, component_manager, report, candidates);
     }
     std::erase_if(state.projectiles, [](const Projectile& p) { return !p.active; });
 }
@@ -119,9 +121,9 @@ void shell_system(ProjectileState& state, SpatialGrid& spatial_grid, ComponentMa
 namespace {
 
 void check_impact(Projectile& p, SpatialGrid& spatial_grid, ComponentManager& component_manager,
-                                     const presentation::CombatEventWorld* report) {
+                  const presentation::CombatEventWorld* report, std::vector<EntityId>& entities) {
     const Fixed radius = mow::sim::max(Fixed::from_ratio(1, 2), p.aoe_radius) + Fixed::from_ratio(1, 1000);
-    auto entities = spatial_grid.query_in_region(p.x, p.y, combat::held_single(radius));
+    spatial_grid.query_in_region(p.x, p.y, combat::held_single(radius), entities);
 
     bool hit_enemy = false;
     for (auto entity_id : entities) {

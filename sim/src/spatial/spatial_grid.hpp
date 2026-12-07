@@ -102,6 +102,12 @@ struct GroundSteering {
 // depends on a rounding.
 // Cells are an ordered map and units are looked up by id in a vector: nothing here iterates in an
 // order the standard library chooses. Every query returns ascending ids.
+//
+// The grid's state is its cell size and where each unit is. The saved and hashed form lists the
+// units by cells of that size (see write()). Inside, units are bucketed in cells an eighth as wide,
+// so a query in a packed crowd looks at the few units near the point rather than everyone in a
+// 100 m square. That bucketing is derived from the positions alone, so it changes no query result:
+// a query still tests every candidate exactly and returns ascending ids.
 class SpatialGrid {
 public:
     // Every field that can change what happens next, in a fixed order, for the
@@ -112,7 +118,7 @@ public:
     bool read(mow::sim::ByteReader& in);
 
     SpatialGrid(Fixed cell_size = Fixed::from_int(100))
-        : cell_size_(cell_size) {}
+        : cell_size_(cell_size), bucket_raw_(bucket_raw_for(cell_size)) {}
 
     void clear() {
         grid_.clear();
@@ -135,7 +141,7 @@ public:
 
     void update(EntityId entity, Fixed fx, Fixed fy) {
         Slot* slot = slot_of(entity);
-        if (slot && slot->cell == cell_key(fx, fy)) {
+        if (slot && slot->cell == bucket_key(fx, fy)) {
             slot->x = fx;
             slot->y = fy;
             return;
@@ -147,22 +153,38 @@ public:
     // Everyone within `reach` of (cx, cy), edge included, ascending by id. Compared exactly.
     std::vector<EntityId> query_in_region(Fixed cx, Fixed cy, Fixed reach) const {
         std::vector<EntityId> result;
-        const CellKey low = cell_key(cx - reach, cy - reach);
-        const CellKey high = cell_key(cx + reach, cy + reach);
-        for (int64_t column = low.first; column <= high.first; ++column) {
-            for (int64_t row = low.second; row <= high.second; ++row) {
-                const auto cell = grid_.find({column, row});
-                if (cell == grid_.end()) continue;
-                for (const EntityId entity : cell->second) {
-                    const Slot& slot = slots_[entity];
-                    if (motion::within(slot.x - cx, slot.y - cy, reach)) result.push_back(entity);
-                }
+        query_in_region(cx, cy, reach, result);
+        return result;
+    }
+
+    // The same, written into `result` (cleared first), so a caller asking many times a tick
+    // reuses one buffer.
+    void query_in_region(Fixed cx, Fixed cy, Fixed reach, std::vector<EntityId>& result) const {
+        result.clear();
+        const CellKey low = bucket_key(cx - reach, cy - reach);
+        const CellKey high = bucket_key(cx + reach, cy + reach);
+        // Walk only the buckets that hold someone: from the first at or after (column, low row),
+        // and on to the next column once a column passes the high row.
+        auto cell = grid_.lower_bound(low);
+        while (cell != grid_.end() && cell->first.first <= high.first) {
+            const auto [column, row] = cell->first;
+            if (row < low.second) {
+                cell = grid_.lower_bound({column, low.second});
+                continue;
             }
+            if (row > high.second) {
+                cell = grid_.lower_bound({column + 1, low.second});
+                continue;
+            }
+            for (const EntityId entity : cell->second) {
+                const Slot& slot = slots_[entity];
+                if (motion::within(slot.x - cx, slot.y - cy, reach)) result.push_back(entity);
+            }
+            ++cell;
         }
-        // Cells keep entities in the order they arrived, which is history. Results
+        // Buckets keep entities in the order they arrived, which is history. Results
         // are ascending ids so they depend only on where things are.
         std::sort(result.begin(), result.end());   // total-order: ids are unique
-        return result;
     }
 
     // Every unit in the grid, ascending by id.
@@ -183,8 +205,13 @@ private:
     struct Slot {
         bool present = false;
         Fixed x, y;
-        CellKey cell{0, 0};
+        CellKey cell{0, 0};   // the bucket, not the saved cell
     };
+
+    // An eighth of a cell, and never less than one raw unit.
+    static int64_t bucket_raw_for(Fixed cell_size) {
+        return cell_size.raw() >= 8 ? cell_size.raw() / 8 : 1;
+    }
 
     // floor(a / b) for b > 0, exact in integers.
     static int64_t floor_div(int64_t a, int64_t b) {
@@ -193,8 +220,14 @@ private:
         return quotient;
     }
 
+    // The saved cell: the one write() lists a unit under.
     CellKey cell_key(Fixed x, Fixed y) const {
         return {floor_div(x.raw(), cell_size_.raw()), floor_div(y.raw(), cell_size_.raw())};
+    }
+
+    // The bucket a unit is kept in for queries.
+    CellKey bucket_key(Fixed x, Fixed y) const {
+        return {floor_div(x.raw(), bucket_raw_), floor_div(y.raw(), bucket_raw_)};
     }
 
     Slot* slot_of(EntityId entity) {
@@ -207,7 +240,7 @@ private:
         slot.present = true;
         slot.x = x;
         slot.y = y;
-        slot.cell = cell_key(x, y);
+        slot.cell = bucket_key(x, y);
         grid_[slot.cell].push_back(entity);
         ++count_;
     }
@@ -221,7 +254,8 @@ private:
     }
 
     Fixed cell_size_;
-    std::map<CellKey, std::vector<EntityId>> grid_;
+    int64_t bucket_raw_;
+    std::map<CellKey, std::vector<EntityId>> grid_;   // buckets
     std::vector<Slot> slots_;     // indexed by entity id
     size_t count_ = 0;
 };
