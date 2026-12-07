@@ -14,6 +14,9 @@
 namespace rts::movement {
 
 void separation_system(const SeparationWorld& w) {
+    // The movement figures, read once: they are the same for the whole pass.
+    const MovementRules& t = tuning();
+    const size_t max_neighbors = static_cast<size_t>(t.separation_max_neighbors);
     // Ground vehicles only: aircraft and vessels have no GroundSteering.
     // Overlap is looked for in a per-tick hash grid sized to the largest hull.
     // A stopped unit that is overlapped drives to a free spot, and back once
@@ -46,7 +49,7 @@ void separation_system(const SeparationWorld& w) {
             if (!target) {
                 steering->yielding = false;
                 steering->yield_ticks_left = 0;
-                steering->yield_cooldown = static_cast<uint16_t>(tuning().yield_cooldown_ticks);
+                steering->yield_cooldown = static_cast<uint16_t>(t.yield_cooldown_ticks);
             } else if (steering->yield_ticks_left == 0 || --steering->yield_ticks_left == 0) {
                 complete_move(w.moves, id);
                 continue;
@@ -58,7 +61,7 @@ void separation_system(const SeparationWorld& w) {
     }
     if (bodies.size() < 2 || max_radius <= Fixed::zero()) return;
 
-    const Fixed contact_slack = tuning().separation_contact_slack;
+    const Fixed contact_slack = t.separation_contact_slack;
     const Fixed cell = Fixed::from_int(2) * max_radius * contact_slack;
     const auto cell_of = [cell](Fixed v) {
         std::int64_t quotient = v.raw() / cell.raw();
@@ -76,11 +79,17 @@ void separation_system(const SeparationWorld& w) {
         buckets.emplace_back(key_of(cell_of(bodies[index].x), cell_of(bodies[index].y)), index);
     }
     std::sort(buckets.begin(), buckets.end());   // total-order: every (cell, body) pair is unique
-    const auto bucket_of = [&buckets](uint64_t key) {
+    // Where each cell's run of bodies ends, found once, so looking a cell up does not walk a
+    // crowded cell to find its end.
+    std::vector<uint32_t> run_end(buckets.size());
+    for (size_t at = buckets.size(); at-- > 0;) {
+        run_end[at] = (at + 1 < buckets.size() && buckets[at + 1].first == buckets[at].first)
+            ? run_end[at + 1] : static_cast<uint32_t>(at + 1);
+    }
+    const auto bucket_of = [&buckets, &run_end](uint64_t key) {
         const auto first = std::lower_bound(buckets.begin(), buckets.end(), Entry{key, 0});
-        auto last = first;
-        while (last != buckets.end() && last->first == key) ++last;
-        return std::pair{first, last};
+        if (first == buckets.end() || first->first != key) return std::pair{first, first};
+        return std::pair{first, buckets.begin() + run_end[static_cast<size_t>(first - buckets.begin())]};
     };
 
     // Spots units are driving to, whether sent there or stepping aside, so a
@@ -123,7 +132,7 @@ void separation_system(const SeparationWorld& w) {
                 for (auto entry = first; entry != last; ++entry) {
                     const uint32_t k = entry->second;
                     // So crowded that the spot cannot be vouched for: not clear.
-                    if (++examined > static_cast<size_t>(tuning().separation_max_neighbors)) return false;
+                    if (++examined > max_neighbors) return false;
                     if (k == self) continue;
                     const Body& other = bodies[k];
                     if (motion::closer_than(x - other.x, y - other.y, (radius + other.radius) * slack)) return false;
@@ -144,7 +153,7 @@ void separation_system(const SeparationWorld& w) {
         }
         if (body.target || gs.yield_cooldown > 0) continue; // still driving, or just finished
         const Fixed hx = gs.yield_home_x, hy = gs.yield_home_y;
-        if (motion::within(body.x - hx, body.y - hy, tuning().yield_home_arrival)) {
+        if (motion::within(body.x - hx, body.y - hy, t.yield_home_arrival)) {
             gs.yield_home_valid = false;
             continue;
         }
@@ -157,7 +166,7 @@ void separation_system(const SeparationWorld& w) {
             !clear_of_others(i, hx, hy, body.radius, Fixed::one())) continue;
         if (assign_move_target(w.moves, body.id, gs.yield_home_x, gs.yield_home_y, gs.yield_home_x, gs.yield_home_y)) {
             gs.yielding = true;
-            gs.yield_ticks_left = static_cast<uint16_t>(tuning().yield_max_ticks);
+            gs.yield_ticks_left = static_cast<uint16_t>(t.yield_max_ticks);
             body.target = w.moves.components.get_component<MoveTarget>(body.id);
             reserve(hx, hy, body.radius);
         }
@@ -189,12 +198,12 @@ void separation_system(const SeparationWorld& w) {
         auto& held = request_of[request.yielder];
         if (request.overlap > held.overlap || (request.overlap == held.overlap && request.other < held.other)) held = request;
     };
-    const auto occupies_destination = [](const Body& mover, const Body& other, Fixed contact) {
+    const auto occupies_destination = [&t](const Body& mover, const Body& other, Fixed contact) {
         if (!mover.target || mover.steering->yielding) return false;
         const Fixed tx = mover.target->arrival.x, ty = mover.target->arrival.y;
         // A unit sitting on the destination that is stopped, or is bound for
         // the same spot. A unit only driving through it does not count.
-        const Fixed on_spot = contact * tuning().separation_on_spot_fraction;
+        const Fixed on_spot = contact * t.separation_on_spot_fraction;
         if (motion::closer_than(other.x - tx, other.y - ty, on_spot) &&
             (!other.target ||
              motion::closer_than(other.target->arrival.x - tx, other.target->arrival.y - ty, on_spot))) return true;
@@ -203,28 +212,28 @@ void separation_system(const SeparationWorld& w) {
         if (other.target || !other.steering->has_settled_goal) return false;
         if (!motion::closer_than(other.steering->settled_goal_x - tx,
                                  other.steering->settled_goal_y - ty, on_spot)) return false;
-        return motion::within(mover.x - tx, mover.y - ty, tuning().crowded_arrival_distance);
+        return motion::within(mover.x - tx, mover.y - ty, t.crowded_arrival_distance);
     };
     const auto can_yield = [](const Body& body) {
         return !body.target && !body.steering->yielding && body.steering->yield_cooldown == 0 &&
                body.steering->yield_retry == 0;
     };
-    const Fixed yield_overlap = tuning().yield_overlap_fraction;
-    const Fixed deep = tuning().separation_deep_fraction;
-    const Fixed mover_share = tuning().separation_mover_share;
-    const Fixed resolve = tuning().separation_resolve_fraction;
+    const Fixed yield_overlap = t.yield_overlap_fraction;
+    const Fixed deep = t.separation_deep_fraction;
+    const Fixed mover_share = t.separation_mover_share;
+    const Fixed resolve = t.separation_resolve_fraction;
     const Fixed half = Fixed::from_ratio(1, 2);
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& a = bodies[i];
         const int32_t cx = cell_of(a.x), cy = cell_of(a.y);
         size_t examined = 0;
-        for (int32_t ox = -1; ox <= 1 && examined < static_cast<size_t>(tuning().separation_max_neighbors); ++ox) {
-            for (int32_t oy = -1; oy <= 1 && examined < static_cast<size_t>(tuning().separation_max_neighbors); ++oy) {
+        for (int32_t ox = -1; ox <= 1 && examined < max_neighbors; ++ox) {
+            for (int32_t oy = -1; oy <= 1 && examined < max_neighbors; ++oy) {
                 const auto [begin, last] = bucket_of(key_of(cx + ox, cy + oy));
                 // Bodies in a cell are in ascending order. Skip earlier pairs
                 // without repeatedly scanning a crowded cell.
                 const auto first = std::upper_bound(begin, last, Entry{key_of(cx + ox, cy + oy), i});
-                for (auto entry = first; entry != last && examined < static_cast<size_t>(tuning().separation_max_neighbors); ++entry) {
+                for (auto entry = first; entry != last && examined < max_neighbors; ++entry) {
                     ++examined;
                     const uint32_t j = entry->second;
                     const Body& b = bodies[j];
@@ -293,7 +302,7 @@ void separation_system(const SeparationWorld& w) {
         std::sort(requested.begin(), requested.end());   // total-order: one request per body
         size_t started = 0;
         for (const uint32_t yielder : requested) {
-            if (started >= static_cast<size_t>(tuning().yield_max_per_tick)) break;
+            if (started >= static_cast<size_t>(t.yield_max_per_tick)) break;
             const YieldRequest& request = request_of[yielder];
             Body& mover = bodies[yielder];
             const Body& other = bodies[request.other];
@@ -304,14 +313,14 @@ void separation_system(const SeparationWorld& w) {
             const Fixed reverse_cosine = mow::sim::cos(mover.steering->reverse_preference_angle);
             bool found = false;
             Fixed best_cost = Fixed::max(), best_x, best_y;
-            const Fixed touch = (mover.radius + other.radius) * contact_slack + tuning().yield_margin;
-            for (int ring = 0; ring < tuning().yield_rings && !found; ++ring) {
+            const Fixed touch = (mover.radius + other.radius) * contact_slack + t.yield_margin;
+            for (int ring = 0; ring < t.yield_rings && !found; ++ring) {
                 const Fixed reach = touch + Fixed::from_int(ring) * mover.radius;
                 // The directions candidate spots are tried in, rotated from the way
                 // the neighbour pushes the unit.
-                for (int step = 0; step < tuning().yield_directions; ++step) {
+                for (int step = 0; step < t.yield_directions; ++step) {
                     const motion::Angle turn = motion::Angle::from_turn_fraction(
-                        static_cast<uint32_t>(step), static_cast<uint32_t>(tuning().yield_directions));
+                        static_cast<uint32_t>(step), static_cast<uint32_t>(t.yield_directions));
                     const Fixed turn_cos = mow::sim::cos(turn), turn_sin = mow::sim::sin(turn);
                     const Fixed ux = request.away_x * turn_cos - request.away_y * turn_sin;
                     const Fixed uy = request.away_x * turn_sin + request.away_y * turn_cos;
@@ -321,8 +330,8 @@ void separation_system(const SeparationWorld& w) {
                     const Fixed travel = motion::length(dx, dy);
                     if (travel < half) continue;
                     const Fixed aligned = (dx * forward_x + dy * forward_y) / travel; // 1 ahead, -1 behind
-                    Fixed cost = travel + (Fixed::one() - aligned) * tuning().yield_turn_penalty;
-                    if (can_reverse && aligned <= reverse_cosine) cost += tuning().yield_reverse_penalty;
+                    Fixed cost = travel + (Fixed::one() - aligned) * t.yield_turn_penalty;
+                    if (can_reverse && aligned <= reverse_cosine) cost += t.yield_reverse_penalty;
                     if (cost >= best_cost) continue;
                     if (!walkable(x, y) || !walkable((x + mover.x) / Fixed::from_int(2), (y + mover.y) / Fixed::from_int(2))) continue;
                     if (!clear_of_others(yielder, x, y, mover.radius, contact_slack)) continue;
@@ -340,11 +349,11 @@ void separation_system(const SeparationWorld& w) {
                     // drift by its stopping tolerance each time.
                     const bool on_goal = gs.has_settled_goal &&
                         motion::within(gs.settled_goal_x - mover.x, gs.settled_goal_y - mover.y,
-                                       tuning().yield_goal_snap);
+                                       t.yield_goal_snap);
                     const Fixed home_x = on_goal ? gs.settled_goal_x : mover.pos->x;
                     const Fixed home_y = on_goal ? gs.settled_goal_y : mover.pos->y;
                     gs.yielding = true;
-                    gs.yield_ticks_left = static_cast<uint16_t>(tuning().yield_max_ticks);
+                    gs.yield_ticks_left = static_cast<uint16_t>(t.yield_max_ticks);
                     // Only worth returning to if what overlapped it was passing
                     // by: a unit that was stopped on top of another has no
                     // spot of its own to go back to.
@@ -352,7 +361,7 @@ void separation_system(const SeparationWorld& w) {
                         gs.yield_home_valid = true;
                         gs.yield_home_x = home_x;
                         gs.yield_home_y = home_y;
-                        gs.yield_home_wait = static_cast<uint16_t>(tuning().yield_return_wait_ticks);
+                        gs.yield_home_wait = static_cast<uint16_t>(t.yield_return_wait_ticks);
                     }
                     mover.target = w.moves.components.get_component<MoveTarget>(mover.id);
                     reserve(best_x, best_y, mover.radius);
@@ -361,7 +370,7 @@ void separation_system(const SeparationWorld& w) {
             } else {
                 // Nowhere clear to drive (a packed crowd): force this pair of
                 // hulls apart now, and for the next few ticks, as a last resort.
-                mover.steering->yield_retry = static_cast<uint8_t>(tuning().yield_retry_ticks);
+                mover.steering->yield_retry = static_cast<uint8_t>(t.yield_retry_ticks);
                 const Fixed push = request.overlap * resolve * half;
                 push_x[yielder] += request.away_x * push;
                 push_y[yielder] += request.away_y * push;
@@ -371,7 +380,7 @@ void separation_system(const SeparationWorld& w) {
         }
     }
 
-    const Fixed max_push = tuning().separation_max_push;
+    const Fixed max_push = t.separation_max_push;
     for (uint32_t i = 0; i < bodies.size(); ++i) {
         const Body& body = bodies[i];
         if (arrived[i] && body.target) complete_move(w.moves, body.id);
