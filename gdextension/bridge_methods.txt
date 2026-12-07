@@ -69,6 +69,7 @@ get_unit_position | QUERY |
 has_unit_move_target | QUERY | 
 get_unit_routes | QUERY | 
 get_unit_waypoints | QUERY | 
+get_whole_groups | QUERY | the selected units with the rest of their groups
 get_unit_transforms | QUERY | 
 get_unit_steering_state | QUERY | 
 create_unit_with_type | DEBUG | dev+main: the control-point and legacy two-landmass start modes in main.gd, and test scripts
