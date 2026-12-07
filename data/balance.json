@@ -98,7 +98,8 @@
     "unit_supply_start": 100,
     "unit_supply_capacity": 1000,
     "unit_cap_per_player": 2000,
-    "naval_resupply_material_per_fuel": 0.1
+    "naval_resupply_material_per_fuel": 0.1,
+    "ground_group_size": 4
   },
   "orders": {
     "return_stop_radius_m": 80,

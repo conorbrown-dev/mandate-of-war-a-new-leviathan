@@ -1,4 +1,5 @@
 #include "territory/installations.hpp"
+#include "units/unit_groups.hpp"
 #include "transport/transport_rules.hpp"
 
 #include <algorithm>
@@ -29,7 +30,8 @@ int inbound_count(const TransportState& transport, FactionId faction) {
 // Units in the air: a stick of three counts three. What the unit cap counts.
 int inbound_unit_count(const TransportState& transport, FactionId faction) {
     int count = 0;
-    for (const auto& force : transport.inbound) count += force.faction == faction ? force.count : 0;
+    // Each order inbound by its weight on the cap: its group, each member by its figures.
+    for (const auto& force : transport.inbound) count += force.faction == faction ? force.count * units::order_weight(force.type) : 0;
     return count;
 }
 
@@ -81,7 +83,7 @@ std::string delivery_refusal(const TransportView& view, FactionId faction, UnitT
     Fixed x, y;
     if (!landing_site(view, faction, x, y)) return "AIRFIELD REQUIRED FOR REINFORCEMENTS";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
+    if (!units::room_for_order(view.roster, faction, type, inbound_unit_count(view.transport, faction))) return "UNIT CAP REACHED";
     const EntityId line = construction::faction_line(view.production, faction);
     const auto line_it = view.production.production_lines.find(line);
     if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
@@ -108,7 +110,7 @@ std::string delivery_refusal_via(const TransportView& view, FactionId faction, U
         !needs_delivery(view.transport, type)) return "UNKNOWN GROUND FORCE";
     if (!transport_route(view.transport, faction, mode).enabled) return mode == GroundTransport::RAIL ? "RAIL ROUTE UNAVAILABLE" : "ROAD ROUTE UNAVAILABLE";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
+    if (!units::room_for_order(view.roster, faction, type, inbound_unit_count(view.transport, faction))) return "UNIT CAP REACHED";
     const EntityId line = construction::faction_line(view.production, faction);
     const auto line_it = view.production.production_lines.find(line);
     if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
@@ -228,7 +230,7 @@ std::string sea_delivery_refusal(const TransportView& view, FactionId faction, U
         return "SEA LANE CONTESTED";
     }
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
+    if (!units::room_for_order(view.roster, faction, type, inbound_unit_count(view.transport, faction))) return "UNIT CAP REACHED";
     const EntityId line = construction::faction_line(view.production, faction);
     const auto line_it = view.production.production_lines.find(line);
     if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
@@ -251,7 +253,7 @@ std::string naval_order_refusal(const TransportView& view, FactionId faction, Un
     if (view.ports.owned_by(static_cast<int>(faction)).empty()) return "NO PORT HELD";
     if (view.ports.usable_by(static_cast<int>(faction)).empty()) return "PORT DESTROYED";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) >= units::unit_cap(view.roster)) return "UNIT CAP REACHED";
+    if (!units::room_for_order(view.roster, faction, type, inbound_unit_count(view.transport, faction))) return "UNIT CAP REACHED";
     const EntityId line = construction::faction_line(view.production, faction);
     const auto line_it = view.production.production_lines.find(line);
     if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";
@@ -273,7 +275,8 @@ std::string paradrop_refusal(const TransportView& view, FactionId faction, UnitT
     // Nobody jumps blind: the drop zone must be watched when the drop is ordered.
     if (!view.sight.sight.vision.visible(faction, x, y)) return "DROP ZONE NOT SCOUTED";
     if (inbound_count(view.transport, faction) >= balance_rules().transport.max_inbound_forces) return "TRANSPORT QUEUE FULL";
-    if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) + count > units::unit_cap(view.roster)) return "UNIT CAP REACHED";
+    if (units::unit_count(view.roster, faction) + inbound_unit_count(view.transport, faction) + count * units::order_weight(type) >
+        units::unit_cap(view.roster)) return "UNIT CAP REACHED";
     const EntityId line = construction::faction_line(view.production, faction);
     const auto line_it = view.production.production_lines.find(line);
     if (line_it == view.production.production_lines.end()) return "NO PRODUCTION LINE";

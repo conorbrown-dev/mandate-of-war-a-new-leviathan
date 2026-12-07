@@ -1,4 +1,5 @@
 #include "territory/installations.hpp"
+#include "units/unit_groups.hpp"
 #include "production/construction_system.hpp"
 
 #include <algorithm>
@@ -147,7 +148,8 @@ void construction_system(const ConstructionWorld& w) {
                 spawn_y = field_y + Fixed::from_int(field_y >= Fixed::zero() ? ingress : -ingress);
             }
         }
-        const auto spawned_id = units::create_unit_with_type(w.spawn, rally_x, spawn_y, comp.unit_type, comp.faction_id);
+        // A ground order comes off the line as its whole group (units/unit_groups.hpp).
+        const auto spawned_id = units::spawn_group(w.spawn, rally_x, spawn_y, comp.unit_type, comp.faction_id);
         if (arriving_aircraft && spawned_id >= 0) {
             // This aircraft was manufactured at an external strategic airfield
             // and paid an operational ferry cost. It therefore enters the

@@ -1,5 +1,6 @@
 // World set-up, used before a match runs (hosts go through WorldSetup; tests call these directly).
 #include "simulation/simulation.hpp"
+#include "units/unit_groups.hpp"
 #include <algorithm>
 #include <bit>
 #include "data/balance_rules.hpp"
@@ -262,11 +263,12 @@ void Simulation::initialize_faction(FactionId faction_id, Fixed x, Fixed y) {
     economy::add_faction_production_line(world_.production, faction_id, static_cast<EntityId>(line_id));
     
     
-    // Spawn starting units
+    // Spawn starting units: each one as an order would bring it, a ground vehicle with its group
+    // (units/unit_groups.hpp).
     for (size_t i = 0; i < start_data.start_units.size(); ++i) {
         const Fixed offset_x = Fixed::from_int(static_cast<std::int64_t>((i * 7) % 20) - 10);
         const Fixed offset_y = Fixed::from_int(static_cast<std::int64_t>((i * 11) % 20) - 10);
-        create_unit_with_type(x + offset_x, y + offset_y, start_data.start_units[i], faction_id);
+        units::spawn_group(spawn_world(), x + offset_x, y + offset_y, start_data.start_units[i], faction_id);
     }
 }
 

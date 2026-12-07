@@ -337,6 +337,7 @@ add_executable(rts_integration_tests
     tests/test_territorial_control.cpp
     tests/test_stats.cpp
     tests/test_unit_cap.cpp
+    tests/test_unit_groups.cpp
     tests/test_infantry.cpp
     tests/test_unit_data.cpp
     tests/test_unit_numbers.cpp

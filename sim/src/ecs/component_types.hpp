@@ -43,6 +43,7 @@ struct AttackOrder;
 struct FlightDeckOperations;
 struct SafeReturnCacheEntry;
 struct UnitCapabilities;
+struct UnitGroup;
 
 using ComponentType = uint16_t;
 using ComponentMask = uint64_t;
@@ -87,9 +88,10 @@ using OrderComponents = ComponentList<MoveTarget, MoveQueue, PatrolOrder, ReconF
 
 // What a module keeps for each unit or facility. A save writes each as a table in that module's own
 // section (combat/combat_state.cpp, simulation/manager_state.cpp), where it was when it was a table
-// of the module's.
+// of the module's. A unit's group is a table of its own, after the territory's
+// (simulation/manager_state.cpp).
 using TableComponents = ComponentList<PendingFire, AttackOrder, FlightDeckOperations, SafeReturnCacheEntry,
-                                      UnitCapabilities>;
+                                      UnitCapabilities, UnitGroup>;
 
 using GameComponents =
     JoinedComponents<JoinedComponents<SavedComponents, OrderComponents>::type, TableComponents>::type;

@@ -218,6 +218,7 @@ void ask_everything(Simulation& simulation, Audit& audit, const test::ReturnShip
         match.unit_count(side); match.at_unit_cap(side); match.fuel_starved_units(side); match.paradrops_lost(side);
         match.ships_lost(side); match.inbound_count(side); match.inbound_unit_count(side); match.recon_flights_in_air(side);
         match.fuel_shipment(side); match.fuel_supply_reason(side); match.power_notice(side); match.key_sites_held(side); match.key_site_hold_ticks(side);
+        match.with_whole_groups(subjects, side);
     });
     ASK(rules, match.unit_cap_per_player(); match.ground_fuel_burn(); match.forces_by_transport(); match.delivery_rule());
     ASK(result, match.match_result(); match.match_victory_reason(); match.key_sites_required(); match.key_site_hold_ticks_required(); match.match_ticks(); match.match_record());

@@ -1,4 +1,5 @@
 #include "transport/delivery_system.hpp"
+#include "units/unit_groups.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +21,7 @@ bool unload_at_port(const DeliverySystemWorld& w, const InboundForce& force, con
         const Fixed x = port.x + mow::sim::cos(bearing) * reach;
         const Fixed y = port.y + mow::sim::sin(bearing) * reach;
         if (!construction::is_land_position(w.view.map, x, y)) continue;
-        if (units::create_unit_with_type(w.launch.spawn, x, y, force.type, force.faction) >= 0) return true;
+        if (units::spawn_group(w.launch.spawn, x, y, force.type, force.faction) >= 0) return true;
     }
     return false;
 }
@@ -46,9 +47,9 @@ bool land_paradrop(const DeliverySystemWorld& w, const InboundForce& force) {
         const Fixed y = force.drop_y + mow::sim::sin(bearing) * reach;
         if (!construction::is_land_position(w.view.map, x, y) ||
             !w.view.map.grids.ground.is_walkable(w.view.map.grids.ground.to_grid_x(x), w.view.map.grids.ground.to_grid_y(y))) continue;
-        if (units::create_unit_with_type(w.launch.spawn, x, y, force.type, force.faction) >= 0) return true;
+        if (units::spawn_group(w.launch.spawn, x, y, force.type, force.faction) >= 0) return true;
     }
-    return units::create_unit_with_type(w.launch.spawn, force.drop_x, force.drop_y, force.type, force.faction) >= 0;
+    return units::spawn_group(w.launch.spawn, force.drop_x, force.drop_y, force.type, force.faction) >= 0;
 }
 }  // namespace
 
@@ -100,7 +101,7 @@ void delivery_system(const DeliverySystemWorld& w) {
             // The stick jumps together. A unit the cap or the ground refuses
             // stays in the air with the rest until there is room.
             auto& drop = w.transport.inbound[index];
-            while (drop.count > 0 && units::unit_count(w.view.roster, drop.faction) < units::unit_cap(w.view.roster) && land_paradrop(w, drop)) {
+            while (drop.count > 0 && units::room_for_order(w.view.roster, drop.faction, drop.type) && land_paradrop(w, drop)) {
                 ++drop.dropped;
                 --drop.count;
             }
@@ -116,7 +117,7 @@ void delivery_system(const DeliverySystemWorld& w) {
             // first free spot of water; it waits there if its port is lost.
             const Port* port = w.view.ports.port(force.port_id);
             if (force.arrive_tick > w.tick || !port || port->owner != static_cast<int>(force.faction) || port->destroyed ||
-                units::unit_count(w.view.roster, force.faction) >= units::unit_cap(w.view.roster)) {
+                !units::room_for_order(w.view.roster, force.faction, force.type)) {
                 ++index;
                 continue;
             }
@@ -191,7 +192,7 @@ void delivery_system(const DeliverySystemWorld& w) {
                         continue;
                     }
                     const InboundForce cargo = w.transport.inbound[aboard];
-                    if (units::unit_count(w.view.roster, cargo.faction) < units::unit_cap(w.view.roster) && unload_at_port(w, cargo, *port)) {
+                    if (units::room_for_order(w.view.roster, cargo.faction, cargo.type) && unload_at_port(w, cargo, *port)) {
                         w.transport.inbound.erase(w.transport.inbound.begin() + static_cast<std::ptrdiff_t>(aboard));
                     } else {
                         all_ashore = false;
@@ -219,7 +220,7 @@ void delivery_system(const DeliverySystemWorld& w) {
             site_y = route.terminal_y;
         }
         if (force.arrive_tick > w.tick || !terminal_ready ||
-            units::unit_count(w.view.roster, force.faction) >= units::unit_cap(w.view.roster)) {
+            !units::room_for_order(w.view.roster, force.faction, force.type)) {
             ++index;
             continue;
         }
@@ -233,7 +234,7 @@ void delivery_system(const DeliverySystemWorld& w) {
                                      {Fixed::from_int(-30), Fixed::from_int(30)}};
         bool landed_ok = false;
         for (const auto& offset : attempts) {
-            if (units::create_unit_with_type(w.launch.spawn, site_x + offset[0], site_y + offset[1], force.type, force.faction) >= 0) {
+            if (units::spawn_group(w.launch.spawn, site_x + offset[0], site_y + offset[1], force.type, force.faction) >= 0) {
                 landed_ok = true;
                 break;
             }

@@ -542,6 +542,29 @@ bool Terrain::read(ByteReader& in) {
     return in.ok();
 }
 
+void write_unit_groups(ByteWriter& out, const GroupTable& groups) {
+    out.u32(static_cast<uint32_t>(groups.size()));
+    for (const auto& [unit, group] : groups) {   // ascending id
+        out.u32(unit);
+        out.u32(group);
+    }
+}
+
+bool read_unit_groups(ByteReader& in, GroupTable& groups) {
+    groups.clear();
+    const uint32_t units = in.u32();
+    if (!plausible(in, units, 8)) return false;
+    for (uint32_t i = 0; i < units; ++i) {
+        const EntityId unit = in.u32();
+        const EntityId group = in.u32();
+        // A group is named by its lowest member, so never by a later id than one of its own.
+        if (unit >= kMostEntityIds || group > unit) return false;
+        if (!groups.empty() && unit <= groups.rbegin()->first) return false;   // ascending, once each
+        groups.emplace_hint(groups.end(), unit, group);
+    }
+    return in.ok();
+}
+
 bool read_territory(ByteReader& in, TerritoryState& state, CapabilityTable& unit_capabilities) {
     state.installations.clear();
     unit_capabilities.clear();

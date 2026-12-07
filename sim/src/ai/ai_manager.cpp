@@ -7,6 +7,7 @@
 #include "simulation/motion_math.hpp"
 #include "simulation/transport_timing.hpp"
 #include "ecs/components/faction.hpp"
+#include "units/unit_groups.hpp"
 #include <algorithm>
 #include <limits>
 #include <optional>
@@ -690,7 +691,8 @@ void AIManager::produce_for_assault(EntityId base) {
     if (scout && scout_count() + state_.scouts_on_order < state_.doctrine.scouts_wanted &&
         !holding_for_fuel(construction::unit_metal_cost(state_.faction_id, *scout))) {
         player_->issue_build_commands({base}, state_.faction_id, base_x, base_y, static_cast<int>(*scout));
-        ++state_.scouts_on_order;
+        // One order brings a whole group, and each scout counts off one as it arrives.
+        state_.scouts_on_order += units::group_size(*scout);
         return;
     }
     const bool enemy_unknown = player_->last_known(state_.faction_id).empty();
@@ -721,7 +723,8 @@ void AIManager::produce_for_assault(EntityId base) {
     // Tanks are no use without something to aim them at, so while the enemy is
     // unknown the price of the next flight stays in the bank.
     const auto storage = production.storages.find(line->second.storage_id);
-    const Amount price = get_unit_prototypes().at(choice).material_cost;
+    // An order is a whole group, so keep back what the order costs, not one unit's price.
+    const Amount price = construction::unit_metal_cost(state_.faction_id, choice);
     if (holding_for_fuel(construction::unit_metal_cost(state_.faction_id, choice)) || holding_for_repair(construction::unit_metal_cost(state_.faction_id, choice))) return;
     if (state_.doctrine.save_for_recon_flight && enemy_unknown && storage != production.storages.end() &&
         storage->second.tactical.materials.current - price < flight_price) return;

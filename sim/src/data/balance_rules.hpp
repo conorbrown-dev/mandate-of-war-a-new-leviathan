@@ -115,6 +115,9 @@ struct EconomyRules {
     int unit_cap_per_player = kUnsetCount;
     // The Materials a returning ship pays for each unit of fuel it takes on.
     Amount naval_resupply_material_per_fuel = kUnsetAmount;
+    // How many fighting ground vehicles one order brings, as a group that takes every order
+    // together, unless the unit's data gives its own group_size.
+    int ground_group_size = kUnsetCount;
 };
 
 // What orders reach, in metres.
@@ -637,7 +640,7 @@ void visit_figures(Rules& rules, Visitor& v) {
     });
     v.group("economy", [&] {
         auto& [claim_radius, extractor_tolerance, capture_radius, extraction, post_health, post_speed, post_sight,
-               storage_capacity, queue_jobs, supply_start, supply_capacity, unit_cap, resupply_material] = economy;
+               storage_capacity, queue_jobs, supply_start, supply_capacity, unit_cap, resupply_material, ground_group] = economy;
         v.length("site_claim_radius_m", claim_radius, L::none(), L::whole(10000));
         v.length("extractor_tolerance_m", extractor_tolerance, L::none(), L::whole(10000));
         v.length("site_capture_radius_m", capture_radius, L::none(), L::whole(10000));
@@ -651,6 +654,7 @@ void visit_figures(Rules& rules, Visitor& v) {
         v.amount("unit_supply_capacity", supply_capacity, L::no_amount(), L::most(1000000000));
         v.count("unit_cap_per_player", unit_cap, 1, MAX_UNITS_PER_PLAYER);
         v.amount("naval_resupply_material_per_fuel", resupply_material, L::no_amount(), L::most(1000));
+        v.count("ground_group_size", ground_group, 1, 16);
     });
     v.group("orders", [&] {
         auto& [return_stop, takeoff_reach, defend_search, defend_stand, unit_standoff, structure_margin,

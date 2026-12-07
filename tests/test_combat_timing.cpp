@@ -292,6 +292,8 @@ TEST(every_first_shot_delay_is_the_one_single_precision_gave_for_all_97_id_remai
         const FactionId side = get_unit_prototypes().at(type).faction;
         Simulation s;
         s.start();
+        // Infantry counts every figure toward the cap, and 97 brigades are far past it.
+        test_access(s).set_unit_cap_per_player(1000000);
         std::vector<uint32_t> by_remainder(97, 0);
         std::vector<bool> covered(97, false);
         for (int i = 0; i < 97; ++i) {

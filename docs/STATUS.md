@@ -20,6 +20,29 @@ headless runner (the game does not use them yet).
   CTests. Godot scenarios were not run for this check; what was run for each step
   is in the plan's rows.
 
+## Crowding and unit groups, branch `claude/perf-crowding` (2026-12-07)
+
+Two changes. First, the crowding work from plan item 2 in
+`docs/PERFORMANCE.md`: the spatial grid buckets finer inside while keeping its
+saved form, and separation reads its movement figures once and finds each
+cell's end without walking. Results are identical (every golden and benchmark
+hash unchanged before the group commit); on the 4-core cloud box the packed
+2,000-unit fight went from 18.7 to about 14 ms a tick and the 1,950-unit
+skirmish from 9.8 to about 8.5 ms.
+
+Second, ground vehicles are never ordered alone. One factory or delivery order
+brings a group (`economy.ground_group_size`, 4, or a unit's own `group_size`),
+standing in a block, at every member's price, with the build time unchanged.
+Every MOVE, ATTACK, STOP, DEFEND and PATROL to a member goes to all of its
+living members (`Simulation::expand_group_orders`, each member once per tick).
+Every member holds a slot under the unit cap, and an infantry formation counts
+its figures. Start forces arrive as groups. Selecting a member in the game
+selects its group (`get_whole_groups`). The scenario's reinforcement package,
+warships, aircraft, engineers and the authored benchmark rosters are not
+grouped. The AI counts a scout group as the scouts it brings and keeps back an
+order's real price. Groups are saved (`UnitGroup`, format 32). Tests:
+`test_unit_groups.cpp`; goldens and the content-hash pin were re-recorded.
+
 ## Build grid, branch `build-grid` (2026-12-03)
 
 Player structures snap to a build grid of 31.25 m cells, four to a ground nav

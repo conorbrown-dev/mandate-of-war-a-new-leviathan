@@ -10,6 +10,7 @@
 #include <vector>
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "units/unit_groups.hpp"
 
 using namespace rts;
 
@@ -532,7 +533,9 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
     };
     const float before = materials();
     front.run(20 * 20);
-    verify(front.ai().scout_count() == 2, "the AI fields two scouts");
+    // One order brings a whole group of scouts (units/unit_groups.hpp), which is more than it wants.
+    const int group = units::group_size(static_cast<UnitType>(15));
+    verify(group > 1 && front.ai().scout_count() == group, "the AI fields one group of scouts");
     verify(materials() < before, "they are paid for");
     verify(materials() >= 260.0f, "the price of a recon flight is kept back while the enemy is unknown");
     auto production = test_access(simulation).production_manager();
@@ -546,16 +549,16 @@ TEST(the_ai_buys_scouts_and_keeps_them_moving) {
             first.emplace_back(fl(simulation.get_unit_x(unit)), fl(simulation.get_unit_y(unit)));
         }
     }
-    verify(scouts.size() == 2, "both scouts are on the map");
+    verify(static_cast<int>(scouts.size()) == group, "the whole group is on the map");
     front.run(20 * 30);
     for (size_t index = 0; index < scouts.size(); ++index) {
         verify(std::hypot(fl(simulation.get_unit_x(scouts[index])) - first[index].first, fl(simulation.get_unit_y(scouts[index])) - first[index].second) > 50.0f,
                "each scout keeps moving through the sector");
     }
     verify(!front.ai().is_committed(scouts[0]), "scouts are not fed into waves");
-    test_access(simulation).apply_damage(scouts[0], fx_amount(1000.0f));
+    for (const EntityId scout : scouts) test_access(simulation).apply_damage(scout, fx_amount(1000.0f));
     front.run(20 * 30);
-    verify(front.ai().scout_count() == 2, "a lost scout is replaced");
+    verify(front.ai().scout_count() == group, "a lost group of scouts is replaced");
 }
 
 TEST(the_ai_sends_recon_flights_with_no_airfield_while_it_knows_nothing) {
@@ -648,7 +651,9 @@ TEST(a_delivered_unit_pays_once_waits_out_its_flight_and_lands_at_the_site) {
     for (int tick = 0; tick < ticks - 2; ++tick) front.simulation.step();
     verify(front.tanks() == units_before, "the unit has not landed before its flight is over");
     for (int tick = 0; tick < 6; ++tick) front.simulation.step();
-    verify(front.tanks() == units_before + 1 && front.simulation.inbound_forces().empty(), "it lands once");
+    const int group = units::group_size(UnitType::ELITE_MAIN_BATTLE_TANK);
+    verify(group > 1 && front.tanks() == units_before + group && front.simulation.inbound_forces().empty(),
+           "its group lands once");
     verify(front.materials() == before - price, "and was never charged a second time");
     bool at_site = false;
     for (const auto entity : front.simulation.get_entity_list()) {
@@ -673,7 +678,8 @@ TEST(aircraft_and_boats_keep_their_own_arrival_under_the_transport_rule) {
 TEST(units_in_transit_count_against_the_unit_cap) {
     TransportFront front;
     test_access(front.simulation).set_forces_by_transport(true);
-    test_access(front.simulation).set_unit_cap_per_player(front.tanks() + 2);
+    // Room for two orders, each a group of tanks (units/unit_groups.hpp).
+    test_access(front.simulation).set_unit_cap_per_player(front.tanks() + 2 * units::group_size(UnitType::ELITE_MAIN_BATTLE_TANK));
     verify(test_access(front.simulation).set_landing_zone(FactionId::ELITE_PRECISION, Fixed::from_int(300), Fixed::zero()), "a landing zone is set");
     verify(test_access(front.simulation).order_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, fx(0.0f), fx(0.0f)), "first order");
     verify(test_access(front.simulation).order_unit(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, fx(0.0f), fx(0.0f)), "second order");
@@ -760,14 +766,15 @@ TEST(road_and_rail_routes_deliver_paid_ground_forces_without_an_airfield) {
     verify(test_access(simulation).production_manager().tactical_resources(post)->materials.current < Amount::from_int(5000),
            "both orders deduct Materials when accepted");
     while (simulation.simulation_tick() < rail.arrive_tick) simulation.step();
-    if (simulation.unit_count(FactionId::ELITE_PRECISION) != starting_units + 1 || simulation.inbound_forces().size() != 1)
+    const int group = units::group_size(type);
+    if (simulation.unit_count(FactionId::ELITE_PRECISION) != starting_units + group || simulation.inbound_forces().size() != 1)
         throw std::runtime_error("rail unloads its unit at the railhead before the road convoy arrives: units=" +
             std::to_string(simulation.unit_count(FactionId::ELITE_PRECISION)) + " inbound=" +
             std::to_string(simulation.inbound_forces().size()) + " tick=" +
             std::to_string(simulation.simulation_tick()) + " due=" + std::to_string(rail.arrive_tick));
     while (simulation.simulation_tick() < road.arrive_tick) simulation.step();
-    verify(simulation.unit_count(FactionId::ELITE_PRECISION) == starting_units + 2 && simulation.inbound_forces().empty(),
-           "road unloads its unit at the road terminal");
+    verify(simulation.unit_count(FactionId::ELITE_PRECISION) == starting_units + 2 * group && simulation.inbound_forces().empty(),
+           "road unloads its group at the road terminal");
     bool near_road = false, near_rail = false;
     for (const auto id : simulation.get_entity_list()) {
         const auto* owner = test_access(simulation).component_manager().get_component<Faction>(id);
@@ -935,8 +942,9 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
     verify(std::abs(static_cast<float>(landed_tick) / 20.0f - seconds) < seconds * 0.1f, "close to the time Strategic Command gave");
     for (int tick = 0; tick < 20 * 5; ++tick) simulation.step();
     const auto landed = drop.scout_cars();
-    verify(landed.size() == 3 && simulation.inbound_forces().empty(), "all three land");
-    verify(simulation.unit_count(FactionId::ELITE_PRECISION) == units_before + 3, "and count as the player's units");
+    const int group = units::group_size(kScoutCar);
+    verify(static_cast<int>(landed.size()) == 3 * group && simulation.inbound_forces().empty(), "all three groups land");
+    verify(simulation.unit_count(FactionId::ELITE_PRECISION) == units_before + 3 * group, "and count as the player's units");
     verify(std::abs(before - drop.materials() - 3.0f * price) < 0.5f, "with no second charge");
     float nearest_pair = std::numeric_limits<float>::max();
     for (size_t first = 0; first < landed.size(); ++first) {
@@ -947,13 +955,14 @@ TEST(a_paradrop_pays_once_flies_in_from_the_map_edge_and_lands_spread_out) {
             nearest_pair = std::min(nearest_pair, std::hypot(x - fl(simulation.get_unit_x(landed[second])), y - fl(simulation.get_unit_y(landed[second]))));
         }
     }
-    verify(nearest_pair > 20.0f, "spread out, not stacked on one spot");
+    // A group lands in formation, so its members stand closer than separate drops do.
+    verify(nearest_pair > 5.0f, "spread out, not stacked on one spot");
 }
 
 TEST(a_paradrop_obeys_the_unit_cap_like_any_delivery) {
     DropFront drop;
     auto& simulation = drop.simulation;
-    test_access(simulation).set_unit_cap_per_player(simulation.unit_count(FactionId::ELITE_PRECISION) + 1);
+    test_access(simulation).set_unit_cap_per_player(simulation.unit_count(FactionId::ELITE_PRECISION) + units::order_weight(kScoutCar));
     verify(test_access(simulation).order_paradrop(FactionId::ELITE_PRECISION, kScoutCar, fx(DropFront::kDropX), fx(DropFront::kDropY)), "one drop fits");
     verify(simulation.paradrop_refusal(FactionId::ELITE_PRECISION, kScoutCar, fx(DropFront::kDropX), fx(DropFront::kDropY)) == "UNIT CAP REACHED",
            "a second is refused while the first is in the air");
@@ -981,8 +990,10 @@ TEST(a_paradrop_stick_is_validated_priced_per_unit_and_holds_a_cap_slot_each) {
 
     // One slot under the unit cap for every unit in the air, not one per aircraft.
     test_access(simulation).set_reinforcement_resources(elite, fx_amount(5000.0f), fx_amount(3000.0f));
-    test_access(simulation).set_unit_cap_per_player(simulation.unit_count(elite) + 5);
-    verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == 2, "one sortie carries two units");
+    // Every order is a group, and every member holds its own slot (units/unit_groups.hpp).
+    const int group = units::order_weight(kScoutCar);
+    test_access(simulation).set_unit_cap_per_player(simulation.unit_count(elite) + 5 * group);
+    verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == 2 * group, "one sortie carries two groups");
     verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), 4) == "UNIT CAP REACHED", "four more would pass the cap");
     verify(simulation.paradrop_refusal(elite, kScoutCar, fx(x), fx(y), 3).empty(), "three more fit exactly");
     verify(test_access(simulation).order_paradrop(elite, kScoutCar, fx(x), fx(y), 3), "and are accepted");
@@ -1003,7 +1014,8 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
         return (command.extra & Simulation::PARADROP_ORDER_FLAG) != 0 &&
                ((command.extra >> Simulation::PARADROP_COUNT_SHIFT) & 0xFFu) == 4u && (command.extra & 0xFFu) == static_cast<uint32_t>(kScoutCar);
     }) == 1, "that records the stick size beside the unit type");
-    verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == 4, "one sortie is in the air carrying four");
+    const int group = units::order_weight(kScoutCar);
+    verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == 4 * group, "one sortie is in the air carrying four groups");
     verify(std::abs(before - drop.materials() - 4.0f * price) < 0.5f, "four units were paid for, once");
     const auto cargo_aircraft = [&simulation]() {
         int count = 0;
@@ -1020,8 +1032,8 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
     for (int tick = 0; tick < 20 * 400 && !simulation.inbound_forces().empty(); ++tick) simulation.step();
     for (int tick = 0; tick < 20; ++tick) simulation.step();
     const auto landed = drop.scout_cars();
-    verify(landed.size() == 4 && simulation.inbound_forces().empty(), "all four land and the sortie ends");
-    verify(simulation.unit_count(elite) == units_before + 4, "and count as the player's units");
+    verify(static_cast<int>(landed.size()) == 4 * group && simulation.inbound_forces().empty(), "all four groups land and the sortie ends");
+    verify(simulation.unit_count(elite) == units_before + 4 * group, "and count as the player's units");
     verify(std::abs(before - drop.materials() - 4.0f * price) < 0.5f, "with no second charge");
     float nearest_pair = std::numeric_limits<float>::max();
     for (size_t first = 0; first < landed.size(); ++first) {
@@ -1032,7 +1044,7 @@ TEST(a_paradrop_stick_jumps_together_from_one_aircraft_and_lands_spread_out) {
             nearest_pair = std::min(nearest_pair, std::hypot(x - fl(simulation.get_unit_x(landed[second])), y - fl(simulation.get_unit_y(landed[second]))));
         }
     }
-    verify(nearest_pair > 10.0f, "spread out, not stacked on one spot");
+    verify(nearest_pair > 5.0f, "spread out, not stacked on one spot");
 }
 
 TEST(a_paradrop_stick_shot_down_is_lost_whole) {
@@ -1059,7 +1071,7 @@ TEST(a_paradrop_order_recorded_without_a_stick_size_still_drops_one_unit) {
     verify(simulation.issue_commands({post}, elite, CommandType::BUILD, fx(DropFront::kDropX), fx(DropFront::kDropY),
                Simulation::PARADROP_ORDER_FLAG | static_cast<uint32_t>(kScoutCar)) == 1, "the old form is still accepted");
     simulation.step();
-    verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == 1, "and means a single unit");
+    verify(simulation.inbound_count(elite) == 1 && simulation.inbound_unit_count(elite) == units::order_weight(kScoutCar), "and means a single group");
 }
 
 namespace {
@@ -1180,8 +1192,9 @@ TEST(the_ai_keeps_the_price_of_a_fuel_shipment_when_short_of_fuel) {
         MatchFront front;
         auto& simulation = front.simulation;
         test_access(simulation).set_ground_fuel_burn(true);
-        // No airfield, so no shipment can be ordered: only the reserve holds the money.
-        test_access(simulation).set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(350.0f), fx_amount(fuel));
+        // No airfield, so no shipment can be ordered: only the reserve holds the money. Enough for
+        // one group of scouts (units/unit_groups.hpp), but not for that and a shipment.
+        test_access(simulation).set_reinforcement_resources(FactionId::MASS_WARFARE, fx_amount(450.0f), fx_amount(fuel));
         front.ai().configure_assault(fx(-6000.0f), fx(-6000.0f), fx(6000.0f), fx(6000.0f), 100, 4, 200);
         front.run(20 * 60);
         const auto& production = test_access(simulation).production_manager();
@@ -1211,7 +1224,8 @@ TEST(a_paradrop_shot_down_on_the_way_is_lost) {
             verify(simulation.paradrops_lost(FactionId::ELITE_PRECISION) == 1, "the loss is counted");
             verify(drop.materials() < before, "and the unit's price is not refunded");
         } else {
-            verify(drop.scout_cars().size() == 1 && simulation.paradrops_lost(FactionId::ELITE_PRECISION) == 0, "unopposed, the drop lands");
+            verify(static_cast<int>(drop.scout_cars().size()) == units::group_size(kScoutCar) &&
+                   simulation.paradrops_lost(FactionId::ELITE_PRECISION) == 0, "unopposed, the drop lands its group");
         }
     }
 }

@@ -8,17 +8,19 @@
 #include "ecs/components/off_road.hpp"
 #include "ecs/components/resources.hpp"
 #include "ecs/components/weapon.hpp"
+#include "units/unit_groups.hpp"
 #include "util/host_io.hpp"
 
 namespace rts::units {
 
-// Counts each side's living units afresh.
+// Counts each side's living units afresh, an infantry formation by its figures (units/unit_groups.hpp).
 void refresh_unit_counts(UnitRoster& roster, const ComponentManager& components, const EntityManager& entities) {
     roster.counts.fill(0);
     for (const auto entity : components.view<Faction, UnitData>(entities.get_entities())) {
         const auto index = static_cast<size_t>(components.get_component<Faction>(entity)->faction_id);
         const auto* health = components.get_component<Health>(entity);
-        if (index < kSideCount && (!health || !health->is_dead)) ++roster.counts[index];
+        if (index < kSideCount && (!health || !health->is_dead))
+            roster.counts[index] += cap_weight(static_cast<UnitType>(components.get_component<UnitData>(entity)->unit_type));
     }
 }
 
@@ -27,10 +29,10 @@ int unit_count(const UnitRoster& roster, FactionId faction_id) {
     return index < kSideCount ? roster.counts[index] : 0;
 }
 
-// A unit of a catalog type. Returns -1 without creating anything when the faction is at its unit
-// cap, the type is unknown or the unit cannot stand there.
+// A unit of a catalog type. Returns -1 without creating anything when the unit would take the faction
+// over its unit cap, the type is unknown or the unit cannot stand there.
 int create_unit_with_type(const SpawnWorld& w, Fixed x, Fixed y, UnitType unit_type, FactionId faction_id) {
-    if (at_unit_cap(w.roster, faction_id)) {
+    if (unit_count(w.roster, faction_id) + cap_weight(unit_type) > unit_cap(w.roster)) {
         return -1;
     }
 
@@ -58,7 +60,7 @@ int create_unit_with_type(const SpawnWorld& w, Fixed x, Fixed y, UnitType unit_t
         !navigation.is_walkable(navigation.to_grid_x(x), navigation.to_grid_y(y))) return -1;
 
     Entity entity = w.entities.create_entity();
-    if (static_cast<size_t>(faction_id) < kSideCount) ++w.roster.counts[static_cast<size_t>(faction_id)];
+    if (static_cast<size_t>(faction_id) < kSideCount) w.roster.counts[static_cast<size_t>(faction_id)] += cap_weight(proto);
     
     Position pos = {x, y, w.map.terrain.height_at(x, y)};
     // Newly spawned units must remain at their authored spawn point until an

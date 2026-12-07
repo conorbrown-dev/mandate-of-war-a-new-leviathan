@@ -4,6 +4,7 @@
 #include "ecs/components/faction.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "units/unit_groups.hpp"
 
 using namespace rts;
 
@@ -119,7 +120,9 @@ TEST(a_cargo_ship_brings_the_unit_to_the_port) {
     verify(fl(simulation.get_unit_y(ship)) < 5000.0f, "it has left the start of the lane");
     theater.run(20 * 120);
     verify(simulation.inbound_count(FactionId::ELITE_PRECISION) == 0, "the voyage is over");
-    verify(simulation.unit_count(FactionId::ELITE_PRECISION) == units_before + 1, "the ship is gone and the cargo is ashore");
+    // The order was a whole group of tanks (units/unit_groups.hpp).
+    verify(simulation.unit_count(FactionId::ELITE_PRECISION) == units_before + units::group_size(UnitType::ELITE_MAIN_BATTLE_TANK),
+           "the ship is gone and the cargo is ashore");
     bool ashore = false;
     for (const auto id : simulation.get_entity_list()) {
         const auto* data = test_access(simulation).component_manager().get_component<UnitData>(id);
@@ -293,6 +296,8 @@ TEST(orders_for_one_port_sail_together_in_one_ship) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     theater.run(1);
+    // Each order is a whole group, so several cost more than the post starts with.
+    test_access(simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(50000.0f), fx_amount(3000.0f));
     for (int order = 0; order < 3; ++order)
         verify(test_access(simulation).order_sea_delivery(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, kHomePort), "ordered");
     theater.run(20 * 25);
@@ -309,13 +314,15 @@ TEST(orders_for_one_port_sail_together_in_one_ship) {
         const auto* data = test_access(simulation).component_manager().get_component<UnitData>(id);
         if (data && data->unit_type == static_cast<int>(UnitType::ELITE_MAIN_BATTLE_TANK)) ++tanks;
     }
-    verify(tanks == 3, "three tanks are ashore");
+    verify(tanks == 3 * units::group_size(UnitType::ELITE_MAIN_BATTLE_TANK), "three groups of tanks are ashore");
 }
 
 TEST(a_ship_holds_four_orders_and_a_fifth_takes_the_next_ship) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     theater.run(1);
+    // Each order is a whole group, so several cost more than the post starts with.
+    test_access(simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(50000.0f), fx_amount(3000.0f));
     for (int order = 0; order < 5; ++order)
         verify(test_access(simulation).order_sea_delivery(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, kHomePort), "ordered");
     theater.run(20 * 40);
@@ -331,6 +338,8 @@ TEST(a_sunk_convoy_ship_loses_every_order_aboard_and_counts_once) {
     PortTheater theater;
     auto& simulation = theater.simulation;
     theater.run(1);
+    // Each order is a whole group, so several cost more than the post starts with.
+    test_access(simulation).set_reinforcement_resources(FactionId::ELITE_PRECISION, fx_amount(50000.0f), fx_amount(3000.0f));
     for (int order = 0; order < 3; ++order)
         verify(test_access(simulation).order_sea_delivery(FactionId::ELITE_PRECISION, UnitType::ELITE_MAIN_BATTLE_TANK, kHomePort), "ordered");
     theater.run(20 * 25);
