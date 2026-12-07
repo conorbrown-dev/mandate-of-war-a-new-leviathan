@@ -137,7 +137,7 @@ on this machine is about 5 percent.
 
 `SpatialGrid::query_all()` and `query_in_region()` now return ascending entity ids. They used to follow the standard library's hash order over the cell map (and arrival order inside a cell), which is why fire order differed between compilers. `rts_combat_benchmark 2000 100`, Release, MSVC 19.44, three runs each: average tick 6.70, 6.70, 6.77 ms before; 7.19, 7.22, 7.36 ms after (about +7%, p50 5.7 to 6.5 ms). Sorting `query_in_region` on top of `query_all` made no measurable difference. The benchmark's final state hash changed with the order, as expected.
 
-# A whole-match benchmark (2026-12-07)
+# A whole-match benchmark, and link-time optimization (2026-12-07)
 
 Release build, Linux x86_64 in a 4-core cloud container, GCC 13.3. Native time
 only: no Godot, no rendering, no frame-rate claim. This machine is slower than
@@ -175,3 +175,38 @@ rare spike. That is the check performance plan item 3 targets. Big crowds are
 still measured by the skirmish, combat and scale benchmarks, which this one does
 not replace.
 
+## Link-time optimization
+
+The root `CMakeLists.txt` now turns on link-time optimization
+(`CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE` and `_RELWITHDEBINFO`) for the
+simulation, its tests and benchmarks and the Godot bridge, when the compiler
+supports it. godot-cpp and sanitizer builds are left without it.
+`-DMOW_LTO=OFF` turns it off. Debug builds are unchanged.
+
+Three runs each, without (`-DMOW_LTO=OFF`) and with, alternating:
+
+| Benchmark | Without | With | Change |
+|---|---|---|---|
+| Match tick, `rts_match_benchmark` (avg ms) | 0.322, 0.332, 0.332 | 0.324, 0.322, 0.328 | none |
+| Match sync check (avg ms) | 12.14, 12.20, 12.23 | 13.12, 13.11, 13.40 | about 8% slower |
+| Skirmish, `rts_skirmish_benchmark 975 400` (avg ms) | 4.63, 4.80, 4.83 | 4.73, 4.67, 4.54 | about 2% faster |
+| Packed fight, `rts_combat_benchmark 2000 100` (avg ms) | 14.71, 13.79, 13.97 | 13.63, 13.50, 13.35 | about 4% faster |
+| Scale, `rts_scale_benchmark`, cached tick (avg ms) | 0.90, 0.90, 0.91 | 0.79, 0.78, 0.86 | about 10% faster |
+| Scale, building one set of route maps (ms) | 1044, 918, 930 | 808, 813, 815 | about 12% faster |
+
+Two more runs of the match benchmark with the optimized build first gave the
+same sync result (12.6 and 12.2 ms with, 11.5 and 11.5 ms without), so the
+slower state check is real and not the order of the runs. It writes the state
+one byte at a time through small inline functions, and the optimizer lays that
+loop out differently. Plan item 3 replaces that loop with bulk writes.
+
+Results are identical with and without: the match's final hash
+(`27b7513d579041f8`), the packed fight's (`12257572012720056309`), the scale
+run's (`1972809319179800460`) and the skirmish's survivors (962 of 2,001, after
+261 ticks of shellfire). All 28 test suites pass in the optimized build,
+including the scripted and skirmish goldens, which compare full state hashes
+over whole matches. The packed fight's 12 ms
+average check fails on this machine with and without.
+
+Not checked here: the MSVC (Windows) build, which is the one the game ships
+with. CI builds and tests it on Windows; its speed there was not measured.

@@ -24,6 +24,22 @@ endif()
 # mow_sim is its own CMake project (see sim/CMakeLists.txt). It is added first,
 # before godot-cpp is fetched and before any directory-wide include path is set,
 # so nothing Godot-related can ever be in its reach.
+# Link-time optimization: Release and RelWithDebInfo builds of the simulation, its tests and
+# benchmarks and the Godot bridge are optimised across files when they are linked. It measured 2
+# to 5 percent faster on the benchmarks with every state hash identical (docs/PERFORMANCE.md). It
+# is left off for godot-cpp, fetched below, and for sanitizer builds. -DMOW_LTO=OFF turns it off.
+option(MOW_LTO "Link-time optimization in Release and RelWithDebInfo builds" ON)
+if(MOW_LTO AND NOT MOW_SANITIZE)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT mow_lto_supported OUTPUT mow_lto_problem LANGUAGES CXX)
+    if(mow_lto_supported)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+    else()
+        message(STATUS "Link-time optimization is not available with this compiler: ${mow_lto_problem}")
+    endif()
+endif()
+
 enable_testing()
 add_subdirectory(sim)
 
@@ -46,7 +62,14 @@ if(NOT MOW_SANITIZE)
         GIT_TAG 9c8aeff0f58ad030f3d1030e8262de1322cd0ccd
         GIT_SHALLOW FALSE
     )
+    # godot-cpp builds as its own project wants, without link-time optimization.
+    set(mow_lto_release "${CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE}")
+    set(mow_lto_relwithdebinfo "${CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO}")
+    unset(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+    unset(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO)
     FetchContent_MakeAvailable(godot-cpp)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE "${mow_lto_release}")
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO "${mow_lto_relwithdebinfo}")
 endif()
 
 enable_testing()
