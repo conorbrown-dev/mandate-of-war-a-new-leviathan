@@ -291,7 +291,9 @@ func _run() -> void:
 		mbt_ticks += 1
 	view.extension.call("update_simulation", 100.0)
 	view._sync_new_entities()
-	check(view.player_entity_ids.size() == 2, "the delivered force joins the player's units")
+	# A ground force arrives as one whole group, and every member joins the player's units.
+	var delivered_group: PackedInt32Array = view.extension.call("get_whole_groups", PackedInt32Array([view.player_entity_ids[view.player_entity_ids.size() - 1]]), 0)
+	check(delivered_group.size() > 1 and view.player_entity_ids.size() == 1 + delivered_group.size(), "the delivered force joins the player's units as one whole group")
 	check((view.demo_unit_views.has(view.player_entity_ids[1]) or view.prototype_visual_views.has(view.player_entity_ids[1])) and view.demo_unit_views.size() + view.prototype_visual_views.size() >= 3, "the delivered unit receives a visible 3D model")
 	var produced_position: PackedFloat32Array = view.extension.call("get_unit_position", view.player_entity_ids[1])
 	var delivery_site := Vector2(float(landing.get("x", 0.0)), float(landing.get("y", 0.0)))
@@ -340,10 +342,11 @@ func _run() -> void:
 	for _tick in range(410):
 		view.extension.call("update_simulation", 50.0)
 		view._sync_new_entities()
-	var fighter_id := int(view.player_entity_ids[2]) if view.player_entity_ids.size() > 2 else -1
+	# Aircraft are not grouped, so the fighter is the one unit after the delivered group.
+	var fighter_id := int(view.player_entity_ids[view.player_entity_ids.size() - 1]) if view.player_entity_ids.size() == 2 + delivered_group.size() else -1
 	var fighter_view: Node3D = view.prototype_visual_views.get(fighter_id, null)
 	var fighter_model_root: Node3D = fighter_view.get_node_or_null("ModelRoot") if fighter_view != null else null
-	check(view.player_entity_ids.size() == 3 and (fighter_view != null or view.demo_unit_views.has(fighter_id)) and (fighter_model_root == null or fighter_model_root.get_child_count() > 0) and (fighter_model_root == null or fighter_model_root.get_child(0).name != "DevelopmentFallbackMesh"), "completed fighter joins the player force with its registered imported gameplay visual")
+	check(view.player_entity_ids.size() == 2 + delivered_group.size() and (fighter_view != null or view.demo_unit_views.has(fighter_id)) and (fighter_model_root == null or fighter_model_root.get_child_count() > 0) and (fighter_model_root == null or fighter_model_root.get_child(0).name != "DevelopmentFallbackMesh"), "completed fighter joins the player force with its registered imported gameplay visual")
 	view._clear_selection()
 	var drag_bounds := Rect2(view.camera.unproject_position(view._entity_world_position(view.player_entity_ids[0])), Vector2.ZERO)
 	for index in range(1, view.player_entity_ids.size()):

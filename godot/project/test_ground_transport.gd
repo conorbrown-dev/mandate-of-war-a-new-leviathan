@@ -77,14 +77,21 @@ func _run() -> void:
 		rail_seen = rail_seen or convoy.name == "RailConvoy"
 		road_seen = road_seen or convoy.name == "RoadConvoy"
 	check(rail_seen and road_seen, "the two modes have distinct convoy presentations")
-	var starting_units := (native.call("get_entity_ids") as PackedInt32Array).size()
+	var starting_ids: PackedInt32Array = native.call("get_entity_ids")
 	for _tick in range(5000):
 		if (native.call("delivery_state", 0).get("inbound", []) as Array).is_empty():
 			break
 		native.call("update_simulation", 50.0)
 	view._sync_ground_transport_presentation()
 	check((native.call("delivery_state", 0).get("inbound", []) as Array).is_empty(), "both deliveries unload at their terminals")
-	check((native.call("get_entity_ids") as PackedInt32Array).size() == starting_units + 2, "both delivered units are playable ground forces")
+	# Each delivery unloads a whole group, so two deliveries add two groups' worth of units.
+	var delivered := PackedInt32Array()
+	for id in (native.call("get_entity_ids") as PackedInt32Array):
+		if not starting_ids.has(id):
+			delivered.append(id)
+	var delivered_group: PackedInt32Array = native.call("get_whole_groups", PackedInt32Array([delivered[0]]), 0) if not delivered.is_empty() else PackedInt32Array()
+	check(delivered_group.size() > 1 and delivered.size() == 2 * delivered_group.size(),
+		"both deliveries unload a whole group of playable ground forces")
 	check(view.ground_transport_views.is_empty(), "convoy visuals clear after unloading")
 	view.queue_free()
 	await process_frame
