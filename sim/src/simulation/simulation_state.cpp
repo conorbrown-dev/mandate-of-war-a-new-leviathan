@@ -188,6 +188,7 @@ void Simulation::write_full_state(ByteWriter& out) const {
     world_.power_grid.write(out);
     world_.ports.write(out);
     write_territory(out, world_.territory, collect_capabilities(world_.components));
+    write_unit_groups(out, collect_groups(world_.components));
     world_.control_points.write(out);
     world_.reinforcement_delivery.write(out);
     write_requisitions(out, world_.requisitions);
@@ -531,6 +532,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     OrderState orders;
     CombatState combat;
     CapabilityTable capabilities;
+    GroupTable groups;
     LogisticsTables logistics;
     if (!read_production_state(in, world_.production) ||
         !read_combat_state(in, combat) ||
@@ -545,6 +547,7 @@ bool Simulation::read_state_fields(ByteReader& in) {
     stage = "power grid"; if (!world_.power_grid.read(in)) return fail();
     stage = "ports"; if (!world_.ports.read(in)) return fail();
     stage = "territorial control"; if (!read_territory(in, world_.territory, capabilities)) return fail();
+    stage = "unit groups"; if (!read_unit_groups(in, groups)) return fail();
     stage = "control points"; if (!world_.control_points.read(in)) return fail();
     stage = "reinforcement delivery"; if (!world_.reinforcement_delivery.read(in)) return fail();
     stage = "requisition"; if (!read_requisitions(in, world_.requisitions)) return fail();
@@ -627,6 +630,11 @@ bool Simulation::read_state_fields(ByteReader& in) {
     place_orders(std::move(orders), world_.components, world_.build_log.placed);
     place_combat_state(std::move(combat), world_.components, world_.damaged_entities);
     place_capabilities(std::move(capabilities), world_.components);
+    for (const auto& [unit, group] : groups) {   // a group outlives none of its members
+        (void)group;
+        if (!world_.entities.is_alive(unit)) return fail();
+    }
+    place_groups(groups, world_.components);
     place_logistics_tables(world_.components, std::move(logistics));
 
     // What is not state is put back the way the code that made it would have: the match record,

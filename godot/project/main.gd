@@ -3283,7 +3283,19 @@ func _finish_selection(mouse_position: Vector2) -> void:
 		_select_nearest(selection_end)
 	else:
 		_select_in_rectangle(_selection_bounds())
+	_select_whole_groups()
 	_update_hud()
+
+
+# Ground vehicles are ordered in groups, so picking one member picks the whole
+# group: what is selected is what an order will move.
+func _select_whole_groups() -> void:
+	if selected_ids.is_empty() or extension == null or not extension.has_method("get_whole_groups"):
+		return
+	var whole: PackedInt32Array = extension.call("get_whole_groups", selected_ids, HUMAN_PLAYER_ID)
+	for entity_id in whole:
+		if player_entity_ids.has(entity_id):
+			_set_selected(entity_id, true)
 
 
 func _select_nearest(screen_position: Vector2) -> void:

@@ -4,6 +4,7 @@
 #include <memory>
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "units/unit_groups.hpp"
 
 using namespace rts;
 
@@ -51,9 +52,10 @@ TEST(unit_cap_pauses_production_without_spending_then_resumes) {
     const auto base = test_access(s).create_faction_base(FactionId::ELITE_PRECISION, fx(-100), fx(0));
     auto p = test_access(s).production_manager();
     s.step();
-    test_access(s).set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION) + 1);
+    // Room for exactly one order of type 0, which is a whole group (units/unit_groups.hpp).
+    test_access(s).set_unit_cap_per_player(s.unit_count(FactionId::ELITE_PRECISION) + units::order_weight(static_cast<UnitType>(0)));
     const int blocker = test_access(s).create_unit_with_type(fx(-120), fx(0), UnitType::ELITE_MAIN_BATTLE_TANK, FactionId::ELITE_PRECISION);
-    require(blocker >= 0, "the blocker fills the last slot");
+    require(blocker >= 0, "the blocker takes one of its slots");
     require(s.issue_build_commands({base}, FactionId::ELITE_PRECISION, fx(-90), fx(12), 0) == 1, "a queued build is still accepted at the cap");
     s.step();
     // Unit builds are paid for when the command is accepted, so the queued
@@ -68,7 +70,7 @@ TEST(unit_cap_pauses_production_without_spending_then_resumes) {
     for (int i = 0; i < 400; ++i) s.step();
     require(p.get_construction_count() == completed + 1, "production resumes when a slot opens");
     require(p.storages().at(base).tactical.materials.current == materials, "resuming does not charge a second time");
-    require(s.at_unit_cap(FactionId::ELITE_PRECISION), "the finished unit takes the free slot");
+    require(s.at_unit_cap(FactionId::ELITE_PRECISION), "the finished group takes the free slots");
 }
 
 TEST(unit_cap_rejects_reinforcement_without_charging) {

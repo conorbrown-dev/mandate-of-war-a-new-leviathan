@@ -363,6 +363,9 @@ public:
     const RoadNetwork& road_network() const { return world_.roads; }
 
     int unit_count(FactionId faction_id) const;
+    // The units given, with every living member of the viewer's groups among them added: what a
+    // player selecting those units has selected (units/unit_groups.hpp). Ascending, each once.
+    std::vector<EntityId> with_whole_groups(const std::vector<EntityId>& units, FactionId viewer) const;
     int unit_cap_per_player() const { return units::unit_cap(world_.roster); }
     bool at_unit_cap(FactionId faction_id) const { return unit_count(faction_id) >= unit_cap_per_player(); }
 
@@ -700,6 +703,9 @@ private:
     void clear_entities();
     // The orders queued on this host and those from the network, as systems of the tick.
     void process_commands();
+    // The tick's commands with every order to a grouped unit given to all of its group (units/
+    // unit_groups.hpp).
+    std::vector<InputCommand> expand_group_orders(const std::vector<InputCommand>& commands) const;
     void process_command_internal(const InputCommand& cmd);
     // The same judgement as the tick makes it while applying the command. A ship's RETURN looks up
     // its naval base, and the tick's lookup is remembered: state that every machine writes alike.

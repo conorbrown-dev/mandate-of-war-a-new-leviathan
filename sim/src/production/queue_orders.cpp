@@ -1,4 +1,5 @@
 #include "production/queue_orders.hpp"
+#include "units/unit_groups.hpp"
 
 #include <algorithm>
 
@@ -47,9 +48,10 @@ Amount discounted_price(FactionId faction, const UnitPrototype& prototype) {
 }
 
 // What a unit costs to order: its list price, and the Materials to fly it in if it needs a runway.
+// One order: its whole group (units/unit_groups.hpp), each member at the unit's price.
 Amount order_price(const UnitPrototype& prototype) {
     const Amount ferry = prototype.is_aircraft && prototype.requires_runway ? prototype.operational_material : Amount::zero();
-    return prototype.material_cost + ferry;
+    return (prototype.material_cost + ferry) * units::group_size(prototype);
 }
 
 
@@ -86,7 +88,8 @@ Amount unit_metal_cost(FactionId faction_id, UnitType unit_type) {
         return Amount::zero();
     }
     
-    return discounted_price(faction_id, it->second);
+    // One order: its whole group, each member at the unit's price.
+    return discounted_price(faction_id, it->second) * units::group_size(it->second);
 }
 
 std::uint32_t unit_build_ticks(UnitType unit_type) {

@@ -1,4 +1,5 @@
 #include "production/production_system.hpp"
+#include "units/unit_groups.hpp"
 
 namespace rts::construction {
 
@@ -54,7 +55,9 @@ void run_production_lines(ProductionState& state) {
         if (storage == state.storages.end() || entry.total_ticks == 0) continue;
         const bool is_unit = entry.type == ConstructionQueueEntry::Type::UNIT;
         const auto slots = state.unit_slots.find(entry.faction_id);
-        if (is_unit && slots != state.unit_slots.end() && slots->second <= 0) continue;
+        // A unit order waits for room for its whole group (units/unit_groups.hpp).
+        const int weight = is_unit ? units::order_weight(entry.unit_type) : 0;
+        if (is_unit && slots != state.unit_slots.end() && slots->second < weight) continue;
         const std::uint32_t after = entry.done_ticks + 1;
         const bool finishes = after >= entry.total_ticks;
         Amount metal, fuel;
@@ -80,7 +83,7 @@ void run_production_lines(ProductionState& state) {
         if (finishes) {
             state.completed_constructions.push_back({entry.entity_id, entry.unit_type, entry.faction_id, entry.target_x, entry.target_y,
                 entry.type == ConstructionQueueEntry::Type::BUILDING, entry.structure_type, entry.graded_structure});
-            if (is_unit && slots != state.unit_slots.end()) --slots->second;
+            if (is_unit && slots != state.unit_slots.end()) slots->second -= weight;
             line.queue.pop(); // no reference to the popped entry may survive
             ++state.construction_count;
         }

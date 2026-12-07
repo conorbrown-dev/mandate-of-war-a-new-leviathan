@@ -42,6 +42,7 @@
 // its reversing angle both ways. 30 two sides may each keep their own intelligence records: the
 // clock's observer byte and each record say which. A one-side match's bytes are as in 29.
 // 31 the build grid: each structure site claim says whether its earthworks are still to be done.
+// 32 unit groups: after the territory, the table of grouped units and the group each belongs to.
 //
 // What a save does not carry: the content (unit stats, balance figures, scenarios) it was made
 // with. There is a hash of it (src/content/content_hash.hpp), which peers compare when they
@@ -57,7 +58,7 @@ namespace rts {
 
 class Simulation;
 
-inline constexpr uint32_t kSaveFormatVersion = 31;
+inline constexpr uint32_t kSaveFormatVersion = 32;
 
 std::vector<uint8_t> save_to_bytes(const Simulation& simulation);
 

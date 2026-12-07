@@ -148,6 +148,12 @@ UnitPrototype parse_unit_prototype(const JsonValue& obj, const BalanceRules& bal
             throw std::runtime_error("Unit prototype " + prototype.key + " has invalid figures");
         prototype.figures = static_cast<int>(figures->as_number().toward_zero());
     }
+    if (const auto group = obj.get("group_size"); group) {
+        if (group->type() != JsonValue::Type::Number || !group->as_number().is_whole() ||
+            group->as_number() < whole_number(1) || group->as_number() > whole_number(16))
+            throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid group_size");
+        prototype.group_size = static_cast<int>(group->as_number().toward_zero());
+    }
     if (auto burn = obj.get("fuel_per_km"); burn) {
         if (burn->type() != JsonValue::Type::Number || burn->as_number() < zero()) {
             throw std::runtime_error("Unit prototype " + prototype.key + " has an invalid fuel_per_km");

@@ -2,17 +2,76 @@
 // out. The only way a running match is changed.
 #include "simulation/simulation.hpp"
 #include <algorithm>
+#include <map>
+#include <set>
+#include <tuple>
 #include <vector>
 #include "production/engineer_orders.hpp"
 #include "logistics/flight_orders.hpp"
 #include "ecs/components/faction.hpp"
 #include "simulation/number_types.hpp"
 #include "spatial/spatial_grid.hpp"
+#include "simulation/movement_tuning.hpp"
+#include "units/unit_groups.hpp"
+#include "ecs/components/unit_group.hpp"
 
 namespace rts {
 
+namespace {
+// The orders a group takes together. Building, harvesting and returning are orders for units that are
+// never grouped.
+bool group_order(uint8_t type) {
+    return type == static_cast<uint8_t>(CommandType::MOVE) || type == static_cast<uint8_t>(CommandType::ATTACK) ||
+        type == static_cast<uint8_t>(CommandType::STOP) || type == static_cast<uint8_t>(CommandType::DEFEND) ||
+        type == static_cast<uint8_t>(CommandType::PATROL);
+}
+}  // namespace
+
+// An order to one member of a group is an order to every living member, in ascending id, in its
+// place in the list. The same order to the same group again this tick (one for each member, as a
+// selection of the whole group sends) is given once. A plain move to a group of more than one is
+// given as a formation move at the narrowest spacing, so the group does not end on one point.
+std::vector<InputCommand> Simulation::expand_group_orders(const std::vector<InputCommand>& commands) const {
+    std::vector<InputCommand> expanded;
+    expanded.reserve(commands.size());
+    std::map<EntityId, std::vector<EntityId>> members;   // living members by group, ascending
+    bool indexed = false;
+    std::set<std::tuple<EntityId, uint8_t, uint8_t, int16_t, int16_t, uint32_t>> given;
+    for (const auto& cmd : commands) {
+        const EntityId group = group_order(cmd.cmd_type) ? units::group_of(world_.components, cmd.entity_id) : INVALID_ENTITY;
+        if (group == INVALID_ENTITY) {
+            expanded.push_back(cmd);
+            continue;
+        }
+        if (!indexed) {
+            for (const EntityId unit : world_.components.view<UnitGroup>()) {   // ascending id
+                if (!units::is_dead(world_.components, unit))
+                    members[world_.components.get_component<UnitGroup>(unit)->id].push_back(unit);
+            }
+            indexed = true;
+        }
+        const auto found = members.find(group);
+        if (found == members.end()) {   // none left standing: judged as it is
+            expanded.push_back(cmd);
+            continue;
+        }
+        InputCommand order = cmd;
+        int16_t spacing = 0;
+        if (order.cmd_type == static_cast<uint8_t>(CommandType::MOVE) && order.extra == 0 && found->second.size() > 1 &&
+            encode_command_steps(movement::tuning().minimum_formation_spacing, spacing) && spacing > 0) {
+            order.extra = static_cast<uint32_t>(spacing);
+        }
+        if (!given.emplace(group, order.player_id, order.cmd_type, order.target_x, order.target_y, order.extra).second) continue;
+        for (const EntityId member : found->second) {
+            order.entity_id = member;
+            expanded.push_back(order);
+        }
+    }
+    return expanded;
+}
+
 void Simulation::process_commands() {
-    const auto local_commands = world_.commands.get_local_commands();
+    const auto local_commands = expand_group_orders(world_.commands.get_local_commands());
     world_.commands.clear_local_commands();
     for (size_t i = 0; i < local_commands.size();) {
         const auto& cmd = local_commands[i++];

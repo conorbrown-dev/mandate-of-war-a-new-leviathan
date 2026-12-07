@@ -40,6 +40,7 @@ enum class ZoneType : uint8_t {
 
 #include "factions.hpp"
 #include "capabilities.hpp"
+#include "unit_group.hpp"
 
 namespace rts {
 
@@ -128,5 +129,8 @@ struct TerritoryState {
 // something that cannot exist.
 void write_territory(mow::sim::ByteWriter& out, const TerritoryState& state, const CapabilityTable& capabilities);
 bool read_territory(mow::sim::ByteReader& in, TerritoryState& state, CapabilityTable& capabilities);
+// Which group each grouped unit belongs to (ecs/components/unit_group.hpp), in ascending unit id.
+void write_unit_groups(mow::sim::ByteWriter& out, const GroupTable& groups);
+bool read_unit_groups(mow::sim::ByteReader& in, GroupTable& groups);
 
 } // namespace rts

@@ -175,6 +175,10 @@ struct UnitPrototype {
     // ships or ground units is within this many metres, besides having sight of the spot
     // (fog_of_war/sight.hpp). Zero for every other unit.
     Fixed submerged_detection_range;
+    // How many of this unit one order brings, as a group that takes every order together (units/
+    // unit_groups.hpp). Zero means the default: the balance figures' economy.ground_group_size for a
+    // fighting ground vehicle, one for everything else. Only fighting ground vehicles are grouped.
+    int group_size = 0;
 };
 
 // Share of its soldiers a unit still has, from 0 to 1. An infantry formation fights with the

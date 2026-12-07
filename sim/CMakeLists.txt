@@ -115,6 +115,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/production/build_grid.cpp
     src/environment/road_system.cpp
     src/units/unit_roster.cpp
+    src/units/unit_groups.cpp
     src/units/unit_removal.cpp
     src/movement/contact_grid_system.cpp
     src/movement/movement_system.cpp

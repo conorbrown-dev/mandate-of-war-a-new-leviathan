@@ -1,6 +1,9 @@
 // Simulation as a facade: each of these hands the part of the world a module needs to the module
 // that holds the rule.
 #include "simulation/simulation.hpp"
+#include <set>
+#include "ecs/components/unit_group.hpp"
+#include "units/unit_groups.hpp"
 #include "economy/site_status.hpp"
 #include "ecs/components/faction.hpp"
 #include "logistics/return_order.hpp"
@@ -104,6 +107,26 @@ int Simulation::create_unit_with_type(Fixed x, Fixed y, UnitType unit_type, Fact
 }
 
 int Simulation::unit_count(FactionId faction_id) const { return units::unit_count(world_.roster, faction_id); }
+
+std::vector<EntityId> Simulation::with_whole_groups(const std::vector<EntityId>& units, FactionId viewer) const {
+    const auto owned = [&](EntityId unit) {
+        const auto* faction = world_.components.get_component<Faction>(unit);
+        const auto* health = world_.components.get_component<Health>(unit);
+        return faction && faction->faction_id == viewer && health && !health->is_dead;
+    };
+    std::set<EntityId> chosen(units.begin(), units.end());
+    std::set<EntityId> groups;
+    for (const EntityId unit : units) {
+        const EntityId group = units::group_of(world_.components, unit);
+        if (group != INVALID_ENTITY && owned(unit)) groups.insert(group);
+    }
+    if (!groups.empty()) {
+        for (const EntityId member : world_.components.view<UnitGroup>()) {
+            if (groups.count(world_.components.get_component<UnitGroup>(member)->id) != 0 && owned(member)) chosen.insert(member);
+        }
+    }
+    return {chosen.begin(), chosen.end()};
+}
 
 bool Simulation::is_construction_unit(EntityId entity) const {
     return units::is_construction_unit(world_.components, entity);

@@ -15,6 +15,7 @@
 #include "ecs/components/resources.hpp"
 #include "fx.hpp"
 #include "support/simulation_test_access.hpp"
+#include "units/unit_groups.hpp"
 
 using namespace rts;
 namespace {
@@ -713,7 +714,9 @@ TEST(commands_owned_factory_build_and_destruction) {
           "build command preserves the selected rally target in the queue");
     check(p.storages().at(base).metal_storage < initial.metal_storage, "build reserves material");
     for (int i = 0; i < 310; ++i) s.step();
-    check(p.get_construction_count() == 1 && s.entity_count() == 3, "paid build produces unit through simulation");
+    // The order builds a whole group (units/unit_groups.hpp) beside the two factories.
+    check(p.get_construction_count() == 1 && s.entity_count() == 2 + units::group_size(static_cast<UnitType>(0)),
+          "paid build produces its group through simulation");
     check(p.can_queue_unit(base, FactionId::ELITE_PRECISION, UnitType::ELITE_LONG_RANGE_ARTILLERY),
           "research is decided outside the match, so it does not gate artillery here");
     test_access(s).destroy_unit(base);

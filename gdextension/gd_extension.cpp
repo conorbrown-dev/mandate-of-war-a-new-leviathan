@@ -195,6 +195,7 @@ protected:
         ClassDB::bind_method(D_METHOD("has_unit_move_target", "entity_id"), &RtsExtension::has_unit_move_target);
         ClassDB::bind_method(D_METHOD("get_unit_routes", "entity_ids", "player_id"), &RtsExtension::get_unit_routes);
         ClassDB::bind_method(D_METHOD("get_unit_waypoints", "entity_ids", "player_id"), &RtsExtension::get_unit_waypoints);
+        ClassDB::bind_method(D_METHOD("get_whole_groups", "entity_ids", "player_id"), &RtsExtension::get_whole_groups);
         ClassDB::bind_method(D_METHOD("get_unit_transforms", "entity_ids"), &RtsExtension::get_unit_transforms);
         ClassDB::bind_method(D_METHOD("get_unit_steering_state", "entity_id"), &RtsExtension::get_unit_steering_state);
         ClassDB::bind_method(D_METHOD("create_unit_with_type", "x", "y", "unit_type", "faction_id"), &RtsExtension::create_unit_with_type);
@@ -2002,6 +2003,23 @@ public:
         for (int64_t entry = 0; entry < count; ++entry) {
             result.append(to_vector2s(rts::bridge::visible_waypoints(*rts::runtime_simulation(),
                 entity_ids[entry], static_cast<int>(player_id), WAYPOINT_CAPACITY)));
+        }
+        return result;
+    }
+
+    // The queried units with every other living member of the player's groups among them: a
+    // ground vehicle is selected, like it is ordered, with its whole group.
+    PackedInt32Array get_whole_groups(const PackedInt32Array& entity_ids, int64_t player_id) const {
+        constexpr int64_t MAX_GROUP_QUERIES = 512;
+        PackedInt32Array result;
+        if (player_id < 0 || player_id > 2) return result;
+        std::vector<rts::EntityId> units;
+        const int64_t count = std::min<int64_t>(entity_ids.size(), MAX_GROUP_QUERIES);
+        for (int64_t entry = 0; entry < count; ++entry) {
+            if (entity_ids[entry] >= 0) units.push_back(static_cast<rts::EntityId>(entity_ids[entry]));
+        }
+        for (const rts::EntityId unit : rts::runtime_simulation()->with_whole_groups(units, static_cast<rts::FactionId>(player_id))) {
+            result.append(static_cast<int32_t>(unit));
         }
         return result;
     }
