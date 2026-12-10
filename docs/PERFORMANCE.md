@@ -308,8 +308,8 @@ Separate from the Apple M1 Pro numbers above; the two machines are not comparabl
   Broken Strait, so no combat or movement.
 - Baseline: commit `8b2a5df` (before the merged parts and zoom-tied shadows),
   with `battle_benchmark.gd` copied in. After: `9fc66b7`. Both builds are before
-  the per-unit overlay work (`5762fb3`, section above), which was not measured
-  on Windows.
+  the per-unit overlay work (`5762fb3`, section above); that is measured in the
+  next subsection.
 - Method: three runs of each, alternating baseline and after. Table values are the
   median of the three; the spread between runs was under 5% except where a range
   is given.
@@ -349,9 +349,50 @@ it. The default of 200 sits where this GPU drops under 60 fps, and the 1,500 m
 result shows that the cost that remains scales with the number of model wrappers,
 which is what a limit would cap. It only helps if units beyond the limit skip
 the wrapper and are drawn by the batched MultiMesh, so wiring it up is a
-presentation change to decide on, and the value should be measured again on
-Windows with the per-unit script cost work (`5762fb3`), since that moves the
-knee.
+presentation change to decide on, and the value should be measured again with the per-unit script cost work, which moved the knee: see
+the next subsection, which supersedes this paragraph's numbers.
 
-Not measured: `5762fb3`, combat, moving crowds, other adapters or renderers
+Not measured: combat, moving crowds, other adapters or renderers
 (Forward+ and Mobile were not run), and 60 fps targets on lower-end GPUs.
+
+### With the per-unit overlay work (2026-12-09)
+
+Same machine, build and workload as above. Baseline `9fc66b7`, after `059a5ac`
+(`main` with `5762fb3`, "Cut per-unit frame cost outside the models"). Three
+runs each, alternating, medians, and the same newer `battle_benchmark.gd` on both
+sides. ctest (28 of 28) and `validate.py contracts` (49 scenarios, 0 failures,
+including `UNIT_OVERLAY_COST` and `RANGE_ENVELOPES`) pass on `059a5ac`.
+
+Frames per second, baseline -> after (range of the three runs after):
+
+| Added units | 420 m | 1,500 m |
+|---:|---:|---:|
+| 0 | 255 -> 251 | 300 -> 295 |
+| 50 | 146 -> 195 (185-219) | 106 -> 186 (184-198) |
+| 100 | 93 -> 143 (140-172) | 58 -> 125 (122-134) |
+| 200 | 55 -> 94 (90-99) | 29 -> 72 (57-73) |
+| 400 | 30 -> 47 (44-47) | 15 -> 37 (33-38) |
+| 800 | 16 -> 25 (24-31) | 7.3 -> 19 (19-20) |
+
+Draw calls are unchanged (this work is script cost, not drawing). With no added
+units the two builds are the same within noise, as they should be.
+
+- At 1,500 m, where no models are drawn, the gain is 1.8x to 2.6x. The
+  benchmark's script time with 800 added units falls from 142 ms to 58 ms.
+- At 420 m the cost per added unit is now about 0.03 to 0.045 ms (it was about
+  0.07). A 60 fps frame fits about 300 added units; 200 units run at 94 fps.
+- The runs after the change vary more than the baseline (for example 200 units
+  at 1,500 m: 57 to 73 fps), so read single figures to within about 10%.
+- A few single frames take hundreds of milliseconds right after a unit group is
+  added (for example `process_ms` 549 at 50 units, 120 m); the frame-rate
+  medians are not affected.
+
+`prototype_visual_limit` (`main.gd`, still read and never used): with the
+overlay work in, the crowd sizes where this GPU drops under 60 fps moved from
+about 160 to about 300 added units, and 800 units still give 25 fps. The default
+of 200 is now well under the knee, so nothing here needs it wired up to keep a
+normal skirmish smooth. If it is wired up later it should cap model wrappers
+with a MultiMesh fallback, not units, and a value near 300 would match the
+data. Deleting it is also reasonable; it costs nothing while unused.
+
+Not measured: combat, moving crowds, other adapters or renderers.
