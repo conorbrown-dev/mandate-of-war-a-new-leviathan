@@ -246,3 +246,61 @@ Reading of the result:
   the overlay and range-outline nodes gave 37.4 ms, and also stopping
   `main.gd`'s `_process` gave 25.5 ms. A limit on models would not remove that.
 - Not measured: Windows (the shipping platform), combat, moving crowds.
+
+## Windows, with a real GPU (2026-12-09)
+
+Separate from the Apple M1 Pro numbers above; the two machines are not comparable.
+
+- Adapter: NVIDIA GeForce RTX 4070 Ti SUPER, driver 610.88, Windows 11.
+- Renderer: Godot 4.7.2 Compatibility (OpenGL 3.3), 1920x1080, vsync off.
+- Build: MSVC (VS 18 Build Tools), Release, CMake with Ninja, `build/windows`.
+- Workload: `tools/battle_benchmark.gd`, same command as above with
+  `RTS_BATTLE_UNITS=0,50,100,200,400,800`. Standing friendly ground vehicles on
+  Broken Strait, so no combat or movement.
+- Baseline: commit `8b2a5df` (before the merged parts and zoom-tied shadows),
+  with this commit's `battle_benchmark.gd` copied in. After: `9fc66b7`.
+- Method: three runs of each, alternating baseline and after. Table values are the
+  median of the three; the spread between runs was under 5% except where a range
+  is given.
+
+Frames per second and draw calls, baseline -> after, at two camera distances:
+
+| Added units | fps at 420 m | draws at 420 m | fps at 1,500 m | draws at 1,500 m |
+|---:|---:|---:|---:|---:|
+| 0 | 236 -> 254 | 1,973 -> 712 | 232 -> 297 | 1,855 -> 642 |
+| 50 | 87 -> 136 (136-141) | 6,597 -> 1,955 | 72 -> 102 | 1,855 -> 642 |
+| 100 | 54 -> 90 (90-95) | 10,956 -> 3,228 | 41 -> 59 | 1,855 -> 642 |
+| 200 | 29 -> 54 (53-55) | 19,624 -> 5,732 | 22 -> 29 | 1,855 -> 642 |
+| 400 | 16 -> 28 | 37,324 -> 10,690 | 11 -> 14.5 | 1,855 -> 642 |
+| 800 | 8.2 -> 14.6 (14.5-17.0) | 71,922 -> 19,930 | 5.7 -> 7.1 | 1,855 -> 642 |
+
+`tools/gpu_benchmark.ps1` (the default skirmish, no added units) showed no
+regression. Average frame time before -> after: close 4.37 -> 4.07 ms, default
+4.15 -> 3.86, wide 4.33 -> 3.16, strategic 5.52 -> 3.21. Draw calls 1,853 -> 576
+in the close view. GPU time per frame was 2 to 3 ms in both.
+
+Reading of the result:
+
+- The merge is a gain on this GPU as well: 1.1x to 1.9x in frame rate, and draw
+  calls fall 2.8x (no added units) to 3.7x (800 added units).
+- With added units the frame is CPU bound, not GPU bound. At 200 units and 420 m
+  the frame takes 18.7 ms, of which the renderer's CPU work is 4.3 ms; the
+  benchmark's script time (`process_ms`) is about the whole frame. Cost grows by
+  about 0.074 ms per added unit at 420 m.
+- At 1,500 m models are not drawn (642 draw calls whatever the count), yet 800
+  added units still take 144 ms a frame (7 fps). That is per-unit script cost,
+  and a smaller draw count cannot remove it.
+- A 60 fps frame (16.7 ms) fits about 160 added units at 420 m; 200 gives 54 fps.
+
+On `prototype_visual_limit` (`main.gd` line 283, set from
+`RTS_PROTOTYPE_VISUAL_LIMIT`, never used): the data does not argue for deleting
+it. The default of 200 sits where this GPU drops under 60 fps, and the 1,500 m
+result shows that the cost that remains scales with the number of model wrappers,
+which is what a limit would cap. It only helps if units beyond the limit skip
+the wrapper and are drawn by the batched MultiMesh, so wiring it up is a
+presentation change to decide on, and the value should be measured again once
+the per-unit script cost work (`claude/perf-unit-overlays`) is in, since that
+moves the knee.
+
+Not measured: that branch, combat, moving crowds, other adapters or renderers
+(Forward+ and Mobile were not run), and 60 fps targets on lower-end GPUs.
