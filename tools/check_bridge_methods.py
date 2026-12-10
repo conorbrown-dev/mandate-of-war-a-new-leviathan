@@ -15,8 +15,8 @@ script fails when:
     it may only go down, and must be lowered in the same change that removes one,
   - a DEBUG method does not begin with its debug_allowed guard (without it a normal
     game could use it), or a method of another class has one,
-  - a DEBUG note does not start with `dev:` (test, capture, demo, profile and
-    validation scripts only) or `dev+main:` (also main.gd), a gameplay script calls
+  - a DEBUG note does not start with `dev:` (test, capture, demo, profile, benchmark
+    (`*_benchmark.gd`) and validation scripts only) or `dev+main:` (also main.gd), a gameplay script calls
     a DEBUG method it is not allowed to, or the number of DEBUG methods differs
     from `#! debug_max` (the same ratchet),
   - an order could go round a network match's lockstep session. In a network match
@@ -78,10 +78,10 @@ def parse_manifest(text):
 
 
 def is_dev_script(relative):
-    """Scripts that exist to test, capture, demo or profile, not to play."""
+    """Scripts that exist to test, capture, demo, profile or benchmark, not to play."""
     name = relative.rsplit("/", 1)[-1]
     return (name == "test.gd" or name.startswith(("test_", "capture_", "demo_", "profile_"))
-            or "/validation/" in "/" + relative)
+            or name.endswith("_benchmark.gd") or "/validation/" in "/" + relative)
 
 
 def debug_misuse(entries, scripts):
@@ -97,7 +97,7 @@ def debug_misuse(entries, scripts):
             if relative.endswith("main.gd") and note.startswith("dev+main:"):
                 continue
             problems.append(f"DEBUG method '{name}' is called from {relative}, a gameplay script: "
-                            f"a developer hook may only be used by test, capture, demo, profile and validation scripts")
+                            f"a developer hook may only be used by test, capture, demo, profile, benchmark and validation scripts")
     return problems
 
 
@@ -331,10 +331,14 @@ def self_test():
     scripts_ok = {"godot/project/test_x.gd": 'call("c")', "godot/project/main.gd": 'call("a")'}
     scripts_bad = {"godot/project/hud.gd": 'call("c")'}
     scripts_main = {"godot/project/main.gd": 'call("c")'}
+    scripts_benchmark = {"godot/project/tools/battle_benchmark.gd": 'call("c")'}
+    scripts_benchmark_lookalike = {"godot/project/benchmark_panel.gd": 'call("c")'}
     debug_cases = [
         (debug, scripts_ok, 0),
         (debug, scripts_bad, 1),                                                           # a gameplay script calls a hook
         (debug, scripts_main, 1),                                                          # main.gd needs dev+main
+        (debug, scripts_benchmark, 0),                                                     # a benchmark script may
+        (debug, scripts_benchmark_lookalike, 1),                                           # only a *_benchmark.gd name
         (debug.replace("dev:", "dev+main:"), scripts_main, 0),
         (debug.replace("dev: kills", "kills"), scripts_ok, 1),                             # no 'dev:' prefix
         (debug.replace("debug_max = 1", "debug_max = 0"), scripts_ok, 1),                  # a new hook
