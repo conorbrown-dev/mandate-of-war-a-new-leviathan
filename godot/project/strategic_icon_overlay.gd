@@ -24,6 +24,56 @@ var match_view: Node3D
 var last_unit_symbols: Array[Dictionary] = []
 var last_resource_markers: Array[Dictionary] = []
 var last_power_markers: Array[Dictionary] = []
+# One canvas item per unit, in entity order. A unit's marker is drawn once and
+# then only moved: issuing its draw calls from script every frame is slow.
+var _unit_markers := {}
+# How many times a unit marker has been drawn, for contracts.
+var unit_marker_draws := 0
+
+
+## A unit's drop line, leader, dot and APP-6 symbol, drawn around its anchor.
+class UnitMarker:
+	extends Node2D
+	var overlay: Control
+	var symbol_font: Font
+	var unit_type := -1
+	var hostile := false
+	var faction_color := Color.WHITE
+	var radius_pixels := -1.0
+	# The ground point under a high aircraft, from the anchor; INF for none.
+	var below := Vector2.INF
+	var symbol: Dictionary = {}
+	var used := false
+
+	func _draw() -> void:
+		overlay.unit_marker_draws += 1
+		if below != Vector2.INF:
+			var drop_color := Color(faction_color, 0.45)
+			draw_line(below, Vector2(0.0, radius_pixels * 0.3), drop_color, 1.0, true)
+			draw_circle(below, 2.5, drop_color)
+		var icon_center := Vector2(0.0, -(radius_pixels + ICON_LIFT_PIXELS))
+		var leader_color := Color("#b8bec0")
+		leader_color.a = 0.82
+		draw_line(Vector2(0.0, -radius_pixels), icon_center + Vector2(0.0, 7.0), leader_color, 1.5, true)
+		draw_circle(Vector2.ZERO, 2.0, faction_color)
+		NatoMapSymbolScript.draw(self, icon_center, unit_type, hostile, symbol_font)
+
+	func present(type: int, is_hostile: bool, color: Color, anchor: Vector2, radius: float, ground_below: Vector2) -> void:
+		used = true
+		position = anchor
+		# Steps too small to see, so a panning camera does not redraw every unit.
+		radius = snappedf(radius, 0.25)
+		if ground_below != Vector2.INF:
+			ground_below = ground_below.snappedf(0.5)
+		if type == unit_type and is_hostile == hostile and color == faction_color and radius == radius_pixels and ground_below == below:
+			return
+		unit_type = type
+		hostile = is_hostile
+		faction_color = color
+		radius_pixels = radius
+		below = ground_below
+		symbol = NatoMapSymbolScript.describe(type, is_hostile)
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -35,6 +85,16 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	for marker: UnitMarker in _unit_markers.values():
+		marker.used = false
+	_draw_markers()
+	# Only a unit placed in this pass stays on screen: one that left sight, the
+	# viewport or the strategic zoom disappears at once.
+	for marker: UnitMarker in _unit_markers.values():
+		marker.visible = marker.used
+
+
+func _draw_markers() -> void:
 	if match_view == null or not match_view.match_started:
 		return
 	var camera: Camera3D = match_view.camera
@@ -50,6 +110,15 @@ func _draw() -> void:
 		return
 	var symbol_font: Font = preload("res://ui/theme/mandate_fonts.gd").label()
 	for entity_id in match_view.entity_ids:
+		# Made for every unit, shown or not, so marker order is entity order.
+		var marker: UnitMarker = _unit_markers.get(entity_id)
+		if marker == null:
+			marker = UnitMarker.new()
+			marker.overlay = self
+			marker.symbol_font = symbol_font
+			marker.visible = false
+			add_child(marker)
+			_unit_markers[entity_id] = marker
 		if not match_view._is_unit_shown(entity_id):
 			continue
 		var instance_index := int(match_view.entity_to_instance.get(entity_id, -1))
@@ -62,27 +131,25 @@ func _draw() -> void:
 		var anchor: Vector2 = placement.anchor
 		if not viewport_bounds.grow(30.0).has_point(anchor):
 			continue
-		var icon_center: Vector2 = placement.icon_center
-		var faction_color: Color = match_view.entity_base_colors.get(entity_id, Color.WHITE)
-		var leader_color := Color("#b8bec0")
-		leader_color.a = 0.82
 		# An aircraft high above the ground gets a faint drop line to the point
 		# beneath it, so its height and ground position both read at a glance.
+		var below := Vector2.INF
 		var ground_y: float = match_view._terrain_height_at(world.x, world.z)
 		if world.y - ground_y > DROP_LINE_MIN_HEIGHT:
 			var ground_point := Vector3(world.x, ground_y, world.z)
 			if not camera.is_position_behind(ground_point):
-				var below := camera.unproject_position(ground_point)
-				var drop_color := Color(faction_color, 0.45)
-				draw_line(below, anchor + Vector2(0.0, float(placement.radius_pixels) * 0.3), drop_color, 1.0, true)
-				draw_circle(below, 2.5, drop_color)
-		draw_line(anchor + Vector2(0.0, -float(placement.radius_pixels)), icon_center + Vector2(0.0, 7.0), leader_color, 1.5, true)
-		draw_circle(anchor, 2.0, faction_color)
-		var hostile: bool = match_view.ai_entity_ids.has(entity_id)
-		var symbol: Dictionary = NatoMapSymbolScript.draw(self, icon_center, int(match_view.entity_unit_types.get(entity_id, 0)), hostile, symbol_font)
+				below = camera.unproject_position(ground_point) - anchor
+		marker.present(int(match_view.entity_unit_types.get(entity_id, 0)), match_view.ai_entity_ids.has(entity_id),
+			match_view.entity_base_colors.get(entity_id, Color.WHITE), anchor, float(placement.radius_pixels), below)
+		var symbol := marker.symbol.duplicate()
 		symbol["entity_id"] = entity_id
-		symbol["center"] = icon_center
+		symbol["center"] = placement.icon_center
 		last_unit_symbols.append(symbol)
+
+
+## Entities whose unit marker is on screen, for contracts.
+func visible_unit_markers() -> Array:
+	return _unit_markers.keys().filter(func(id: int): return _unit_markers[id].visible)
 
 
 ## The icon sits above the unit as drawn, never on it: ICON_LIFT_PIXELS clear of

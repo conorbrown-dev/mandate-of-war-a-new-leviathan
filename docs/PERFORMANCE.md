@@ -210,3 +210,52 @@ average check fails on this machine with and without.
 
 Not checked here: the MSVC (Windows) build, which is the one the game ships
 with. CI builds and tests it on Windows; its speed there was not measured.
+
+# Per-unit frame cost outside the models (2026-12-07)
+
+Apple M1 Pro, macOS, Godot 4.7.2, Release extension. Broken Strait with added
+friendly ground vehicles that stand still. These are script times for the
+presentation, not frame rates and not simulation scale. Before is `8b2a5df`.
+
+With a window (1920x1080, Compatibility renderer), 200 added units, camera at
+1,500 m:
+
+| Per frame | Before (ms) | After (ms) |
+|---|---:|---:|
+| Unit icons, `strategic_icon_overlay.gd` `_draw` | 9.7 | 1.4 |
+| `_sync_unit_transforms` | 8.1 | 1.3 |
+| `_update_range_envelopes` | 1.9 | 1.0 |
+| `_update_hover_context` | 1.4 | 0.5 |
+| All of `main.gd` `_process` | 12.0 | 3.2 |
+
+Headless, the same functions with more units:
+
+| | 200 before | after | 800 before | after |
+|---|---:|---:|---:|---:|
+| `_sync_unit_transforms` (ms) | 6.5 | 1.0 | 26.0 | 4.9 |
+| `_update_range_envelopes` (ms) | 1.8 | 1.0 | 7.5 | 4.4 |
+| One merge of a dense group's 400 m circles (ms) | 78 | 24 | 1346 | 160 |
+
+What cost the time and what changed:
+
+- Each unit sampled the ground five times a frame, and each sample redid the
+  coastline maths for four terrain vertices. Vertex heights are now kept, and a
+  standing unit keeps its ground height and slope.
+- Each unit icon was issued from script every frame. Each unit now has its own
+  canvas item, redrawn when it changes and otherwise only moved. Draw calls are
+  not reduced.
+- Merging range circles compared every circle with every other. It now stops
+  once a circle is covered; the outline is the same. A moving group of 800 can
+  still stall a frame when its outline is rebuilt.
+
+Icons drawn by the old and new overlay look the same side by side. They are not
+pixel-identical: icon lift is rounded to 0.25 px and the end of an aircraft's
+drop line to 0.5 px, which changed about 2% of pixels in a 1280x720 view of 120
+overlapping icons (about 0.02% by more than a quarter of full brightness).
+
+`test_unit_overlay_cost.gd` (`tools/validate unit_overlay_cost`) asserts that the
+work is not repeated and that a unit out of sight loses its icon at once.
+
+Not measured: rendered frame rate before and after (the display was asleep, and
+`tools/battle_benchmark.gd` now stops when frames are not drawn), moving or
+fighting crowds, icon cost while zooming, and Windows.

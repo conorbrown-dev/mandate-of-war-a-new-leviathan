@@ -20,6 +20,14 @@ headless runner (the game does not use them yet).
   CTests. Godot scenarios were not run for this check; what was run for each step
   is in the plan's rows.
 
+## Per-unit frame cost, branch `claude/perf-unit-overlays` (2026-12-08)
+
+Unit icons, ground sampling and range-outline merging no longer repeat work for
+units that have not changed. Script time with 200 added units went from 12.0 to
+3.2 ms a frame; the rendered frame rate was not measured. The Godot scenarios in
+`tools/validate.py` that run a test script passed on macOS. Figures and limits
+are in `docs/PERFORMANCE.md`.
+
 ## Crowding and unit groups, branch `claude/perf-crowding` (2026-12-07)
 
 Two changes. First, the crowding work from plan item 2 in

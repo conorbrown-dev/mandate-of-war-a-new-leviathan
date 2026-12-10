@@ -33,6 +33,8 @@ var _hardpoints: Dictionary = {}
 var _lod_tier := 0
 var _terrain_height_sampler: Callable
 var _range_overlays: Array[Dictionary] = []
+var _envelopes: Array = []
+var _envelopes_stale := true
 var _ranges_airborne := false
 # On the ground the game draws this unit's hexes merged with its side's others
 # (RangeEnvelopeRenderer); the unit then draws its own only while airborne.
@@ -424,6 +426,7 @@ func _add_hex_range_overlay(ring_name: String, radius: float, color: Color) -> v
 
 func set_gameplay_ranges(attack: float, view: float, intel: float) -> void:
 	_ensure_nodes()
+	_envelopes_stale = true
 	for spec in _range_overlays:
 		var radius := view if spec.node.name == "VisibilityHex" else (intel if spec.node.name == "RadarHex" else attack)
 		spec.radius = maxf(radius, 0.0) if is_finite(radius) else 0.0
@@ -434,6 +437,14 @@ func set_gameplay_ranges(attack: float, view: float, intel: float) -> void:
 
 ## This unit's range hexes as the merged renderer needs them.
 func range_envelopes() -> Array:
+	# Asked for every unit every frame, so built once per change of ranges.
+	if _envelopes_stale:
+		_envelopes_stale = false
+		_envelopes = _build_range_envelopes()
+	return _envelopes
+
+
+func _build_range_envelopes() -> Array:
 	var envelopes: Array = []
 	for spec in _range_overlays:
 		if float(spec.radius) > 0.0:

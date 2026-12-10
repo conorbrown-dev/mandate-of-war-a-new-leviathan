@@ -573,4 +573,7 @@ func _run() -> void:
 	print("GODOT_SKIRMISH_PRESENTATION checks=%d failures=%d" % [checks, failures])
 	view.queue_free()
 	await process_frame
+	# The audio server lets go of a stopped sound on its own thread, on its own
+	# clock; quitting sooner reports it as still in use.
+	await create_timer(0.2).timeout
 	quit(1 if failures > 0 else 0)
