@@ -307,7 +307,9 @@ Separate from the Apple M1 Pro numbers above; the two machines are not comparabl
   `RTS_BATTLE_UNITS=0,50,100,200,400,800`. Standing friendly ground vehicles on
   Broken Strait, so no combat or movement.
 - Baseline: commit `8b2a5df` (before the merged parts and zoom-tied shadows),
-  with this commit's `battle_benchmark.gd` copied in. After: `9fc66b7`.
+  with `battle_benchmark.gd` copied in. After: `9fc66b7`. Both builds are before
+  the per-unit overlay work (`5762fb3`, section above), which was not measured
+  on Windows.
 - Method: three runs of each, alternating baseline and after. Table values are the
   median of the three; the spread between runs was under 5% except where a range
   is given.
@@ -347,9 +349,9 @@ it. The default of 200 sits where this GPU drops under 60 fps, and the 1,500 m
 result shows that the cost that remains scales with the number of model wrappers,
 which is what a limit would cap. It only helps if units beyond the limit skip
 the wrapper and are drawn by the batched MultiMesh, so wiring it up is a
-presentation change to decide on, and the value should be measured again once
-the per-unit script cost work (`claude/perf-unit-overlays`) is in, since that
-moves the knee.
+presentation change to decide on, and the value should be measured again on
+Windows with the per-unit script cost work (`5762fb3`), since that moves the
+knee.
 
-Not measured: that branch, combat, moving crowds, other adapters or renderers
+Not measured: `5762fb3`, combat, moving crowds, other adapters or renderers
 (Forward+ and Mobile were not run), and 60 fps targets on lower-end GPUs.
