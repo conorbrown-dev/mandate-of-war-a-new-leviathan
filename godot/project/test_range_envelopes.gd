@@ -69,6 +69,12 @@ func _test_geometry() -> void:
 	check(crowd_ms < 250.0, "merging 100 circles stays cheap (%.1f ms)" % crowd_ms)
 
 
+func _run_for(msec: int) -> void:
+	var until := Time.get_ticks_msec() + msec
+	while Time.get_ticks_msec() < until:
+		await process_frame
+
+
 func _test_in_game() -> void:
 	var view: Node = load("res://main.tscn").instantiate()
 	root.add_child(view)
@@ -110,12 +116,11 @@ func _test_in_game() -> void:
 		separate += TAU * float(hex.radius)
 	check(hexes.size() >= 5 and _length(attack_pieces) < separate * 0.5 and _points_on_outside(attack_pieces, hexes),
 		"the group's weapon reach is drawn as one outline (%.0f m of %.0f m of separate circles)" % [_length(attack_pieces), separate])
-	# Outlines are rebuilt one per frame; give them all a chance to settle.
-	for _frame in range(10):
-		await process_frame
+	# A changed outline waits out the redraw interval (real time, not frames), one
+	# per interval; give all of them time to settle, then watch over several more.
+	await _run_for(Renderer.REDRAW_INTERVAL_MSEC * 8)
 	var rebuilt: int = renderer.rebuild_count
-	for _frame in range(10):
-		await process_frame
+	await _run_for(Renderer.REDRAW_INTERVAL_MSEC * 3)
 	check(renderer.rebuild_count == rebuilt, "standing units do not redraw the outline every frame")
 	view.queue_free()
 	await process_frame

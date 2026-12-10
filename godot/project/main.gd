@@ -181,11 +181,23 @@ var radio_announcer: Node
 var radio_feed: Control
 var magnifier_view: Control
 var range_envelope_renderer: Node3D
+var _envelope_keys := {}
 var unit_route_refresh_seconds := 0.0
 var unit_multimesh: MultiMesh
 var demo_unit_views: Dictionary = {}
 var demo_mode := false
-var terrain_heights := PackedFloat32Array()
+var terrain_heights := PackedFloat32Array():
+	set(value):
+		terrain_heights = value
+		_invalidate_terrain_samples()
+# Presented height of each terrain vertex, filled as it is first asked for: the
+# coastline maths behind it is too slow to repeat for every unit every frame.
+var _presented_vertex_heights := PackedFloat32Array()
+# Ground height and normal under each unit model, reused while it stands still.
+var _unit_ground_samples := {}
+# How many samples were really computed, for contracts.
+var terrain_vertex_computations := 0
+var unit_ground_computations := 0
 var terrain_mesh_arrays: Array = []
 var terrain_revision_seen := 0
 var terrain_vegetation: TerrainVegetation
@@ -1303,6 +1315,7 @@ func _configure_scenario_theater() -> void:
 	var terrain: Dictionary = scenario_definition.theater.terrain
 	terrain_world_width = float(scenario_definition.theater.get("width", TERRAIN_SAMPLE_WIDTH))
 	terrain_world_height = float(scenario_definition.theater.get("height", TERRAIN_SAMPLE_HEIGHT))
+	_invalidate_terrain_samples()
 	# The far plane must cover the opposite edge of the theater while the
 	# camera is zoomed out and panned toward a map boundary.
 	camera.far = maxf(CAMERA_MIN_FAR_DISTANCE, maxf(terrain_world_width, terrain_world_height) * 3.0)
@@ -2846,7 +2859,7 @@ func _update_range_envelopes() -> void:
 		var side := HUMAN_PLAYER_ID if player_ids.has(entity_id) else 1
 		var center := Vector2(wrapper.global_position.x, wrapper.global_position.z)
 		for envelope in wrapper.range_envelopes():
-			var key := "%d:%s" % [side, envelope.kind]
+			var key := _envelope_key(side, envelope.kind)
 			if not hexes_by_key.has(key):
 				hexes_by_key[key] = []
 			hexes_by_key[key].append({"center": center, "radius": envelope.radius, "dash_phase": envelope.dash_phase})
@@ -2861,11 +2874,19 @@ func _update_range_envelopes() -> void:
 		if ranges.size() != 3:
 			continue
 		for envelope in _demo_range_envelopes(ranges[0], ranges[1], ranges[2]):
-			var key := "%d:%s" % [side, envelope.kind]
+			var key := _envelope_key(side, envelope.kind)
 			if not hexes_by_key.has(key):
 				hexes_by_key[key] = []
 			hexes_by_key[key].append({"center": center, "radius": envelope.radius, "dash_phase": envelope.dash_phase})
 	range_envelope_renderer.update_envelopes(hexes_by_key, func(x: float, z: float): return _terrain_height_at(x, z))
+
+
+# "side:kind", built once: formatting it per unit per frame is measurable.
+func _envelope_key(side: int, kind: String) -> String:
+	var by_kind: Dictionary = _envelope_keys.get_or_add(side, {})
+	if not by_kind.has(kind):
+		by_kind[kind] = "%d:%s" % [side, kind]
+	return by_kind[kind]
 
 
 # Same kinds and dash rule as UnitVisualRoot.set_gameplay_ranges.
@@ -2942,7 +2963,8 @@ func _sync_unit_transforms() -> Vector2:
 			basis = basis * Basis(Vector3.RIGHT, approach.y) * Basis(Vector3.FORWARD, approach.z)
 		if prototype_visuals_enabled and prototype_visual_views.has(entity_ids[index]):
 			var wrapper = prototype_visual_views[entity_ids[index]]
-			var ground := _terrain_height_at(x, z)
+			var sample := _unit_ground_sample(entity_id, x, z)
+			var ground: float = sample[1]
 			var height := ground + _unit_model_ground_clearance(int(entity_unit_types.get(entity_ids[index], 0)))
 			if approach.x >= 0.0:
 				height += approach.x
@@ -2952,7 +2974,7 @@ func _sync_unit_transforms() -> Vector2:
 			# Vehicles on land sit on the slope beneath them; aircraft in the air
 			# and vessels on the water stay level.
 			if approach.x < 0.0 and not aircraft_heights.has(entity_id) and ground > AIRCRAFT_SEA_LEVEL + 0.5:
-				basis = Basis(Quaternion(Vector3.UP, _terrain_normal_at(x, z))) * basis
+				basis = Basis(Quaternion(Vector3.UP, sample[2] as Vector3)) * basis
 			wrapper.set_ranges_airborne(airborne[index] != 0)
 			if _is_aircraft_type(int(entity_unit_types.get(entity_id, -1))):
 				wrapper.set_aircraft_presentation(aircraft_visible_distance)
@@ -2987,6 +3009,18 @@ func _hide_departed_unit(entity_id: int, index: int) -> void:
 	var demo_root: Node3D = demo_unit_views.get(entity_id, null)
 	if demo_root != null:
 		demo_root.visible = shown
+
+
+# [position, ground height, ground normal] under a unit, kept until it moves or
+# the terrain changes.
+func _unit_ground_sample(entity_id: int, x: float, z: float) -> Array:
+	var at := Vector2(x, z)
+	var sample: Array = _unit_ground_samples.get(entity_id, [])
+	if sample.is_empty() or sample[0] != at:
+		unit_ground_computations += 1
+		sample = [at, _terrain_height_at(x, z), _terrain_normal_at(x, z)]
+		_unit_ground_samples[entity_id] = sample
+	return sample
 
 
 # Ground normal from the heights either side of a point, about a hull's length.
@@ -3604,10 +3638,25 @@ func _terrain_height_at(world_x: float, world_z: float) -> float:
 	return h11 + (1.0 - tz) * (h10 - h11) + (1.0 - tx) * (h01 - h11)
 
 
+func _invalidate_terrain_samples() -> void:
+	_presented_vertex_heights = PackedFloat32Array()
+	_unit_ground_samples.clear()
+
+
 func _terrain_vertex_height(sample_x: int, sample_z: int) -> float:
+	var index := sample_z * TERRAIN_SAMPLE_WIDTH + sample_x
+	if _presented_vertex_heights.size() != terrain_heights.size():
+		_presented_vertex_heights.resize(terrain_heights.size())
+		_presented_vertex_heights.fill(NAN)
+	var cached := _presented_vertex_heights[index]
+	if not is_nan(cached):
+		return cached
+	terrain_vertex_computations += 1
 	var vertex_world_x := (float(sample_x) / float(TERRAIN_SAMPLE_WIDTH - 1) - 0.5) * terrain_world_width
 	var vertex_world_z := (float(sample_z) / float(TERRAIN_SAMPLE_HEIGHT - 1) - 0.5) * terrain_world_height
-	return HeightMap.presentation_height(terrain_heights[sample_z * TERRAIN_SAMPLE_WIDTH + sample_x], vertex_world_x, terrain_world_width, vertex_world_z)
+	_presented_vertex_heights[index] = HeightMap.presentation_height(terrain_heights[index], vertex_world_x, terrain_world_width, vertex_world_z)
+	# Read back, so a first and a repeated call give the same 32-bit value.
+	return _presented_vertex_heights[index]
 
 
 func _apply_terrain_masks() -> void:

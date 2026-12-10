@@ -4,7 +4,10 @@ extends SceneTree
 ## It says nothing about simulation scale.
 ##   MANDATE_DEBUG_BRIDGE=1 godot --path godot/project --resolution 1920x1080 --script res://tools/battle_benchmark.gd
 ## RTS_BATTLE_UNITS lists the unit counts (default "200,400,800").
+## RTS_BATTLE_DISTANCES lists the camera distances in metres.
 ## RTS_BATTLE_SCREENSHOTS names a folder to save one picture per view.
+## It stops with an error if the window is not being drawn (hidden, covered or
+## the display asleep): those frame times say nothing about rendering.
 
 const DISTANCES := [120.0, 420.0, 590.0, 1500.0]
 const SETTLE_FRAMES := 60
@@ -58,7 +61,10 @@ func _run() -> void:
 				quit(1)
 				return
 			ids.append(entity_id)
-		for distance in DISTANCES:
+		var distances: Array = DISTANCES
+		if not OS.get_environment("RTS_BATTLE_DISTANCES").is_empty():
+			distances = Array(OS.get_environment("RTS_BATTLE_DISTANCES").split_floats(","))
+		for distance in distances:
 			main.target_camera_distance = distance
 			main.camera_distance = distance
 			for _frame in range(SETTLE_FRAMES):
@@ -72,6 +78,7 @@ func _sample(main: Node, units: int, distance: float, viewport_rid: RID) -> void
 	var process_ms := 0.0
 	var times := PackedFloat32Array()
 	var last := Time.get_ticks_usec()
+	var drawn := Engine.get_frames_drawn()
 	for _index in range(SAMPLE_FRAMES):
 		await process_frame
 		var now := Time.get_ticks_usec()
@@ -80,6 +87,11 @@ func _sample(main: Node, units: int, distance: float, viewport_rid: RID) -> void
 		cpu_ms += RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)
 		# Scripts and other per-frame work, apart from drawing.
 		process_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	drawn = Engine.get_frames_drawn() - drawn
+	if drawn < SAMPLE_FRAMES * 0.9:
+		print("BATTLE_BENCHMARK_ERROR only %d of %d frames were drawn at %d units, %d m" % [drawn, SAMPLE_FRAMES, units, int(distance)])
+		quit(1)
+		return
 	var total := 0.0
 	for value in times:
 		total += value

@@ -25,6 +25,8 @@ var _next_key := 0
 const REDRAW_INTERVAL_MSEC := 100
 var _last_redraw_msec := -REDRAW_INTERVAL_MSEC
 var rebuild_count := 0
+# Circle pairs compared by the last merged_outline, for contracts.
+static var coverage_tests := 0
 
 
 ## hexes_by_key: "faction:kind" -> Array of {center: Vector2, radius: float,
@@ -42,7 +44,7 @@ func update_envelopes(hexes_by_key: Dictionary, height_at: Callable) -> void:
 	for offset in range(keys.size()):
 		var key: String = keys[(_next_key + offset) % keys.size()]
 		var signature := _signature_of(hexes_by_key[key])
-		if _signatures.get(key, "") == signature:
+		if _signatures.has(key) and _signatures[key] == signature:
 			continue
 		var fresh := not _signatures.has(key)
 		if not fresh and Time.get_ticks_msec() - _last_redraw_msec < REDRAW_INTERVAL_MSEC:
@@ -78,26 +80,39 @@ func _rebuild(key: String, hexes: Array, height_at: Callable) -> void:
 ## terrain and keeps the dashes that tell coincident sight and weapon ranges apart.
 static func merged_outline(hexes: Array) -> PackedVector2Array:
 	var pieces := PackedVector2Array()
-	for index in range(hexes.size()):
+	var total := hexes.size()
+	# Others are visited in a scattered order, so a circle in the middle of a
+	# crowd is found to be covered after a few of them instead of all of them.
+	var stride := _scatter_stride(total)
+	var centers := PackedVector2Array()
+	var radii := PackedFloat64Array()
+	for hex in hexes:
+		centers.append(hex.center as Vector2)
+		radii.append(float(hex.radius))
+	coverage_tests = 0
+	for index in range(total):
 		var hex: Dictionary = hexes[index]
-		var center: Vector2 = hex.center
-		var radius := float(hex.radius)
+		var center := centers[index]
+		var radius := radii[index]
 		if radius <= 0.0:
 			continue
 		var covered: Array = []
 		var buried := false
-		for other_index in range(hexes.size()):
-			if other_index == index:
+		var other_index := index
+		for _step in range(total - 1):
+			other_index = (other_index + stride) % total
+			if radii[other_index] <= 0.0:
 				continue
-			var other: Dictionary = hexes[other_index]
-			if float(other.radius) <= 0.0:
-				continue
-			var span := _covered_arc(center, radius, other)
+			coverage_tests += 1
+			var span := _covered_arc(center, radius, centers[other_index], radii[other_index])
 			if span.y - span.x >= TAU:
 				buried = true
 				break
 			if span.x < span.y:
 				_add_wrapped(covered, span)
+				if covered.size() == 1 and covered[0].x <= 0.0 and covered[0].y >= TAU:
+					buried = true
+					break
 		if buried:
 			continue
 		var free := _free_arcs(covered)
@@ -125,9 +140,9 @@ static func inside_hex(point: Vector2, hex: Dictionary) -> bool:
 # The angles (radians) of a circle's outline that lie strictly inside another
 # circle, as Vector2(from, to) around the direction to it. A span of a full turn
 # means the whole circle is buried; an empty one (x >= y) means none of it is.
-static func _covered_arc(center: Vector2, radius: float, other: Dictionary) -> Vector2:
-	var other_radius := float(other.radius) - INSIDE_MARGIN
-	var offset: Vector2 = (other.center as Vector2) - center
+static func _covered_arc(center: Vector2, radius: float, other_center: Vector2, other_full_radius: float) -> Vector2:
+	var other_radius := other_full_radius - INSIDE_MARGIN
+	var offset := other_center - center
 	var distance := offset.length()
 	if distance + radius <= other_radius:
 		return Vector2(0.0, TAU)
@@ -138,20 +153,30 @@ static func _covered_arc(center: Vector2, radius: float, other: Dictionary) -> V
 	return Vector2(facing - half, facing + half)
 
 
-# Adds a span to a list of covered spans in [0, TAU], splitting where it wraps.
+# Adds a span to a sorted list of separate covered spans in [0, TAU], splitting
+# it where it wraps.
 static func _add_wrapped(spans: Array, span: Vector2) -> void:
 	var low := fposmod(span.x, TAU)
 	var high := low + (span.y - span.x)
 	if high > TAU:
-		spans.append(Vector2(low, TAU))
-		spans.append(Vector2(0.0, high - TAU))
+		_add_span(spans, Vector2(low, TAU))
+		_add_span(spans, Vector2(0.0, high - TAU))
 	else:
-		spans.append(Vector2(low, high))
+		_add_span(spans, Vector2(low, high))
+
+
+static func _add_span(spans: Array, span: Vector2) -> void:
+	var at := 0
+	while at < spans.size() and spans[at].y < span.x:
+		at += 1
+	while at < spans.size() and spans[at].x <= span.y:
+		span = Vector2(minf(span.x, spans[at].x), maxf(span.y, spans[at].y))
+		spans.remove_at(at)
+	spans.insert(at, span)
 
 
 # What is left of [0, TAU] once the covered spans are removed.
 static func _free_arcs(covered: Array) -> Array:
-	covered.sort_custom(func(first: Vector2, second: Vector2) -> bool: return first.x < second.x)
 	var free: Array = []
 	var cursor := 0.0
 	for span in covered:
@@ -163,14 +188,37 @@ static func _free_arcs(covered: Array) -> Array:
 	return free
 
 
+# A step near the golden section of the count that shares no factor with it, so
+# repeating it visits every index once.
+static func _scatter_stride(count: int) -> int:
+	var stride := maxi(1, int(count * 0.618))
+	while _common_factor(stride, count) > 1:
+		stride += 1
+	return stride
+
+
+static func _common_factor(first: int, second: int) -> int:
+	while second != 0:
+		var rest := first % second
+		first = second
+		second = rest
+	return first
+
+
 func _material_for(kind: String) -> ShaderMaterial:
 	return RangeOutlineScript.material_for(KIND_COLORS.get(kind, Color.WHITE))
 
 
 # Centres to the nearest half metre: small drift does not redraw the outline.
-static func _signature_of(hexes: Array) -> String:
-	var parts := PackedStringArray()
+static func _signature_of(hexes: Array) -> PackedInt32Array:
+	var parts := PackedInt32Array()
+	parts.resize(hexes.size() * 4)
+	var at := 0
 	for hex in hexes:
 		var center: Vector2 = hex.center
-		parts.append("%d,%d,%d,%d" % [roundi(center.x * 2.0), roundi(center.y * 2.0), roundi(float(hex.radius) * 10.0), int(hex.get("dash_phase", -1))])
-	return "|".join(parts)
+		parts[at] = roundi(center.x * 2.0)
+		parts[at + 1] = roundi(center.y * 2.0)
+		parts[at + 2] = roundi(float(hex.radius) * 10.0)
+		parts[at + 3] = int(hex.get("dash_phase", -1))
+		at += 4
+	return parts

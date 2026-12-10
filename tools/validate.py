@@ -72,6 +72,7 @@ CONTRACT_SCENARIOS = {
     "unit_route_overlay": ("test_unit_route_overlay.gd", "UNIT_ROUTE_OVERLAY checks="),
     "presentation_pacing": ("test_presentation_pacing.gd", "PRESENTATION_PACING checks="),
     "range_envelopes": ("test_range_envelopes.gd", "RANGE_ENVELOPES checks="),
+    "unit_overlay_cost": ("test_unit_overlay_cost.gd", "UNIT_OVERLAY_COST checks="),
     "landing_approach": ("test_landing_approach.gd", "LANDING_APPROACH checks="),
     "game_speed": ("test_game_speed.gd", "GAME_SPEED checks="),
     "exit_confirmation": ("test_exit_confirmation.gd", "EXIT_CONFIRMATION checks="),
