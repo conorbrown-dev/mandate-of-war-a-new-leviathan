@@ -1,5 +1,20 @@
 # Current Status
 
+## Fewer draw calls: merged model parts, shadows by zoom (2026-12-07)
+
+Multi-part unit models are merged at import to one surface per material
+(`godot/project/tools/merge_parts_import.gd`), with LODs and a shadow mesh. The
+definition's `isolate`, `repair_winding` and `opaque_materials` are applied at
+import for these models. After changing one of those fields, reimport the model;
+`model_merge` fails until then. A new multi-part model needs
+`import_script/path` in its `.import`, tracked through `.gitignore`. The MQ-9
+(animated), infantry and trees are not merged. The Agano cruiser still has 84
+materials and would need a texture sheet to draw in fewer calls.
+
+Sun and moon shadows now reach four camera distances (at least 200 m) and are
+off from 600 m out. The magnifier shares the lights, so it has no shadows there
+either. Measurements are in PERFORMANCE.md.
+
 ## Architecture restructure, branch `arch-ecs-restructure` (2026-11-28)
 
 The dated sections below describe earlier work and are kept as written. On this

@@ -259,3 +259,39 @@ work is not repeated and that a unit out of sight loses its icon at once.
 Not measured: rendered frame rate before and after (the display was asleep, and
 `tools/battle_benchmark.gd` now stops when frames are not drawn), moving or
 fighting crowds, icon cost while zooming, and Windows.
+
+# Rendered crowds: merged model parts and zoom-tied shadows (2026-12-07)
+
+Apple M1 Pro, macOS, Godot 4.7.2 Compatibility renderer, 1920x1080, Release
+extension, vsync off. Rendered frame rate of the presentation, not simulation
+scale. `tools/battle_benchmark.gd` starts Broken Strait and adds friendly ground
+vehicles that stand still, so there is no combat or movement cost.
+
+```bash
+MANDATE_DEBUG_BRIDGE=1 RTS_BATTLE_UNITS=0,50,100,200,400,800 godot \
+  --path godot/project --resolution 1920x1080 --script res://tools/battle_benchmark.gd
+```
+
+At 420 m camera distance:
+
+| Added units | Draw calls before | after | fps before | after |
+|---:|---:|---:|---:|---:|
+| 0 | not run | 712 | not run | 28.7 |
+| 50 | not run | 1,931 | not run | 24.7 |
+| 100 | not run | 3,132 | not run | 21.5 |
+| 200 | 19,522 | 5,534 | 9.6 | 16.1 |
+| 400 | 37,108 | 10,234 | 5.8 | 10.8 |
+| 800 | 71,757 | 19,726 | 3.4 | 6.7 |
+
+Merging alone (shadows unchanged) gave 10,020 draws and 14.2 fps at 200 units.
+
+Reading of the result:
+
+- This machine does not reach 60 fps even with no added units, and cost rises
+  steadily with the count. There is no knee that would justify a value for
+  `prototype_visual_limit`, which is still read and never used.
+- Models are not drawn at 1,500 m, yet 200 added units still run at 18 fps
+  there. At that distance, with 200 added units, a frame took 51.7 ms; hiding
+  the overlay and range-outline nodes gave 37.4 ms, and also stopping
+  `main.gd`'s `_process` gave 25.5 ms. A limit on models would not remove that.
+- Not measured: Windows (the shipping platform), combat, moving crowds.

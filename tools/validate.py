@@ -89,6 +89,7 @@ CONTRACT_SCENARIOS = {
     "power_grid": ("test_power_grid.gd", "POWER_GRID checks="),
     "slice4_briefing": ("test_slice4_briefing.gd", "SLICE4_BRIEFING checks="),
     "magnifier": ("test_magnifier.gd", "magnifier checks="),
+    "model_merge": ("test_model_merge.gd", "MODEL_MERGE checks="),
     "unit_visual_root": ("test_unit_visual_root.gd", "UNIT_VISUAL_ROOT"),
     "reference_model_load": ("test_reference_model_load.gd", "REFERENCE_MODEL_LOAD checks="),
     "map_editor_model": ("test_map_editor_model.gd", "Map editor model assertions passed"),

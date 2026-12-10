@@ -58,6 +58,22 @@ validation/artifacts/
 # historical import evidence and are not removed by this change.
 godot/project/.godot/
 *.import
+# These carry the part-merging import step (godot/project/tools/merge_parts_import.gd).
+!godot/project/assets/source_3d/reference_models/chinook_ch47.glb.import
+!godot/project/assets/source_3d/reference_models/elite_battleship_new_jersey.glb.import
+!godot/project/assets/source_3d/reference_models/elite_cruiser_ticonderoga.glb.import
+!godot/project/assets/source_3d/reference_models/elite_destroyer_arleigh_burke.glb.import
+!godot/project/assets/source_3d/reference_models/elite_recon_u2.glb.import
+!godot/project/assets/source_3d/reference_models/elite_strategic_recon_sr71.glb.import
+!godot/project/assets/source_3d/reference_models/elite_submarine_ohio.glb.import
+!godot/project/assets/source_3d/reference_models/elite_tactical_missile_himars.glb.import
+!godot/project/assets/source_3d/reference_models/industrial_battleship_bismarck.glb.import
+!godot/project/assets/source_3d/reference_models/industrial_cruiser_agano.glb.import
+!godot/project/assets/source_3d/reference_models/industrial_destroyer_samidare.glb.import
+!godot/project/assets/source_3d/reference_models/mass_battleship_kirov.glb.import
+!godot/project/assets/source_3d/reference_models/mass_submarine_kilo.glb.import
+!godot/project/assets/source_3d/reference_models/mass_tactical_missile_grad.glb.import
+!godot/project/assets/source_3d/reference_models/tactical_missile_scud.glb.import
 # Read as raw bytes by height_map.gd, so it is exported as is, not imported.
 !godot/project/scenarios/terrain_masks.png.import
 __pycache__/

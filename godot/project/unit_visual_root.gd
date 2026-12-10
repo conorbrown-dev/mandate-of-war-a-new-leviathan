@@ -66,11 +66,15 @@ func configure(registry, visual_id: String, faction_color := Color.WHITE) -> boo
 	elif model is PackedScene:
 		var instance := (model as PackedScene).instantiate()
 		_model_root.add_child(instance)
+		# tools/merge_parts_import.gd already cut, repaired and re-materialed a
+		# merged model; doing it again would throw away its LODs and shadow mesh.
+		var merged := instance.has_meta("mow_merged")
 		if _definition.has("isolate"):
 			_isolate_vehicle(instance as Node3D, _definition.isolate, visual_id)
-		if bool(_definition.get("repair_winding", false)):
+		if bool(_definition.get("repair_winding", false)) and not merged:
 			_repair_winding(instance)
-		_make_materials_opaque(instance, _definition.get("opaque_materials", []))
+		if not merged:
+			_make_materials_opaque(instance, _definition.get("opaque_materials", []))
 	else:
 		_add_fallback_mesh(faction_color)
 	_apply_definition_transform()
@@ -172,7 +176,9 @@ func _isolate_vehicle(instance: Node3D, spec: Dictionary, visual_id: String) -> 
 		var to_instance := _transform_between(mesh_instance, instance)
 		var key := "%s|%s" % [visual_id, instance.get_path_to(mesh_instance)]
 		if not _isolated_meshes.has(key):
-			_isolated_meshes[key] = _cut_mesh(mesh_instance.mesh, to_instance, area)
+			# A merged model was cut at import, so everything left belongs.
+			var keep := Rect2(Vector2(-1e9, -1e9), Vector2(2e9, 2e9)) if instance.has_meta("mow_merged") else area
+			_isolated_meshes[key] = _cut_mesh(mesh_instance.mesh, to_instance, keep)
 		var cut: Array = _isolated_meshes[key]
 		mesh_instance.mesh = cut[0]
 		if cut[1] != null:

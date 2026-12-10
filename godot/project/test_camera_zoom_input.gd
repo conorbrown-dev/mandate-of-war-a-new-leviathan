@@ -100,6 +100,17 @@ func _run() -> void:
 	check(view.selected_ids == selection, "zoom does not alter selection")
 	check(view.extension.call("get_tick_clock")[0] == tick_before, "zoom does not advance native simulation")
 
+	# Sun and moon shadows follow the zoom and stop where unit models do.
+	for case in [[24.0, true, 200.0], [420.0, true, 1680.0], [590.0, true, 2360.0], [600.0, false, 0.0], [26000.0, false, 0.0]]:
+		view.camera_distance = case[0]
+		view.target_camera_distance = case[0]
+		view._update_camera(0.0)
+		for light: DirectionalLight3D in [view.battlefield_light, view.moon_light]:
+			check(light.shadow_enabled == case[1], "%s shadows at %.0f m" % [light.name, case[0]])
+			if case[1]:
+				check(is_equal_approx(light.directional_shadow_max_distance, case[2]), "%s reaches %.0f m at %.0f m" % [light.name, case[2], case[0]])
+	view.target_camera_distance = 1500.0
+
 	# Unhandled shortcuts must leave real text entry alone.
 	var edit := LineEdit.new()
 	edit.position = Vector2(20, 300)

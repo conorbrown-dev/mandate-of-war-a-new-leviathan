@@ -61,6 +61,10 @@ const AIRCRAFT_VISIBLE_DISTANCE := CAMERA_MAX_DISTANCE * 0.5
 const AIRCRAFT_SIZE_REFERENCE_DISTANCE := 250.0
 # Camera height as a share of camera distance in the tactical view.
 const CAMERA_HEIGHT_PER_DISTANCE := 0.78
+# Sun and moon shadows reach a few camera distances, so their four cascades stay
+# on what is in view, and stop where unit models do (MODEL_HIDE_DISTANCE).
+const SHADOW_REACH_PER_DISTANCE := 4.0
+const SHADOW_MIN_REACH := 200.0
 const AIRCRAFT_CLIMB_RATE := 45.0
 # Matches the water surface drawn by the Ocean and OpenSea meshes.
 const AIRCRAFT_SEA_LEVEL := 0.0
@@ -3216,6 +3220,7 @@ func _update_camera(delta: float) -> void:
 	desired_position.y = _camera_clearance_height(camera_target, desired_position)
 	camera.global_position = camera.global_position.lerp(desired_position, 1.0 - exp(-10.0 * delta))
 	camera.look_at(camera_target, Vector3.UP)
+	_update_shadows()
 	# Unit models are on their own layer: the main view draws them only up close,
 	# so the magnifier can still show them when the main view is zoomed out.
 	var model_layer := int(UnitVisualRoot.MODEL_LAYER)
@@ -3235,6 +3240,15 @@ func _update_camera(delta: float) -> void:
 		# toward the screen centre by the remaining camera interpolation.
 		if absf(camera_distance - target_camera_distance) <= ZOOM_FOCUS_TOLERANCE and correction.length() <= ZOOM_FOCUS_TOLERANCE:
 			zoom_focus_pending = false
+
+
+# The magnifier shares these lights: it loses shadows with the main view.
+func _update_shadows() -> void:
+	var shadows := camera_distance < UnitVisualRoot.MODEL_HIDE_DISTANCE
+	var reach := maxf(camera_distance * SHADOW_REACH_PER_DISTANCE, SHADOW_MIN_REACH)
+	for light: DirectionalLight3D in [battlefield_light, moon_light]:
+		light.shadow_enabled = shadows
+		light.directional_shadow_max_distance = reach
 
 
 func _cycle_camera_zoom() -> void:
