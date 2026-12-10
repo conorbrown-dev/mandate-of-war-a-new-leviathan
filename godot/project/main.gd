@@ -2845,6 +2845,13 @@ func _update_range_envelopes() -> void:
 		range_envelope_renderer = RangeEnvelopeRendererScript.new()
 		range_envelope_renderer.name = "RangeEnvelopes"
 		add_child(range_envelope_renderer)
+	range_envelope_renderer.update_envelopes(_collect_range_envelopes(), func(x: float, z: float): return _terrain_height_at(x, z))
+
+
+# The hexes each merged outline is drawn from, keyed by side and kind. Only the
+# player's own units have outlines: the opponent never sees an enemy's ranges,
+# even on a unit it can see (see the per-unit hide in _register_presented_unit).
+func _collect_range_envelopes() -> Dictionary:
 	var player_ids := {}
 	for id in player_entity_ids:
 		player_ids[id] = true
@@ -2854,31 +2861,29 @@ func _update_range_envelopes() -> void:
 		if not is_instance_valid(wrapper):
 			continue
 		wrapper.set_merged_ground_ranges(true)
-		if not wrapper.visible or wrapper.ranges_airborne():
+		if not wrapper.visible or wrapper.ranges_airborne() or not player_ids.has(entity_id):
 			continue
-		var side := HUMAN_PLAYER_ID if player_ids.has(entity_id) else 1
 		var center := Vector2(wrapper.global_position.x, wrapper.global_position.z)
 		for envelope in wrapper.range_envelopes():
-			var key := _envelope_key(side, envelope.kind)
+			var key := _envelope_key(HUMAN_PLAYER_ID, envelope.kind)
 			if not hexes_by_key.has(key):
 				hexes_by_key[key] = []
 			hexes_by_key[key].append({"center": center, "radius": envelope.radius, "dash_phase": envelope.dash_phase})
 	# Units without a prototype model (the Command Walker) draw their ranges too.
 	for entity_id in demo_unit_views:
 		var demo_root: Node3D = demo_unit_views[entity_id]
-		if not is_instance_valid(demo_root) or not demo_root.visible:
+		if not is_instance_valid(demo_root) or not demo_root.visible or not player_ids.has(entity_id):
 			continue
-		var side := HUMAN_PLAYER_ID if player_ids.has(entity_id) else 1
 		var center := Vector2(demo_root.global_position.x, demo_root.global_position.z)
 		var ranges: PackedFloat32Array = extension.call("get_unit_range_profile", entity_id)
 		if ranges.size() != 3:
 			continue
 		for envelope in _demo_range_envelopes(ranges[0], ranges[1], ranges[2]):
-			var key := _envelope_key(side, envelope.kind)
+			var key := _envelope_key(HUMAN_PLAYER_ID, envelope.kind)
 			if not hexes_by_key.has(key):
 				hexes_by_key[key] = []
 			hexes_by_key[key].append({"center": center, "radius": envelope.radius, "dash_phase": envelope.dash_phase})
-	range_envelope_renderer.update_envelopes(hexes_by_key, func(x: float, z: float): return _terrain_height_at(x, z))
+	return hexes_by_key
 
 
 # "side:kind", built once: formatting it per unit per frame is measurable.

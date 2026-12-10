@@ -83,6 +83,19 @@ func _run() -> void:
 	check(not view.prototype_visual_views[enemy].get_node("RadarHex").is_visible_in_tree(), "unseen enemy range envelopes stay hidden too")
 	for ring_name in ["AttackHex", "VisibilityHex", "RadarHex"]:
 		check(not (view.prototype_visual_views[enemy].get_node(ring_name) as Node3D).visible, "enemy %s outline is never drawn for the opponent, even once the unit is seen" % ring_name)
+	# The merged outlines are a second way to draw ranges: a seen enemy must not get one either.
+	view.seen_enemy_ids[enemy] = true
+	view._sync_unit_transforms()
+	check(view._is_unit_shown(enemy) and view.prototype_visual_views[enemy].visible, "a seen enemy model is shown (precondition for the merged-outline check)")
+	var collected: Dictionary = view._collect_range_envelopes()
+	check(collected.has("0:AttackHex"), "the player's own merged outlines are still collected")
+	var enemy_outlines: Array = []
+	for key in collected.keys():
+		if String(key).begins_with("1:"):
+			enemy_outlines.append(key)
+	check(enemy_outlines.is_empty(), "no merged range outline is drawn for a seen enemy (found %s)" % str(enemy_outlines))
+	view.seen_enemy_ids.erase(enemy)
+	view._sync_unit_transforms()
 	check(not (vision.get("seen_enemies",PackedInt32Array()) as PackedInt32Array).has(enemy), "radar grants no visual targeting identity")
 	check(not contacts.is_empty() and Vector2(contacts[0],contacts[1]).distance_to(Vector2(-12500,1300)) < 72, "radar contact uses a coarse cell centre")
 	if not OS.get_environment("RTS_OVERLAY_SCREENSHOT").is_empty():
