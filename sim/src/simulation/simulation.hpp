@@ -713,6 +713,9 @@ private:
     // Both of the above: `remember` is where a lookup is remembered, or null to write nothing.
     bool judge_command(const InputCommand& cmd, uint32_t execution_tick, const air::LogisticsWorld* remember) const;
     std::string load_error_;   // diagnostic of the last read_full_state; not state
+    // Scratch for full_state_hash, which a network match takes every second: kept so its megabytes
+    // are not allocated and grown each time. Emptied before every use; not state.
+    mutable mow::sim::ByteWriter hash_bytes_;
     bool read_state_fields(mow::sim::ByteReader& in);
     // A position or spacing as a command's whole steps; false if 16 bits do not hold it. The product
     // with the scale is rounded to single precision and then to a step, halves away from zero, as

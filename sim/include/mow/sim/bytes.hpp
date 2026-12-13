@@ -1,8 +1,10 @@
 #pragma once
 // Byte-exact serialization: fixed-width integers, little-endian, field by field.
 // Never serialize or hash a struct's raw bytes (padding is indeterminate).
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <vector>
 
@@ -18,12 +20,33 @@ public:
     void i64(std::int64_t v) { u64(static_cast<std::uint64_t>(v)); }
     void boolean(bool v) { u8(v ? 1 : 0); }
     void bytes(std::span<const std::uint8_t> data) { bytes_.insert(bytes_.end(), data.begin(), data.end()); }
+    // The same bytes as one i64() for each element's raw value, written in one go (large grids).
+    template<typename Range, typename Raw>
+    void i64_each(const Range& range, Raw raw) {
+        std::size_t at = bytes_.size();
+        bytes_.resize(at + std::size(range) * 8);
+        for (const auto& element : range) {
+            store(bytes_.data() + at, static_cast<std::uint64_t>(static_cast<std::int64_t>(raw(element))), 8);
+            at += 8;
+        }
+    }
+    // Empties the writer and keeps its memory, for a buffer that is filled again and again.
+    void clear() noexcept { bytes_.clear(); }
     const std::vector<std::uint8_t>& data() const noexcept { return bytes_; }
     std::size_t size() const noexcept { return bytes_.size(); }
 
 private:
-    void put(std::uint64_t v, int count) {
-        for (int i = 0; i < count; ++i) bytes_.push_back(static_cast<std::uint8_t>((v >> (8 * i)) & 0xFFu));
+    static void store(std::uint8_t* to, std::uint64_t v, std::size_t count) noexcept {
+        if constexpr (std::endian::native == std::endian::little) {
+            std::memcpy(to, &v, count);
+        } else {
+            for (std::size_t i = 0; i < count; ++i) to[i] = static_cast<std::uint8_t>((v >> (8 * i)) & 0xFFu);
+        }
+    }
+    void put(std::uint64_t v, std::size_t count) {
+        const std::size_t at = bytes_.size();
+        bytes_.resize(at + count);
+        store(bytes_.data() + at, v, count);
     }
     std::vector<std::uint8_t> bytes_;
 };

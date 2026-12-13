@@ -177,7 +177,7 @@ void Terrain::write(ByteWriter& out) const {
     out.i64(world_height_.raw());
     out.u32(revision_);
     out.u32(static_cast<uint32_t>(heights_.size()));
-    for (const Fixed height : heights_) out.i64(height.raw());
+    out.i64_each(heights_, [](Fixed height) { return height.raw(); });
 }
 
 void write_territory(ByteWriter& out, const TerritoryState& state, const CapabilityTable& unit_capabilities) {
@@ -305,7 +305,7 @@ void Pathfinding::write(ByteWriter& out) const {
     }
     if (bits != 0) out.u8(packed);
     out.u32(static_cast<uint32_t>(traversal_costs_.size()));
-    for (const Fixed cost : traversal_costs_) out.i64(cost.raw());
+    out.i64_each(traversal_costs_, [](Fixed cost) { return cost.raw(); });
 }
 
 void SpatialGrid::write(ByteWriter& out) const {
@@ -348,11 +348,11 @@ void VisionMap::write(ByteWriter& out) const {
     out.i32(height_);
     for (const auto& cells : cells_) {
         out.u32(static_cast<uint32_t>(cells.size()));
-        for (const uint8_t cell : cells) out.u8(cell);
+        out.bytes(cells);
     }
     for (const auto& cells : sky_) {
         out.u32(static_cast<uint32_t>(cells.size()));
-        for (const uint8_t cell : cells) out.u8(cell);
+        out.bytes(cells);
     }
 }
 
@@ -829,7 +829,7 @@ bool VisionMap::read(ByteReader& in) {
 
 void VisionMap::write_heights(ByteWriter& out) const {
     out.u32(static_cast<uint32_t>(heights_.size()));
-    for (const Fixed height : heights_) out.i64(height.raw());
+    out.i64_each(heights_, [](Fixed height) { return height.raw(); });
 }
 
 bool VisionMap::read_heights(ByteReader& in) {
