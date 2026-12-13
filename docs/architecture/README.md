@@ -502,10 +502,16 @@ before any tick. While the match is attached:
   starting state hash. A difference is refused with a message naming it.
 - **Desync.** Full-state hashes are compared every 20 ticks (one hash is about
   9 ms on the shipped map). A difference stops both with the checkpoint's tick.
-- **Time limits** (the bridge's; `mow_net` has no clock): 120 s to connect, 15 s
-  for a connected peer that leaves a tick waiting. A frame counts for at most
-  1 s, so one hitch on this machine does not give up the peer. The message says
-  who and at what tick.
+- **Time limits** (the bridge's; `mow_net` has no clock): 120 s to connect, 180 s
+  for the other computer's world to build after a lobby, then 60 s for a
+  connected peer that leaves a tick waiting (it was 15 s until a field report
+  of a match ended by a 20 s stall of the connection; a match given up cannot
+  be rejoined). A frame counts for at most 1 s, so one hitch on this machine
+  does not give up the peer. While a tick waits for 2 s or more the view shows
+  the wait and the time left (`net_status`: `silent_seconds`,
+  `silence_limit_seconds`). When the limit runs out, the message names who, the
+  tick, the newest tick the peer's orders had arrived for and how far our own
+  had been sent: which way the messages stopped.
 - **The command queue** holds 512. A player's batch is limited to its share (256
   each for two players), so players' orders always fit. If the tick's own
   orders (an AI's) and the batches still do not fit, the match stops before that
@@ -520,16 +526,38 @@ and the same with `--join=51300`. `net_host` takes the local address to listen
 on and `net_join` the host's, so two machines would work the same way; that has
 not been tried.
 
+**In the game:** MULTIPLAYER on the main menu (`ui/components/multiplayer_menu.gd`):
+host or join, then a lobby where the host picks the map size and the order delay,
+both press READY and the host starts. The lobby is `mow_net`'s
+(`net/include/mow/net/lobby.hpp`, its own messages, nothing of the world); the
+bridge holds it (`Session::host_lobby`, `join_lobby`, `begin_network_from_lobby`;
+`lobby_*` and `net_start_from_lobby` from Godot). When it has started, both
+build the world from its settings and the same connection carries the match; a
+slower computer has three minutes to load. A lobby or match that stops says why,
+with a way back to the menu.
+
+**Without the menu** (tests and development): start one copy with
+`RTS_NET_HOST=<port>` and another with `RTS_NET_JOIN=<address>:<port>`. The host
+plays side 0 and the joiner side 1 (`local_side` in `main.gd`); both start at
+once, with no assault and no computer opponent. The host listens on this computer
+only unless `RTS_NET_LISTEN` names another address. The contract scenario
+`netplay_view` plays two such copies against each other, and `side_two` plays the
+second side offline.
+
 **Not done, or still assuming one human:**
 
-- No lobby or menu (a product decision). No discovery (the old LAN discovery went
-  with the old stack), NAT traversal, encryption or authentication.
-- **The playable view cannot join.** `main.gd` plays side 0 throughout
-  (`HUMAN_PLAYER_ID`), so a joining player 1 has no view.
+- No discovery (the old LAN discovery went with the old stack), NAT traversal,
+  encryption or authentication: the other player types the host's address, on one
+  network or a VPN. The first connection to a host's port takes the only seat.
+- No side or faction choice, chat, rematch or reconnecting, and no computer
+  opponent in a network match. A player waiting on the other is not shown how
+  long is left.
 - The scenario's reinforcement-delivery rule belongs to its first side
-  (`world_builder.cpp`); the match's "player" and "enemy" sides, `match_state`'s
+  (`world_builder.cpp`), so only the host has it; the view offers it only to its
+  owner. The match's "player" and "enemy" sides, `match_state`'s
   `key_sites_player` and `key_sites_enemy`, the match record's `player_post` and
-  `Skirmish` (side 0, not networkable) are written from side 0's point of view.
+  `Skirmish` (side 0, not networkable) are written from side 0's point of view;
+  the view turns the match result and key-site figures round for side 1.
 - The AI is the scenario's second side only; a match of two humans against an AI
   is not set up (`NetMatch` takes two players; `mow_net` itself takes three).
 - **Fog is enforced by the view.** Each lockstep machine holds the whole state,

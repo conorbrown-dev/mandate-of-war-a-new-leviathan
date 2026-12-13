@@ -84,7 +84,7 @@ func _run() -> void:
 			break
 	check(target != Vector2.INF, "there is ground near the engineer that needs earthworks")
 	if target != Vector2.INF:
-		check(bool(extension.call("queue_faction_structure", view.HUMAN_PLAYER_ID, OUTPOST, target.x, target.y)), "an outpost is ordered there")
+		check(bool(extension.call("queue_faction_structure", view.local_side, OUTPOST, target.x, target.y)), "an outpost is ordered there")
 		var seen_machines := 0
 		var seen_sites := 0
 		var finished := false

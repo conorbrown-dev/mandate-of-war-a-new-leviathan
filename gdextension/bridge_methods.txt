@@ -122,6 +122,15 @@ net_host | DRIVER | attaches a network match to the freshly built world and wait
 net_join | DRIVER | the same, joining a host
 net_leave | DRIVER | leaves the network match and stops its world
 net_status | QUERY | the network match's phase and why it stopped
+lobby_host | IO | opens a lobby and waits for one player; nothing of the world
+lobby_join | IO | joins a host's lobby
+lobby_update | IO | moves the lobby's connection along
+lobby_status | QUERY | the lobby's state, names, Ready marks and settings
+lobby_set_settings | IO | the host's match settings, sent to the other player before any world exists
+lobby_set_ready | IO | this player's Ready mark
+lobby_start | IO | the host starts the lobby once both are ready
+lobby_leave | IO | leaves the lobby and closes its connection
+net_start_from_lobby | DRIVER | attaches the network match to the freshly built world over the started lobby's link; from then on every order goes to the lockstep session
 state_hash | QUERY | the whole-state hash, a diagnostic for comparing two machines
 fuel_shipment_request | COMMAND | BUILD with the fuel flag; a refusal is shown as HUD text and not queued
 fuel_supply_state | QUERY | 

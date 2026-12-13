@@ -92,6 +92,11 @@ func _margin(horizontal: int, top: int, bottom: int) -> MarginContainer:
 	return margin
 
 
+## A network match cannot be replayed from here: the button goes back to the menu.
+func set_again_label(text: String) -> void:
+	_again.text = text
+
+
 func show_result(title: String, subtitle: String, detail: String, accent: Color) -> void:
 	_title.text = title
 	_title.add_theme_color_override("font_color", accent)

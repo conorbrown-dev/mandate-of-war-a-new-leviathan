@@ -95,10 +95,12 @@ struct LoopbackMatch {
         const ScenarioDefinition definition = shipped_definition();
         for (auto& m : machine) m.build(definition);
     }
-    void attach() {
+    void attach(double silence_seconds = 2.0) {
         for (uint8_t side = 0; side < 2; ++side) {
+            NetSettings settings = settings_for(side);
+            settings.silence_timeout_seconds = silence_seconds;
             const std::string problem =
-                machine[side].session.begin_network(std::make_unique<LoopbackEnd>(link.end(side)), settings_for(side));
+                machine[side].session.begin_network(std::make_unique<LoopbackEnd>(link.end(side)), settings);
             check(problem.empty(), "attaches: " + problem);
         }
     }
@@ -247,6 +249,127 @@ TEST(two_bridge_cores_play_a_scripted_network_match_with_identical_states_at_eve
         }
     }
     check(match.machine[0].simulation.command_log().size() == match.machine[1].simulation.command_log().size(), "the same log");
+}
+
+TEST(two_players_meet_in_a_lobby_over_tcp_and_play_the_match_it_starts_even_if_one_loads_slowly) {
+    const ScenarioDefinition definition = shipped_definition();
+    Machine machine[2];
+    const auto port = static_cast<std::uint16_t>(43000 + std::chrono::steady_clock::now().time_since_epoch().count() % 2000);
+    check(machine[0].session.host_lobby("127.0.0.1", port, "Ana", {40, 4}).empty(), "hosts");
+    check(!machine[0].session.host_lobby("127.0.0.1", port, "Ana", {40, 4}).empty(), "one lobby at a time");
+    check(!machine[0].session.begin_network_from_lobby(settings_for(0)).empty(), "no match before the lobby has started");
+    check(machine[1].session.join_lobby("127.0.0.1", port, "Ben").empty(), "joins");
+    const auto lobbies_until = [&](const std::function<bool()>& done, const std::string& what) {
+        for (int i = 0; i < 4000 && !done(); ++i) {
+            for (auto& m : machine) m.session.update_lobby(0.001);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        check(done(), what);
+    };
+    using mow::net::LobbyState;
+    lobbies_until([&] { return machine[0].session.lobby()->state() == LobbyState::Open &&
+                              machine[1].session.lobby()->state() == LobbyState::Open &&
+                              machine[1].session.lobby()->has_settings(); }, "both are in the lobby");
+    check(machine[1].session.lobby()->peer_name() == "Ana" && machine[1].session.lobby()->settings().input_delay_ticks == 4,
+          "the joiner sees the host and its settings");
+    check(machine[0].session.lobby()->set_ready(true) && machine[1].session.lobby()->set_ready(true), "both ready");
+    lobbies_until([&] { return machine[0].session.lobby()->can_start(); }, "the host may start");
+    check(machine[0].session.lobby()->start(), "starts");
+    lobbies_until([&] { return machine[0].session.lobby()->state() == LobbyState::Started &&
+                              machine[1].session.lobby()->state() == LobbyState::Started; }, "both started");
+
+    // The host loads first. The other takes longer than any silence allowed in play.
+    machine[0].build(definition);
+    check(machine[0].session.lobby() != nullptr, "building the world leaves the lobby alone");
+    check(machine[0].session.begin_network_from_lobby(settings_for(0)).empty(), "the host attaches");
+    check(machine[0].session.lobby() == nullptr, "and the lobby is done with");
+    for (int i = 0; i < 120; ++i) machine[0].session.advance(0.1);   // 12 s against a 2 s silence limit
+    check(machine[0].phase() == NetPhase::Handshaking, "the host waits for a slow loader: " + machine[0].why());
+    machine[1].build(definition);
+    check(machine[1].session.begin_network_from_lobby(settings_for(1)).empty(), "the joiner attaches");
+    for (int i = 0; i < 4000 && (machine[0].tick() < 40 || machine[1].tick() < 40); ++i) {
+        for (auto& m : machine) m.session.advance(0.05);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (int side = 0; side < 2; ++side) {
+        check(machine[side].phase() == NetPhase::Running, machine[side].why());
+        check(machine[side].session.network_status().local_player == side, "each is its own side");
+    }
+    for (uint32_t tick = 1; tick <= 40; ++tick) {
+        check(machine[0].hashes.at(tick) == machine[1].hashes.at(tick), "identical at tick " + std::to_string(tick));
+    }
+    for (auto& m : machine) m.session.leave_network();
+}
+
+// What a player met in the field: after eighteen minutes of play the orders from one machine to the
+// other stopped arriving for twenty seconds, the other direction still flowing, and both gave up.
+// The length of the wait is a choice; the two things that must hold are that a short outage does
+// not end a match, and that a match that does give up says which way the messages stopped.
+namespace {
+
+struct Outage {
+    LoopbackMatch match;
+    bool cut = false;
+    explicit Outage(double silence_seconds) {
+        match.link.set_delay(1, [this](uint64_t, std::span<const uint8_t>) { return cut ? mow::net::LoopbackLink::kHold : 0u; });
+        match.attach(silence_seconds);
+    }
+    void frames(int count) {
+        for (int i = 0; i < count; ++i) match.frame();
+    }
+};
+
+}  // namespace
+
+TEST(a_twenty_second_one_way_outage_does_not_end_a_match_and_the_view_is_told_how_long_it_has_waited) {
+    Outage outage(60.0);
+    outage.match.run_to(60);
+    outage.cut = true;          // the second player's messages stop reaching the first
+    outage.frames(400);         // twenty seconds
+    for (int side = 0; side < 2; ++side) {
+        const auto status = outage.match.machine[side].session.network_status();
+        check(status.phase == NetPhase::Running, "still running after the outage: " + outage.match.machine[side].why());
+        check(status.silence_limit_seconds == 60.0, "the limit is shown");
+        check(status.silent_seconds > 15.0 && status.silent_seconds < 25.0, "the wait is counted: " + std::to_string(status.silent_seconds));
+    }
+    // The first player is the one that heard nothing; the second ran ahead by the input delay.
+    check(outage.match.machine[1].tick() >= outage.match.machine[0].tick() + 3, "the second player had run ahead");
+    outage.cut = false;
+    outage.match.link.release_held(1);
+    outage.match.run_to(200);
+    outage.match.settle();
+    outage.match.check_identical(200);
+    for (const Machine& machine : outage.match.machine) {
+        check(machine.phase() == NetPhase::Running && machine.session.network_status().silent_seconds < 1.0, "and it goes on: " + machine.why());
+    }
+}
+
+TEST(a_match_given_up_after_silence_says_how_far_each_side_had_heard_and_sent) {
+    Outage outage(15.0);        // the old limit
+    outage.match.run_to(60);
+    outage.cut = true;
+    outage.frames(400);
+    const auto first = outage.match.machine[0].session.network_status();
+    const auto second = outage.match.machine[1].session.network_status();
+    // Whichever gives up first closes the link, so the other may say the link was lost instead.
+    check(first.phase == NetPhase::TimedOut && (second.phase == NetPhase::TimedOut || second.phase == NetPhase::Disconnected),
+          outage.match.machine[0].why() + " / " + outage.match.machine[1].why());
+    const uint32_t stalled = outage.match.machine[0].tick();
+    check(first.message.find("player 1 has not answered for 15 seconds") != std::string::npos, first.message);
+    check(first.message.find("waiting at tick " + std::to_string(stalled + 1)) != std::string::npos, first.message);
+    check(first.message.find("last order heard from it was for tick " + std::to_string(stalled)) != std::string::npos, first.message);
+    check(first.message.find("ours had been sent through tick " + std::to_string(stalled + 3)) != std::string::npos, first.message);
+    // Told the other way round, as it would be if its own limit ran out first: it had heard
+    // everything the first player sent.
+    Outage mirrored(15.0);
+    mirrored.match.run_to(60);
+    mirrored.cut = true;
+    for (int i = 0; i < 400 && mirrored.match.machine[1].phase() == NetPhase::Running; ++i) {
+        mirrored.match.machine[1].session.advance(0.05);   // only the second player's clock runs
+    }
+    const auto alone = mirrored.match.machine[1].session.network_status();
+    check(alone.phase == NetPhase::TimedOut && alone.message.find("player 0 has not answered") != std::string::npos &&
+          alone.message.find("last order heard from it was for tick ") != std::string::npos, alone.message);
 }
 
 TEST(an_order_for_the_other_player_or_outside_a_running_match_is_refused_and_queued_nowhere) {
