@@ -1390,6 +1390,8 @@ func _on_start_skirmish_pressed() -> void:
 		return
 	terrain_revision_seen = int(extension.call("get_terrain_revision"))
 	match_started = true
+	if visual_registry != null:
+		visual_registry.preload_models()
 	if combat_effects != null:
 		combat_effects.clear()
 	if engine_audio != null:

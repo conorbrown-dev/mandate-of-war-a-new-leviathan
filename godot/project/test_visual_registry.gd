@@ -12,6 +12,10 @@ func _init() -> void:
 	var loaded := registry.load_model(String(mbt.visual_id))
 	assert(loaded is PackedScene)
 	assert(registry.load_model(String(mbt.visual_id)) == loaded)
+	# Every other model can be read ahead of its first use.
+	assert(not registry.unrequested_models().is_empty())
+	registry.preload_models()
+	assert(registry.unrequested_models().is_empty())
 	var fallback := registry.resolve("visual.does.not.exist")
 	assert(bool(fallback.fallback))
 	var found_unknown_error := false
@@ -31,5 +35,5 @@ func _init() -> void:
 	assert(registry.load_definitions(fixture))
 	assert(registry.load_model("missing.model") == null)
 	assert(String(registry.errors[0]).contains("Visual model is missing"))
-	print("VISUAL_REGISTRY checks=13 failures=0")
+	print("VISUAL_REGISTRY checks=15 failures=0")
 	quit()

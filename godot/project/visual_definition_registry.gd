@@ -69,6 +69,23 @@ func load_model(visual_id: String) -> Resource:
 	return resource
 
 
+## Reads every unit model now. Read on first use, a large model stalls the frame
+## its first unit appears in, for up to a third of a second. Not on a thread:
+## the headless renderer's texture storage fails when textures load off it.
+func preload_models() -> void:
+	for visual_id in _definitions:
+		load_model(visual_id)
+
+
+## Models that would still be read from disk on first use.
+func unrequested_models() -> PackedStringArray:
+	var result := PackedStringArray()
+	for visual_id in _definitions:
+		if ResourceLoader.exists(String(_definitions[visual_id].model_path)) and not _resources.has(visual_id):
+			result.append(visual_id)
+	return result
+
+
 func fallback_definition(requested_id: String) -> Dictionary:
 	return {
 		"visual_id": "development.fallback",

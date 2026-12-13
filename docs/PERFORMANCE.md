@@ -444,3 +444,27 @@ is the same.
 The tick time is unchanged (0.22 ms). The check still grows with the map's grids
 and with the command log, which only gets longer as a match goes on. Not
 measured: GCC or Clang, and a real two-machine match.
+
+## The freeze when a unit type first appears (2026-12-13)
+
+Windows, RTX 4070 Ti SUPER, Compatibility renderer, 1920x1080, vsync off. A
+probe started Broken Strait and added one unit of each type, twice, taking the
+worst frame of the next 20 for each.
+
+| | Before | After |
+|---|---|---|
+| Worst frame, first MBT / artillery / anti-air | 89 / 264 / 366 ms | under 20 / under 20 / 31 ms |
+| Worst frame, first VTOL | 200 ms | under 20 ms |
+| Second unit of a type | 4-9 ms | 4-9 ms |
+| Match loading | 11.5 s | 13.1 s |
+
+The cost was reading each model from disk on the frame its first unit appeared
+(up to 297 ms for one model). Every unit model is now read as the match starts.
+Video memory after loading rose from 1,407 to 1,848 MB.
+
+Reading them on background threads kept loading at 11.5 s, and was rejected:
+the headless renderer reported errors such as "Initializing already
+initialized RID" in six contract scenarios.
+
+Not measured: a slower disk, a smaller GPU, or the macOS machine where the
+freeze was first seen.
