@@ -468,3 +468,40 @@ initialized RID" in six contract scenarios.
 
 Not measured: a slower disk, a smaller GPU, or the macOS machine where the
 freeze was first seen.
+
+## Crowds that move and fight (2026-12-13)
+
+Windows, RTX 4070 Ti SUPER, Compatibility renderer, 1920x1080, vsync off,
+camera at 420 m. `tools/combat_benchmark.gd` puts blocks of units on open
+ground away from both bases and measures 300 frames standing, moving, and
+fighting an equal enemy block. One run each.
+
+| Units drawn | Phase | fps | p95 frame | Game loop | Renderer CPU |
+|---:|---|---:|---:|---:|---:|
+| 100 | standing | 197 | 6.1 ms | 1.2 ms | 2.5 ms |
+| 100 | moving | 172 | 7.8 ms | 1.9 ms | 2.5 ms |
+| 200 | standing | 139 | 8.7 ms | 2.3 ms | 3.5 ms |
+| 200 | moving | 110 | 15.0 ms | 4.1 ms | 3.5 ms |
+| 200 | fighting (100 a side) | 123 | 9.8 ms | 2.5 ms | 4.2 ms |
+| 400 | standing | 84 | 14.7 ms | 4.8 ms | 5.5 ms |
+| 400 | moving | 54 | 34.0 ms | 10.9 ms | 5.6 ms |
+| 400 | fighting (200 a side) | 64 | 19.7 ms | 6.1 ms | 7.1 ms |
+| 800 | fighting (400 a side) | 37 | 32.8 ms | 13.2 ms | 10.5 ms |
+
+The game loop is `main.gd` `_process`. Its largest parts in the two worst rows:
+
+| Part (ms a frame) | 400 moving | 800 fighting |
+|---|---:|---:|
+| `_sync_unit_transforms` | 4.1 | 6.9 |
+| `_update_range_envelopes` | 5.1 | 2.8 |
+| Hover context and magnifier | 0.9 | 1.6 |
+| Simulation (bridge `advance`) | 0.3 | 0.8 |
+
+- The simulation is under 1 ms of a frame on average. The cost is presentation.
+- Little fighting happens in 300 frames at these frame rates (47 of 800 units
+  died), so this measures the start of an engagement.
+- One move order takes at most 256 units (`MAX_COMMANDS_PER_TICK`) and is
+  refused whole above that. The game sends the selection in one order, so a
+  move for more than 256 selected units does nothing.
+
+Not measured: other camera distances, other GPUs, aircraft or ships.

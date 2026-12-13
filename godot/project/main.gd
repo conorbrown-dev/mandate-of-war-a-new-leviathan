@@ -1648,6 +1648,20 @@ func _exit_tree() -> void:
 		extension.call("stop_simulation")
 
 
+# Set to a Dictionary by tools/combat_benchmark.gd to total the microseconds each
+# part of _process takes. Null otherwise, which costs one comparison a part.
+var frame_laps: Variant = null
+var _lap_started := 0
+
+
+func _lap(part: StringName) -> void:
+	if frame_laps == null:
+		return
+	var now := Time.get_ticks_usec()
+	frame_laps[part] = int(frame_laps.get(part, 0)) + now - _lap_started
+	_lap_started = now
+
+
 func _process(delta: float) -> void:
 	_update_command_feedback(delta)
 	# Middle-button release can be missed if focus changes while the pointer is
@@ -1663,18 +1677,22 @@ func _process(delta: float) -> void:
 		return
 
 	var simulation_start_us := Time.get_ticks_usec()
+	_lap_started = simulation_start_us
 	_enforce_game_speed_policy()
 	# Real seconds in; the bridge runs the ticks they buy and snapshots the result.
 	extension.call("advance", delta)
+	_lap(&"simulation")
 	_update_network_status()
 	_update_match_state()
 	_sync_vision()
 	_sync_build_orders()
 	_sync_earthworks_view(delta)
+	_lap(&"match_and_vision")
 	var simulation_call_ms := float(Time.get_ticks_usec() - simulation_start_us) / 1000.0
 	combat_effects.consume(extension.call("get_combat_events", combat_effects.cursor, local_side))
 	radio_announcer.map_rect = Rect2(-terrain_world_width * 0.5, -terrain_world_height * 0.5, terrain_world_width, terrain_world_height)
 	radio_announcer.consume(extension.call("get_radio_events", radio_announcer.cursor, local_side))
+	_lap(&"combat_events")
 	_sync_new_entities()
 	_sync_completed_roads()
 	_update_keyboard_pan(delta)
@@ -1683,13 +1701,18 @@ func _process(delta: float) -> void:
 	if order_overlay_renderer != null:
 		order_overlay_renderer.set_camera_distance(camera_distance)
 	_sync_tree_lod()
+	_lap(&"camera_and_arrivals")
 	var sync_timings := _sync_unit_transforms()
+	_lap(&"unit_transforms")
 	_sync_ground_transport_presentation()
 	engine_audio.update_from_view(self, delta)
+	_lap(&"transport_and_audio")
 	_update_range_envelopes()
+	_lap(&"range_envelopes")
 	_record_profile_frame(delta, simulation_call_ms, sync_timings.x, sync_timings.y)
 	_update_hover_context()
 	_update_magnifier()
+	_lap(&"hover_and_magnifier")
 
 	hud_elapsed += delta
 	if hud_elapsed >= 0.2:
@@ -1699,6 +1722,7 @@ func _process(delta: float) -> void:
 	_update_territory()
 	_update_control_point_presentation()
 	_update_reinforcement_presentation()
+	_lap(&"hud_and_territory")
 
 
 func _update_control_point_presentation() -> void:
