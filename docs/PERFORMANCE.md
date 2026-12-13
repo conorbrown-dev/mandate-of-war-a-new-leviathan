@@ -505,3 +505,18 @@ The game loop is `main.gd` `_process`. Its largest parts in the two worst rows:
   move for more than 256 selected units does nothing.
 
 Not measured: other camera distances, other GPUs, aircraft or ships.
+
+### Per-unit script work (2026-12-13)
+
+The slope under a moving unit is now reused until it has moved 2 m, and two
+per-type catalog answers are kept. Same benchmark, one run each:
+
+| `_sync_unit_transforms` (ms a frame) | Before | After |
+|---|---:|---:|
+| 200 moving | 1.8 | 1.0 |
+| 400 moving | 4.1 | 2.6 |
+| 800 fighting | 6.9 | 4.9 |
+
+Frame rate with 800 fighting went from 37 to 43 fps, and with 400 moving from
+54 to 61. Runs vary: 200 standing read 113 fps here and 139 before, although
+nothing changed for standing units beyond the two kept answers.

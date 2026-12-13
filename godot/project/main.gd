@@ -67,6 +67,8 @@ const CAMERA_TERRAIN_CLEARANCE := 6.0
 # straight there instead of sliding across the gap.
 # Half the distance over which the ground slope under a vehicle is measured.
 const UNIT_TILT_SAMPLE_SPAN := 3.0
+# How far a unit moves before the slope under it is measured again.
+const UNIT_TILT_REUSE_DISTANCE := 2.0
 const AIRCRAFT_CRUISE_ALTITUDE := 160.0
 # The main view keeps drawing aircraft out to half of full zoom, enlarged beyond
 # AIRCRAFT_SIZE_REFERENCE_DISTANCE so they keep the size they have there.
@@ -2893,8 +2895,17 @@ func _update_formation_strengths() -> void:
 			wrapper.set_formation_strength(float(health[0]) / float(health[1]))
 
 
+# Catalog answers that never change, kept by unit type: asked for every unit every frame.
+var _ground_clearances := {}
+var _aircraft_types := {}
+
+
 func _unit_model_ground_clearance(unit_type: int) -> float:
-	return ENGINEER_MODEL_GROUND_CLEARANCE if UnitCatalog.is_construction_unit(unit_type) else UNIT_MODEL_GROUND_CLEARANCE
+	var clearance: Variant = _ground_clearances.get(unit_type)
+	if clearance == null:
+		clearance = ENGINEER_MODEL_GROUND_CLEARANCE if UnitCatalog.is_construction_unit(unit_type) else UNIT_MODEL_GROUND_CLEARANCE
+		_ground_clearances[unit_type] = clearance
+	return clearance
 
 
 func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, world: Vector2) -> void:
@@ -3184,10 +3195,18 @@ func _hide_departed_unit(entity_id: int, index: int) -> void:
 func _unit_ground_sample(entity_id: int, x: float, z: float) -> Array:
 	var at := Vector2(x, z)
 	var sample: Array = _unit_ground_samples.get(entity_id, [])
-	if sample.is_empty() or sample[0] != at:
+	if sample.is_empty():
 		unit_ground_computations += 1
-		sample = [at, _terrain_height_at(x, z), _terrain_normal_at(x, z)]
+		sample = [at, _terrain_height_at(x, z), _terrain_normal_at(x, z), at]
 		_unit_ground_samples[entity_id] = sample
+	elif sample[0] != at:
+		unit_ground_computations += 1
+		sample[0] = at
+		sample[1] = _terrain_height_at(x, z)
+		# The slope costs four height reads and barely changes over a short way.
+		if at.distance_squared_to(sample[3]) > UNIT_TILT_REUSE_DISTANCE * UNIT_TILT_REUSE_DISTANCE:
+			sample[2] = _terrain_normal_at(x, z)
+			sample[3] = at
 	return sample
 
 
@@ -3239,7 +3258,11 @@ func _presented_cruise_height(unit_type: int) -> float:
 
 
 func _is_aircraft_type(unit_type: int) -> bool:
-	return bool(UnitCatalog.units().get(unit_type, {}).get("is_aircraft", false))
+	var aircraft: Variant = _aircraft_types.get(unit_type)
+	if aircraft == null:
+		aircraft = bool(UnitCatalog.units().get(unit_type, {}).get("is_aircraft", false))
+		_aircraft_types[unit_type] = aircraft
+	return aircraft
 
 
 func _validate_state() -> void:
