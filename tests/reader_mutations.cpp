@@ -41,6 +41,7 @@
 #include "ecs/components/weapon.hpp"
 #include "content/match_replay.hpp"
 #include "fx.hpp"
+#include "mow/net/lobby.hpp"
 #include "mow/net/lockstep.hpp"
 #include "mow/net/loopback.hpp"
 #include "mow/net/wire.hpp"
@@ -1097,6 +1098,50 @@ TEST(damaged_lockstep_messages_decode_exactly_or_not_at_all) {
     }
     try_message("a megabyte", Bytes(1u << 20, 0xFF));
     report("wire messages", tally);
+}
+
+TEST(damaged_lobby_messages_decode_exactly_or_not_at_all) {
+    Tally tally;
+    const auto try_message = [&](const std::string& name, const Bytes& bytes) {
+        input(name, [&] {
+            // An exact-size copy, so that a sanitizer sees a read past the end.
+            const std::unique_ptr<std::uint8_t[]> exact(new std::uint8_t[bytes.size() ? bytes.size() : 1]);
+            std::copy(bytes.begin(), bytes.end(), exact.get());
+            net::LobbyMessage message;
+            message.revision = 4242;
+            if (!net::decode_lobby(std::span<const std::uint8_t>(exact.get(), bytes.size()), message)) {
+                ++tally.refused;
+                check(message.revision == 4242, "a refused message wrote into its result");
+                return;
+            }
+            ++tally.accepted;
+            check(net::encode_lobby(message) == bytes, "an accepted message means exactly those bytes");
+        });
+    };
+    for (int type = 1; type <= 7; ++type) {
+        net::LobbyMessage sent;
+        sent.type = static_cast<net::LobbyMessageType>(type);
+        sent.build_version = 9;
+        sent.name = "Commander";
+        sent.revision = 3;
+        sent.ready = true;
+        const Bytes good = net::encode_lobby(sent);
+        const std::string which = "lobby message " + std::to_string(type);
+        for (std::size_t length = 0; length <= good.size() + 40; ++length) {
+            Bytes cut = good;
+            cut.resize(length, 0);
+            try_message(which + " at length " + std::to_string(length), cut);
+        }
+        for (std::size_t at = 0; at < good.size(); ++at) {
+            for (int value = 0; value < 256; ++value) {
+                Bytes bytes = good;
+                bytes[at] = static_cast<std::uint8_t>(value);
+                try_message(which + " byte " + std::to_string(at) + " = " + std::to_string(value), bytes);
+            }
+        }
+    }
+    try_message("a megabyte", Bytes(1u << 20, 0xFF));
+    report("lobby messages", tally);
 }
 
 TEST(a_lockstep_session_survives_whatever_its_peer_sends) {

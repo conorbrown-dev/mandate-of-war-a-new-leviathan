@@ -187,13 +187,17 @@ TEST(system_return_legs_flies_a_returning_plane_a_tick_toward_home_and_asks_to_l
     plane.status = Aircraft::Status::RETURNING;
     plane.target_base = strip;
     components.add_component(id, plane);
-    air::return_leg_system({components, entities, logistics.world()});
+    TerritoryState territory;
+    ProductionState production;
+    Terrain terrain;
+    const air::ReturnLegWorld world{components, entities, logistics.world(), territory, production, terrain};
+    air::return_leg_system(world);
     // 100 m/s is 5 m a tick (the leg is summed in single precision, so to within a millimetre).
     check(mow::sim::abs(components.get_component<Aircraft>(id)->x - fx(595.0f)) < Fixed::from_ratio(1, 1000),
           "one tick of cruise toward home");
     check(logistics.landing_queue_size(strip) == 0, "too far out to ask to land");
     for (int tick = 0; tick < 40 && logistics.landing_queue_size(strip) == 0; ++tick)
-        air::return_leg_system({components, entities, logistics.world()});
+        air::return_leg_system(world);
     check(logistics.landing_queue_size(strip) == 1 &&
               components.get_component<Aircraft>(id)->status == Aircraft::Status::QUEUED_FOR_LANDING,
           "inside the strip's reach it waits to land");

@@ -60,6 +60,7 @@ code.
 | Golden | A checked-in list of hashes a build must reproduce | `tests/golden/scripted_match.hashes` and `skirmish_match.hashes`, one for every compiler; the older `legacy-msvc-windows.txt` is MSVC only |
 | Desync | Two machines, or a replay and its match, whose state hashes differ at a tick | `net/` `DesyncReport`, `ReplayVerdict` |
 | Lockstep | Peers run the same simulation and exchange only commands and hashes | `mow::net::LockstepSession` |
+| Lobby | What two players agree on before either builds the world: names, map size, order delay and Ready. Nothing in it enters the simulation | `mow::net::Lobby` (`net/include/mow/net/lobby.hpp`) |
 | Network match | A two-player lockstep match as the bridge runs it: orders, ticks, speed lock, handshake, desync, time limits | `bridge::NetMatch` (`src/bridge/net_match.hpp`), `bridge::Session` |
 | Tick gate | What the frame clock asks for each tick when a tick may have to wait | `bridge::TickGate` |
 | Observer (intelligence) | A side whose last-known records of other sides' units are kept; one, or both players of a network match | `Simulation::track_players_intelligence`, `intelligence_records` |

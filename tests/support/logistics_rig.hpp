@@ -109,8 +109,8 @@ public:
     bool queue_aircraft_for_landing(EntityId aircraft, EntityId facility) {
         return components_ && air::queue_aircraft_for_landing(world(), aircraft, facility);
     }
-    bool launch_vtol(EntityId aircraft) { return components_ && air::launch_vtol(*components_, aircraft); }
-    bool land_vtol(EntityId aircraft) { return components_ && air::land_vtol(*components_, aircraft); }
+    bool launch_vtol(EntityId aircraft) { return components_ && air::launch_vtol(world(), aircraft); }
+    bool land_vtol(EntityId aircraft) { return components_ && air::land_vtol(world(), aircraft); }
     std::size_t takeoff_queue_size(EntityId facility) const {
         return components_ ? air::takeoff_queue_size(*components_, facility) : 0;
     }

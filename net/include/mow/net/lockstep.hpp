@@ -149,6 +149,11 @@ public:
     std::uint8_t waiting_for() const { return waiting_for_; }
     // The newest checkpoint every peer has agreed on; the starting tick before the first.
     std::uint32_t confirmed_tick() const { return confirmed_tick_; }
+    // The newest tick our orders have been sent for.
+    std::uint32_t sealed_through() const { return sealed_through_; }
+    // The newest tick this player's orders have arrived for; 0 if none has. When two machines
+    // wait on each other, these two numbers say in which direction the messages stopped.
+    std::uint32_t heard_through(std::uint8_t player) const;
     // The most commands one player's batch for one tick may hold: an equal share of the
     // simulation's command queue, and never more than a batch on the wire. With every player
     // sending a full batch they all fit, so a tick's orders are never dropped. The queue also
@@ -162,6 +167,7 @@ private:
         std::uint8_t player = 0;
         Transport* link = nullptr;
         bool hello_received = false;
+        std::uint32_t heard_through = 0;  // the newest tick a batch has arrived for
         std::map<std::uint32_t, std::vector<rts::InputCommand>> batches;  // by tick, not yet run
         std::map<std::uint32_t, std::uint64_t> hashes;                    // by tick, not yet confirmed
     };

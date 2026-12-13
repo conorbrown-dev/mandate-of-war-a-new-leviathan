@@ -344,7 +344,10 @@ void resolve_fire(
                 // leads it: the shot goes where it will be.
                 Fixed lead_x, lead_y;
                 const auto* target_aircraft = component_manager.get_component<Aircraft>(target.target_id);
-                if (target_aircraft && target_aircraft->status == Aircraft::Status::AIRBORNE) {
+                // A VTOL flying home has a velocity too. Other returning aircraft are moved
+                // without one, so they are fired on where they stand.
+                if (target_aircraft && (target_aircraft->status == Aircraft::Status::AIRBORNE ||
+                                        target_aircraft->status == Aircraft::Status::RETURNING)) {
                     if (const auto* target_velocity = component_manager.get_component<Velocity>(target.target_id)) {
                         lead_x = target_velocity->x;
                         lead_y = target_velocity->y;

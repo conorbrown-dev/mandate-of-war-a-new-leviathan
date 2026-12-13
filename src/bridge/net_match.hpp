@@ -62,7 +62,14 @@ struct NetSettings {
     // Real seconds: how long to wait for the connection, and how long a connected peer may
     // leave the match waiting.
     double connect_timeout_seconds = 120.0;
-    double silence_timeout_seconds = 15.0;
+    // A match that has begun is given up after this long with nothing from the other player.
+    // A stalled connection (a Wi-Fi or VPN hiccup) often comes back within a minute, and a match
+    // that is given up cannot be rejoined, so this is long; the view counts the wait down.
+    double silence_timeout_seconds = 60.0;
+    // How long a connected peer may take to say who it is. A match started from a lobby waits
+    // here while the other computer builds its world, which can take longer than any silence in
+    // play. 0: the silence limit.
+    double handshake_timeout_seconds = 0.0;
     mow::net::MatchIdentity identity;
 };
 
@@ -89,6 +96,8 @@ struct NetStatus {
     std::uint32_t confirmed_tick = 0;   // the newest hash both agreed on
     std::uint32_t desync_tick = 0;      // 0 unless Desynced
     std::uint8_t waiting_for = 0;       // a bit for each player a tick is waiting on
+    double silent_seconds = 0.0;        // how long a tick has been waiting, while one is
+    double silence_limit_seconds = 0.0; // after which the match is given up
 };
 
 class NetMatch final : public TickGate {

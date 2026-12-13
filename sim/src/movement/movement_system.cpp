@@ -47,6 +47,10 @@ void movement_system(const MovementSystemWorld& w) {
 
         auto* aircraft = w.moves.components.get_component<Aircraft>(entity_id);
         auto* vessel = w.moves.components.get_component<NavalVessel>(entity_id);
+        // A VTOL flying home is moved by the return legs, which also set its velocity.
+        if (aircraft && aircraft->type == Aircraft::Type::VTOL &&
+            aircraft->status == Aircraft::Status::RETURNING) continue;
+
         if ((aircraft && aircraft->status != Aircraft::Status::AIRBORNE) || (vessel && vessel->is_stranded)) {
             *vel = Velocity{};
             continue;

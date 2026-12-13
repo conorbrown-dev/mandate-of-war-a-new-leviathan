@@ -106,7 +106,7 @@ def main():
 
     host, join = play(program, root, host_extra=["--silence-seconds", "3"], join_extra=["--freeze-at", "40"],
                       join_is_left_running=True)
-    if host[0] != 4 or not re.search(r"player 1 has not answered for 3 seconds \(waiting at tick \d+\)", host[1]):
+    if host[0] != 4 or not re.search(r"player 1 has not answered for 3 seconds \(waiting at tick \d+; the last order heard from it was for tick \d+, ours had been sent through tick \d+\)", host[1]):
         fail("a silent peer", "the host should give it up and say where", host, join)
     print("silent peer: " + re.search(r"^stopped .*$", host[1], re.M).group(0))
 

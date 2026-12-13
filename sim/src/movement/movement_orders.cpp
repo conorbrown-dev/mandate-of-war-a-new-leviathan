@@ -37,9 +37,10 @@ bool assign_move_target(const MovementWorld& w, EntityId entity, Fixed x, Fixed 
         return false;
     }
 
+    air::abandon_vtol_return(w.components, entity);
     if(auto* aircraft=w.components.get_component<Aircraft>(entity);
        aircraft && aircraft->status==Aircraft::Status::ON_GROUND) {
-        if(aircraft->type==Aircraft::Type::VTOL) air::launch_vtol(w.components, entity);
+        if(aircraft->type==Aircraft::Type::VTOL) air::launch_vtol(w.logistics, entity);
         else air::queue_aircraft_for_takeoff(w.logistics, entity,
             air::find_nearest_aircraft_recovery_facility(w.logistics, aircraft->x,aircraft->y,entity));
     }
@@ -176,6 +177,7 @@ void complete_move(const MovementWorld& w, EntityId entity) {
 }
 
 void stop_unit(ComponentManager& components, EntityId entity) {
+    air::abandon_vtol_return(components, entity);
     components.remove_component<PatrolOrder>(entity);
     components.remove_component<MoveQueue>(entity);
     combat::release_fire_orders(components, entity);

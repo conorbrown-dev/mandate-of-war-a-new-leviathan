@@ -253,6 +253,15 @@ protected:
         ClassDB::bind_method(D_METHOD("net_join", "host", "port", "input_delay_ticks"), &RtsExtension::net_join, DEFVAL(3));
         ClassDB::bind_method(D_METHOD("net_leave"), &RtsExtension::net_leave);
         ClassDB::bind_method(D_METHOD("net_status"), &RtsExtension::net_status);
+        ClassDB::bind_method(D_METHOD("lobby_host", "address", "port", "name", "map_size_km", "input_delay_ticks"), &RtsExtension::lobby_host);
+        ClassDB::bind_method(D_METHOD("lobby_join", "host", "port", "name"), &RtsExtension::lobby_join);
+        ClassDB::bind_method(D_METHOD("lobby_update", "delta_seconds"), &RtsExtension::lobby_update);
+        ClassDB::bind_method(D_METHOD("lobby_status"), &RtsExtension::lobby_status);
+        ClassDB::bind_method(D_METHOD("lobby_set_settings", "map_size_km", "input_delay_ticks"), &RtsExtension::lobby_set_settings);
+        ClassDB::bind_method(D_METHOD("lobby_set_ready", "ready"), &RtsExtension::lobby_set_ready);
+        ClassDB::bind_method(D_METHOD("lobby_start"), &RtsExtension::lobby_start);
+        ClassDB::bind_method(D_METHOD("lobby_leave"), &RtsExtension::lobby_leave);
+        ClassDB::bind_method(D_METHOD("net_start_from_lobby"), &RtsExtension::net_start_from_lobby);
         ClassDB::bind_method(D_METHOD("state_hash"), &RtsExtension::state_hash);
         ClassDB::bind_method(D_METHOD("fuel_shipment_request", "faction_id", "by_sea"), &RtsExtension::fuel_shipment_request, DEFVAL(false));
         ClassDB::bind_method(D_METHOD("fuel_supply_state", "faction_id"), &RtsExtension::fuel_supply_state);
@@ -717,6 +726,7 @@ protected:
         const auto& delivery = rts::runtime_simulation()->reinforcement_delivery();
         Dictionary state;
         state["state"] = static_cast<int>(delivery.state());
+        state["owner"] = static_cast<int>(delivery.owner());   // the one side this delivery is for
         state["reason"] = delivery_refusal_.is_empty() ? String(delivery.reason().c_str()) : delivery_refusal_;
         state["x"] = rts::edge::to_float(delivery.zone_x());
         state["y"] = rts::edge::to_float(delivery.zone_y());
@@ -1494,6 +1504,61 @@ public:
         settings.input_delay_ticks = static_cast<uint32_t>(input_delay_ticks);
         return String(session().join_network(host.utf8().get_data(), static_cast<uint16_t>(port), settings).c_str());
     }
+    // The lobby, before either player builds the world (mow/net/lobby.hpp). Hosting and
+    // joining answer "" or why not; lobby_status says how it goes from there. Once it says
+    // "started", call scenario_start with its map size and then net_start_from_lobby.
+    String lobby_host(const String& address, int64_t port, const String& name, int64_t map_size_km, int64_t input_delay_ticks) {
+        if (port < 1 || port > 65535) return "the port must be from 1 to 65535";
+        if (map_size_km < 1 || map_size_km > mow::net::kMaxLobbyMapKm || input_delay_ticks < 1 ||
+            input_delay_ticks > mow::net::kMaxLobbyDelayTicks) return "those match settings cannot be used";
+        mow::net::LobbySettings settings;
+        settings.map_size_km = static_cast<uint16_t>(map_size_km);
+        settings.input_delay_ticks = static_cast<uint8_t>(input_delay_ticks);
+        return String::utf8(session().host_lobby(address.utf8().get_data(), static_cast<uint16_t>(port),
+                                                 name.utf8().get_data(), settings).c_str());
+    }
+    String lobby_join(const String& host, int64_t port, const String& name) {
+        if (port < 1 || port > 65535) return "the port must be from 1 to 65535";
+        return String::utf8(session().join_lobby(host.utf8().get_data(), static_cast<uint16_t>(port),
+                                                 name.utf8().get_data()).c_str());
+    }
+    void lobby_update(double delta_seconds) { session().update_lobby(delta_seconds); }
+    Dictionary lobby_status() const {
+        Dictionary view;
+        const mow::net::Lobby* lobby = session().lobby();
+        view["active"] = lobby != nullptr;
+        if (!lobby) return view;
+        view["state"] = String(mow::net::lobby_state_name(lobby->state()));
+        view["end"] = String(mow::net::lobby_end_name(lobby->end()));
+        view["message"] = String::utf8(lobby->message().c_str());
+        view["is_host"] = lobby->is_host();
+        view["name"] = String::utf8(lobby->local_name().c_str());
+        view["peer_name"] = String::utf8(lobby->peer_name().c_str());
+        view["ready"] = lobby->local_ready();
+        view["peer_ready"] = lobby->peer_ready();
+        view["can_start"] = lobby->can_start();
+        view["has_settings"] = lobby->has_settings();
+        view["map_size_km"] = static_cast<int64_t>(lobby->settings().map_size_km);
+        view["input_delay_ticks"] = static_cast<int64_t>(lobby->settings().input_delay_ticks);
+        return view;
+    }
+    bool lobby_set_settings(int64_t map_size_km, int64_t input_delay_ticks) {
+        mow::net::Lobby* lobby = session().lobby();
+        if (!lobby || map_size_km < 1 || map_size_km > mow::net::kMaxLobbyMapKm || input_delay_ticks < 1 ||
+            input_delay_ticks > mow::net::kMaxLobbyDelayTicks) return false;
+        mow::net::LobbySettings settings;
+        settings.map_size_km = static_cast<uint16_t>(map_size_km);
+        settings.input_delay_ticks = static_cast<uint8_t>(input_delay_ticks);
+        return lobby->set_settings(settings);
+    }
+    bool lobby_set_ready(bool ready) { return session().lobby() && session().lobby()->set_ready(ready); }
+    bool lobby_start() { return session().lobby() && session().lobby()->start(); }
+    void lobby_leave() { session().close_lobby(); }
+    // After scenario_start built the world from a started lobby's settings.
+    String net_start_from_lobby() {
+        return String::utf8(session().begin_network_from_lobby(rts::bridge::NetSettings{}).c_str());
+    }
+
     // Leaves the match and stops its world.
     void net_leave() {
         if (!session().networked()) return;
@@ -1510,6 +1575,8 @@ public:
         view["confirmed_tick"] = static_cast<int64_t>(status.confirmed_tick);
         view["desync_tick"] = static_cast<int64_t>(status.desync_tick);
         view["waiting_for"] = static_cast<int64_t>(status.waiting_for);
+        view["silent_seconds"] = status.silent_seconds;
+        view["silence_limit_seconds"] = status.silence_limit_seconds;
         return view;
     }
     // The whole-state hash, as sixteen hexadecimal digits. About 9 ms on a large match: a

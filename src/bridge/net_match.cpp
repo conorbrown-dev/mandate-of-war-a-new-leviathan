@@ -156,7 +156,11 @@ void NetMatch::follow_session() {
     switch (session_->state()) {
         case mow::net::SessionState::Idle: break;
         case mow::net::SessionState::Handshaking: phase_ = NetPhase::Handshaking; break;
-        case mow::net::SessionState::Running: phase_ = NetPhase::Running; break;
+        case mow::net::SessionState::Running:
+            // Waiting to hear who the other player is was not silence in play.
+            if (phase_ != NetPhase::Running) silent_seconds_ = 0.0;
+            phase_ = NetPhase::Running;
+            break;
         case mow::net::SessionState::Refused: finish(NetPhase::Refused, session_->failure_reason()); break;
         case mow::net::SessionState::Desynced:
             if (const auto report = session_->take_desync_report()) desync_tick_ = report->tick;
@@ -213,12 +217,19 @@ void NetMatch::elapse(double real_seconds, int ticks) {
         return;
     }
     silent_seconds_ += seconds;
-    if (silent_seconds_ >= settings_.silence_timeout_seconds) {
-        finish(NetPhase::TimedOut, players_in(waiting_for_) + " has not answered for " +
-                                       whole_seconds(settings_.silence_timeout_seconds) +
-                                       (phase_ == NetPhase::Handshaking
-                                            ? std::string(" (no hello arrived)")
-                                            : " (waiting at tick " + std::to_string(simulation_.simulation_tick() + 1) + ")"));
+    const double limit = phase_ == NetPhase::Handshaking && settings_.handshake_timeout_seconds > 0.0
+        ? settings_.handshake_timeout_seconds : settings_.silence_timeout_seconds;
+    if (silent_seconds_ >= limit) {
+        // Which way the messages stopped is the first thing to know about a stall: what we had
+        // heard from the other player, and how far our own orders had been sent.
+        std::string detail = " (no hello arrived)";
+        if (phase_ != NetPhase::Handshaking) {
+            const auto peer = static_cast<std::uint8_t>(std::countr_zero(static_cast<unsigned>(waiting_for_ | 0x80u)));
+            detail = " (waiting at tick " + std::to_string(simulation_.simulation_tick() + 1) + "; the last order heard from it was for tick " +
+                     std::to_string(session_->heard_through(peer)) + ", ours had been sent through tick " +
+                     std::to_string(session_->sealed_through()) + ")";
+        }
+        finish(NetPhase::TimedOut, players_in(waiting_for_) + " has not answered for " + whole_seconds(limit) + detail);
     }
 }
 
@@ -231,6 +242,8 @@ NetStatus NetMatch::status() const {
     status.confirmed_tick = session_ ? session_->confirmed_tick() : 0;
     status.desync_tick = desync_tick_;
     status.waiting_for = over() ? 0 : waiting_for_;
+    status.silent_seconds = phase_ == NetPhase::Running && waiting_for_ != 0 ? silent_seconds_ : 0.0;
+    status.silence_limit_seconds = settings_.silence_timeout_seconds;
     status.message = message_;
     if (phase_ == NetPhase::Connecting) {
         status.message = link_->problem().empty() ? std::string("waiting for the connection") : link_->problem();

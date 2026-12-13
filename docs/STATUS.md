@@ -21,6 +21,22 @@ Sun and moon shadows now reach four camera distances (at least 200 m) and are
 off from 600 m out. The magnifier shares the lights, so it has no shadows there
 either. Measurements are in PERFORMANCE.md.
 
+## VTOL return order (2026-11-26)
+
+A RETURN order for a VTOL used to be accepted and then do nothing. The VTOL now
+flies to the nearest friendly airfield or recovery facility, or beside its command
+post when it has neither (any airfield wins over a nearer post). It sets down
+vertically, with no runway or queue. Refuelling matches fighters: at a map
+airfield or the command post it is refuelled and rearmed at once, free; an airbase
+or carrier does it over time from its stores, and until then the VTOL cannot lift
+off. The destination is chosen again each tick. A carrier takes it onto the deck,
+if there is room, and carries it. Any new order ends the return. On the way home
+it holds fire, like a fighter returning to a recovery facility, and fire control
+leads it as it does other aircraft in flight. No new saved state.
+
+Still open: VTOLs do not turn for home by themselves when fuel runs low, the AI
+never orders a return, and the game UI has no return control.
+
 ## Architecture restructure, branch `arch-ecs-restructure` (2026-11-28)
 
 The dated sections below describe earlier work and are kept as written. On this

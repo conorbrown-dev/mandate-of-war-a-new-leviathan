@@ -24,6 +24,7 @@
 #include "bridge/frame_clock.hpp"
 #include "bridge/net_match.hpp"
 #include "bridge/snapshot.hpp"
+#include "mow/net/lobby.hpp"
 #include "simulation/simulation.hpp"
 
 namespace rts::bridge {
@@ -68,6 +69,25 @@ public:
     // Leaves the network match, if there is one, and stops the world it was played in: a
     // match left is not one to play on alone. A host calls this before it replaces the world.
     void leave_network();
+    // The lobby (mow/net/lobby.hpp): what two players agree on before either builds the
+    // world. new_match() leaves it alone, so a host builds the world between a lobby that
+    // has started and begin_network_from_lobby(). One lobby at a time, and none during a
+    // network match. Each answers "" or why not.
+    std::string host_lobby(const std::string& address, std::uint16_t port, const std::string& name,
+                           const mow::net::LobbySettings& settings);
+    std::string join_lobby(const std::string& host, std::uint16_t port, const std::string& name);
+    // Over any link.
+    std::string begin_lobby(std::unique_ptr<mow::net::Transport> link, mow::net::LobbyConfig config);
+    void update_lobby(double real_seconds);
+    mow::net::Lobby* lobby() { return lobby_.get(); }
+    const mow::net::Lobby* lobby() const { return lobby_.get(); }
+    // Leaves the lobby, if there is one, telling the other player.
+    void close_lobby();
+    // The lobby has started and the world is built from its settings: attaches the match to
+    // the lobby's own link. The side, the input delay and the build identity come from here;
+    // `settings` gives the rest. The lobby is gone afterwards, whether or not this worked.
+    std::string begin_network_from_lobby(NetSettings settings);
+
     bool networked() const { return net_.attached(); }
     NetStatus network_status() const { return net_.status(); }
 
@@ -81,6 +101,10 @@ private:
     NetMatch net_;   // before the clock, which may hold it as its gate
     std::optional<ScenarioDefinition> match_content_;
     VisualPack visual_pack_;
+    // The lobby uses its link, so it is declared after it and destroyed first.
+    std::unique_ptr<mow::net::Transport> lobby_link_;
+    std::unique_ptr<mow::net::Lobby> lobby_;
+    double lobby_milliseconds_ = 0.0;   // time not yet counted, under a millisecond
     FrameClock clock_;
     SnapshotHistory snapshots_;
 };

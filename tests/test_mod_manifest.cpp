@@ -2,6 +2,7 @@
 #include "mod/mod_manifest.hpp"
 #include "content_id/content_id.hpp"
 #include "simulation/simulation.hpp"
+#include "support/simulation_test_access.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -231,6 +232,49 @@ TEST(mod_manifest_load_mod) {
     if (!simulation.get_unit_health(spawned.id, health, max_health) || health != rts::Amount::from_int(150) || max_health != rts::Amount::from_int(150) ||
         !simulation.get_unit_faction_id(spawned.id, faction) || faction != rts::FactionId::MASS_WARFARE) {
         throw std::runtime_error("Spawned generated unit did not receive authored runtime data");
+    }
+}
+
+TEST(mod_manifest_spawned_weapon_keeps_authored_stats) {
+    const fs::path root = fs::temp_directory_path() / "rts-mod-weapon-stats";
+    fs::remove_all(root);
+    fs::create_directories(root / "units");
+    {
+        std::ofstream manifest(root / "manifest.yaml");
+        manifest << "manifest_version: \"1.0\"\nid: \"weapon_stats\"\nversion: \"1.0.0\"\n";
+        manifest << "units:\n  - path: \"units/gun.json\"\n    replace: false\n";
+        std::ofstream unit(root / "units" / "gun.json");
+        unit << R"({"id":"gun","health":100,"speed":2,"view_range":300,"attack_range":250,)"
+             << R"("attack_damage":7,"attack_cooldown":3,"movement_type":"ground",)"
+             << R"("placeholder_mesh":"gun.mesh.json"})";
+        std::ofstream mesh(root / "units" / "gun.mesh.json");
+        mesh << R"({"unit_id":"gun"})";
+    }
+
+    rts::ModManager manager;
+    if (!manager.load_mod(root) || manager.generated_units().size() != 1) {
+        throw std::runtime_error("Failed to load the weapon stats mod");
+    }
+
+    rts::Simulation simulation;
+    const auto spawned = manager.spawn_generated_unit(simulation, manager.generated_units().front().content.id,
+                                                      0.0f, 0.0f, rts::FactionId::MASS_WARFARE);
+    const auto* weapon = rts::test_access(simulation).component_manager().get_component<rts::Weapon>(spawned.id);
+    if (!weapon) {
+        throw std::runtime_error("Spawned mod unit has no weapon");
+    }
+    if (weapon->damage != rts::Amount::from_int(7)) {
+        throw std::runtime_error("Mod weapon damage is not the authored 7");
+    }
+    if (weapon->range != rts::Fixed::from_int(250)) {
+        throw std::runtime_error("Mod weapon range is not the authored 250");
+    }
+    // 3 s is 61 ticks: the single-precision countdown the rules keep runs one over.
+    if (weapon->reload_ticks != 61) {
+        throw std::runtime_error("Mod weapon cooldown was not taken from attack_cooldown");
+    }
+    if (!weapon->hits_ground || weapon->hits_air || weapon->max_target_altitude != rts::default_weapon_ceiling()) {
+        throw std::runtime_error("Mod weapon should keep the default ground-only targeting");
     }
 }
 
