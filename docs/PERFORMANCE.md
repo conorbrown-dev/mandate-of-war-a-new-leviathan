@@ -396,3 +396,51 @@ with a MultiMesh fallback, not units, and a value near 300 would match the
 data. Deleting it is also reasonable; it costs nothing while unused.
 
 Not measured: combat, moving crowds, other adapters or renderers.
+
+# Native benchmarks with the Windows compiler (2026-12-13)
+
+Commit `0a6c7e2`, Windows 11, MSVC 19.51, Release with link-time optimization,
+`tools/build_windows.ps1 -Test` (28 of 28 CTests passed). Native time only. Each
+benchmark was run three times from the repository root; the figures are the range
+of the three averages. There is no MSVC build without the optimization or from
+before the crowding work to compare with, so this shows no gain or loss, only
+where the shipped build stands.
+
+| Benchmark | Average ms |
+|---|---|
+| Match tick, `rts_match_benchmark` | 0.226 to 0.229 |
+| Match sync check, same run | 10.9 to 11.0 (p99 12.8 to 14.5) |
+| Packed fight, `rts_combat_benchmark 2000 100` | 10.1 to 10.6 (p95 25.0 to 25.6, passes the 12 ms check) |
+| Skirmish, `rts_skirmish_benchmark 1950 400` | 6.5 (p95 15.5 to 16.1) |
+| Scale, `rts_scale_benchmark 5000 100 100` | 2.5 |
+
+The match and packed-fight final hashes (`27b7513d579041f8`,
+`12257572012720056309`) are the same as the GCC ones above. The network state
+check in this table writes and hashes one byte at a time; the next section
+replaces that.
+
+## A faster network state check (2026-12-13)
+
+Plan item 3. Same machine and build as above. Timing added for the measurement
+only showed `full_state_hash()` in the match benchmark building about 6 MB of
+state late in the match (spatial index and movement grids 2.5 MB, sight 1.9 MB,
+terrain and infrastructure 0.9 MB, the command log 0.6 MB): about 6.5 ms to
+write it and 4 ms to hash it.
+
+| Match sync check, `rts_match_benchmark`, three runs | avg ms | p99 ms |
+|---|---|---|
+| Before | 10.9 to 11.0 | 12.8 to 14.5 |
+| After | 2.96 to 2.97 | 4.43 to 4.46 |
+
+Every hash is the same as before: all goldens pass unchanged and the save format
+is the same.
+
+- `ByteWriter` stores a whole value at once, and large grids in one call.
+- `Fnv1a64::bytes` multiplies once for a run of zero bytes. FNV-1a only
+  multiplies on a zero byte, so the result is unchanged, and most of a match's
+  state is zeros.
+- `full_state_hash()` keeps its buffer between calls.
+
+The tick time is unchanged (0.22 ms). The check still grows with the map's grids
+and with the command log, which only gets longer as a match goes on. Not
+measured: GCC or Clang, and a real two-machine match.

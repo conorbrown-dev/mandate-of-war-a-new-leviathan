@@ -1,5 +1,11 @@
 # Current Status
 
+## Faster network state check (2026-12-13)
+
+The once-a-second state hash that lockstep compares went from about 11 ms to
+3 ms on the Windows benchmark match, with the same hash values. Figures and
+limits are in `docs/PERFORMANCE.md`.
+
 ## Fewer draw calls: merged model parts, shadows by zoom (2026-12-07)
 
 Multi-part unit models are merged at import to one surface per material

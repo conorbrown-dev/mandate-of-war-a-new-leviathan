@@ -98,6 +98,39 @@ MOW_TEST(fnv1a64_known_vectors_and_stream_equivalence) {
     MOW_CHECK(via_bytes.digest() == direct.digest());
 }
 
+// Fnv1a64::bytes skips runs of zeros and ByteWriter writes whole values at once; both must give
+// exactly what one byte at a time gives, at every length, alignment and share of zeros.
+MOW_TEST(fnv1a64_bytes_equals_one_byte_at_a_time) {
+    Pcg32 random(1, 1);
+    std::vector<std::uint8_t> data(4096);
+    for (const std::uint32_t one_nonzero_in : {1u, 2u, 16u, 1000u}) {
+        for (std::uint8_t& b : data) b = random.next() % one_nonzero_in == 0 ? static_cast<std::uint8_t>(random.next()) : 0;
+        for (const std::size_t from : {0u, 1u, 3u, 7u}) {
+            for (const std::size_t length : {0u, 1u, 7u, 8u, 9u, 15u, 16u, 17u, 63u, 4000u}) {
+                const std::span<const std::uint8_t> part(data.data() + from, length);
+                Fnv1a64 whole;
+                whole.bytes(part);
+                Fnv1a64 single;
+                for (const std::uint8_t b : part) single.u8(b);
+                MOW_CHECK(whole.digest() == single.digest());
+            }
+        }
+    }
+}
+
+MOW_TEST(byte_writer_writes_little_endian_and_reuses_its_buffer) {
+    ByteWriter w;
+    w.u64(0x0807060504030201ull);
+    w.clear();
+    w.u16(0x0201);
+    w.u32(0x06050403);
+    const std::array<std::int64_t, 2> values{-2, 0x0102};
+    w.i64_each(values, [](std::int64_t v) { return v; });
+    const std::vector<std::uint8_t> expected{1,    2,    3,    4,    5,    6,    0xFE, 0xFF, 0xFF, 0xFF, 0xFF,
+                                             0xFF, 0xFF, 0xFF, 0x02, 0x01, 0,    0,    0,    0,    0,    0};
+    MOW_CHECK(w.data() == expected);
+}
+
 MOW_TEST(sha256_known_vectors) {
     MOW_CHECK(hex(sha256({})) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     MOW_CHECK(hex(sha256(bytes_of("abc"))) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

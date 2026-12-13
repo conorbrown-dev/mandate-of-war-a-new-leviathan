@@ -650,10 +650,10 @@ bool Simulation::read_state_fields(ByteReader& in) {
 }
 
 uint64_t Simulation::full_state_hash() const {
-    ByteWriter bytes;
-    write_full_state(bytes);
+    hash_bytes_.clear();
+    write_full_state(hash_bytes_);
     mow::sim::Fnv1a64 hash;
-    hash.bytes(bytes.data());
+    hash.bytes(hash_bytes_.data());
     return hash.digest();
 }
 
