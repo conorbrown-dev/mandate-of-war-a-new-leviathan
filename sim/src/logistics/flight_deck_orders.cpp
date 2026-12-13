@@ -253,7 +253,8 @@ bool queue_aircraft_for_landing(const LogisticsWorld& w, EntityId aircraft_id, E
     return true;
 }
 
-bool launch_vtol(ComponentManager& components, EntityId aircraft_id) {
+bool launch_vtol(const LogisticsWorld& w, EntityId aircraft_id) {
+    ComponentManager& components = w.components;
     auto* aircraft = components.get_component<Aircraft>(aircraft_id);
     if (!aircraft || aircraft->type != Aircraft::Type::VTOL ||
         aircraft->status != Aircraft::Status::ON_GROUND ||
@@ -266,10 +267,18 @@ bool launch_vtol(ComponentManager& components, EntityId aircraft_id) {
     aircraft->mission = Aircraft::Mission::PATROL;
     aircraft->target_base = INVALID_ENTITY;
     aircraft->queue_slot = -1;
+    for (const EntityId facility_id : components.view<FlightDeckOperations>()) {
+        FlightDeckOperations& operations = *flight_deck_operations(components, facility_id);
+        if (std::erase(operations.stored_aircraft, aircraft_id) > 0) {
+            sync_carrier_diagnostics(components, facility_id, operations);
+            invalidate_facility_caches(components, w.state);
+        }
+    }
     return true;
 }
 
-bool land_vtol(ComponentManager& components, EntityId aircraft_id) {
+bool land_vtol(const LogisticsWorld& w, EntityId aircraft_id, EntityId facility_id) {
+    ComponentManager& components = w.components;
     auto* aircraft = components.get_component<Aircraft>(aircraft_id);
     if (!aircraft || aircraft->type != Aircraft::Type::VTOL ||
         (aircraft->status != Aircraft::Status::AIRBORNE &&
@@ -281,7 +290,29 @@ bool land_vtol(ComponentManager& components, EntityId aircraft_id) {
     aircraft->target_base = INVALID_ENTITY;
     aircraft->closest_recovery_facility = INVALID_ENTITY;
     aircraft->safe_return = true;
+    // On an airbase or carrier it is serviced from the deck's stores, as a fighter is.
+    if (auto* operations = flight_deck_operations(components, facility_id)) {
+        aircraft->status = Aircraft::Status::RECOVERING;
+        aircraft->target_base = facility_id;
+        operations->recovering.push_back(aircraft_id);
+        // On a carrier it also takes a deck slot, and so moves with the ship.
+        if (components.get_component<Carrier>(facility_id)) {
+            operations->stored_aircraft.push_back(aircraft_id);
+            sync_carrier_diagnostics(components, facility_id, *operations);
+            invalidate_facility_caches(components, w.state);
+        }
+    }
     return true;
+}
+
+void abandon_vtol_return(ComponentManager& components, EntityId aircraft_id) {
+    auto* aircraft = components.get_component<Aircraft>(aircraft_id);
+    if (!aircraft || aircraft->type != Aircraft::Type::VTOL ||
+        aircraft->status != Aircraft::Status::RETURNING) return;
+    aircraft->status = Aircraft::Status::AIRBORNE;
+    aircraft->mission = Aircraft::Mission::PATROL;
+    aircraft->target_base = INVALID_ENTITY;
+    if (auto* velocity = components.get_component<Velocity>(aircraft_id)) *velocity = Velocity{};
 }
 
 size_t takeoff_queue_size(const ComponentManager& components, EntityId facility_id) {

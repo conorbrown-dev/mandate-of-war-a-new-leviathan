@@ -161,6 +161,7 @@ set(MOW_SIM_LEGACY_SOURCES
     src/simulation/command_application.cpp
     src/simulation/command_validation.cpp
     src/logistics/return_order.cpp
+    src/logistics/vtol_return.cpp
     src/movement/unit_orders.cpp
     src/production/production_system.cpp
     src/production/requisition_order.cpp

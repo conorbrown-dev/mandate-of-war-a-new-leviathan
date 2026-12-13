@@ -208,7 +208,8 @@ void Simulation::run_system(SystemId id) {
             if (world_.run.intelligence_tracking)
                 fog::player_intelligence_system(logistics_world(), sight_view(), world_.run.observer_mask(), world_.run.tick);
             break;
-        case SystemId::ReturnLegs: air::return_leg_system({world_.components, world_.entities, logistics_world()}); break;
+        case SystemId::ReturnLegs: air::return_leg_system({world_.components, world_.entities, logistics_world(), world_.territory,
+                                                          world_.production, world_.terrain}); break;
         case SystemId::Logistics: air::logistics_system({world_.components, world_.logistics}); break;
         case SystemId::SafeReturnCheck:
             // In the allocator's order, which is the order the lookups fill their caches in.

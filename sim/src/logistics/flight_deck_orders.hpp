@@ -26,8 +26,13 @@ bool embark_aircraft(const LogisticsWorld& w, EntityId aircraft_id, EntityId car
 bool queue_aircraft_for_takeoff(const LogisticsWorld& w, EntityId aircraft_id, EntityId facility_id);
 bool order_aircraft_return(const LogisticsWorld& w, EntityId aircraft_id, EntityId facility_id);
 bool queue_aircraft_for_landing(const LogisticsWorld& w, EntityId aircraft_id, EntityId facility_id);
-bool launch_vtol(ComponentManager& components, EntityId aircraft_id);
-bool land_vtol(ComponentManager& components, EntityId aircraft_id);
+// Lifting off a carrier frees its deck slot.
+bool launch_vtol(const LogisticsWorld& w, EntityId aircraft_id);
+// Landing on an airbase or carrier (`facility_id`) leaves it RECOVERING until the deck has
+// serviced it; landing anywhere else leaves it ON_GROUND.
+bool land_vtol(const LogisticsWorld& w, EntityId aircraft_id, EntityId facility_id = INVALID_ENTITY);
+// Any new order takes a VTOL off its way home.
+void abandon_vtol_return(ComponentManager& components, EntityId aircraft_id);
 std::size_t takeoff_queue_size(const ComponentManager& components, EntityId facility_id);
 std::size_t landing_queue_size(const ComponentManager& components, EntityId facility_id);
 std::size_t active_runway_operations(const ComponentManager& components, EntityId facility_id);

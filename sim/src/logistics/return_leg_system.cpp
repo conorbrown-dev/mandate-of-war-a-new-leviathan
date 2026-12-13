@@ -15,6 +15,10 @@ void return_leg_system(const ReturnLegWorld& w) {
     for (const auto id : w.components.view<Aircraft>(w.entities.get_entities())) {
         auto* plane=w.components.get_component<Aircraft>(id);
         if (!plane || plane->status != Aircraft::Status::RETURNING) continue;
+        if (plane->type == Aircraft::Type::VTOL) {
+            fly_vtol_home({w.logistics, w.territory, w.production}, w.terrain, id);
+            continue;
+        }
         const auto* facility=w.components.get_component<RecoveryFacility>(plane->target_base);
         if (!facility || units::is_dead(w.components, plane->target_base)) continue;
         // KEPT AT SINGLE PRECISION: the leg home decides the tick the plane is near enough to

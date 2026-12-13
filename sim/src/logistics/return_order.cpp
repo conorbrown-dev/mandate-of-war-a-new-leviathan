@@ -7,6 +7,7 @@
 #include "ecs/components/recovery_facility.hpp"
 #include "ecs/components/resources.hpp"
 #include "logistics/flight_orders.hpp"
+#include "logistics/vtol_return.hpp"
 #include "simulation/motion_math.hpp"
 
 namespace rts::air {
@@ -16,6 +17,19 @@ void return_unit(const ReturnOrderWorld& w, EntityId entity) {
     const LogisticsWorld& logistics = w.movement.logistics;
     const auto* owner = components.get_component<Faction>(entity);
     if (!owner) return;
+    // A VTOL is dealt with first: with an airfield to go to it needs no command post.
+    if (auto* aircraft = components.get_component<Aircraft>(entity);
+        aircraft && aircraft->type == Aircraft::Type::VTOL) {
+        VtolRecoveryPoint point;
+        if (aircraft->status != Aircraft::Status::AIRBORNE ||
+            !vtol_recovery_point({logistics, w.movement.territory, w.production}, entity, point)) return;
+        movement::stop_unit(components, entity);
+        components.remove_component<AirOrbit>(entity);
+        aircraft->status = Aircraft::Status::RETURNING;
+        aircraft->mission = Aircraft::Mission::REFUEL;
+        aircraft->target_base = point.facility;
+        return;
+    }
     const auto base = construction::faction_line(w.production, owner->faction_id);
     if (base == INVALID_ENTITY) return;
 

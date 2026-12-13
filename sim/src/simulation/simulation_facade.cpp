@@ -64,6 +64,7 @@ void Simulation::stop_unit(EntityId entity) { movement::stop_unit(world_.compone
 // The other unit orders: patrol and defend (movement/unit_orders.hpp), attack, return
 // (logistics/return_order.hpp), forward bases and requisitions.
 void Simulation::attack_unit(EntityId entity, EntityId target_id) {
+    air::abandon_vtol_return(world_.components, entity);
     combat::start_attack(world_.components, entity, target_id);
 }
 

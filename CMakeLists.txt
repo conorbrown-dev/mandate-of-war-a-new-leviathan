@@ -334,6 +334,7 @@ add_executable(rts_integration_tests
     tests/test_tactical_missile.cpp
     tests/test_naval_warships.cpp
     tests/test_build_grid.cpp
+    tests/test_vtol_return.cpp
     tests/test_health.cpp
     tests/test_mod_manifest.cpp
     tests/test_map_loader.cpp
