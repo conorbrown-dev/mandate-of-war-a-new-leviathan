@@ -494,13 +494,12 @@ Entity ModManager::spawn_generated_unit(Simulation& simulation, std::string_view
     if (!at_x || !at_y) return {};   // a place that is not a number takes no unit
     Entity entity = setup.create_blank_unit(*at_x, *at_y);
     if (entity.id == INVALID_ENTITY) return {};
-    // Known fault, kept as it is by this change: damage and range are the wrong way round here.
     // The cooldown as the single it is. An endless one counts to the most a timer holds, and one
     // too small for a normal single to a single tick.
     const auto cooldown = legacy::Single::from_bits(std::bit_cast<std::uint32_t>(found->attack_cooldown));
     const auto reload = combat::reload_ticks(
         cooldown.value_or(found->attack_cooldown > 1.0f ? legacy::Single::from_int(3600) : legacy::Single::from_ratio(1, 20)));
-    const Weapon weapon{edge::clamped_amount(found->attack_range), edge::clamped_fixed(found->attack_damage), reload,
+    const Weapon weapon{edge::clamped_amount(found->attack_damage), edge::clamped_fixed(found->attack_range), reload,
                         edge::clamped_fixed(found->attack_range), Fixed::from_ratio(1, 2), Fixed::zero(), 0};
     const Health health{edge::clamped_amount(found->health), edge::clamped_amount(found->health)};
     if (!setup.set_unit_figures(entity.id, health, weapon, faction_id,
