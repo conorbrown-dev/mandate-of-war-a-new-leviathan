@@ -520,3 +520,20 @@ per-type catalog answers are kept. Same benchmark, one run each:
 Frame rate with 800 fighting went from 37 to 43 fps, and with 400 moving from
 54 to 61. Runs vary: 200 standing read 113 fps here and 139 before, although
 nothing changed for standing units beyond the two kept answers.
+
+### Range outline merge in C++ (2026-12-13)
+
+For 400 units, merging one outline took 15 to 22 ms in script, at most one
+outline every 100 ms: a stall of that length each time. The merge is now
+`src/bridge/range_outline.hpp` (presentation only) and takes under 1 ms; a
+whole rebuild, draped on the ground, takes 1 to 2 ms.
+
+| 400 moving | Before | After |
+|---|---:|---:|
+| `_update_range_envelopes`, average | 5.1 ms | 2.1 ms |
+| p95 frame | 34.0 ms | 15.5 ms |
+| fps | 54 | 76 |
+
+"Before" also lacks the per-unit change above; with only that, fps was 61.
+What is left of the cost is gathering the circles in script every frame
+(1.4 ms for 400 units).

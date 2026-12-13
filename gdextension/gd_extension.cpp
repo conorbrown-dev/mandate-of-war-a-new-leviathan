@@ -34,6 +34,7 @@
 #include "bridge/debug_access.hpp"
 #include "bridge/debug_mode.hpp"
 #include "bridge/orders.hpp"
+#include "bridge/range_outline.hpp"
 #include "bridge/session.hpp"
 #include "edge/numbers.hpp"
 #include <bit>
@@ -144,6 +145,8 @@ protected:
         ClassDB::bind_method(D_METHOD("get_terrain_revision"), &RtsExtension::get_terrain_revision);
         ClassDB::bind_method(D_METHOD("get_terrain_heights"), &RtsExtension::get_terrain_heights);
         ClassDB::bind_method(D_METHOD("skirmish_set_ai_enabled", "enabled"), &RtsExtension::skirmish_set_ai_enabled);
+        ClassDB::bind_static_method("RtsExtension", D_METHOD("merged_range_outline", "centers", "radii", "pieces", "dash_phases"),
+                                    &RtsExtension::merged_range_outline);
         ClassDB::bind_method(D_METHOD("is_land_position", "x", "y"), &RtsExtension::is_land_position);
         ClassDB::bind_method(D_METHOD("block_civilian_area", "x", "y", "radius"), &RtsExtension::block_civilian_area);
         ClassDB::bind_method(D_METHOD("validate_structure_placement", "structure_type", "x", "y"), &RtsExtension::validate_structure_placement);
@@ -1047,6 +1050,29 @@ public:
     void skirmish_set_ai_enabled(bool enabled) {
         if (!debug_allowed("skirmish_set_ai_enabled")) return;
         rts::bridge::debug_world(*rts::runtime_simulation()).enable_ai(enabled);
+    }
+
+    // Presentation geometry for the range outlines: reads nothing from the match.
+    static Dictionary merged_range_outline(const PackedVector2Array& centers, const PackedFloat32Array& radii,
+                                           const PackedInt32Array& pieces, const PackedInt32Array& dash_phases) {
+        Dictionary result;
+        const int64_t count = centers.size();
+        if (radii.size() != count || pieces.size() != count || dash_phases.size() != count) return result;
+        std::vector<rts::bridge::RangeCircle> circles(static_cast<size_t>(count));
+        for (int64_t index = 0; index < count; ++index) {
+            circles[static_cast<size_t>(index)] = {centers[index].x, centers[index].y, radii[index],
+                                                   pieces[index], dash_phases[index]};
+        }
+        const auto outline = rts::bridge::merged_range_outline(circles);
+        PackedVector2Array points;
+        points.resize(static_cast<int64_t>(outline.points.size()));
+        for (size_t index = 0; index < outline.points.size(); ++index) {
+            points.set(static_cast<int64_t>(index), Vector2(static_cast<real_t>(outline.points[index].first),
+                                                            static_cast<real_t>(outline.points[index].second)));
+        }
+        result["points"] = points;
+        result["tests"] = static_cast<int64_t>(outline.tests);
+        return result;
     }
 
     bool is_land_position(double x, double y) const {

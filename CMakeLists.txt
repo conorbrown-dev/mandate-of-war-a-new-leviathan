@@ -412,6 +412,7 @@ add_executable(rts_integration_tests
     tests/test_lockstep.cpp
     tests/test_lobby.cpp
     tests/test_determinism.cpp
+    tests/test_range_outline.cpp
     tests/test_host_access.cpp
     tests/test_framework.hpp
 )
