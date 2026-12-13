@@ -1,5 +1,11 @@
 # Current Status
 
+## No freeze when a unit type first appears (2026-12-13)
+
+Every unit model is read as the match starts, not on the frame its first unit
+appears, which froze the game for up to a third of a second. Loading takes about
+1.6 s longer and uses about 440 MB more video memory. See PERFORMANCE.md.
+
 ## Faster network state check (2026-12-13)
 
 The once-a-second state hash that lockstep compares went from about 11 ms to
