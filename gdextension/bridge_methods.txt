@@ -149,3 +149,4 @@ get_placed_builds | QUERY | the log of builds handed to the production line; rea
 get_hud_state | QUERY | 
 get_unit_health | QUERY | 
 map_loader_load_map | IO | reads a map file and returns what it says; no world effect
+merged_range_outline | QUERY | presentation geometry for range outlines; reads nothing from the match

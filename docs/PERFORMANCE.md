@@ -444,3 +444,154 @@ is the same.
 The tick time is unchanged (0.22 ms). The check still grows with the map's grids
 and with the command log, which only gets longer as a match goes on. Not
 measured: GCC or Clang, and a real two-machine match.
+
+## The freeze when a unit type first appears (2026-12-13)
+
+Windows, RTX 4070 Ti SUPER, Compatibility renderer, 1920x1080, vsync off. A
+probe started Broken Strait and added one unit of each type, twice, taking the
+worst frame of the next 20 for each.
+
+| | Before | After |
+|---|---|---|
+| Worst frame, first MBT / artillery / anti-air | 89 / 264 / 366 ms | under 20 / under 20 / 31 ms |
+| Worst frame, first VTOL | 200 ms | under 20 ms |
+| Second unit of a type | 4-9 ms | 4-9 ms |
+| Match loading | 11.5 s | 13.1 s |
+
+The cost was reading each model from disk on the frame its first unit appeared
+(up to 297 ms for one model). Every unit model is now read as the match starts.
+Video memory after loading rose from 1,407 to 1,848 MB.
+
+Reading them on background threads kept loading at 11.5 s, and was rejected:
+the headless renderer reported errors such as "Initializing already
+initialized RID" in six contract scenarios.
+
+Not measured: a slower disk, a smaller GPU, or the macOS machine where the
+freeze was first seen.
+
+## Crowds that move and fight (2026-12-13)
+
+Windows, RTX 4070 Ti SUPER, Compatibility renderer, 1920x1080, vsync off,
+camera at 420 m. `tools/combat_benchmark.gd` puts blocks of units on open
+ground away from both bases and measures 300 frames standing, moving, and
+fighting an equal enemy block. One run each.
+
+| Units drawn | Phase | fps | p95 frame | Game loop | Renderer CPU |
+|---:|---|---:|---:|---:|---:|
+| 100 | standing | 197 | 6.1 ms | 1.2 ms | 2.5 ms |
+| 100 | moving | 172 | 7.8 ms | 1.9 ms | 2.5 ms |
+| 200 | standing | 139 | 8.7 ms | 2.3 ms | 3.5 ms |
+| 200 | moving | 110 | 15.0 ms | 4.1 ms | 3.5 ms |
+| 200 | fighting (100 a side) | 123 | 9.8 ms | 2.5 ms | 4.2 ms |
+| 400 | standing | 84 | 14.7 ms | 4.8 ms | 5.5 ms |
+| 400 | moving | 54 | 34.0 ms | 10.9 ms | 5.6 ms |
+| 400 | fighting (200 a side) | 64 | 19.7 ms | 6.1 ms | 7.1 ms |
+| 800 | fighting (400 a side) | 37 | 32.8 ms | 13.2 ms | 10.5 ms |
+
+The game loop is `main.gd` `_process`. Its largest parts in the two worst rows:
+
+| Part (ms a frame) | 400 moving | 800 fighting |
+|---|---:|---:|
+| `_sync_unit_transforms` | 4.1 | 6.9 |
+| `_update_range_envelopes` | 5.1 | 2.8 |
+| Hover context and magnifier | 0.9 | 1.6 |
+| Simulation (bridge `advance`) | 0.3 | 0.8 |
+
+- The simulation is under 1 ms of a frame on average. The cost is presentation.
+- Little fighting happens in 300 frames at these frame rates (47 of 800 units
+  died), so this measures the start of an engagement.
+- One move order takes at most 256 units (`MAX_COMMANDS_PER_TICK`) and is
+  refused whole above that. The game sends the selection in one order, so a
+  move for more than 256 selected units does nothing.
+
+Not measured: other camera distances, other GPUs, aircraft or ships.
+
+### Per-unit script work (2026-12-13)
+
+The slope under a moving unit is now reused until it has moved 2 m, and two
+per-type catalog answers are kept. Same benchmark, one run each:
+
+| `_sync_unit_transforms` (ms a frame) | Before | After |
+|---|---:|---:|
+| 200 moving | 1.8 | 1.0 |
+| 400 moving | 4.1 | 2.6 |
+| 800 fighting | 6.9 | 4.9 |
+
+Frame rate with 800 fighting went from 37 to 43 fps, and with 400 moving from
+54 to 61. Runs vary: 200 standing read 113 fps here and 139 before, although
+nothing changed for standing units beyond the two kept answers.
+
+### Range outline merge in C++ (2026-12-13)
+
+For 400 units, merging one outline took 15 to 22 ms in script, at most one
+outline every 100 ms: a stall of that length each time. The merge is now
+`src/bridge/range_outline.hpp` (presentation only) and takes under 1 ms; a
+whole rebuild, draped on the ground, takes 1 to 2 ms.
+
+| 400 moving | Before | After |
+|---|---:|---:|
+| `_update_range_envelopes`, average | 5.1 ms | 2.1 ms |
+| p95 frame | 34.0 ms | 15.5 ms |
+| fps | 54 | 76 |
+
+"Before" also lacks the per-unit change above; with only that, fps was 61.
+What is left of the cost is gathering the circles in script every frame
+(1.4 ms for 400 units).
+
+### Long frames when units arrive (2026-12-13)
+
+Building a unit's view takes about 1 ms, and every unit that arrived was built
+in the same frame. The game now builds at most 8 a frame; the rest follow, so
+a large batch (a loaded match, a big landing) fills in over several frames.
+
+A probe added 200 units at once to a running match: the longest frame went from
+220-300 ms to 90 ms, and that frame also holds the probe's own 200 creation
+calls. Adding 200 more gave no frame over 40 ms.
+
+Separate from this and still open: with 800 units at 1500 m every frame takes
+about 53 ms, of which the game's script loop is about 14 ms.
+
+## Separation in a packed fight (2026-12-13)
+
+`rts_combat_benchmark 2000 200` (4,000 units, Windows, Release), each system
+timed with the simulation's system observer: separation (pushing crowded units
+apart) was 7.6 ms of a 10.2 ms tick, combat 2.1 ms, movement 0.5 ms.
+
+Four changes that give the same answers with less work: a lookup table for each
+cell's units, a cheap rejection for pairs too far apart to touch, divisions only
+for the pairs that use them, and a count before a free-spot check in a packed
+crowd.
+
+| ms | Before | After |
+|---|---:|---:|
+| separation, average | 7.6 | 6.6 |
+| tick, average | 10.3 | 9.2 |
+| tick, p95 (three runs after) | 18.1 to 19.0 | 17.2 to 17.3 |
+
+The benchmark's final state hash and the golden matches are unchanged.
+
+What is left is the work the rule itself asks for: about 170,000 neighbor pairs
+a tick, and about 260 stuck units a tick each trying 96 spots and finding none.
+Cutting those would change how crowds behave.
+
+## Loading and video memory (2026-12-13)
+
+Windows, RTX 4070 Ti SUPER, 1920x1080. Textures were 1.7 GB of 1.85 GB of video
+memory, and the 38 tree impostor atlases about 730 MB of that, stored
+uncompressed. They are now imported as VRAM textures (BC7 on desktop), which
+`.gitignore` keeps by tracking their `.import` files.
+
+| | Before | After |
+|---|---:|---:|
+| Video memory at the main menu | 1,198 MB | 469 MB |
+| Video memory in a match | 1,840 MB | 1,106 MB |
+| Loading the menu scene | 1.5 s | 0.9 s |
+| Starting the match | 2.3 s | 2.2 s |
+
+Screenshots over a forest at 120 m and 420 m differ in brightness by 0.2 of 255
+on average. The ordinary (S3TC) format saves the same memory but drew the trees
+about 4% darker, so it was not used.
+
+Not measured: macOS, whose OpenGL lacks BC7; Godot should unpack the textures
+there, which would save no memory. Not done: unit model textures (about 440 MB,
+also uncompressed), and loading only the models a match needs.

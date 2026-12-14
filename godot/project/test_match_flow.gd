@@ -66,6 +66,7 @@ func _test_victory() -> void:
 	check(view.command_post_views.size() == 2 and view.command_post_views[0].visible, "the player has a visible command post")
 	check(not view.command_post_views[1].visible and not view.enemy_post_discovered, "the enemy command post starts hidden")
 	check(view.seen_enemy_ids.is_empty(), "no enemy is known at the start")
+	check(view.visual_registry.unrequested_models().is_empty(), "no unit model is left to be read when its unit first appears")
 	check(float(view.fog_view.material_override.get_shader_parameter("world_size").x) > 0.0, "the fog pass is running")
 	check(not String(view.scenario_definition.description).contains("7 km"), "the briefing does not give away the enemy position")
 	var enemy_post_id := int(view.commander_ids.get(1, -1))

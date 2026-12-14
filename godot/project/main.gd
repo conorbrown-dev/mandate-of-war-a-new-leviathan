@@ -67,6 +67,8 @@ const CAMERA_TERRAIN_CLEARANCE := 6.0
 # straight there instead of sliding across the gap.
 # Half the distance over which the ground slope under a vehicle is measured.
 const UNIT_TILT_SAMPLE_SPAN := 3.0
+# How far a unit moves before the slope under it is measured again.
+const UNIT_TILT_REUSE_DISTANCE := 2.0
 const AIRCRAFT_CRUISE_ALTITUDE := 160.0
 # The main view keeps drawing aircraft out to half of full zoom, enlarged beyond
 # AIRCRAFT_SIZE_REFERENCE_DISTANCE so they keep the size they have there.
@@ -1481,6 +1483,8 @@ func _on_start_skirmish_pressed() -> void:
 		return
 	terrain_revision_seen = int(extension.call("get_terrain_revision"))
 	match_started = true
+	if visual_registry != null:
+		visual_registry.preload_models()
 	if combat_effects != null:
 		combat_effects.clear()
 	if engine_audio != null:
@@ -1514,6 +1518,7 @@ func _on_start_skirmish_pressed() -> void:
 	engineer_ids.clear()
 	hidden_base_ids.clear()
 	pending_player_build_types.clear()
+	_pending_arrivals.clear()
 	pending_build_order.clear()
 	queued_build_orders.clear()
 	placed_builds_seen = 0
@@ -1646,6 +1651,20 @@ func _exit_tree() -> void:
 		extension.call("stop_simulation")
 
 
+# Set to a Dictionary by tools/combat_benchmark.gd to total the microseconds each
+# part of _process takes. Null otherwise, which costs one comparison a part.
+var frame_laps: Variant = null
+var _lap_started := 0
+
+
+func _lap(part: StringName) -> void:
+	if frame_laps == null:
+		return
+	var now := Time.get_ticks_usec()
+	frame_laps[part] = int(frame_laps.get(part, 0)) + now - _lap_started
+	_lap_started = now
+
+
 func _process(delta: float) -> void:
 	_update_command_feedback(delta)
 	# Middle-button release can be missed if focus changes while the pointer is
@@ -1661,19 +1680,23 @@ func _process(delta: float) -> void:
 		return
 
 	var simulation_start_us := Time.get_ticks_usec()
+	_lap_started = simulation_start_us
 	_enforce_game_speed_policy()
 	# Real seconds in; the bridge runs the ticks they buy and snapshots the result.
 	extension.call("advance", delta)
+	_lap(&"simulation")
 	_update_network_status()
 	_update_match_state()
 	_sync_vision()
 	_sync_build_orders()
 	_sync_earthworks_view(delta)
+	_lap(&"match_and_vision")
 	var simulation_call_ms := float(Time.get_ticks_usec() - simulation_start_us) / 1000.0
 	combat_effects.consume(extension.call("get_combat_events", combat_effects.cursor, local_side))
 	radio_announcer.map_rect = Rect2(-terrain_world_width * 0.5, -terrain_world_height * 0.5, terrain_world_width, terrain_world_height)
 	radio_announcer.consume(extension.call("get_radio_events", radio_announcer.cursor, local_side))
-	_sync_new_entities()
+	_lap(&"combat_events")
+	_sync_new_entities(ARRIVALS_PER_FRAME)
 	_sync_completed_roads()
 	_update_keyboard_pan(delta)
 	_update_camera(delta)
@@ -1681,13 +1704,18 @@ func _process(delta: float) -> void:
 	if order_overlay_renderer != null:
 		order_overlay_renderer.set_camera_distance(camera_distance)
 	_sync_tree_lod()
+	_lap(&"camera_and_arrivals")
 	var sync_timings := _sync_unit_transforms()
+	_lap(&"unit_transforms")
 	_sync_ground_transport_presentation()
 	engine_audio.update_from_view(self, delta)
+	_lap(&"transport_and_audio")
 	_update_range_envelopes()
+	_lap(&"range_envelopes")
 	_record_profile_frame(delta, simulation_call_ms, sync_timings.x, sync_timings.y)
 	_update_hover_context()
 	_update_magnifier()
+	_lap(&"hover_and_magnifier")
 
 	hud_elapsed += delta
 	if hud_elapsed >= 0.2:
@@ -1697,6 +1725,7 @@ func _process(delta: float) -> void:
 	_update_territory()
 	_update_control_point_presentation()
 	_update_reinforcement_presentation()
+	_lap(&"hud_and_territory")
 
 
 func _update_control_point_presentation() -> void:
@@ -1992,6 +2021,7 @@ func _create_unit_multimesh(instance_count: int) -> void:
 	for wrapper in prototype_visual_views.values():
 		if is_instance_valid(wrapper):
 			wrapper.queue_free()
+	_pending_arrivals.clear()
 	entity_ids.clear()
 	entity_to_instance.clear()
 	entity_base_colors.clear()
@@ -2867,8 +2897,17 @@ func _update_formation_strengths() -> void:
 			wrapper.set_formation_strength(float(health[0]) / float(health[1]))
 
 
+# Catalog answers that never change, kept by unit type: asked for every unit every frame.
+var _ground_clearances := {}
+var _aircraft_types := {}
+
+
 func _unit_model_ground_clearance(unit_type: int) -> float:
-	return ENGINEER_MODEL_GROUND_CLEARANCE if UnitCatalog.is_construction_unit(unit_type) else UNIT_MODEL_GROUND_CLEARANCE
+	var clearance: Variant = _ground_clearances.get(unit_type)
+	if clearance == null:
+		clearance = ENGINEER_MODEL_GROUND_CLEARANCE if UnitCatalog.is_construction_unit(unit_type) else UNIT_MODEL_GROUND_CLEARANCE
+		_ground_clearances[unit_type] = clearance
+	return clearance
 
 
 func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, world: Vector2) -> void:
@@ -2904,7 +2943,15 @@ func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, w
 			prototype_visual_views[entity_id].set_range_overlays_visible(false)
 
 
-func _sync_new_entities() -> void:
+# Building a unit's model takes about 1 ms, so units that arrive together
+# appear over a few frames instead of stalling one.
+const ARRIVALS_PER_FRAME := 8
+# Arrivals the bridge has reported that have no view yet, oldest first.
+var _pending_arrivals: Array = []
+
+
+# limit is how many views to build now; the rest wait. Below zero builds them all.
+func _sync_new_entities(limit := -1) -> void:
 	# Each arrival is reported once, as parallel arrays; the bridge keeps the list across ticks.
 	var arrivals: Dictionary = extension.call("new_entities")
 	var arrival_ids: PackedInt32Array = arrivals.get("ids", PackedInt32Array())
@@ -2912,19 +2959,27 @@ func _sync_new_entities() -> void:
 	var arrival_types: PackedInt32Array = arrivals.get("types", PackedInt32Array())
 	var arrival_positions: PackedFloat32Array = arrivals.get("positions", PackedFloat32Array())
 	for arrival in range(arrival_ids.size()):
-		var entity_id := arrival_ids[arrival]
+		_pending_arrivals.append([arrival_ids[arrival], arrival_factions[arrival], arrival_types[arrival],
+			Vector2(arrival_positions[arrival * 2], arrival_positions[arrival * 2 + 1])])
+	var built := 0
+	var taken := 0
+	while taken < _pending_arrivals.size() and built != limit:
+		var waiting: Array = _pending_arrivals[taken]
+		taken += 1
+		var entity_id: int = waiting[0]
 		if hidden_base_ids.has(entity_id):
 			continue
 		if entity_to_instance.has(entity_id):
 			continue
-		var faction_id := arrival_factions[arrival]
+		var faction_id: int = waiting[1]
 		if faction_id < 0 or faction_id > 2:
 			continue
-		var position := Vector2(arrival_positions[arrival * 2], arrival_positions[arrival * 2 + 1])
-		var unit_type := maxi(arrival_types[arrival], 0)
+		var unit_type := maxi(int(waiting[2]), 0)
 		if faction_id == local_side and not pending_player_build_types.is_empty():
 			unit_type = pending_player_build_types.pop_front()
-		_register_presented_unit(entity_id, unit_type, faction_id, position)
+		_register_presented_unit(entity_id, unit_type, faction_id, waiting[3])
+		built += 1
+	_pending_arrivals = _pending_arrivals.slice(taken)
 
 
 func _spawn_faction_units(side: Dictionary, color: Color, player_controlled: bool) -> bool:
@@ -3158,10 +3213,18 @@ func _hide_departed_unit(entity_id: int, index: int) -> void:
 func _unit_ground_sample(entity_id: int, x: float, z: float) -> Array:
 	var at := Vector2(x, z)
 	var sample: Array = _unit_ground_samples.get(entity_id, [])
-	if sample.is_empty() or sample[0] != at:
+	if sample.is_empty():
 		unit_ground_computations += 1
-		sample = [at, _terrain_height_at(x, z), _terrain_normal_at(x, z)]
+		sample = [at, _terrain_height_at(x, z), _terrain_normal_at(x, z), at]
 		_unit_ground_samples[entity_id] = sample
+	elif sample[0] != at:
+		unit_ground_computations += 1
+		sample[0] = at
+		sample[1] = _terrain_height_at(x, z)
+		# The slope costs four height reads and barely changes over a short way.
+		if at.distance_squared_to(sample[3]) > UNIT_TILT_REUSE_DISTANCE * UNIT_TILT_REUSE_DISTANCE:
+			sample[2] = _terrain_normal_at(x, z)
+			sample[3] = at
 	return sample
 
 
@@ -3213,7 +3276,11 @@ func _presented_cruise_height(unit_type: int) -> float:
 
 
 func _is_aircraft_type(unit_type: int) -> bool:
-	return bool(UnitCatalog.units().get(unit_type, {}).get("is_aircraft", false))
+	var aircraft: Variant = _aircraft_types.get(unit_type)
+	if aircraft == null:
+		aircraft = bool(UnitCatalog.units().get(unit_type, {}).get("is_aircraft", false))
+		_aircraft_types[unit_type] = aircraft
+	return aircraft
 
 
 func _validate_state() -> void:

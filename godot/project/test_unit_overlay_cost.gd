@@ -103,7 +103,11 @@ func _test_in_game() -> void:
 	for index in range(6):
 		friends.append(int(extension.call("create_unit_with_type", at.x + index * 20.0, at.y, 0, 0)))
 	var enemy := int(extension.call("create_unit_with_type", at.x + 40.0, at.y + 40.0, 0, 1))
-	view._sync_new_entities()
+	view._sync_new_entities(3)
+	check(friends.filter(func(id: int): return view.entity_to_instance.has(id)).size() <= 3, "a frame builds only so many new views")
+	view._sync_new_entities(3)
+	view._sync_new_entities(3)
+	check(view.entity_to_instance.has(enemy) and friends.all(func(id: int): return view.entity_to_instance.has(id)), "the rest follow in later frames")
 	for _tick in range(20):
 		extension.call("update_simulation", 50.0)
 	view.camera_distance = 1300.0

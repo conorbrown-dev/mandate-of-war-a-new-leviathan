@@ -101,6 +101,10 @@ func _run() -> void:
 	print("COMMAND_POST checks=%d failures=%d" % [checks, failures])
 	view.queue_free()
 	await process_frame
+	# Let the audio mixer drop the click sounds it is still playing, or they count as leaks.
+	var mixer_deadline := Time.get_ticks_msec() + 150
+	while Time.get_ticks_msec() < mixer_deadline:
+		await process_frame
 	quit(1 if failures > 0 else 0)
 
 

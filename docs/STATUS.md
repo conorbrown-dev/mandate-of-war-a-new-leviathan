@@ -1,5 +1,19 @@
 # Current Status
 
+## Large armies, combat and loading (2026-12-13)
+
+Moving crowds draw faster, range outlines and arriving units no longer stall a
+frame, a packed fight ticks about 1 ms faster, and compressed tree impostors use
+about 730 MB less video memory. Figures and limits are in
+`docs/PERFORMANCE.md`. Open: a move order for more than 256 selected units does
+nothing; unit model textures are still uncompressed; macOS is not measured.
+
+## No freeze when a unit type first appears (2026-12-13)
+
+Every unit model is read as the match starts, not on the frame its first unit
+appears, which froze the game for up to a third of a second. Loading takes about
+1.6 s longer and uses about 440 MB more video memory. See PERFORMANCE.md.
+
 ## Faster network state check (2026-12-13)
 
 The once-a-second state hash that lockstep compares went from about 11 ms to

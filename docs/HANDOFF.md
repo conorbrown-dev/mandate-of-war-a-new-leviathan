@@ -170,8 +170,10 @@ Implementation and automated verification as of 2026-11-09:
   a forest build), when the enemy's forces began to land; with the AI off the same
   window had only two slow frames. So the first-contact hitch is real and is
   presentation-side (a new unit's model and effects loading for the first time),
-  not native. Fix idea: preload the unit models and combat effect materials and
-  shaders during the loading screen.
+  not native. Fixed 2026-12-13 for unit models (see PERFORMANCE.md); combat
+  effects showed no such stall on Windows. The idea at the
+  time was: preload the unit models and combat effect materials and shaders
+  during the loading screen.
 - AI paratroop follow-up: completed. The AI now issues recorded scout-bike
   paradrop commands to watched flank ground near a forward contact, using the
   same Materials cost, visibility check and cargo pipeline as the player. A
