@@ -550,3 +550,26 @@ calls. Adding 200 more gave no frame over 40 ms.
 
 Separate from this and still open: with 800 units at 1500 m every frame takes
 about 53 ms, of which the game's script loop is about 14 ms.
+
+## Separation in a packed fight (2026-12-13)
+
+`rts_combat_benchmark 2000 200` (4,000 units, Windows, Release), each system
+timed with the simulation's system observer: separation (pushing crowded units
+apart) was 7.6 ms of a 10.2 ms tick, combat 2.1 ms, movement 0.5 ms.
+
+Four changes that give the same answers with less work: a lookup table for each
+cell's units, a cheap rejection for pairs too far apart to touch, divisions only
+for the pairs that use them, and a count before a free-spot check in a packed
+crowd.
+
+| ms | Before | After |
+|---|---:|---:|
+| separation, average | 7.6 | 6.6 |
+| tick, average | 10.3 | 9.2 |
+| tick, p95 (three runs after) | 18.1 to 19.0 | 17.2 to 17.3 |
+
+The benchmark's final state hash and the golden matches are unchanged.
+
+What is left is the work the rule itself asks for: about 170,000 neighbor pairs
+a tick, and about 260 stuck units a tick each trying 96 spots and finding none.
+Cutting those would change how crowds behave.

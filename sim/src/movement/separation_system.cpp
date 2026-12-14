@@ -79,17 +79,30 @@ void separation_system(const SeparationWorld& w) {
         buckets.emplace_back(key_of(cell_of(bodies[index].x), cell_of(bodies[index].y)), index);
     }
     std::sort(buckets.begin(), buckets.end());   // total-order: every (cell, body) pair is unique
-    // Where each cell's run of bodies ends, found once, so looking a cell up does not walk a
-    // crowded cell to find its end.
-    std::vector<uint32_t> run_end(buckets.size());
-    for (size_t at = buckets.size(); at-- > 0;) {
-        run_end[at] = (at + 1 < buckets.size() && buckets[at + 1].first == buckets[at].first)
-            ? run_end[at + 1] : static_cast<uint32_t>(at + 1);
+    // Each cell's run of bodies, in an open-addressing table by cell key: every
+    // unit looks up nine cells, and searching the sorted list for each cost more
+    // than the rest of the pass. A slot with end == 0 is empty.
+    struct Run { uint64_t key; uint32_t begin, end; };
+    size_t slots = 16;
+    while (slots < buckets.size() * 2) slots *= 2;
+    std::vector<Run> runs(slots, Run{0, 0, 0});
+    const auto slot_of = [mask = slots - 1](uint64_t key) {
+        return static_cast<size_t>((key * 0x9e3779b97f4a7c15ULL) >> 32) & mask;
+    };
+    for (uint32_t at = 0; at < buckets.size();) {
+        const uint64_t key = buckets[at].first;
+        uint32_t end = at + 1;
+        while (end < buckets.size() && buckets[end].first == key) ++end;
+        size_t slot = slot_of(key);
+        while (runs[slot].end != 0) slot = (slot + 1) & (slots - 1);
+        runs[slot] = {key, at, end};
+        at = end;
     }
-    const auto bucket_of = [&buckets, &run_end](uint64_t key) {
-        const auto first = std::lower_bound(buckets.begin(), buckets.end(), Entry{key, 0});
-        if (first == buckets.end() || first->first != key) return std::pair{first, first};
-        return std::pair{first, buckets.begin() + run_end[static_cast<size_t>(first - buckets.begin())]};
+    const auto bucket_of = [&buckets, &runs, &slot_of, mask = slots - 1](uint64_t key) {
+        for (size_t slot = slot_of(key); runs[slot].end != 0; slot = (slot + 1) & mask) {
+            if (runs[slot].key == key) return std::pair{buckets.begin() + runs[slot].begin, buckets.begin() + runs[slot].end};
+        }
+        return std::pair{buckets.end(), buckets.end()};
     };
 
     // Spots units are driving to, whether sent there or stepping aside, so a
@@ -119,9 +132,22 @@ void separation_system(const SeparationWorld& w) {
     const auto clear_of_others = [&](uint32_t self, Fixed x, Fixed y, Fixed radius, Fixed slack) {
         ensure_reserved();
         const int32_t px = cell_of(x), py = cell_of(y);
-        size_t examined = 0;
+        // More units around than will be looked at answers "not clear" whatever
+        // they are, so count them before looking at any: in a packed crowd that
+        // is most searches.
+        size_t around = 0;
         for (int32_t ox = -1; ox <= 1; ++ox) {
             for (int32_t oy = -1; oy <= 1; ++oy) {
+                const auto [first, last] = bucket_of(key_of(px + ox, py + oy));
+                around += static_cast<size_t>(last - first);
+            }
+        }
+        if (around > max_neighbors) return false;
+        // Any order gives the same answer; the spot's own cell is where
+        // something in the way is most likely to be.
+        constexpr int32_t kNearestFirst[3] = {0, -1, 1};
+        for (const int32_t ox : kNearestFirst) {
+            for (const int32_t oy : kNearestFirst) {
                 const auto held = reserved.find(key_of(px + ox, py + oy));
                 if (held != reserved.end()) {
                     for (const auto& spot : held->second) {
@@ -131,8 +157,6 @@ void separation_system(const SeparationWorld& w) {
                 const auto [first, last] = bucket_of(key_of(px + ox, py + oy));
                 for (auto entry = first; entry != last; ++entry) {
                     const uint32_t k = entry->second;
-                    // So crowded that the spot cannot be vouched for: not clear.
-                    if (++examined > max_neighbors) return false;
                     if (k == self) continue;
                     const Body& other = bodies[k];
                     if (motion::closer_than(x - other.x, y - other.y, (radius + other.radius) * slack)) return false;
@@ -188,15 +212,18 @@ void separation_system(const SeparationWorld& w) {
     std::vector<YieldRequest> request_of(bodies.size());
     std::vector<uint8_t> has_request(bodies.size(), 0);
     std::vector<uint32_t> requested;
+    // Whether this overlap would become the one the unit is asked to make room for.
+    const auto replaces_request = [&](uint32_t yielder, uint32_t other, Fixed overlap) {
+        if (!has_request[yielder]) return true;
+        const auto& held = request_of[yielder];
+        return overlap > held.overlap || (overlap == held.overlap && other < held.other);
+    };
     const auto record_request = [&](const YieldRequest& request) {
         if (!has_request[request.yielder]) {
             has_request[request.yielder] = 1;
             requested.push_back(request.yielder);
-            request_of[request.yielder] = request;
-            return;
         }
-        auto& held = request_of[request.yielder];
-        if (request.overlap > held.overlap || (request.overlap == held.overlap && request.other < held.other)) held = request;
+        request_of[request.yielder] = request;
     };
     const auto occupies_destination = [&t](const Body& mover, const Body& other, Fixed contact) {
         if (!mover.target || mover.steering->yielding) return false;
@@ -239,26 +266,29 @@ void separation_system(const SeparationWorld& w) {
                     const Body& b = bodies[j];
                     const Fixed dx = b.x - a.x;
                     const Fixed dy = b.y - a.y;
+                    // Nothing reaches further than a cell is wide: most pairs
+                    // in the nine cells stop here.
+                    if (dx >= cell || dx <= -cell || dy >= cell || dy <= -cell) continue;
                     const Fixed contact = a.radius + b.radius;
                     if (!motion::closer_than(dx, dy, contact * contact_slack)) continue;
                     if (occupies_destination(a, b, contact)) arrived[i] = 1;
                     if (occupies_destination(b, a, contact)) arrived[j] = 1;
                     if (!motion::closer_than(dx, dy, contact)) continue;
-                    Fixed nx, ny;
-                    const Fixed d = motion::length(dx, dy);
-                    if (d < Fixed::from_ratio(1, 1000)) {
-                        // Exactly stacked: split along a direction fixed by the pair's ids.
-                        const uint32_t h = (a.id * 2654435761u) ^ (b.id * 40503u + 0x9e3779b9u);
-                        const motion::Angle angle = motion::Angle::from_turn_fraction(h % 3600u, 3600u);
-                        nx = mow::sim::cos(angle);
-                        ny = mow::sim::sin(angle);
-                    } else {
-                        nx = dx / d;
-                        ny = dy / d;
-                    }
-                    // nx, ny point from a towards b. A unit already driving clear
-                    // of the overlap needs nothing more from its neighbour.
+                    // A unit already driving clear of the overlap needs
+                    // nothing more from its neighbour.
                     if (a.steering->yielding || b.steering->yielding) continue;
+                    const Fixed d = motion::length(dx, dy);
+                    // The unit vector from a towards b. Two divisions, and most
+                    // overlapping pairs end up not needing it.
+                    const auto direction = [&]() {
+                        if (d < Fixed::from_ratio(1, 1000)) {
+                            // Exactly stacked: split along a direction fixed by the pair's ids.
+                            const uint32_t h = (a.id * 2654435761u) ^ (b.id * 40503u + 0x9e3779b9u);
+                            const motion::Angle angle = motion::Angle::from_turn_fraction(h % 3600u, 3600u);
+                            return std::pair{mow::sim::cos(angle), mow::sim::sin(angle)};
+                        }
+                        return std::pair{dx / d, dy / d};
+                    };
                     if (d < contact * yield_overlap) {
                         // The stopped one gives way to a mover; of two stopped
                         // units, the higher id.
@@ -269,9 +299,14 @@ void separation_system(const SeparationWorld& w) {
                         else if (can_yield(a) && !b.target) yielder = 0;
                         else if (can_yield(b) && !a.target) yielder = 1;
                         if (yielder >= 0) {
+                            const uint32_t who = yielder == 0 ? i : j;
+                            const uint32_t from = yielder == 0 ? j : i;
+                            const Fixed overlap = contact - d;
+                            if (!replaces_request(who, from, overlap)) continue;
+                            const auto [nx, ny] = direction();
                             record_request(yielder == 0
-                                ? YieldRequest{i, j, -nx, -ny, contact - d, b.target != nullptr}
-                                : YieldRequest{j, i, nx, ny, contact - d, a.target != nullptr});
+                                ? YieldRequest{i, j, -nx, -ny, overlap, b.target != nullptr}
+                                : YieldRequest{j, i, nx, ny, overlap, a.target != nullptr});
                             continue;
                         }
                         // Nobody can drive clear. A unit whose search just found
@@ -287,6 +322,7 @@ void separation_system(const SeparationWorld& w) {
                     const Fixed share_a = (a.target && !b.target) ? mover_share
                         : (!a.target && b.target) ? Fixed::one() - mover_share : half;
                     const Fixed push = (contact - d) * resolve;
+                    const auto [nx, ny] = direction();
                     push_x[i] -= nx * push * share_a;
                     push_y[i] -= ny * push * share_a;
                     push_x[j] += nx * push * (Fixed::one() - share_a);
