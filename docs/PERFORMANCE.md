@@ -573,3 +573,25 @@ The benchmark's final state hash and the golden matches are unchanged.
 What is left is the work the rule itself asks for: about 170,000 neighbor pairs
 a tick, and about 260 stuck units a tick each trying 96 spots and finding none.
 Cutting those would change how crowds behave.
+
+## Loading and video memory (2026-12-13)
+
+Windows, RTX 4070 Ti SUPER, 1920x1080. Textures were 1.7 GB of 1.85 GB of video
+memory, and the 38 tree impostor atlases about 730 MB of that, stored
+uncompressed. They are now imported as VRAM textures (BC7 on desktop), which
+`.gitignore` keeps by tracking their `.import` files.
+
+| | Before | After |
+|---|---:|---:|
+| Video memory at the main menu | 1,198 MB | 469 MB |
+| Video memory in a match | 1,840 MB | 1,106 MB |
+| Loading the menu scene | 1.5 s | 0.9 s |
+| Starting the match | 2.3 s | 2.2 s |
+
+Screenshots over a forest at 120 m and 420 m differ in brightness by 0.2 of 255
+on average. The ordinary (S3TC) format saves the same memory but drew the trees
+about 4% darker, so it was not used.
+
+Not measured: macOS, whose OpenGL lacks BC7; Godot should unpack the textures
+there, which would save no memory. Not done: unit model textures (about 440 MB,
+also uncompressed), and loading only the models a match needs.
