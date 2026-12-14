@@ -1518,6 +1518,7 @@ func _on_start_skirmish_pressed() -> void:
 	engineer_ids.clear()
 	hidden_base_ids.clear()
 	pending_player_build_types.clear()
+	_pending_arrivals.clear()
 	pending_build_order.clear()
 	queued_build_orders.clear()
 	placed_builds_seen = 0
@@ -1695,7 +1696,7 @@ func _process(delta: float) -> void:
 	radio_announcer.map_rect = Rect2(-terrain_world_width * 0.5, -terrain_world_height * 0.5, terrain_world_width, terrain_world_height)
 	radio_announcer.consume(extension.call("get_radio_events", radio_announcer.cursor, local_side))
 	_lap(&"combat_events")
-	_sync_new_entities()
+	_sync_new_entities(ARRIVALS_PER_FRAME)
 	_sync_completed_roads()
 	_update_keyboard_pan(delta)
 	_update_camera(delta)
@@ -2020,6 +2021,7 @@ func _create_unit_multimesh(instance_count: int) -> void:
 	for wrapper in prototype_visual_views.values():
 		if is_instance_valid(wrapper):
 			wrapper.queue_free()
+	_pending_arrivals.clear()
 	entity_ids.clear()
 	entity_to_instance.clear()
 	entity_base_colors.clear()
@@ -2941,7 +2943,15 @@ func _register_presented_unit(entity_id: int, unit_type: int, faction_id: int, w
 			prototype_visual_views[entity_id].set_range_overlays_visible(false)
 
 
-func _sync_new_entities() -> void:
+# Building a unit's model takes about 1 ms, so units that arrive together
+# appear over a few frames instead of stalling one.
+const ARRIVALS_PER_FRAME := 8
+# Arrivals the bridge has reported that have no view yet, oldest first.
+var _pending_arrivals: Array = []
+
+
+# limit is how many views to build now; the rest wait. Below zero builds them all.
+func _sync_new_entities(limit := -1) -> void:
 	# Each arrival is reported once, as parallel arrays; the bridge keeps the list across ticks.
 	var arrivals: Dictionary = extension.call("new_entities")
 	var arrival_ids: PackedInt32Array = arrivals.get("ids", PackedInt32Array())
@@ -2949,19 +2959,27 @@ func _sync_new_entities() -> void:
 	var arrival_types: PackedInt32Array = arrivals.get("types", PackedInt32Array())
 	var arrival_positions: PackedFloat32Array = arrivals.get("positions", PackedFloat32Array())
 	for arrival in range(arrival_ids.size()):
-		var entity_id := arrival_ids[arrival]
+		_pending_arrivals.append([arrival_ids[arrival], arrival_factions[arrival], arrival_types[arrival],
+			Vector2(arrival_positions[arrival * 2], arrival_positions[arrival * 2 + 1])])
+	var built := 0
+	var taken := 0
+	while taken < _pending_arrivals.size() and built != limit:
+		var waiting: Array = _pending_arrivals[taken]
+		taken += 1
+		var entity_id: int = waiting[0]
 		if hidden_base_ids.has(entity_id):
 			continue
 		if entity_to_instance.has(entity_id):
 			continue
-		var faction_id := arrival_factions[arrival]
+		var faction_id: int = waiting[1]
 		if faction_id < 0 or faction_id > 2:
 			continue
-		var position := Vector2(arrival_positions[arrival * 2], arrival_positions[arrival * 2 + 1])
-		var unit_type := maxi(arrival_types[arrival], 0)
+		var unit_type := maxi(int(waiting[2]), 0)
 		if faction_id == local_side and not pending_player_build_types.is_empty():
 			unit_type = pending_player_build_types.pop_front()
-		_register_presented_unit(entity_id, unit_type, faction_id, position)
+		_register_presented_unit(entity_id, unit_type, faction_id, waiting[3])
+		built += 1
+	_pending_arrivals = _pending_arrivals.slice(taken)
 
 
 func _spawn_faction_units(side: Dictionary, color: Color, player_controlled: bool) -> bool:

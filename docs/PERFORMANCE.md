@@ -537,3 +537,16 @@ whole rebuild, draped on the ground, takes 1 to 2 ms.
 "Before" also lacks the per-unit change above; with only that, fps was 61.
 What is left of the cost is gathering the circles in script every frame
 (1.4 ms for 400 units).
+
+### Long frames when units arrive (2026-12-13)
+
+Building a unit's view takes about 1 ms, and every unit that arrived was built
+in the same frame. The game now builds at most 8 a frame; the rest follow, so
+a large batch (a loaded match, a big landing) fills in over several frames.
+
+A probe added 200 units at once to a running match: the longest frame went from
+220-300 ms to 90 ms, and that frame also holds the probe's own 200 creation
+calls. Adding 200 more gave no frame over 40 ms.
+
+Separate from this and still open: with 800 units at 1500 m every frame takes
+about 53 ms, of which the game's script loop is about 14 ms.
