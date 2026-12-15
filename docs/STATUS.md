@@ -1,5 +1,11 @@
 # Current Status
 
+## Large battles closer in (2026-12-14)
+
+With 800 units fighting at 420 m the frame rate went from about 33 to 43 fps:
+unit shadows cost one draw call each instead of one per material. Figures and
+limits are in `docs/PERFORMANCE.md`. Open: the terrain receives no shadows.
+
 ## Large armies zoomed out (2026-12-14)
 
 With 800 units on screen at 1,500 m the frame rate went from about 18 to 52 fps.

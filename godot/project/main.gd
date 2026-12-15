@@ -1487,6 +1487,7 @@ func _on_start_skirmish_pressed() -> void:
 	match_started = true
 	if visual_registry != null:
 		visual_registry.preload_models()
+		_prepare_unit_models()
 	if combat_effects != null:
 		combat_effects.clear()
 	if engine_audio != null:
@@ -3034,6 +3035,17 @@ func _spawn_faction_units(side: Dictionary, color: Color, player_controlled: boo
 
 
 # Ground units' range hexes, merged per side and kind into one outline each.
+# What a unit's model needs built (repaired and shadow-only meshes) is shared by
+# its type. Built now, not on the frame the type's first unit appears.
+func _prepare_unit_models() -> void:
+	for visual_id in visual_registry.visual_ids():
+		var model := UnitVisualRoot.new()
+		# In the tree: placing a model on the ground reads its global transforms.
+		add_child(model)
+		model.configure(visual_registry, visual_id)
+		model.free()
+
+
 # Outlines are redrawn at most every REDRAW_INTERVAL_MSEC, so gathering every
 # unit's circles more often is wasted. A unit arriving or dying gathers at once.
 func _update_range_envelopes_when_due() -> void:

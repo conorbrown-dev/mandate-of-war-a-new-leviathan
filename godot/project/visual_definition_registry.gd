@@ -77,6 +77,10 @@ func preload_models() -> void:
 		load_model(visual_id)
 
 
+func visual_ids() -> Array:
+	return _definitions.keys()
+
+
 ## Models that would still be read from disk on first use.
 func unrequested_models() -> PackedStringArray:
 	var result := PackedStringArray()
