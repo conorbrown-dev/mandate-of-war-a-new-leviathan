@@ -75,5 +75,18 @@ func _run() -> void:
 					against += 1
 	assert(mirrored == 0, "the F-15C carries no mirrored transform (%d meshes do)" % mirrored)
 	assert(triangles > 3000 and against == 0, "every F-15C triangle winds with its normals (%d of %d do not)" % [against, triangles])
-	print("UNIT_VISUAL_ROOT checks=22 failures=0")
+	# A model with several materials casts its shadow from one surface, so a
+	# shadow costs one draw call and not one a material.
+	var launcher = VisualRootScript.new()
+	root.add_child(launcher)
+	assert(launcher.configure(registry, "visual.mass.anti_air.prototype", Color.BLUE))
+	var parts: Array = launcher.get_node("ModelRoot").find_children("*", "MeshInstance3D", true, false).filter(
+		func(part: MeshInstance3D): return part.name != "ShadowProxy" and part.mesh.get_surface_count() > 1)
+	assert(not parts.is_empty())
+	for part: MeshInstance3D in parts:
+		var proxy := part.get_node("ShadowProxy") as MeshInstance3D
+		assert(part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		assert(proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		assert(proxy.mesh.get_surface_count() == 1 and proxy.layers == part.layers)
+	print("UNIT_VISUAL_ROOT checks=26 failures=0")
 	quit()

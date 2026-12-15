@@ -11,6 +11,7 @@ const RangeOutlineScript = preload("res://range_outline.gd")
 # Unit models render on their own layer, so each camera can decide whether to
 # draw them: the main view hides them at map scale (screen-space icons take
 # over there), while the magnifier always shows them.
+const ShadowProxy := preload("res://shadow_proxy.gd")
 const MODEL_LAYER := 1 << 1
 # Below this camera distance a unit is drawn as its model.
 const MODEL_HIDE_DISTANCE := 600.0
@@ -80,6 +81,7 @@ func configure(registry, visual_id: String, faction_color := Color.WHITE) -> boo
 	_apply_definition_transform()
 	_configure_hardpoints()
 	_assign_model_layer(_model_root)
+	ShadowProxy.apply(_model_root)
 	return not bool(_definition.get("fallback", false)) and model != null
 
 

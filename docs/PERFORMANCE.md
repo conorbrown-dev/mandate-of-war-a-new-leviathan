@@ -621,3 +621,31 @@ friendly and enemy, at 2560x1440 look the same before and after.
 What is left at 1,500 m is script: moving unit views (about 5 ms), placing the
 markers (about 5 ms), hover and magnifier (2 ms). Not measured: moving or
 fighting crowds at this distance, other GPUs, macOS.
+
+## Large battles closer in (2026-12-14)
+
+Windows, RTX 4070 Ti SUPER, 1920x1080, vsync off, camera at 420 m. In a fight of
+400 a side, two thirds of the 16,000 draw calls were shadow passes: some unit
+models have many materials (anti-air 13, engineer 10, tank 7), and each was
+drawn once per material in every shadow cascade. A model with several materials
+now casts from a one-surface copy of its geometry (`shadow_proxy.gd`), built as
+the match starts.
+
+`tools/combat_benchmark.gd`, 400 a side, one run each, back to back:
+
+| Phase | fps before | after | draw calls before | after |
+|---|---:|---:|---:|---:|
+| standing (400) | 66 | 80 | 6,431 | 3,890 |
+| moving (400) | 58 | 62 | 6,431 | 3,890 |
+| fighting (800) | 33 | 43 | 16,628 | 7,218 |
+
+The fighting figure of 43 fps under "Per-unit script work" (2026-12-13) is not
+comparable: move orders over 256 units were then refused, so much less of the
+two sides fought (47 dead against 141 or more now). Timings on this machine also
+doubled in runs made while other work was loading it.
+
+The terrain shader is unshaded, so no unit casts a shadow on the ground; unit
+shadows show only on other models. Turning them off would save more.
+
+Still open in the fight: moving unit views (about 6 ms a frame) and the visible
+passes of the multi-material models. The magnifier costs next to nothing.
