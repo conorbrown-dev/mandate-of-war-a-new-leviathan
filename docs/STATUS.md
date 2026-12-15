@@ -1,5 +1,15 @@
 # Current Status
 
+## Unit shadow distance (2026-12-15)
+
+A new GRAPHICS panel (F4, or the GRAPHICS button on the briefing) sets how close
+the camera must be for units to cast shadows: off, or 100 to 600 m (the default,
+as before). It is kept in `user://graphics.cfg` and is presentation only. It
+works by taking the model layers out of what the sun and moon cast, so shadows
+on buildings and scenery are unchanged. In an 800-unit fight at 420 m, off
+saves about a fifth of the draw calls and 0.7 ms of renderer time, on top of the
+shadow-copy change below. Other graphics options can join the panel.
+
 ## Large battles closer in (2026-12-14)
 
 With 800 units fighting at 420 m the frame rate went from about 33 to 43 fps:

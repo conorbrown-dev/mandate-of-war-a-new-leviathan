@@ -128,6 +128,7 @@ const CombatEffectsScript := preload("res://combat_effects.gd")
 const UiAudioScript := preload("res://audio/ui_audio.gd")
 const AudioMixScript := preload("res://audio/audio_mix.gd")
 const AudioSettingsScript := preload("res://ui/components/audio_settings.gd")
+const GraphicsSettingsScript := preload("res://ui/components/graphics_settings.gd")
 const EngineAudioScript := preload("res://audio/engine_audio.gd")
 const RadioAnnouncerScript := preload("res://audio/radio/radio_announcer.gd")
 const RadioFeedScript := preload("res://ui/components/radio_feed.gd")
@@ -193,6 +194,9 @@ var combat_effects: Node3D
 var ui_audio: Node
 var engine_audio: Node3D
 var audio_settings: Control
+var graphics_settings: Control
+# What _update_shadows last gave the lights, so it writes only a change.
+var _unit_shadows_on := true
 var radio_announcer: Node
 var radio_feed: Control
 var magnifier_view: Control
@@ -515,6 +519,7 @@ func _ready() -> void:
 	strategic_icon_overlay.match_view = self
 	AudioMixScript.new().setup()
 	_setup_audio_settings()
+	_setup_graphics_settings()
 	engine_audio = EngineAudioScript.new()
 	engine_audio.name = "EngineAudio"
 	add_child(engine_audio)
@@ -789,6 +794,24 @@ func _setup_audio_settings() -> void:
 		actions.add_child(button)
 		actions.move_child(button, 1)
 		actions.get_node("ControlsHint").text = "F1 CONTROLS"
+
+
+func _setup_graphics_settings() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	graphics_settings = GraphicsSettingsScript.new()
+	graphics_settings.name = "GraphicsSettings"
+	layer.add_child(graphics_settings)
+	var actions := startup_overlay.get_node("Panel/VBox/Footer/FooterRow") if startup_overlay.has_node("Panel/VBox/Footer/FooterRow") else null
+	if actions != null:
+		var button := preload("res://ui/components/mandate_button.gd").new()
+		button.text = "GRAPHICS"
+		button.tooltip_text = "Graphics options, such as the distance unit shadows draw to  [F4]"
+		button.variant = "ghost"
+		button.pressed.connect(graphics_settings.toggle)
+		actions.add_child(button)
+		actions.move_child(button, 2)
 
 
 func _setup_magnifier_view() -> void:
@@ -1845,7 +1868,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			exit_confirm.hide()
 		get_viewport().set_input_as_handled()
 		return
-	if audio_settings != null and audio_settings.visible:
+	if (audio_settings != null and audio_settings.visible) or (graphics_settings != null and graphics_settings.visible):
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F4 and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and graphics_settings != null:
+		graphics_settings.toggle()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2 and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
@@ -3385,7 +3412,7 @@ func _print_profile_result() -> void:
 
 
 func _update_keyboard_pan(delta: float) -> void:
-	if audio_settings != null and audio_settings.visible:
+	if (audio_settings != null and audio_settings.visible) or (graphics_settings != null and graphics_settings.visible):
 		return
 	var yaw_direction := 0.0
 	if Input.is_key_pressed(KEY_Q):
@@ -3484,6 +3511,14 @@ func _update_shadows() -> void:
 	for light: DirectionalLight3D in [battlefield_light, moon_light]:
 		light.shadow_enabled = shadows
 		light.directional_shadow_max_distance = reach
+	# Units are on the model layers; taking those out of what the lights cast
+	# leaves buildings and scenery shadowed and costs nothing a unit.
+	var units_cast: bool = graphics_settings == null or graphics_settings.prefs.units_cast_shadows_at(camera_distance)
+	if units_cast != _unit_shadows_on:
+		_unit_shadows_on = units_cast
+		var unit_layers := int(UnitVisualRoot.MODEL_LAYER) | int(UnitVisualRoot.AIRCRAFT_LAYER)
+		for light: DirectionalLight3D in [battlefield_light, moon_light]:
+			light.shadow_caster_mask = 0xFFFFF if units_cast else 0xFFFFF & ~unit_layers
 
 
 func _cycle_camera_zoom() -> void:
