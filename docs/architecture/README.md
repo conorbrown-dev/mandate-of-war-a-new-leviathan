@@ -124,8 +124,9 @@ their include path, so a wrong header include compiles.
 A command is an `InputCommand` (`sim/src/network/types.hpp`): tick, entity,
 player, type (`CommandType`), two 16-bit positions and a 32-bit `extra`. The
 position scale is 100 steps a metre in a theatre of 327 m or less and 1 in a
-larger one. At most 256 commands are queued at a time per submission
-(`MAX_COMMANDS_PER_TICK`).
+larger one. An order names each of its units with a command of its own, and
+one submission holds at most 4,096 (`MAX_COMMANDS_PER_TICK`); a larger order is
+refused whole.
 
 `Simulation::submit_commands` and the `issue_*` functions queue commands for the
 next tick; `validate_command` judges them when queued and again when the tick
@@ -512,7 +513,7 @@ before any tick. While the match is attached:
   `silence_limit_seconds`). When the limit runs out, the message names who, the
   tick, the newest tick the peer's orders had arrived for and how far our own
   had been sent: which way the messages stopped.
-- **The command queue** holds 512. A player's batch is limited to its share (256
+- **The command queue** holds 8,192. A player's batch is limited to its share (4,096
   each for two players), so players' orders always fit. If the tick's own
   orders (an AI's) and the batches still do not fit, the match stops before that
   tick with a message; nothing is dropped. With the AI off, as it is for two

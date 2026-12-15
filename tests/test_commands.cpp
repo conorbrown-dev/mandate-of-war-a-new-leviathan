@@ -8,6 +8,7 @@
 #include <limits>
 #include <numbers>
 #include <iostream>
+#include <set>
 #include <string>
 #include "ecs/components/faction.hpp"
 #include "ecs/components/aircraft.hpp"
@@ -1177,3 +1178,20 @@ TEST(commands_multiple_fighters_taxi_to_distinct_apron_slots) {
     }
 }
 
+TEST(one_order_moves_an_army_of_more_than_256_units_as_one_formation) {
+    Simulation s; s.start();
+    std::vector<EntityId> army;
+    for (int i = 0; i < 1000; ++i)
+        army.push_back(test_access(s).create_unit(fx(static_cast<float>(i % 40) * 8.0f), fx(static_cast<float>(i / 40) * 8.0f - 800.0f)).id);
+    check(s.issue_move_commands(army, FactionId::ELITE_PRECISION, fx(150), fx(150), fx(4)) == army.size(),
+          "the whole selection is ordered");
+    s.step();
+    std::set<std::pair<std::int64_t, std::int64_t>> places;
+    for (const EntityId id : army) {
+        const auto* target = test_access(s).component_manager().get_component<MoveTarget>(id);
+        check(target != nullptr, "every unit has somewhere to go");
+        places.emplace(target->arrival.x.raw(), target->arrival.y.raw());
+    }
+    check(places.size() == army.size(), "and a place of its own in the formation");
+    check(s.issue_stop_commands(army, FactionId::ELITE_PRECISION) == army.size(), "and can all be stopped");
+}

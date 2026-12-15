@@ -15,7 +15,9 @@ namespace rts {
 
 // Version 2 assigns signed centiunit semantics to InputCommand target coordinates.
 constexpr uint32_t NETWORK_PROTOCOL_VERSION = 4;
-constexpr uint32_t MAX_COMMANDS_PER_TICK = 256;
+// Also the most units one order can name: each takes a command of its own, and a formation is
+// only made from commands that run in the same tick.
+constexpr uint32_t MAX_COMMANDS_PER_TICK = 4096;
 
 constexpr size_t MAP_HASH_LENGTH = 64;
 constexpr size_t VISUAL_PACK_ID_LENGTH = 64;

@@ -70,7 +70,7 @@ func _measure(side_count: int, phase: String) -> bool:
 	for _frame in range(SETTLE_FRAMES):
 		await process_frame
 	if phase == "moving":
-		# One order takes at most 256 units, so send them in batches, a tick apart.
+		# In columns of 200 sent a while apart, so the crowd is not one formation.
 		for first in range(0, ids.size(), 200):
 			var batch := ids.slice(first, first + 200)
 			if int(main.extension.call("issue_move_commands", batch, 0, centre.x + 800.0, centre.y - 600.0 - float(first), SPACING, false)) != batch.size():
