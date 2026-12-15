@@ -1,12 +1,18 @@
 # Current Status
 
+## Orders for large selections (2026-12-14)
+
+Move, stop and attack orders now take up to 4,096 selected units. Above 256 they
+did nothing. A player's network message can carry as many, so both sides need
+the same build.
+
 ## Large armies, combat and loading (2026-12-13)
 
 Moving crowds draw faster, range outlines and arriving units no longer stall a
 frame, a packed fight ticks about 1 ms faster, and compressed tree impostors use
 about 730 MB less video memory. Figures and limits are in
-`docs/PERFORMANCE.md`. Open: a move order for more than 256 selected units does
-nothing; unit model textures are still uncompressed; macOS is not measured.
+`docs/PERFORMANCE.md`. Open: unit model textures are
+still uncompressed; macOS is not measured.
 
 ## No freeze when a unit type first appears (2026-12-13)
 

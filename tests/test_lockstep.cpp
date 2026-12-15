@@ -359,10 +359,10 @@ TEST(lockstep_three_players_in_a_mesh_stay_identical) {
         check(session[p]->confirmed_tick() == 100, "agreed to the end");
     }
     check(sim[2]->command_log().size() == 2, "both orders reached the third player");
-    // Three players share the queue's 512 places: 170 each.
-    check(session[0]->max_commands_per_batch() == 170, "a third of the queue each");
-    const std::vector<InputCommand> too_many(171, order(CommandType::STOP, engineers[0], 0));
-    check(session[0]->submit(too_many) == 0 && session[0]->submit(std::span(too_many).first(170)) != 0, "and no more");
+    // Three players share the queue's 8192 places: 2730 each.
+    check(session[0]->max_commands_per_batch() == 2730, "a third of the queue each");
+    const std::vector<InputCommand> too_many(2731, order(CommandType::STOP, engineers[0], 0));
+    check(session[0]->submit(too_many) == 0 && session[0]->submit(std::span(too_many).first(2730)) != 0, "and no more");
 }
 
 TEST(lockstep_an_order_runs_exactly_the_input_delay_later_on_every_peer) {
@@ -746,13 +746,14 @@ TEST(lockstep_setup_and_orders_are_checked) {
     check(session.submit({}) == 0, "not an empty order");
     check(session.submit(std::vector<InputCommand>(kMaxCommandsPerBatch + 1, mine)) == 0, "not more than a batch");
     // An order stays in one batch, so a second one that does not fit goes one tick later.
-    check(session.submit(std::vector<InputCommand>(200, mine)) == 8, "first");
-    check(session.submit(std::vector<InputCommand>(200, mine)) == 9, "second");
-    check(session.submit(std::vector<InputCommand>(56, mine)) == 9, "what fits joins it");
+    const std::size_t most = kMaxCommandsPerBatch * 3 / 4;
+    check(session.submit(std::vector<InputCommand>(most, mine)) == 8, "first");
+    check(session.submit(std::vector<InputCommand>(most, mine)) == 9, "second");
+    check(session.submit(std::vector<InputCommand>(kMaxCommandsPerBatch - most, mine)) == 9, "what fits joins it");
     for (size_t i = 2; i < kMaxPendingBatches; ++i) {
-        check(session.submit(std::vector<InputCommand>(200, mine)) == 8 + static_cast<uint32_t>(i), "queued");
+        check(session.submit(std::vector<InputCommand>(most, mine)) == 8 + static_cast<uint32_t>(i), "queued");
     }
-    check(session.submit(std::vector<InputCommand>(200, mine)) == 0, "the backlog is bounded");
+    check(session.submit(std::vector<InputCommand>(most, mine)) == 0, "the backlog is bounded");
     pair.run_to(40);
     pair.settle();
     pair.check_identical_every_tick(40);
@@ -774,7 +775,7 @@ TEST(lockstep_two_full_batches_in_one_tick_fit_the_simulation_queue) {
     pair.check_identical_every_tick(12);
 }
 
-// The queue holds 512: two players' batches and whatever orders the tick gave itself (the AI's).
+// The queue holds two ticks' worth: two players' batches and whatever orders the tick gave itself (the AI's).
 // When they do not all fit, no peer drops any of them: the match stops, saying at which tick.
 TEST(lockstep_a_command_queue_with_no_room_stops_every_peer_at_that_tick_and_drops_nothing) {
     Pair pair(3, 5);
