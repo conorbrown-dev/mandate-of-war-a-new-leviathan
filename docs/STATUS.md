@@ -1,5 +1,11 @@
 # Current Status
 
+## Large armies zoomed out (2026-12-14)
+
+With 800 units on screen at 1,500 m the frame rate went from about 18 to 52 fps.
+Map symbols are drawn from a shared texture. Figures and limits are in
+`docs/PERFORMANCE.md`.
+
 ## Orders for large selections (2026-12-14)
 
 Move, stop and attack orders now take up to 4,096 selected units. Above 256 they

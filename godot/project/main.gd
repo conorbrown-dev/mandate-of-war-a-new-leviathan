@@ -198,6 +198,8 @@ var radio_feed: Control
 var magnifier_view: Control
 var range_envelope_renderer: Node3D
 var _envelope_keys := {}
+var _envelope_units := -1
+var _envelopes_gathered_msec := 0
 var unit_route_refresh_seconds := 0.0
 var unit_multimesh: MultiMesh
 var demo_unit_views: Dictionary = {}
@@ -1710,7 +1712,7 @@ func _process(delta: float) -> void:
 	_sync_ground_transport_presentation()
 	engine_audio.update_from_view(self, delta)
 	_lap(&"transport_and_audio")
-	_update_range_envelopes()
+	_update_range_envelopes_when_due()
 	_lap(&"range_envelopes")
 	_record_profile_frame(delta, simulation_call_ms, sync_timings.x, sync_timings.y)
 	_update_hover_context()
@@ -3032,6 +3034,18 @@ func _spawn_faction_units(side: Dictionary, color: Color, player_controlled: boo
 
 
 # Ground units' range hexes, merged per side and kind into one outline each.
+# Outlines are redrawn at most every REDRAW_INTERVAL_MSEC, so gathering every
+# unit's circles more often is wasted. A unit arriving or dying gathers at once.
+func _update_range_envelopes_when_due() -> void:
+	var units := prototype_visual_views.size() + demo_unit_views.size()
+	var now := Time.get_ticks_msec()
+	if units == _envelope_units and now - _envelopes_gathered_msec < RangeEnvelopeRendererScript.REDRAW_INTERVAL_MSEC:
+		return
+	_envelope_units = units
+	_envelopes_gathered_msec = now
+	_update_range_envelopes()
+
+
 func _update_range_envelopes() -> void:
 	if range_envelope_renderer == null:
 		range_envelope_renderer = RangeEnvelopeRendererScript.new()

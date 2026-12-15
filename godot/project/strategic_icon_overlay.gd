@@ -15,18 +15,23 @@ const LAST_KNOWN_COLOR := Color("#ff8a6b")
 const LAST_KNOWN_MERGE_PIXELS := 42.0
 const LAST_KNOWN_FADE_SECONDS := 180.0
 const NatoMapSymbolScript := preload("res://nato_map_symbol.gd")
+const SymbolAtlas := preload("res://strategic_symbol_atlas.gd")
 # Resource sites, marked at every zoom. Owner colours are the APP-6 friendly and
 # hostile fills, with amber for a site last seen unclaimed.
 const RESOURCE_UNCLAIMED_FILL := Color("#ffd27a")
 const RESOURCE_ICON_OFFSET := Vector2(0.0, -20.0)
 var match_view: Node3D
 # What the last _draw put on screen, for contracts: one entry per marker.
-var last_unit_symbols: Array[Dictionary] = []
+var last_unit_symbols: Array[Dictionary]:
+	get = _unit_symbols
 var last_resource_markers: Array[Dictionary] = []
 var last_power_markers: Array[Dictionary] = []
 # One canvas item per unit, in entity order. A unit's marker is drawn once and
 # then only moved: issuing its draw calls from script every frame is slow.
 var _unit_markers := {}
+# Markers draw their pieces from one texture, so the renderer can batch them.
+var _atlas: SymbolAtlas = SymbolAtlas.new()
+var _marker_material := CanvasItemMaterial.new()
 # How many times a unit marker has been drawn, for contracts.
 var unit_marker_draws := 0
 
@@ -35,7 +40,7 @@ var unit_marker_draws := 0
 class UnitMarker:
 	extends Node2D
 	var overlay: Control
-	var symbol_font: Font
+	var atlas: SymbolAtlas
 	var unit_type := -1
 	var hostile := false
 	var faction_color := Color.WHITE
@@ -44,19 +49,37 @@ class UnitMarker:
 	var below := Vector2.INF
 	var symbol: Dictionary = {}
 	var used := false
+	var entity_id := -1
+	var icon_center := Vector2.ZERO
 
 	func _draw() -> void:
 		overlay.unit_marker_draws += 1
+		var half := Vector2(SymbolAtlas.CELL, SymbolAtlas.CELL) * 0.5
+		var dot := atlas.region(SymbolAtlas.DOT_CELL)
 		if below != Vector2.INF:
-			var drop_color := Color(faction_color, 0.45)
-			draw_line(below, Vector2(0.0, radius_pixels * 0.3), drop_color, 1.0, true)
-			draw_circle(below, 2.5, drop_color)
+			var drop_color := _premultiplied(Color(faction_color, 0.45))
+			_line(below, Vector2(0.0, radius_pixels * 0.3), 1.0, drop_color)
+			var spot := half * (2.5 / SymbolAtlas.DOT_RADIUS)
+			draw_texture_rect_region(atlas.get_texture(), Rect2(below - spot, spot * 2.0), dot, drop_color)
 		var icon_center := Vector2(0.0, -(radius_pixels + ICON_LIFT_PIXELS))
 		var leader_color := Color("#b8bec0")
 		leader_color.a = 0.82
-		draw_line(Vector2(0.0, -radius_pixels), icon_center + Vector2(0.0, 7.0), leader_color, 1.5, true)
-		draw_circle(Vector2.ZERO, 2.0, faction_color)
-		NatoMapSymbolScript.draw(self, icon_center, unit_type, hostile, symbol_font)
+		_line(Vector2(0.0, -radius_pixels), icon_center + Vector2(0.0, 7.0), 1.5, _premultiplied(leader_color))
+		draw_texture_rect_region(atlas.get_texture(), Rect2(-half, half * 2.0), dot, _premultiplied(faction_color))
+		var cell := atlas.symbol_cell(unit_type, hostile)
+		# On a whole device pixel, or the symbol's own lines are smeared.
+		var corner := ((position + icon_center - half) * atlas.pixel_scale).round() / atlas.pixel_scale - position
+		draw_texture_rect_region(atlas.get_texture(), Rect2(corner, half * 2.0), atlas.region(cell))
+
+	func _line(from: Vector2, to: Vector2, width: float, color: Color) -> void:
+		var along := to - from
+		var across := SymbolAtlas.CELL * width / SymbolAtlas.LINE_WIDTH
+		draw_set_transform(from, along.angle() - PI * 0.5)
+		draw_texture_rect_region(atlas.get_texture(), Rect2(-across * 0.5, 0.0, across, along.length()), atlas.line_region(), color)
+		draw_set_transform(Vector2.ZERO)
+
+	static func _premultiplied(color: Color) -> Color:
+		return Color(color.r * color.a, color.g * color.a, color.b * color.a, color.a)
 
 	func present(type: int, is_hostile: bool, color: Color, anchor: Vector2, radius: float, ground_below: Vector2) -> void:
 		used = true
@@ -78,6 +101,8 @@ class UnitMarker:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker_material.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	add_child(_atlas)
 
 
 func _process(_delta: float) -> void:
@@ -99,7 +124,6 @@ func _draw_markers() -> void:
 		return
 	var camera: Camera3D = match_view.camera
 	var viewport_bounds := Rect2(Vector2.ZERO, size)
-	last_unit_symbols.clear()
 	last_resource_markers.clear()
 	_draw_resource_markers(camera, viewport_bounds)
 	last_power_markers.clear()
@@ -108,14 +132,15 @@ func _draw_markers() -> void:
 	_draw_radar_contacts(camera, viewport_bounds)
 	if match_view.camera_distance < STRATEGIC_ZOOM_DISTANCE:
 		return
-	var symbol_font: Font = preload("res://ui/theme/mandate_fonts.gd").label()
+	_atlas.set_pixel_scale(get_viewport().get_final_transform().get_scale().x)
 	for entity_id in match_view.entity_ids:
 		# Made for every unit, shown or not, so marker order is entity order.
 		var marker: UnitMarker = _unit_markers.get(entity_id)
 		if marker == null:
 			marker = UnitMarker.new()
 			marker.overlay = self
-			marker.symbol_font = symbol_font
+			marker.atlas = _atlas
+			marker.material = _marker_material
 			marker.visible = false
 			add_child(marker)
 			_unit_markers[entity_id] = marker
@@ -139,12 +164,22 @@ func _draw_markers() -> void:
 			var ground_point := Vector3(world.x, ground_y, world.z)
 			if not camera.is_position_behind(ground_point):
 				below = camera.unproject_position(ground_point) - anchor
+		marker.entity_id = entity_id
+		marker.icon_center = placement.icon_center
 		marker.present(int(match_view.entity_unit_types.get(entity_id, 0)), match_view.ai_entity_ids.has(entity_id),
 			match_view.entity_base_colors.get(entity_id, Color.WHITE), anchor, float(placement.radius_pixels), below)
-		var symbol := marker.symbol.duplicate()
-		symbol["entity_id"] = entity_id
-		symbol["center"] = placement.icon_center
-		last_unit_symbols.append(symbol)
+
+
+# Put together only when a contract asks: a list a frame for every unit is slow.
+func _unit_symbols() -> Array[Dictionary]:
+	var symbols: Array[Dictionary] = []
+	for marker: UnitMarker in _unit_markers.values():
+		if marker.used:
+			var symbol := marker.symbol.duplicate()
+			symbol["entity_id"] = marker.entity_id
+			symbol["center"] = marker.icon_center
+			symbols.append(symbol)
+	return symbols
 
 
 ## Entities whose unit marker is on screen, for contracts.
