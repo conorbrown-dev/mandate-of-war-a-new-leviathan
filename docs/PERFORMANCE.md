@@ -595,3 +595,29 @@ about 4% darker, so it was not used.
 Not measured: macOS, whose OpenGL lacks BC7; Godot should unpack the textures
 there, which would save no memory. Not done: unit model textures (about 440 MB,
 also uncompressed), and loading only the models a match needs.
+
+## Large armies zoomed out (2026-12-14)
+
+Windows, RTX 4070 Ti SUPER, 1920x1080, vsync off. With 800 standing units at
+1,500 m the overlay's markers were most of the frame: each drew its leader, dot
+and symbol as vectors, about eight draw calls a unit, and hiding the overlay
+alone took the frame from 54 to 21 ms. The pieces are now rasterized once into a
+shared texture (`strategic_symbol_atlas.gd`) and drawn as rectangles the
+renderer batches. Range circles are gathered at the outlines' redraw rate (ten
+times a second, and at once when a unit arrives or dies) instead of every frame,
+and the overlay's list of symbols is built only when a contract reads it.
+
+`tools/battle_benchmark.gd`, one run each:
+
+| 800 added units | fps before | after |
+|---|---:|---:|
+| 1,500 m | 18 | 52 |
+| 420 m | 23 | 34 |
+
+A probe at 1,500 m: renderer CPU 27 to 29 ms before the atlas, 2.5 ms after, and
+`_update_range_envelopes` about 7 to 1.8 ms. Screenshots of every unit type,
+friendly and enemy, at 2560x1440 look the same before and after.
+
+What is left at 1,500 m is script: moving unit views (about 5 ms), placing the
+markers (about 5 ms), hover and magnifier (2 ms). Not measured: moving or
+fighting crowds at this distance, other GPUs, macOS.
