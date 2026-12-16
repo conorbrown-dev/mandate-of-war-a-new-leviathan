@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cs78yx7w41ta6"
-path="res://.godot/imported/industrial_mbt_Image_8.png-abafe42e36d662dd8a304e2bf52a3d90.ctex"
+path.s3tc="res://.godot/imported/industrial_mbt_Image_8.png-abafe42e36d662dd8a304e2bf52a3d90.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_mbt_Image_8.png-abafe42e36d662dd8a304e2bf52a3d90.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "354fd4b7ef00fb67ff73134073b8c810"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_mbt_Image_8.png"
-dest_files=["res://.godot/imported/industrial_mbt_Image_8.png-abafe42e36d662dd8a304e2bf52a3d90.ctex"]
+dest_files=["res://.godot/imported/industrial_mbt_Image_8.png-abafe42e36d662dd8a304e2bf52a3d90.s3tc.ctex", "res://.godot/imported/industrial_mbt_Image_8.png-abafe42e36d662dd8a304e2bf52a3d90.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

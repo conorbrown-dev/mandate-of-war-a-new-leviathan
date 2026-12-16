@@ -649,3 +649,25 @@ shadows show only on other models. Turning them off would save more.
 
 Still open in the fight: moving unit views (about 6 ms a frame) and the visible
 passes of the multi-material models. The magnifier costs next to nothing.
+
+## Texture memory and the cases not measured before (2026-12-16)
+
+Model, tree and terrain textures were imported uncompressed. They are now
+GPU-compressed (normal maps marked as such). At match start, texture memory
+went from 995 to 654 MB and video memory from 1,157 to 798 MB; a close-up of
+all 40 sourced models looked the same before and after. An existing checkout
+must re-import once: `tools/import_assets.ps1`, which the launch scripts run,
+does it when asset settings change (about 50 s).
+
+Measured before that change, 1920x1080, RTX 4070 Ti Super:
+
+| case | fps | draws |
+|---|---|---|
+| 400 moving, 1,500 m | 65 | 516 |
+| 800 fighting, 1,500 m | 39 | 543 |
+| 800 fighting, 2,500 m | 41 | 567 |
+| 200 aircraft, 420 m / 1,500 m | 110 / 137 | 3,649 / 2,345 |
+| 100 ships, 420 m / 1,500 m | 192 / 280 | 1,519 / 313 |
+
+Aircraft and ships need nothing. Fighting zoomed out is the slowest case and is
+script time, not rendering (renderer CPU 2 ms, GPU 4 to 5 ms).

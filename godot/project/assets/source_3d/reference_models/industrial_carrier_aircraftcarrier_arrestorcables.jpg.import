@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b5mru1r48sxys"
-path="res://.godot/imported/industrial_carrier_aircraftcarrier_arrestorcables.jpg-6673e491a9ba50c725b10082096d1fde.ctex"
+path.s3tc="res://.godot/imported/industrial_carrier_aircraftcarrier_arrestorcables.jpg-6673e491a9ba50c725b10082096d1fde.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_carrier_aircraftcarrier_arrestorcables.jpg-6673e491a9ba50c725b10082096d1fde.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "247169407878af7e29cfae0a3e2425f3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_carrier_aircraftcarrier_arrestorcables.jpg"
-dest_files=["res://.godot/imported/industrial_carrier_aircraftcarrier_arrestorcables.jpg-6673e491a9ba50c725b10082096d1fde.ctex"]
+dest_files=["res://.godot/imported/industrial_carrier_aircraftcarrier_arrestorcables.jpg-6673e491a9ba50c725b10082096d1fde.s3tc.ctex", "res://.godot/imported/industrial_carrier_aircraftcarrier_arrestorcables.jpg-6673e491a9ba50c725b10082096d1fde.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

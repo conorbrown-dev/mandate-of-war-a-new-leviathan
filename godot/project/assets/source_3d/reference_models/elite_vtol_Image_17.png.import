@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5etfl3187oto"
-path="res://.godot/imported/elite_vtol_Image_17.png-3982ae8b86f38eccd0be3ecfe0f85670.ctex"
+path.s3tc="res://.godot/imported/elite_vtol_Image_17.png-3982ae8b86f38eccd0be3ecfe0f85670.s3tc.ctex"
+path.etc2="res://.godot/imported/elite_vtol_Image_17.png-3982ae8b86f38eccd0be3ecfe0f85670.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "227aee4af9d5bf8044e6860fef7229ab"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/elite_vtol_Image_17.png"
-dest_files=["res://.godot/imported/elite_vtol_Image_17.png-3982ae8b86f38eccd0be3ecfe0f85670.ctex"]
+dest_files=["res://.godot/imported/elite_vtol_Image_17.png-3982ae8b86f38eccd0be3ecfe0f85670.s3tc.ctex", "res://.godot/imported/elite_vtol_Image_17.png-3982ae8b86f38eccd0be3ecfe0f85670.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ca3yer0a3evsp"
-path="res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg-27308444d9846c8534819e901612ef0b.ctex"
+path.s3tc="res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg-27308444d9846c8534819e901612ef0b.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg-27308444d9846c8534819e901612ef0b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e92bff47071e4f67bbc58445d505b5ea"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg"
-dest_files=["res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg-27308444d9846c8534819e901612ef0b.ctex"]
+dest_files=["res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg-27308444d9846c8534819e901612ef0b.s3tc.ctex", "res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_stern_base.jpg-27308444d9846c8534819e901612ef0b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

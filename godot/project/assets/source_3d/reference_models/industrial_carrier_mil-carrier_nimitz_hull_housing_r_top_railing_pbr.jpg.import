@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ei7lhfq88fg4"
-path="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg-1dcdc7535fb410c031befe7cc2c87ec1.ctex"
+path.s3tc="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg-1dcdc7535fb410c031befe7cc2c87ec1.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg-1dcdc7535fb410c031befe7cc2c87ec1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "21729cf15c5f221b4b998cfa08bdb9ab"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg"
-dest_files=["res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg-1dcdc7535fb410c031befe7cc2c87ec1.ctex"]
+dest_files=["res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg-1dcdc7535fb410c031befe7cc2c87ec1.s3tc.ctex", "res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_r_top_railing_pbr.jpg-1dcdc7535fb410c031befe7cc2c87ec1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bri2yi7cbbfoi"
-path="res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg-0adbd7a68f748f5cf74a8ba00f8d55f5.ctex"
+path.s3tc="res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg-0adbd7a68f748f5cf74a8ba00f8d55f5.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg-0adbd7a68f748f5cf74a8ba00f8d55f5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "33a4e98ea7c999a02ea8783fe5a6e82e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg"
-dest_files=["res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg-0adbd7a68f748f5cf74a8ba00f8d55f5.ctex"]
+dest_files=["res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg-0adbd7a68f748f5cf74a8ba00f8d55f5.s3tc.ctex", "res://.godot/imported/industrial_destroyer_mil-carrier_nimitz_hull_front_right_pbr.jpg-0adbd7a68f748f5cf74a8ba00f8d55f5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
