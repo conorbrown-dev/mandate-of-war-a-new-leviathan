@@ -204,6 +204,7 @@ var range_envelope_renderer: Node3D
 var _envelope_keys := {}
 var _envelope_units := -1
 var _envelopes_gathered_msec := 0
+var _envelope_choice := []
 var unit_route_refresh_seconds := 0.0
 var unit_multimesh: MultiMesh
 var demo_unit_views: Dictionary = {}
@@ -3078,11 +3079,36 @@ func _prepare_unit_models() -> void:
 func _update_range_envelopes_when_due() -> void:
 	var units := prototype_visual_views.size() + demo_unit_views.size()
 	var now := Time.get_ticks_msec()
-	if units == _envelope_units and now - _envelopes_gathered_msec < RangeEnvelopeRendererScript.REDRAW_INTERVAL_MSEC:
+	# A new selection or a changed setting redraws at once too.
+	var choice := [_shows_all_ranges(), selected_ids.duplicate(), command_post_selected]
+	if units == _envelope_units and choice == _envelope_choice and now - _envelopes_gathered_msec < RangeEnvelopeRendererScript.REDRAW_INTERVAL_MSEC:
 		return
 	_envelope_units = units
+	_envelope_choice = choice
 	_envelopes_gathered_msec = now
 	_update_range_envelopes()
+
+
+func _shows_all_ranges() -> bool:
+	return graphics_settings != null and graphics_settings.prefs.show_all_ranges
+
+
+# The player's units whose ranges are drawn: the selected ones, or all of them
+# if the graphics setting asks for that.
+func _ranged_unit_ids() -> Dictionary:
+	var ids := {}
+	if _shows_all_ranges():
+		for id in player_entity_ids:
+			ids[id] = true
+		return ids
+	for id in selected_ids:
+		if player_entity_ids.has(id):
+			ids[id] = true
+	if command_post_selected:
+		for id in commander_ids:
+			if player_entity_ids.has(id):
+				ids[id] = true
+	return ids
 
 
 func _update_range_envelopes() -> void:
@@ -3094,19 +3120,19 @@ func _update_range_envelopes() -> void:
 
 
 # The hexes each merged outline is drawn from, keyed by side and kind. Only the
-# player's own units have outlines: the opponent never sees an enemy's ranges,
+# units _ranged_unit_ids names, and so only the player's own, have outlines: the opponent never sees an enemy's ranges,
 # even on a unit it can see (see the per-unit hide in _register_presented_unit).
 func _collect_range_envelopes() -> Dictionary:
-	var player_ids := {}
-	for id in player_entity_ids:
-		player_ids[id] = true
+	var ranged_ids := _ranged_unit_ids()
 	var hexes_by_key := {}
 	for entity_id in prototype_visual_views:
 		var wrapper = prototype_visual_views[entity_id]
 		if not is_instance_valid(wrapper):
 			continue
 		wrapper.set_merged_ground_ranges(true)
-		if not wrapper.visible or wrapper.ranges_airborne() or not player_ids.has(entity_id):
+		# Aircraft draw their own rings, so they are told as well.
+		wrapper.set_ranges_shown(ranged_ids.has(entity_id))
+		if not wrapper.visible or wrapper.ranges_airborne() or not ranged_ids.has(entity_id):
 			continue
 		var center := Vector2(wrapper.global_position.x, wrapper.global_position.z)
 		for envelope in wrapper.range_envelopes():
@@ -3117,7 +3143,7 @@ func _collect_range_envelopes() -> Dictionary:
 	# Units without a prototype model (the Command Walker) draw their ranges too.
 	for entity_id in demo_unit_views:
 		var demo_root: Node3D = demo_unit_views[entity_id]
-		if not is_instance_valid(demo_root) or not demo_root.visible or not player_ids.has(entity_id):
+		if not is_instance_valid(demo_root) or not demo_root.visible or not ranged_ids.has(entity_id):
 			continue
 		var center := Vector2(demo_root.global_position.x, demo_root.global_position.z)
 		var ranges: PackedFloat32Array = extension.call("get_unit_range_profile", entity_id)

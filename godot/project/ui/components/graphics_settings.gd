@@ -10,6 +10,7 @@ signal changed
 
 var prefs: RefCounted = Prefs.new()
 var shadow_picker: OptionButton
+var ranges_toggle: CheckBox
 var _previous_focus: WeakRef
 var _status: Label
 
@@ -68,6 +69,12 @@ func _ready() -> void:
 	detail.theme_type_variation = "CaptionLabel"
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(detail)
+	ranges_toggle = CheckBox.new()
+	ranges_toggle.name = "AllUnitRanges"
+	ranges_toggle.text = "RANGE OVERLAYS FOR ALL YOUR UNITS"
+	ranges_toggle.tooltip_text = "Off: only selected units show their sight, radar and weapon ranges."
+	column.add_child(ranges_toggle)
+	ranges_toggle.toggled.connect(select_show_all_ranges)
 	_status = Label.new()
 	_status.theme_type_variation = "CaptionLabel"
 	column.add_child(_status)
@@ -80,7 +87,8 @@ func _ready() -> void:
 	reset.text = "RESTORE DEFAULTS"
 	reset.variant = "ghost"
 	reset.pressed.connect(func() -> void:
-		select_unit_shadow_distance(Prefs.DEFAULT_UNIT_SHADOW_DISTANCE))
+		select_unit_shadow_distance(Prefs.DEFAULT_UNIT_SHADOW_DISTANCE)
+		select_show_all_ranges(false))
 	footer.add_child(reset)
 	var close := Action.new()
 	close.name = "CloseGraphics"
@@ -95,6 +103,13 @@ func _ready() -> void:
 ## Chooses a distance as the player would; 0 is off.
 func select_unit_shadow_distance(metres: float) -> void:
 	prefs.set_unit_shadow_distance(metres)
+	_sync_picker()
+	_status.text = "" if prefs.save() == OK else "Could not save graphics preferences."
+	changed.emit()
+
+
+func select_show_all_ranges(shown: bool) -> void:
+	prefs.show_all_ranges = shown
 	_sync_picker()
 	_status.text = "" if prefs.save() == OK else "Could not save graphics preferences."
 	changed.emit()
@@ -125,6 +140,7 @@ func _on_shadow_selected(index: int) -> void:
 
 
 func _sync_picker() -> void:
+	ranges_toggle.set_pressed_no_signal(prefs.show_all_ranges)
 	shadow_picker.select(Prefs.UNIT_SHADOW_DISTANCES.find(prefs.unit_shadow_distance))
 
 

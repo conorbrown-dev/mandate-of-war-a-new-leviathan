@@ -1,5 +1,12 @@
 # Current Status
 
+## Range overlays follow the selection (2026-12-16)
+
+Sight, radar and weapon range outlines now show only for the selected units (and
+the command post when it is selected). The GRAPHICS panel (F4) has a checkbox,
+off by default, that shows them for all the player's units as before. Enemy
+ranges are still never drawn. Presentation only.
+
 ## Unit shadow distance (2026-12-15)
 
 A new GRAPHICS panel (F4, or the GRAPHICS button on the briefing) sets how close

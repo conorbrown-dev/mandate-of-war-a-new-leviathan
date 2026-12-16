@@ -239,6 +239,7 @@ func _run() -> void:
 	var radar_hex := first_model.get_node("RadarHex") as MeshInstance3D
 	var attack_hex := first_model.get_node("AttackHex") as MeshInstance3D
 	# Ground units' hexes are drawn merged per side and kind (range_envelopes contract).
+	view.graphics_settings.prefs.show_all_ranges = true
 	for _outline in range(6):
 		view._update_range_envelopes()
 	var player_outlines: Array = []
