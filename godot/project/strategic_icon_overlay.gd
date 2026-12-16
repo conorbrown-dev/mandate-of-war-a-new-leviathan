@@ -159,14 +159,17 @@ func _draw_markers() -> void:
 		# An aircraft high above the ground gets a faint drop line to the point
 		# beneath it, so its height and ground position both read at a glance.
 		var below := Vector2.INF
-		var ground_y: float = match_view._terrain_height_at(world.x, world.z)
+		var unit_type := int(match_view.entity_unit_types.get(entity_id, 0))
+		var ground_y := world.y
+		if match_view._is_aircraft_type(unit_type):
+			ground_y = match_view._terrain_height_at(world.x, world.z)
 		if world.y - ground_y > DROP_LINE_MIN_HEIGHT:
 			var ground_point := Vector3(world.x, ground_y, world.z)
 			if not camera.is_position_behind(ground_point):
 				below = camera.unproject_position(ground_point) - anchor
 		marker.entity_id = entity_id
 		marker.icon_center = placement.icon_center
-		marker.present(int(match_view.entity_unit_types.get(entity_id, 0)), match_view.ai_entity_ids.has(entity_id),
+		marker.present(unit_type, match_view.ai_entity_ids.has(entity_id),
 			match_view.entity_base_colors.get(entity_id, Color.WHITE), anchor, float(placement.radius_pixels), below)
 
 

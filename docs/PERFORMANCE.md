@@ -671,3 +671,21 @@ Measured before that change, 1920x1080, RTX 4070 Ti Super:
 
 Aircraft and ships need nothing. Fighting zoomed out is the slowest case and is
 script time, not rendering (renderer CPU 2 ms, GPU 4 to 5 ms).
+
+### Per-frame script cost
+
+800 units at 1,500 m, 1920x1080, same scripts before and after:
+
+| | frame before | after | unit update before | after |
+|---|---|---|---|---|
+| standing | 25.3 ms | 20 ms | 5.5 ms | 2.9 ms |
+| moving | 32 ms | 26 ms | 9.5 ms | 7.9 ms |
+
+The unit update no longer moves a node that has not moved or repeats its level
+of detail check when the camera has not, and map symbols look up the ground
+under aircraft only. What is left for moving units is mostly the engine passing
+each new position to the node's parts (about 4 us a unit).
+
+Not changed: the magnifier inset costs about 9 ms in a crowd (about 5,000
+draws of the units under the cursor). Making it cheaper means redrawing it less
+often, which the player would see.
