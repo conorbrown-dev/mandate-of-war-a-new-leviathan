@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://x7llaiqdv3nj"
-path="res://.godot/imported/elite_artillery_T_J41_O_I_120_BC.png-a05c79b2afcc4aac865f4603ff9310ce.ctex"
+path.s3tc="res://.godot/imported/elite_artillery_T_J41_O_I_120_BC.png-a05c79b2afcc4aac865f4603ff9310ce.s3tc.ctex"
+path.etc2="res://.godot/imported/elite_artillery_T_J41_O_I_120_BC.png-a05c79b2afcc4aac865f4603ff9310ce.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1abca135dc3122bcbe093ea86df8ace2"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/elite_artillery_T_J41_O_I_120_BC.png"
-dest_files=["res://.godot/imported/elite_artillery_T_J41_O_I_120_BC.png-a05c79b2afcc4aac865f4603ff9310ce.ctex"]
+dest_files=["res://.godot/imported/elite_artillery_T_J41_O_I_120_BC.png-a05c79b2afcc4aac865f4603ff9310ce.s3tc.ctex", "res://.godot/imported/elite_artillery_T_J41_O_I_120_BC.png-a05c79b2afcc4aac865f4603ff9310ce.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

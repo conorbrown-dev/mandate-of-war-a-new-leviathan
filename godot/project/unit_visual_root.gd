@@ -37,6 +37,10 @@ var _range_overlays: Array[Dictionary] = []
 var _envelopes: Array = []
 var _envelopes_stale := true
 var _ranges_airborne := false
+# Off while the player sees ranges only for selected units and this is not one.
+var _ranges_shown := true
+var _lod_distance := -1.0
+var _lod_aircraft_distance := -1.0
 # On the ground the game draws this unit's hexes merged with its side's others
 # (RangeEnvelopeRenderer); the unit then draws its own only while airborne.
 var merged_ground_ranges := false
@@ -259,7 +263,9 @@ func _make_materials_opaque(node: Node, names: Array) -> void:
 
 
 func apply_simulation_transform(world_transform: Transform3D) -> void:
-	global_transform = world_transform
+	# Moving a node is passed on to all its parts; most units in an army stand still.
+	if global_transform != world_transform:
+		global_transform = world_transform
 	_update_range_overlays(world_transform.origin)
 
 
@@ -276,6 +282,11 @@ func set_range_terrain_height_sampler(sampler: Callable) -> void:
 
 func update_lod(camera_distance: float) -> void:
 	# Called by the central presentation synchronizer, never from _process().
+	# It asks every frame for every unit, nearly always with the same answer.
+	if _lod_tier >= 0 and camera_distance == _lod_distance and _aircraft_visible_distance == _lod_aircraft_distance:
+		return
+	_lod_distance = camera_distance
+	_lod_aircraft_distance = _aircraft_visible_distance
 	var lod: Dictionary = _definition.get("lod", {})
 	# Keep detailed models readable through the first zoom-out band. The
 	# strategic marker is reserved for map-scale navigation, where it acts as a
@@ -471,6 +482,13 @@ func set_merged_ground_ranges(merged: bool) -> void:
 	invalidate_range_terrain()
 
 
+func set_ranges_shown(shown: bool) -> void:
+	if _ranges_shown == shown:
+		return
+	_ranges_shown = shown
+	invalidate_range_terrain()
+
+
 func set_ranges_airborne(airborne: bool) -> void:
 	if _ranges_airborne == airborne:
 		return
@@ -495,7 +513,7 @@ func _update_range_overlays(center: Vector3) -> void:
 	if not _ranges_airborne and _last_range_center.is_equal_approx(center):
 		return
 	_last_range_center = center
-	var own_hexes := _ranges_airborne or not merged_ground_ranges
+	var own_hexes := _ranges_shown and (_ranges_airborne or not merged_ground_ranges)
 	for spec in _range_overlays:
 		var overlay := spec.node as MeshInstance3D
 		var radius := float(spec.radius)

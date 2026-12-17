@@ -57,13 +57,7 @@ if (-not $SkipBuild) {
 }
 if (-not (Test-Path $library)) { throw "Game library not built. Run tools\build_windows.ps1 first." }
 
-# A fresh checkout needs Godot's one-off asset import before the first start.
-if (-not (Test-Path (Join-Path $project ".godot\imported"))) {
-    Write-Host "Importing assets for the first run (a few minutes)..." -ForegroundColor Cyan
-    $console = $Godot -replace '\.exe$', '_console.exe'
-    $importer = if (Test-Path $console) { $console } else { $Godot }
-    & $importer --headless --path $project --import | Out-Null
-}
+& (Join-Path $PSScriptRoot "import_assets.ps1") -Godot $Godot -Project $project
 
 if ($Menu) {
     Remove-Item Env:RTS_AUTO_START_SKIRMISH -ErrorAction SilentlyContinue

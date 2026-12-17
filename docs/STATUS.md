@@ -1,5 +1,18 @@
 # Current Status
 
+## Texture memory and large-army cost (2026-12-16)
+
+3D textures are imported GPU-compressed (texture memory 995 to 654 MB), and the
+launch scripts re-import when asset settings change. 800 units zoomed out draw
+a frame about 5 ms faster. Numbers and what was measured are in PERFORMANCE.md.
+
+## Range overlays follow the selection (2026-12-16)
+
+Sight, radar and weapon range outlines now show only for the selected units (and
+the command post when it is selected). The GRAPHICS panel (F4) has a checkbox,
+off by default, that shows them for all the player's units as before. Enemy
+ranges are still never drawn. Presentation only.
+
 ## Unit shadow distance (2026-12-15)
 
 A new GRAPHICS panel (F4, or the GRAPHICS button on the briefing) sets how close

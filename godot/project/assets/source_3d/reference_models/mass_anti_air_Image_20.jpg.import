@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xrtk15ntcen4"
-path="res://.godot/imported/mass_anti_air_Image_20.jpg-35b29b7fbc781b2003dd8c207019642b.ctex"
+path.s3tc="res://.godot/imported/mass_anti_air_Image_20.jpg-35b29b7fbc781b2003dd8c207019642b.s3tc.ctex"
+path.etc2="res://.godot/imported/mass_anti_air_Image_20.jpg-35b29b7fbc781b2003dd8c207019642b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "055ae31d9546d04ce3f2a533561b76b0"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/mass_anti_air_Image_20.jpg"
-dest_files=["res://.godot/imported/mass_anti_air_Image_20.jpg-35b29b7fbc781b2003dd8c207019642b.ctex"]
+dest_files=["res://.godot/imported/mass_anti_air_Image_20.jpg-35b29b7fbc781b2003dd8c207019642b.s3tc.ctex", "res://.godot/imported/mass_anti_air_Image_20.jpg-35b29b7fbc781b2003dd8c207019642b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

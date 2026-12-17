@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://boc2unq4wptsb"
-path="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg-2ddd3765f63673c2e7d17312b6d7c03a.ctex"
+path.s3tc="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg-2ddd3765f63673c2e7d17312b6d7c03a.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg-2ddd3765f63673c2e7d17312b6d7c03a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ee7f518cf7eb4c4efc5d71000cf8d800"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg"
-dest_files=["res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg-2ddd3765f63673c2e7d17312b6d7c03a.ctex"]
+dest_files=["res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg-2ddd3765f63673c2e7d17312b6d7c03a.s3tc.ctex", "res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_housing_left_top_base.jpg-2ddd3765f63673c2e7d17312b6d7c03a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

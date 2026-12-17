@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2fe1s0t0ansy"
-path="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg-661f512d2d6053702eefc69e0114dff4.ctex"
+path.s3tc="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg-661f512d2d6053702eefc69e0114dff4.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg-661f512d2d6053702eefc69e0114dff4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3efe71dfa1f29b043ce9b6be9971e73f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg"
-dest_files=["res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg-661f512d2d6053702eefc69e0114dff4.ctex"]
+dest_files=["res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg-661f512d2d6053702eefc69e0114dff4.s3tc.ctex", "res://.godot/imported/industrial_carrier_mil-carrier_nimitz_hull_back_pbr.jpg-661f512d2d6053702eefc69e0114dff4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

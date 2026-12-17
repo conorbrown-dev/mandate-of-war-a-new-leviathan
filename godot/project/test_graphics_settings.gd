@@ -59,6 +59,16 @@ func _test_preference() -> void:
 	config.save(TEST_FILE)
 	again.load_saved()
 	check(again.unit_shadow_distance == 600.0, "a distance past the last option becomes the last")
+	check(not prefs.show_all_ranges, "range overlays for all units are off by default")
+	prefs.show_all_ranges = true
+	prefs.save()
+	var third := Prefs.new()
+	third.path = TEST_FILE
+	third.load_saved()
+	check(third.show_all_ranges, "the range overlay choice is kept")
+	prefs.show_all_ranges = false
+	prefs.set_unit_shadow_distance(600.0)
+	prefs.save()
 	check(Prefs.label_for(0.0) == "OFF" and Prefs.label_for(200.0) == "200 m", "options read as OFF or a distance")
 
 
@@ -119,4 +129,37 @@ func _test_in_match() -> void:
 	view.camera_distance = 300.0
 	view._update_shadows()
 	check(view.battlefield_light.shadow_enabled and view.battlefield_light.shadow_caster_mask & units == units, "back inside, units cast again")
+	_test_ranges_in_match(view)
 	view.queue_free()
+
+
+## Off, only selected units have outlines; on, all of the player's have them.
+func _test_ranges_in_match(view: Node3D) -> void:
+	view.graphics_settings.select_show_all_ranges(false)
+	view._clear_selection()
+	check(view._ranged_unit_ids().is_empty() and view._collect_range_envelopes().is_empty(), "with the setting off and nothing selected, no unit shows ranges")
+	var unit: int = -1
+	for id in view.player_entity_ids:
+		if view.prototype_visual_views.has(id):
+			unit = id
+			break
+	view._set_selected(unit, true)
+	view._sync_unit_transforms()
+	check(view._ranged_unit_ids().keys() == [unit], "the selected unit alone has ranges")
+	var circles := 0
+	for list: Array in view._collect_range_envelopes().values():
+		check(list.size() == 1, "one circle of each kind, the selected unit's")
+		circles += list.size()
+	check(circles > 0, "the selected unit's ranges are collected")
+	var wrapper: Node3D = view.prototype_visual_views[unit]
+	wrapper.set_ranges_airborne(true)
+	wrapper.apply_simulation_transform(wrapper.global_transform)
+	check(wrapper.get_node("VisibilityHex").visible, "a selected aircraft draws its own rings")
+	view._set_selected(unit, false)
+	view._collect_range_envelopes()
+	wrapper.apply_simulation_transform(wrapper.global_transform)
+	check(not wrapper.get_node("VisibilityHex").visible, "and drops them when deselected")
+	wrapper.set_ranges_airborne(false)
+	view.graphics_settings.select_show_all_ranges(true)
+	check(view._ranged_unit_ids().size() == view.player_entity_ids.size(), "with the setting on, every unit of the player has ranges")
+	view.graphics_settings.select_show_all_ranges(false)

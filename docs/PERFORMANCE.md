@@ -649,3 +649,43 @@ shadows show only on other models. Turning them off would save more.
 
 Still open in the fight: moving unit views (about 6 ms a frame) and the visible
 passes of the multi-material models. The magnifier costs next to nothing.
+
+## Texture memory and the cases not measured before (2026-12-16)
+
+Model, tree and terrain textures were imported uncompressed. They are now
+GPU-compressed (normal maps marked as such). At match start, texture memory
+went from 995 to 654 MB and video memory from 1,157 to 798 MB; a close-up of
+all 40 sourced models looked the same before and after. An existing checkout
+must re-import once: `tools/import_assets.ps1`, which the launch scripts run,
+does it when asset settings change (about 50 s).
+
+Measured before that change, 1920x1080, RTX 4070 Ti Super:
+
+| case | fps | draws |
+|---|---|---|
+| 400 moving, 1,500 m | 65 | 516 |
+| 800 fighting, 1,500 m | 39 | 543 |
+| 800 fighting, 2,500 m | 41 | 567 |
+| 200 aircraft, 420 m / 1,500 m | 110 / 137 | 3,649 / 2,345 |
+| 100 ships, 420 m / 1,500 m | 192 / 280 | 1,519 / 313 |
+
+Aircraft and ships need nothing. Fighting zoomed out is the slowest case and is
+script time, not rendering (renderer CPU 2 ms, GPU 4 to 5 ms).
+
+### Per-frame script cost
+
+800 units at 1,500 m, 1920x1080, same scripts before and after:
+
+| | frame before | after | unit update before | after |
+|---|---|---|---|---|
+| standing | 25.3 ms | 20 ms | 5.5 ms | 2.9 ms |
+| moving | 32 ms | 26 ms | 9.5 ms | 7.9 ms |
+
+The unit update no longer moves a node that has not moved or repeats its level
+of detail check when the camera has not, and map symbols look up the ground
+under aircraft only. What is left for moving units is mostly the engine passing
+each new position to the node's parts (about 4 us a unit).
+
+Not changed: the magnifier inset costs about 9 ms in a crowd (about 5,000
+draws of the units under the cursor). Making it cheaper means redrawing it less
+often, which the player would see.

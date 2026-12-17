@@ -9,6 +9,8 @@ const UNIT_SHADOW_DISTANCES := [0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0]
 const DEFAULT_UNIT_SHADOW_DISTANCE := 600.0
 
 var unit_shadow_distance := DEFAULT_UNIT_SHADOW_DISTANCE
+## Range outlines for every unit of the player; off, only for selected ones.
+var show_all_ranges := false
 # Where it is kept; a test points it elsewhere.
 var path := SETTINGS_PATH
 
@@ -20,12 +22,16 @@ func load_saved() -> void:
 	var stored: Variant = config.get_value("shadows", "unit_distance", DEFAULT_UNIT_SHADOW_DISTANCE)
 	if typeof(stored) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(stored)):
 		unit_shadow_distance = nearest_unit_shadow_distance(float(stored))
+	var ranges: Variant = config.get_value("overlays", "all_unit_ranges", false)
+	if typeof(ranges) == TYPE_BOOL:
+		show_all_ranges = ranges
 
 
 func save() -> Error:
 	var config := ConfigFile.new()
 	config.load(path)
 	config.set_value("shadows", "unit_distance", unit_shadow_distance)
+	config.set_value("overlays", "all_unit_ranges", show_all_ranges)
 	return config.save(path)
 
 

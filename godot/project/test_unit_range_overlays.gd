@@ -87,6 +87,7 @@ func _run() -> void:
 	view.seen_enemy_ids[enemy] = true
 	view._sync_unit_transforms()
 	check(view._is_unit_shown(enemy) and view.prototype_visual_views[enemy].visible, "a seen enemy model is shown (precondition for the merged-outline check)")
+	view.graphics_settings.prefs.show_all_ranges = true
 	var collected: Dictionary = view._collect_range_envelopes()
 	check(collected.has("0:AttackHex"), "the player's own merged outlines are still collected")
 	var enemy_outlines: Array = []

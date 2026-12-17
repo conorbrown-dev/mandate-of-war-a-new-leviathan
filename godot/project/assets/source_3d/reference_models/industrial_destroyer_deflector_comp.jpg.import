@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cx640lgwy8p0n"
-path="res://.godot/imported/industrial_destroyer_deflector_comp.jpg-8bab1bc0574f05cc31eff40e4b69a225.ctex"
+path.s3tc="res://.godot/imported/industrial_destroyer_deflector_comp.jpg-8bab1bc0574f05cc31eff40e4b69a225.s3tc.ctex"
+path.etc2="res://.godot/imported/industrial_destroyer_deflector_comp.jpg-8bab1bc0574f05cc31eff40e4b69a225.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3641d9443eca24c0ff457085998a8f0d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/source_3d/reference_models/industrial_destroyer_deflector_comp.jpg"
-dest_files=["res://.godot/imported/industrial_destroyer_deflector_comp.jpg-8bab1bc0574f05cc31eff40e4b69a225.ctex"]
+dest_files=["res://.godot/imported/industrial_destroyer_deflector_comp.jpg-8bab1bc0574f05cc31eff40e4b69a225.s3tc.ctex", "res://.godot/imported/industrial_destroyer_deflector_comp.jpg-8bab1bc0574f05cc31eff40e4b69a225.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
