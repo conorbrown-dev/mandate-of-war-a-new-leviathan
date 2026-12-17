@@ -76,7 +76,7 @@ func refresh_catalog(catalog: Array, can_build: bool) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var instruction := Label.new()
-	instruction.text = "PICK OR PRESS A KEY  //  LEFT-CLICK PLACES  //  RIGHT-CLICK CANCELS  //  SHIFT QUEUES"
+	instruction.text = "PICK OR PRESS A KEY  //  LEFT-CLICK PLACES, DRAG FOR A ROW  //  RIGHT-CLICK CANCELS  //  SHIFT QUEUES"
 	instruction.theme_type_variation = "MutedLabel"
 	# Wrap into whatever width the title leaves, so wider font metrics (or a
 	# narrow window) never push the card past MAX_WIDTH.

@@ -246,6 +246,64 @@ func _test_road(view: Node) -> void:
 	check(not view.road_build_mode and _materials(view) < funds, "road: the second left-click orders the road")
 
 
+func _drag(view: Node, from: Vector2, to: Vector2) -> void:
+	for step in [[from, true], [to, false]]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = step[1]
+		event.position = step[0]
+		event.global_position = step[0]
+		view._unhandled_input(event)
+
+
+# As SupCom does it: dragging while placing lays a row.
+func _test_build_row(view: Node) -> void:
+	_select_engineer(view)
+	view._issue_stop_order()
+	_ticks(view, 2)
+	view._sync_build_orders()
+	var sites := _valid_sites(view, 2)
+	if sites.size() < 2:
+		check(false, "row: two buildable sites are on screen")
+		return
+	view._begin_build_placement(OUTPOST)
+	var row: Array[Vector2] = view._build_row(sites[0], sites[1])
+	check(row.size() >= 2, "row: a drag covers several sites (%d)" % row.size())
+	for i in row.size():
+		for j in i:
+			check(absf(row[i].x - row[j].x) > 1.0 or absf(row[i].y - row[j].y) > 1.0, "row: no two on one spot")
+	_drag(view, sites[0], sites[1])
+	check(view.build_mode_type == -1 and not view.selecting and view.queued_build_orders.size() == row.size() - 1 and not view.pending_build_order.is_empty(), "row: a drag orders the row and ends placement")
+	_ticks(view, 2)
+	var held := (view.extension.call("get_pending_builds", view._player_engineer_id()) as Array).size()
+	check(held == row.size(), "row: the simulation holds every one (%d of %d)" % [held, row.size()])
+	view._issue_stop_order()
+	_ticks(view, 2)
+
+
+# A right-click on a seen enemy attacks it; on open ground it moves.
+func _test_right_click_attack(view: Node) -> void:
+	view._clear_selection()
+	var home := _position(view, view._player_engineer_id())
+	var attacker: int = view.extension.call("create_unit_with_type", home.x + 300.0, home.y + 300.0, 0, 0)
+	var enemy: int = view.extension.call("create_unit_with_type", home.x + 450.0, home.y + 300.0, 3, 1)
+	check(attacker >= 0 and enemy >= 0, "attack: test units were created")
+	view.camera_target = Vector3(home.x + 375.0, view.camera_target.y, home.y + 300.0)
+	for _frame in range(30):
+		_ticks(view, 1)
+		await process_frame
+	view._set_selected(attacker, true)
+	var at: Vector2 = view.camera.unproject_position(view._entity_pick_position(enemy))
+	check(view._enemy_under_cursor(at) == enemy, "attack: the seen enemy is found under the cursor")
+	check(view._enemy_under_cursor(at + Vector2(0.0, 250.0)) == -1, "attack: open ground holds no enemy")
+	_mouse(view, MOUSE_BUTTON_RIGHT, at)
+	check(view.last_context_attack == enemy, "attack: a right-click on the enemy attacks it")
+	_mouse(view, MOUSE_BUTTON_RIGHT, at + Vector2(0.0, 250.0))
+	check(view.last_context_attack == -1, "attack: a right-click on open ground is a move")
+	_mouse(view, MOUSE_BUTTON_RIGHT, at, true)
+	check(view.last_context_attack == -1, "attack: Shift+right-click on the enemy queues a waypoint instead")
+
+
 func _run() -> void:
 	var view: Node = load("res://main.tscn").instantiate()
 	root.add_child(view)
@@ -267,6 +325,8 @@ func _run() -> void:
 	_test_switching(view)
 	_test_build(view)
 	_test_road(view)
+	_test_build_row(view)
+	await _test_right_click_attack(view)
 	view.queue_free()
 	await process_frame
 	# Order cues may still be in the audio mixer; quitting at once sometimes

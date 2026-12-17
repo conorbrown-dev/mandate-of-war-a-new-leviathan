@@ -1,5 +1,14 @@
 # Current Status
 
+## Supreme Commander mouse behaviour (2026-12-16)
+
+A plain right-click on a seen enemy unit, command post or port now attacks it;
+on open ground it still moves. Shift+right-click always queues a waypoint,
+because attacks cannot be queued. Ctrl+right-click still attacks the nearest
+seen enemy. While placing a structure, dragging lays a row of up to 20 (placed
+on release; with Shift the row is added to the queue). Sources: the Forged
+Alliance manual, the FAForever interface scripts and a Stardock article.
+
 ## Left-click places (2026-12-16)
 
 While an order waits for its map location (structures, roads, forward operating

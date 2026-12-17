@@ -33,6 +33,9 @@ const CAMERA_ZOOM_LEVELS := [24.0, 120.0, 420.0, 1500.0, 4500.0, 12000.0, 26000.
 # From this zoom a pixel covers metres of ground, so clicks are approximate.
 const APPROXIMATE_CLICK_MIN_CAMERA_DISTANCE := 2000.0
 const APPROXIMATE_CLICK_PIXELS := 24.0
+# A press that moves farther than this while placing lays a row of structures.
+const BUILD_DRAG_PIXELS := 12.0
+const BUILD_ROW_LIMIT := 20
 const CAMERA_MIN_FAR_DISTANCE := 120000.0
 # The near plane follows zoom. A fixed 5 cm near plane against a 120 km far
 # plane leaves too little depth precision to keep flat paving off the ground.
@@ -334,6 +337,11 @@ var pending_structure_type := -1
 var pending_structure_position := Vector2.ZERO
 var completed_structure_views: Array[Node3D] = []
 var build_mode_type := -1
+# Screen point where a structure placement was pressed, until it is released.
+var build_drag_start := Vector2.INF
+# The enemy the last plain right-click attacked, -1 if it moved; for contracts.
+var last_context_attack := -1
+var build_drag_ghosts: Array[Node3D] = []
 var build_ghost: Node3D
 var build_ghost_material: ShaderMaterial
 ## The build grid drawn round the placement ghost, and the earthmovers on sites being levelled.
@@ -1996,6 +2004,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				zoom_focus_pending = false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
+				# A structure is placed on release, so that dragging can lay a row.
+				if build_mode_type >= 100:
+					build_drag_start = event.position
+					return
 				# Left-click gives the location a waiting order asks for.
 				if _confirm_tactical_mode(event.position, event.shift_pressed):
 					return
@@ -2007,6 +2019,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				selection_start = event.position
 				selection_end = event.position
 				_update_selection_rect()
+			elif build_drag_start != Vector2.INF:
+				_finish_build_drag(event.position, event.shift_pressed)
 			else:
 				_finish_selection(event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
@@ -2025,7 +2039,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.ctrl_pressed:
 				_issue_attack_order(event.position)
 			else:
-				_issue_move_order(event.position, event.shift_pressed)
+				_issue_context_order(event.position, event.shift_pressed)
 
 	if event is InputEventKey and event.pressed:
 		if _handle_hotkey(event.keycode, event):
@@ -4504,6 +4518,114 @@ func _set_demo_unit_color(entity_id: int, color: Color) -> void:
 			ring.visible = true
 
 
+## A plain right-click: attacks the enemy under the cursor, otherwise moves. A
+## queued (Shift) click always adds a waypoint, since attacks cannot be queued and
+## an attack now would throw away the queue.
+func _issue_context_order(screen_position: Vector2, queued: bool) -> void:
+	last_context_attack = -1
+	if not queued and not selected_ids.is_empty():
+		var enemy := _enemy_under_cursor(screen_position)
+		if enemy >= 0 and int(extension.call("issue_attack_commands", selected_ids, local_side, enemy)) > 0:
+			last_context_attack = enemy
+			return
+	_issue_move_order(screen_position, queued)
+
+
+# The seen enemy unit, command post or port the cursor is on; -1 over open ground.
+func _enemy_under_cursor(screen_position: Vector2) -> int:
+	var closest_id := -1
+	var closest_distance := clampf(camera_distance * 0.22, 20.0, 32.0)
+	for entity_id in ai_entity_ids:
+		if not seen_enemy_ids.has(entity_id) or not _is_unit_shown(entity_id):
+			continue
+		var world_position := _entity_pick_position(entity_id)
+		if camera.is_position_behind(world_position):
+			continue
+		var distance := camera.unproject_position(world_position).distance_to(screen_position)
+		if distance < closest_distance:
+			closest_distance = distance
+			closest_id = entity_id
+	if closest_id >= 0:
+		return closest_id
+	var post := int(commander_ids.get(_enemy_side(), -1))
+	if post > 0 and seen_enemy_ids.has(post) and _command_post_under_cursor(_enemy_side(), screen_position):
+		return post
+	var ground := _screen_ground_point(screen_position)
+	if ground == Vector2.INF:
+		return -1
+	return int(extension.call("port_attack_target", local_side, ground.x, ground.y))
+
+
+# Where the structures of a drag from one screen point to another would stand:
+# side by side along the line, each where the simulation accepts it.
+func _build_row(from_screen: Vector2, to_screen: Vector2) -> Array[Vector2]:
+	var sites: Array[Vector2] = []
+	var start := _screen_to_world(from_screen)
+	var site: Dictionary = extension.call("get_structure_site", build_mode_type - 100, start.x, start.y)
+	if not site.has("x"):
+		return sites
+	start = Vector2(float(site.x), float(site.y))
+	var size := Vector2(float(site.footprint_x), float(site.footprint_y))
+	var along := _screen_to_world(to_screen) - start
+	var direction := along.normalized()
+	var step := minf(size.x / maxf(absf(direction.x), 0.0001), size.y / maxf(absf(direction.y), 0.0001))
+	var count := mini(BUILD_ROW_LIMIT, 1 + int(along.length() / maxf(step, 1.0)))
+	for index in count:
+		var resolved := _resolve_build_target(build_mode_type, start + direction * step * index)
+		if resolved == Vector2.INF:
+			continue
+		var overlaps := sites.any(func(other: Vector2) -> bool:
+			return absf(other.x - resolved.x) < size.x - 0.5 and absf(other.y - resolved.y) < size.y - 0.5)
+		if not overlaps:
+			sites.append(resolved)
+	return sites
+
+
+func _finish_build_drag(screen_position: Vector2, queued: bool) -> void:
+	var start := build_drag_start
+	build_drag_start = Vector2.INF
+	_clear_build_drag_ghosts()
+	if build_mode_type < 0:
+		return
+	if start.distance_to(screen_position) < BUILD_DRAG_PIXELS:
+		_confirm_build_placement(_screen_to_world(screen_position), queued)
+		return
+	var sites := _build_row(start, screen_position)
+	if sites.is_empty():
+		ui_audio.play_cue("order_refused")
+		return
+	for index in sites.size():
+		# As with one structure: without Shift the row replaces the queue.
+		if index == 0 and not queued:
+			_order_commander_to_build(build_mode_type, sites[index])
+		else:
+			_queue_build_placement(build_mode_type, sites[index])
+	if not queued:
+		_cancel_tactical_modes()
+
+
+func _update_build_drag_ghosts() -> void:
+	var mouse := get_viewport().get_mouse_position()
+	var sites: Array[Vector2] = []
+	if build_drag_start != Vector2.INF and build_drag_start.distance_to(mouse) >= BUILD_DRAG_PIXELS:
+		sites = _build_row(build_drag_start, mouse)
+	while build_drag_ghosts.size() > sites.size():
+		build_drag_ghosts.pop_back().queue_free()
+	while build_drag_ghosts.size() < sites.size():
+		var ghost := _make_build_preview(build_mode_type, build_ghost_material)
+		add_child(ghost)
+		build_drag_ghosts.append(ghost)
+	for index in sites.size():
+		var at := sites[index]
+		build_drag_ghosts[index].position = Vector3(at.x, _terrain_height_at(at.x, at.y) + 0.08, at.y)
+
+
+func _clear_build_drag_ghosts() -> void:
+	for ghost in build_drag_ghosts:
+		ghost.queue_free()
+	build_drag_ghosts.clear()
+
+
 ## Sends selected units to the clicked ground. `queued` (Shift + right click)
 ## appends the spot as a waypoint after each unit's current orders; otherwise
 ## it replaces them.
@@ -4932,6 +5054,8 @@ func _cancel_tactical_modes() -> void:
 	recon_targeting = false
 	paradrop_targeting_type = -1
 	build_mode_type = -1
+	build_drag_start = Vector2.INF
+	_clear_build_drag_ghosts()
 	road_build_mode = false
 	road_start = Vector2.INF
 	fob_build_mode = false
@@ -5277,6 +5401,7 @@ func _update_build_ghost() -> void:
 			ghost_target = Vector2(float(site.x), float(site.y))
 		ghost_earthworks = ghost_valid and bool(site.get("earthworks", false))
 	_set_build_ghost_valid(ghost_valid, ghost_earthworks)
+	_update_build_drag_ghosts()
 	build_ghost.position = Vector3(ghost_target.x, _terrain_height_at(ghost_target.x, ghost_target.y) + 0.08, ghost_target.y)
 	_show_build_grid(site, ghost_valid, ghost_earthworks)
 
