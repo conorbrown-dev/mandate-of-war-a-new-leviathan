@@ -304,7 +304,7 @@ func hover_context(world: Vector2, tolerance: float) -> Dictionary:
 		return {
 			"key": "power_station:%d:%d" % [int(station.id), owner],
 			"title": "%s // %s" % [allegiance(owner), station.name],
-			"detail": "OUTPUT %.0f MW  //  2 THEN RIGHT-CLICK TO CAPTURE" % float(station.output_mw),
+			"detail": "OUTPUT %.0f MW  //  2 THEN LEFT-CLICK TO CAPTURE" % float(station.output_mw),
 			"accent": owner_color(owner),
 		}
 	var line := line_near(world, tolerance)
@@ -312,14 +312,14 @@ func hover_context(world: Vector2, tolerance: float) -> Dictionary:
 		return {}
 	var owner := int(line.known_owner)
 	var kind := "STEEL TRANSMISSION LINE" if int(line.kind) == STEEL else "WOODEN POWER LINE"
-	var detail := "2 THEN RIGHT-CLICK TO CAPTURE  //  3 TO CUT"
+	var detail := "2 THEN LEFT-CLICK TO CAPTURE  //  3 TO CUT"
 	if not bool(line.known_intact):
-		detail = "LINE DOWN  //  REPAIR %.0f MATERIALS, %.0f S  //  2 THEN RIGHT-CLICK: THE ENGINEER GOES TO THE BREAK" % [
+		detail = "LINE DOWN  //  REPAIR %.0f MATERIALS, %.0f S  //  2 THEN LEFT-CLICK: THE ENGINEER GOES TO THE BREAK" % [
 			float(line.repair_cost), float(line.repair_seconds)]
 		if bool(line.repairing):
 			detail = "REPAIR UNDER WAY  //  %.0f S" % (float(line.repair_remaining_ms) / 1000.0)
 	elif owner == viewer:
-		detail = "CARRYING POWER  //  3 THEN RIGHT-CLICK TO CUT"
+		detail = "CARRYING POWER  //  3 THEN LEFT-CLICK TO CUT"
 	return {
 		"key": "power_line:%d:%d:%s:%d" % [int(line.id), owner, str(line.known_intact), int(float(line.repair_remaining_ms) / 1000.0)],
 		"title": "%s // %s" % [allegiance(owner), kind],

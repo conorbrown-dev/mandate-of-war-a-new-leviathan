@@ -26,7 +26,7 @@ func _initialize() -> void:
 func _click(view: Node, at: Vector2, shift: bool) -> void:
 	for pressed in [true, false]:
 		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_RIGHT
+		event.button_index = MOUSE_BUTTON_LEFT
 		event.pressed = pressed
 		event.shift_pressed = shift
 		event.position = at
