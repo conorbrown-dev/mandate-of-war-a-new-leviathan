@@ -63,8 +63,8 @@ src/ecs/components/factions.hpp | legacy::Single | 3 | reload and build times ke
 src/ecs/components/factions.cpp | legacy::Single | 1 | a data time in seconds as the ticks the old countdown took | kept until the user decides
 src/ecs/components/factions.cpp | single-helper | 1 | the data's seconds as the countdown sum takes them | kept until the user decides
 src/simulation/layout_definition.hpp | legacy::Single | 2 | the scenario's map-size option, which the layout sums take | kept until the user decides
-src/simulation/world_layout.cpp | legacy::Single | 35 | generated village and building places and what a random stream draws next: changing it moves the generated world | kept until the user decides
-src/simulation/world_layout.cpp | single-helper | 32 | the layout sums' figures as single precision holds them | kept until the user decides
+src/simulation/world_layout.cpp | legacy::Single | 30 | generated village and building places and what a random stream draws next: changing it moves the generated world | kept until the user decides
+src/simulation/world_layout.cpp | single-helper | 30 | the layout sums' figures as single precision holds them | kept until the user decides
 src/economy/fuel_orders.cpp | legacy::Single | 6 | the fuel-shipment tick sums when a shipment sets out | kept until the user decides
 src/economy/fuel_shipment_system.cpp | legacy::Single | 6 | a fuel shipment's remaining ticks and when it reaches the berth or the airfield | kept until the user decides
 src/economy/fuel_orders.cpp | single-helper | 6 | those sums' numbers and the airfield, port and lane places their ticks are measured to | kept until the user decides

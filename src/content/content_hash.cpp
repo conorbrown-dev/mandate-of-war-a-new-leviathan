@@ -154,23 +154,24 @@ public:
         all(type, sites, required, hold);
     }
     void put(const LayoutBuildingType& type) {
-        const auto& [id, x, y, z, weight] = type;
-        all(id, x, y, z, weight);
+        const auto& [id, x, y, z, weight, zone, most, least] = type;
+        all(id, x, y, z, weight, zone, most, least);
     }
     void put(const LayoutCluster& cluster) {
         const auto& [x, y, spread_x, spread_y, houses, seed] = cluster;
         all(x, y, spread_x, spread_y, houses, seed);
     }
     void put(const LayoutDefinition& layout) {
-        const auto& [present, seed, map_size_km, map_scale, neighbours, road_min, road_max, extra_share, clearance,
-                     per_km2, most, spacing, keep_clear, edge_percent, spread_min_x, spread_max_x, spread_min_y,
-                     spread_max_y, count_min, count_max, first_seed, building_clear, corridor_clear, support_limit,
-                     block_radius, attempts, scale_min, scale_max, feeder_id, feeder_max, feeder_min, building_types,
-                     clusters] = layout;
-        all(present, seed, map_size_km, map_scale, neighbours, road_min, road_max, extra_share, clearance, per_km2, most,
-            spacing, keep_clear, edge_percent, spread_min_x, spread_max_x, spread_min_y, spread_max_y, count_min,
-            count_max, first_seed, building_clear, corridor_clear, support_limit, block_radius, attempts, scale_min,
-            scale_max, feeder_id, feeder_max, feeder_min, building_types, clusters);
+        const auto& [present, seed, map_size_km, map_scale, stretch, merge, min_angle, bow, bow_max, road_min,
+                     road_max, clearance, per_km2, most, spacing, keep_clear, edge_percent, spread_min_x,
+                     spread_max_x, spread_min_y, spread_max_y, count_min, count_max, first_seed, building_clear,
+                     corridor_clear, support_limit, block_radius, setback, gap, block_depth, scale_min, scale_max,
+                     feeder_id, feeder_max, feeder_min, building_types, clusters] = layout;
+        all(present, seed, map_size_km, map_scale, stretch, merge, min_angle, bow, bow_max, road_min, road_max,
+            clearance, per_km2, most, spacing, keep_clear, edge_percent, spread_min_x, spread_max_x, spread_min_y,
+            spread_max_y, count_min, count_max, first_seed, building_clear, corridor_clear, support_limit,
+            block_radius, setback, gap, block_depth, scale_min, scale_max, feeder_id, feeder_max, feeder_min,
+            building_types, clusters);
     }
     void put(const ScenarioDefinition& scenario) {
         const auto& [id, width, height, landmasses, terrain_path, terrain_scale, materials, fuel, zone_radius, sides, sites,

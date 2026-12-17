@@ -106,11 +106,11 @@ void build(Simulation& simulation, const ScenarioDefinition& definition) {
 TEST(every_shipped_heightfield_is_stored_as_the_same_heights_at_every_scale) {
     struct Row { double map_scale; const char* heights; const char* layout; };
     const Row rows[] = {
-        {0.125, "102400 0e77e1d25d1007e4", "46 3cabd6de39f32c53"},
-        {0.25, "102400 2e5426e260fdd0a6", "80 93f9273e9996e5b8"},
-        {0.5, "102400 91cf17611211f574", "62 6583f433d305c0dc"},
-        {1.0, "102400 8fbc21ae664914aa", "244 57ea196af4b61ec0"},
-        {2.0, "102400 3a4cc0e13d996feb", "520 e7cfac80055bff44"},
+        {0.125, "102400 0e77e1d25d1007e4", "31 f6216c1df98751ae"},
+        {0.25, "102400 2e5426e260fdd0a6", "60 ff117df68c867095"},
+        {0.5, "102400 91cf17611211f574", "68 5e67132b8224d33f"},
+        {1.0, "102400 8fbc21ae664914aa", "262 10df16e10a8d271d"},
+        {2.0, "102400 3a4cc0e13d996feb", "652 f9559311fbeb588f"},
     };
     std::string all;
     for (const Row& row : rows) {

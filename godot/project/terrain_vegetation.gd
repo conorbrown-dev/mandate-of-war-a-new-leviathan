@@ -65,6 +65,9 @@ const STAND_SIZE := 350.0
 const STAND_PREFERENCE := 0.65
 # Share of trees at the thin forest edge that are young firs.
 const EDGE_SAPLING_SHARE := 0.35
+## Cleared ground is kept as cells this wide, and roads have this much of a verge.
+const CLEAR_CELL_SIZE := 12.0
+const ROAD_VERGE := 14.0
 
 signal finished
 
@@ -89,6 +92,8 @@ var _impostor_quad: QuadMesh
 var _near_meshes: Array[Mesh] = []
 # Vector2i cell -> PackedFloat32Array of tree records (see TREE_RECORD_FLOATS).
 var _tree_cells := {}
+# Cells where nothing grows (villages and roads), as Vector2i -> true.
+var _cleared := {}
 var tree_record_count := 0
 var near_model_count := 0
 var _near_root: Node3D
@@ -175,6 +180,96 @@ func clear() -> void:
 	_near_batches.clear()
 	_near_ring_center = Vector3.INF
 	_near_ring_dirty = false
+
+
+## Keeps trees, shrubs and rocks off the villages: (x, z, radius) for each building. This also
+## forgets the roads and buildings of an earlier match.
+func set_cleared(circles: PackedVector3Array) -> void:
+	_cleared.clear()
+	var reach := Rect2()
+	for circle in circles:
+		var center := Vector2(circle.x, circle.y)
+		_mark_cleared(center, center, circle.z)
+		reach = _grown(reach, Rect2(center, Vector2.ZERO).grow(circle.z))
+	_hide_cleared(reach)
+
+
+## Keeps them off roads too: each road is [start x, start z, end x, end z, width].
+func clear_roads(roads: Array[PackedFloat32Array]) -> void:
+	var reach := Rect2()
+	for road in roads:
+		var start := Vector2(road[0], road[1])
+		var radius := road[4] * 0.5 + ROAD_VERGE
+		_mark_cleared(start, Vector2(road[2], road[3]), radius)
+		reach = _grown(reach, Rect2(start, Vector2.ZERO).expand(Vector2(road[2], road[3])).grow(radius))
+	_hide_cleared(reach)
+
+
+func _grown(reach: Rect2, more: Rect2) -> Rect2:
+	return more if not reach.has_area() else reach.merge(more)
+
+
+func is_cleared(position: Vector2) -> bool:
+	return _cleared.has(Vector2i(floori(position.x / CLEAR_CELL_SIZE), floori(position.y / CLEAR_CELL_SIZE)))
+
+
+func _mark_cleared(start: Vector2, finish: Vector2, radius: float) -> void:
+	var low := start.min(finish) - Vector2.ONE * radius
+	var high := start.max(finish) + Vector2.ONE * radius
+	for cell_z in range(floori(low.y / CLEAR_CELL_SIZE), floori(high.y / CLEAR_CELL_SIZE) + 1):
+		for cell_x in range(floori(low.x / CLEAR_CELL_SIZE), floori(high.x / CLEAR_CELL_SIZE) + 1):
+			var center := (Vector2(cell_x, cell_z) + Vector2.ONE * 0.5) * CLEAR_CELL_SIZE
+			if center.distance_to(Geometry2D.get_closest_point_to_segment(center, start, finish)) <= radius:
+				_cleared[Vector2i(cell_x, cell_z)] = true
+
+
+# Trees already placed on cleared ground, looking only at batches that reach `reach`.
+func _hide_cleared(reach: Rect2) -> void:
+	if _cleared.is_empty() or not reach.has_area():
+		return
+	for child in get_children():
+		var batch := child as MultiMeshInstance3D
+		if batch == null or batch.multimesh == null:
+			continue
+		var bounds := batch.custom_aabb
+		if bounds.has_volume() and not reach.intersects(Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)):
+			continue
+		var buffer := batch.multimesh.buffer
+		var kept := _without_cleared(buffer)
+		if kept != buffer:
+			batch.multimesh.buffer = kept
+	_forget_cleared_trees(reach)
+
+
+# The same instances, with those standing on cleared ground shrunk to nothing.
+func _without_cleared(buffer: PackedFloat32Array) -> PackedFloat32Array:
+	if _cleared.is_empty():
+		return buffer
+	var result := buffer.duplicate()
+	for offset in range(0, result.size(), INSTANCE_FLOATS):
+		if not is_cleared(Vector2(result[offset + 3], result[offset + 11])):
+			continue
+		for scale_index in [0, 1, 2, 4, 5, 6, 8, 9, 10]:
+			result[offset + scale_index] = 0.0
+	return result
+
+
+# So no near model grows where its impostor was hidden.
+func _forget_cleared_trees(reach: Rect2) -> void:
+	var first := _tree_cell(reach.position.x, reach.position.y)
+	var last := _tree_cell(reach.end.x, reach.end.y)
+	for cell: Vector2i in _tree_cells.keys():
+		if cell.x < first.x or cell.y < first.y or cell.x > last.x or cell.y > last.y:
+			continue
+		var records: PackedFloat32Array = _tree_cells[cell]
+		var kept := PackedFloat32Array()
+		for offset in range(0, records.size(), TREE_RECORD_FLOATS):
+			if is_cleared(Vector2(records[offset + 1], records[offset + 3])):
+				tree_record_count -= 1
+			else:
+				kept.append_array(records.slice(offset, offset + TREE_RECORD_FLOATS))
+		_tree_cells[cell] = kept
+	_near_ring_dirty = true
 
 
 # Hides everything growing inside a levelled site.
@@ -290,6 +385,8 @@ func _tree_cell(x: float, z: float) -> Vector2i:
 
 func _record_tree(variant: int, position: Vector2, height: float, scale: float, width: float, yaw: float, tint: Color) -> void:
 	if _placing_run != _build_run:
+		return
+	if is_cleared(position):
 		return
 	var cell := _tree_cell(position.x, position.y)
 	if not _tree_cells.has(cell):
@@ -620,6 +717,9 @@ func _add_batch(mesh: Mesh, buffer: PackedFloat32Array, count: int, area: Rect2,
 		lowest = minf(lowest, buffer[offset + 7])
 		highest = maxf(highest, buffer[offset + 7])
 		scales = Vector2(minf(scales.x, buffer[offset + 5]), maxf(scales.y, buffer[offset + 5]))
+	# Cleared ground is hidden here, not skipped during placement, so the forest is the same one
+	# whenever the villages and roads arrive.
+	buffer = _without_cleared(buffer)
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
