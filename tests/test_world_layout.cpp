@@ -80,7 +80,8 @@ TEST(generated_roads_are_real_public_roads_between_nearby_places) {
     for (const auto& segment : segments) {
         check(segment.completed && segment.owner == FactionId::ELITE_PRECISION && segment.engineer == INVALID_ENTITY, "finished scenery that belongs to nobody");
         const float length = distance(fl(segment.start_x), fl(segment.start_y), fl(segment.end_x), fl(segment.end_y));
-        check(length >= 100.0f && length <= 9000.0f, "each road is between 100 m and 9 km");
+        // A road between places is laid in short pieces, to curve; streets are pieces too.
+        check(length >= 50.0f && length <= 9000.0f, "each piece of road is between 50 m and 9 km");
     }
     // Places that were linked share a road end, so they form groups; there should be few of them.
     std::vector<std::pair<float, float>> ends;
@@ -137,8 +138,55 @@ TEST(buildings_stand_on_land_and_keep_clear_of_roads_bases_sites_and_routes) {
                                fl(route.entry_y) + (fl(route.terminal_y) - fl(route.entry_y)) * along) >= 160.0f, "clear of a transport route");
             }
         }
-        for (const auto& point : roads) check(distance(fl(building.x), fl(building.y), point.first, point.second) >= 40.0f, "clear of a road");
+        // Half the road's width, the margin, and at least half the shallowest building.
+        for (const auto& point : roads) check(distance(fl(building.x), fl(building.y), point.first, point.second) >= 20.0f, "clear of a road");
     }
+}
+
+TEST(every_building_faces_a_street_that_runs_past_it) {
+    World world;
+    const auto& segments = world.simulation.road_network().segments();
+    for (const GeneratedBuilding& building : world.simulation.layout().buildings) {
+        const float yaw = static_cast<float>(building.yaw_turns) / 65536.0f * 6.2831853f;
+        // The model's front is +z, and every type here is wider than deep, so none is turned a quarter.
+        const float front_x = std::sin(yaw), front_y = std::cos(yaw);
+        const float x = fl(building.x), y = fl(building.y);
+        bool faces_road = false;
+        for (float reach = 10.0f; !faces_road && reach <= 80.0f; reach += 2.0f) {
+            const float px = x + front_x * reach, py = y + front_y * reach;
+            for (const auto& road : segments) {
+                const float ax = fl(road.start_x), ay = fl(road.start_y), dx = fl(road.end_x) - ax, dy = fl(road.end_y) - ay;
+                const float along = std::clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0.0f, 1.0f);
+                if (distance(px, py, ax + dx * along, ay + dy * along) <= 9.0f) { faces_road = true; break; }
+            }
+        }
+        check(faces_road, "a road lies in front of the building");
+    }
+}
+
+TEST(no_two_public_roads_run_side_by_side_from_one_junction) {
+    World world;
+    const auto& segments = world.simulation.road_network().segments();
+    int doubled = 0;
+    for (size_t i = 0; i < segments.size(); ++i) {
+        for (size_t j = i + 1; j < segments.size(); ++j) {
+            for (int end_i = 0; end_i < 2; ++end_i) {
+                for (int end_j = 0; end_j < 2; ++end_j) {
+                    const auto& a = segments[i];
+                    const auto& b = segments[j];
+                    const Fixed ax = end_i ? a.end_x : a.start_x, ay = end_i ? a.end_y : a.start_y;
+                    const Fixed bx = end_j ? b.end_x : b.start_x, by = end_j ? b.end_y : b.start_y;
+                    if (ax != bx || ay != by) continue;
+                    const float ux = fl(end_i ? a.start_x : a.end_x) - fl(ax), uy = fl(end_i ? a.start_y : a.end_y) - fl(ay);
+                    const float vx = fl(end_j ? b.start_x : b.end_x) - fl(bx), vy = fl(end_j ? b.start_y : b.end_y) - fl(by);
+                    if ((ux * vx + uy * vy) / (std::hypot(ux, uy) * std::hypot(vx, vy)) > 0.966f) ++doubled;   // within 15 degrees
+                }
+            }
+        }
+    }
+    // A few pairs remain where a road reaches a village along the line of one of its streets, or
+    // where it is the only way to a place.
+    check(doubled <= static_cast<int>(segments.size()) / 100, "junctions do not fan out into near-parallel roads");
 }
 
 TEST(buildings_block_the_ground_they_stand_on) {

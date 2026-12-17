@@ -296,11 +296,14 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
         }
         layout.map_size_km = static_cast<int>(rts::edge::to_float(out.world_width) / 1000.0f + 0.5f);
         if (const auto roads = file.get("roads")) {
-            layout.road_neighbours = r.integer(*roads, "neighbours", 5);
+            layout.road_stretch_permille = r.integer(*roads, "stretch_permille", 1600);
+            layout.road_merge_m = r.length(*roads, "merge_m", 900.0);
+            layout.road_min_angle_deg = r.integer(*roads, "min_angle_deg", 35);
+            layout.road_bow_permille = r.integer(*roads, "bow_permille", 70);
+            layout.road_bow_max_m = r.length(*roads, "bow_max_m", 250.0);
             layout.road_min_length_m = r.length(*roads, "min_length_m", 100.0);
             layout.road_max_length_m = r.length(*roads, "max_length_m", 9000.0);
-            layout.road_extra_share_percent = r.integer(*roads, "extra_share_percent", 20);
-            layout.road_clearance_m = r.length(*roads, "clearance_m", 40.0);
+            layout.road_clearance_m = r.length(*roads, "clearance_m", 6.0);
         }
         // [low, high] as whole numbers, cut toward zero. A missing pair is refused, as any pair is.
         const auto whole_pair = [&r](const JsonValue& object, const char* key, int& low, int& high) {
@@ -331,7 +334,9 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
             layout.corridor_keep_clear_m = r.length(*buildings, "corridor_keep_clear_m", 160.0);
             layout.support_height_limit_m = r.length(*buildings, "support_height_limit_m", 12.0);
             layout.block_radius_permille = r.integer(*buildings, "block_radius_permille", 320);
-            layout.attempts_per_building = r.integer(*buildings, "attempts_per_building", 24);
+            layout.street_setback_m = r.length(*buildings, "setback_m", 10.0);
+            layout.building_gap_m = r.length(*buildings, "gap_m", 16.0);
+            layout.block_depth_m = r.length(*buildings, "block_depth_m", 200.0);
             layout.scale_min_permille = 820;
             layout.scale_max_permille = 1160;
             whole_pair(*buildings, "scale_permille", layout.scale_min_permille, layout.scale_max_permille);
@@ -357,6 +362,9 @@ std::string load_scenario(const std::string& scenario_file, ScenarioDefinition& 
                 type.size_y = r.metres(size->as_array()[1].as_number().to_double(), "size");
                 type.size_z = r.metres(size->as_array()[2].as_number().to_double(), "size");
                 type.weight = r.integer(entry, "weight", 1);
+                type.zone = r.integer(entry, "zone", 1);
+                type.max_per_village = r.integer(entry, "max_per_village", 0);
+                type.min_village_count = r.integer(entry, "min_village_count", 0);
                 layout.building_types.push_back(type);
             }
             const float spread_scale = static_cast<float>(std::min(2.0, std::max(0.5, scale)));

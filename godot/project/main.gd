@@ -106,6 +106,7 @@ const MESH_BASE_PATH := "res://scenarios/meshes/"
 const TERRAIN_SAMPLE_WIDTH := 320
 const TERRAIN_SAMPLE_HEIGHT := 320
 const CIVILIAN_DRESSING_PATH := "res://scenarios/civilian_dressing.json"
+const CivilianModels := preload("res://structures/civilian_models.gd")
 const FUEL_DEPOTS_PATH := "res://scenarios/fuel_depots.json"
 const FUEL_STATUS_SECONDS := 8.0
 const RECON_PLANE_UNIT_TYPE := 14
@@ -2309,9 +2310,18 @@ func _add_transport_corridor_view(faction_id: int, mode: int, start: Vector2, fi
 	add_child(root)
 	root.visible = faction_id == local_side
 	transport_corridor_views["%d:%d" % [faction_id, mode]] = root
+	# The railway runs on past the point where the trains appear, as far as the land goes.
+	var far_end := start
+	if mode == 2:
+		var away := (start - finish).normalized()
+		for _step in range(30):
+			var next := far_end + away * 200.0
+			if _terrain_height_at(next.x, next.y) <= 0.5 or absf(next.x) >= terrain_world_width * 0.5 or absf(next.y) >= terrain_world_height * 0.5:
+				break
+			far_end = next
 	var bed := MeshInstance3D.new()
 	bed.name = "Roadbed" if mode == 1 else "RailBallast"
-	bed.mesh = _make_road_mesh(start, finish, 12.0 if mode == 1 else 9.0)
+	bed.mesh = _make_road_mesh(far_end, finish, 12.0 if mode == 1 else 9.0)
 	bed.material_override = _road_material(12.0 if mode == 1 else 9.0, 0 if mode == 1 else 1)
 	root.add_child(bed)
 	var terminal_label := Label3D.new()
@@ -2331,11 +2341,11 @@ func _add_transport_corridor_view(faction_id: int, mode: int, start: Vector2, fi
 		var ties := MultiMesh.new()
 		ties.transform_format = MultiMesh.TRANSFORM_3D
 		ties.mesh = tie_mesh
-		ties.instance_count = maxi(1, int(start.distance_to(finish) / 8.0))
+		ties.instance_count = maxi(1, int(far_end.distance_to(finish) / 8.0))
 		var rail_yaw := atan2(finish.x - start.x, finish.y - start.y)
 		for index in range(ties.instance_count):
 			var fraction := (float(index) + 0.5) / float(ties.instance_count)
-			var point := start.lerp(finish, fraction)
+			var point := far_end.lerp(finish, fraction)
 			var position := Vector3(point.x, _terrain_height_at(point.x, point.y) + 0.20, point.y)
 			ties.set_instance_transform(index, Transform3D(Basis(Vector3.UP, rail_yaw), position))
 		var tie_view := MultiMeshInstance3D.new()
@@ -2346,7 +2356,7 @@ func _add_transport_corridor_view(faction_id: int, mode: int, start: Vector2, fi
 		for offset in [-2.7, 2.7]:
 			var rail := MeshInstance3D.new()
 			rail.name = "SteelRail"
-			rail.mesh = _make_road_mesh(start + side * offset, finish + side * offset, 0.28, 0.24)
+			rail.mesh = _make_road_mesh(far_end + side * offset, finish + side * offset, 0.28, 0.24)
 			rail.material_override = _demo_material(Color("#a6aaa5"), 0.0)
 			root.add_child(rail)
 
@@ -2728,7 +2738,7 @@ func _spawn_civilian_buildings() -> void:
 		return
 	var type_definitions: Array = dressing.get("building_types", [])
 	var transforms: Array[Array] = []
-	var colors: Array[Color] = []
+	var meshes: Array[ArrayMesh] = []
 	var sizes: Array[Vector3] = []
 	var scenes: Array[PackedScene] = []
 	var scene_bounds: Array[AABB] = []
@@ -2736,8 +2746,9 @@ func _spawn_civilian_buildings() -> void:
 	for definition in type_definitions:
 		var dimensions: Array = definition.get("size", [60, 30, 50])
 		transforms.append([])
-		colors.append(Color(String(definition.get("color", "#68736f"))))
 		sizes.append(Vector3(float(dimensions[0]), float(dimensions[1]), float(dimensions[2])))
+		var type_id := String(definition.get("id", ""))
+		meshes.append(CivilianModels.build(type_id, sizes[-1]) if CivilianModels.has_style(type_id) else null)
 		var scene_path := String(definition.get("scene", ""))
 		var scene := load(scene_path) as PackedScene if not scene_path.is_empty() else null
 		if not scene_path.is_empty() and scene == null:
@@ -2764,6 +2775,8 @@ func _spawn_civilian_buildings() -> void:
 	_draw_village_feeders(manifest)
 	var placed: PackedFloat32Array = manifest.get("buildings", PackedFloat32Array())
 	var scene_budget := CIVILIAN_SCENE_BUDGET
+	var yards: Array = []
+	var cleared := PackedVector3Array()
 	for offset in range(0, placed.size() - 4, 5):
 		var candidate := Vector2(placed[offset], placed[offset + 1])
 		var type_index := clampi(int(placed[offset + 2]), 0, transforms.size() - 1)
@@ -2780,38 +2793,66 @@ func _spawn_civilian_buildings() -> void:
 			view.scale = Vector3.ONE * scale
 			var model := scenes[type_index].instantiate() as Node3D
 			var bounds := scene_bounds[type_index]
-			var model_scale: float = building_size.y / bounds.size.y
-			model.scale = Vector3.ONE * model_scale
+			# Never wider than the footprint the simulation kept clear for it.
+			var across: float = minf(building_size.x / bounds.size.x, building_size.z / bounds.size.z)
+			var model_scale := Vector3(across, building_size.y / bounds.size.y, across)
+			model.scale = model_scale
 			model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * model_scale
 			view.add_child(model)
 			civilian_buildings.add_child(view)
+		elif meshes[type_index] != null and type_definitions[type_index].get("id", "") == "warehouse":
+			var view := Node3D.new()
+			view.name = "Civilian_warehouse_%d" % civilian_building_instance_count
+			view.position = Vector3(candidate.x, height, candidate.y)
+			view.rotation.y = angle
+			view.scale = Vector3.ONE * scale
+			var model := MeshInstance3D.new()
+			model.mesh = meshes[type_index]
+			view.add_child(model)
+			civilian_buildings.add_child(view)
 		else:
-			var transform := Transform3D(
+			(transforms[type_index] as Array).append(Transform3D(
 				Basis(Vector3.UP, angle).scaled(Vector3(scale, scale, scale)),
-				Vector3(candidate.x, height + building_size.y * scale * 0.5, candidate.y))
-			(transforms[type_index] as Array).append(transform)
+				Vector3(candidate.x, height, candidate.y)))
+		# The yard it stands in, and the ground kept clear of trees round it.
+		var footprint := Vector2(building_size.x, building_size.z) * scale
+		yards.append(Transform3D(Basis(Vector3.UP, angle).scaled_local(Vector3(footprint.x + 8.0, 1.2, footprint.y + 8.0)),
+			Vector3(candidate.x, height - 0.35, candidate.y)))
+		cleared.append(Vector3(candidate.x, candidate.y, footprint.length() * 0.5 + 24.0))
 		civilian_building_positions.append(candidate)
 		civilian_building_instance_count += 1
 	for type_index in range(transforms.size()):
 		var instances: Array = transforms[type_index]
 		if instances.is_empty():
 			continue
-		var mesh := BoxMesh.new()
-		mesh.size = sizes[type_index]
-		var material := _demo_material(colors[type_index])
-		material.roughness = 0.88
-		mesh.material = material
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.mesh = mesh
-		multimesh.instance_count = instances.size()
-		for instance_index in range(instances.size()):
-			multimesh.set_instance_transform(instance_index, instances[instance_index])
-		var view := MultiMeshInstance3D.new()
-		view.name = "Civilian_%s" % String(type_definitions[type_index].get("id", type_index))
-		view.multimesh = multimesh
-		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		civilian_buildings.add_child(view)
+		var mesh: Mesh = meshes[type_index]
+		if mesh == null:
+			# Its model is missing (warned above).
+			var box := BoxMesh.new()
+			box.size = sizes[type_index]
+			mesh = box
+		_add_civilian_batch("Civilian_%s" % String(type_definitions[type_index].get("id", type_index)), mesh, instances)
+	if not yards.is_empty():
+		var yard := BoxMesh.new()
+		var paving := _demo_material(Color("#77725f"))
+		paving.roughness = 1.0
+		yard.material = paving
+		_add_civilian_batch("Civilian_yards", yard, yards)
+	if terrain_vegetation != null:
+		terrain_vegetation.set_cleared(cleared)
+
+
+func _add_civilian_batch(batch_name: String, mesh: Mesh, instances: Array) -> void:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = instances.size()
+	for instance_index in range(instances.size()):
+		multimesh.set_instance_transform(instance_index, instances[instance_index])
+	var view := MultiMeshInstance3D.new()
+	view.name = batch_name
+	view.multimesh = multimesh
+	civilian_buildings.add_child(view)
 
 
 
@@ -5364,22 +5405,40 @@ func _road_material(width: float, kind: int) -> ShaderMaterial:
 	_road_materials[key] = material
 	return material
 
+const ROAD_TILE_SIZE := 2500.0
+
+
 func _sync_completed_roads() -> void:
 	if extension == null:
 		return
 	var segments: PackedFloat32Array = extension.call("get_road_segments")
-	for offset in range(0, segments.size(), 6):
-		if offset + 5 >= segments.size():
-			break
+	# The starting map has about a thousand pieces, so pieces that appear together share one
+	# mesh per map tile (and width). road_views still has an entry for every road.
+	var batches: Dictionary = {}
+	var paved: Array[PackedFloat32Array] = []
+	for offset in range(0, segments.size() - 5, 6):
 		var road_id := int(segments[offset])
 		if road_views.has(road_id):
 			continue
-		var road := MeshInstance3D.new()
-		road.name = "Road_%d" % road_id
-		road.mesh = _make_road_mesh(Vector2(segments[offset + 1], segments[offset + 2]), Vector2(segments[offset + 3], segments[offset + 4]), segments[offset + 5])
-		road.material_override = _road_material(segments[offset + 5], 0)
-		add_child(road)
-		road_views[road_id] = road
+		var start := Vector2(segments[offset + 1], segments[offset + 2])
+		var finish := Vector2(segments[offset + 3], segments[offset + 4])
+		var width := segments[offset + 5]
+		var key := Vector3i(floori(start.x / ROAD_TILE_SIZE), floori(start.y / ROAD_TILE_SIZE), roundi(width * 10.0))
+		if not batches.has(key):
+			var batch := MeshInstance3D.new()
+			batch.name = "Road_%d" % road_id
+			batch.material_override = _road_material(width, 0)
+			var tool := SurfaceTool.new()
+			batches[key] = [batch, tool]
+		(batches[key][1] as SurfaceTool).append_from(_make_road_mesh(start, finish, width), 0, Transform3D.IDENTITY)
+		road_views[road_id] = batches[key][0]
+		paved.append(PackedFloat32Array([start.x, start.y, finish.x, finish.y, width]))
+	for entry: Array in batches.values():
+		var batch: MeshInstance3D = entry[0]
+		batch.mesh = (entry[1] as SurfaceTool).commit()
+		add_child(batch)
+	if terrain_vegetation != null and not paved.is_empty():
+		terrain_vegetation.clear_roads(paved)
 
 func _update_build_ghost() -> void:
 	if build_mode_type < 0:

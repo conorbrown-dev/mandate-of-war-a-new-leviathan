@@ -18,6 +18,9 @@ struct LayoutBuildingType {
     std::string id;
     Fixed size_x, size_y, size_z;   // metres; the footprint is x by z
     int weight = 1;                             // how often it comes up among the types
+    int zone = 1;                  // where in a village it stands: 0 the centre, higher farther out
+    int max_per_village = 0;       // 0: no limit
+    int min_village_count = 0;     // only in villages meant to hold at least this many buildings
 };
 
 struct LayoutCluster {
@@ -36,13 +39,17 @@ struct LayoutDefinition {
     // (cut to tenths of a metre, which sets what the stream draws next) turn on its last places.
     legacy::Single map_scale = legacy::Single::from_int(1);
 
-    // Public roads: each point is linked to its nearest neighbours by straight roads on
-    // land; the shortest links that join separate groups are built, then some of the rest.
-    int road_neighbours = 5;
+    // Public roads join the villages and the other places of note. Pairs are taken shortest
+    // first, and a road is laid only where the way round on the roads already laid is more than
+    // road_stretch_permille of the straight line, so there are no doubled or needless roads.
+    int road_stretch_permille = 1600;
+    Fixed road_merge_m = Fixed::from_int(900);   // a place this near another shares its road end
+    int road_min_angle_deg = 35;                 // no two roads leave a place closer than this
+    int road_bow_permille = 70;                  // how far a road curves, of its length
+    Fixed road_bow_max_m = Fixed::from_int(250);
     Fixed road_min_length_m = Fixed::from_int(100);
     Fixed road_max_length_m = Fixed::from_int(9000);
-    int road_extra_share_percent = 20;
-    Fixed road_clearance_m = Fixed::from_int(40);   // buildings keep this far from a road
+    Fixed road_clearance_m = Fixed::from_int(6);    // buildings keep this far from a road's edge
 
     // Villages added to the authored towns.
     int settlements_per_km2_milli = 12;
@@ -60,7 +67,11 @@ struct LayoutDefinition {
     Fixed corridor_keep_clear_m = Fixed::from_int(160);    // from the transport routes
     Fixed support_height_limit_m = Fixed::from_int(12);    // the ground under a footprint may vary this much
     int block_radius_permille = 320;        // blocked ground radius, of the larger footprint side
-    int attempts_per_building = 24;
+    // A village is a main street with a cross street and, if it needs them, back streets
+    // parallel to the main one. Buildings stand in rows facing a street.
+    Fixed street_setback_m = Fixed::from_int(10);   // road edge to building front
+    Fixed building_gap_m = Fixed::from_int(16);     // between neighbours along a street
+    Fixed block_depth_m = Fixed::from_int(200);     // between parallel streets
     int scale_min_permille = 820, scale_max_permille = 1160;
 
     // Power feeders: each village hangs off the nearest node of the grid by one line.

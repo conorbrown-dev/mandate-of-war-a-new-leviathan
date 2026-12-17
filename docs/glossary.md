@@ -73,7 +73,7 @@ code.
 | Balance figures | Numbers that tune the rules, in `data/balance.json` | `BalanceRules`, `balance_rules()` |
 | Content hash | One hash of the loaded definitions, for peers to compare | `content::match_content_hash` |
 | Scenario, world build | The authored start of a match, and the fixed-order construction of the first world | `ScenarioDefinition`, `Simulation::build_world` |
-| Layout | The villages, public roads, village power feeders and civilian buildings generated from a seed | `LayoutDefinition`, `LayoutState`, `simulation/world_layout.cpp` |
+| Layout | The villages, public roads, village power feeders and civilian buildings generated from a seed. A road joins two places only where the way round is much longer; a village is a main street, with back streets and a cross street if it needs them, and buildings in rows facing them | `LayoutDefinition`, `LayoutState`, `simulation/world_layout.cpp`; numbers in `data/scenarios/*/layout.json` and `settlements.json` |
 | Fixed, Amount, Angle | The rules' numbers: lengths and speeds; quantities in millionths; binary angles | `mow::sim` (`sim/include/mow/sim/`) |
 | Kept single rounding | `float` rounding reproduced in whole numbers because outcomes depend on it | `legacy::Single`, `legacy::held` |
 

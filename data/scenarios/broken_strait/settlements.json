@@ -1,13 +1,13 @@
 {
   "version": 1,
   "building_types": [
-    {"id": "residential", "size": [55, 45, 35], "weight": 7},
-    {"id": "warehouse", "size": [70, 50, 110], "weight": 3},
-    {"id": "utility", "size": [52, 38, 46], "weight": 3},
-    {"id": "office_tower", "size": [55, 170, 55], "weight": 2},
-    {"id": "water_tower", "size": [30, 70, 30], "weight": 1},
-    {"id": "house", "size": [22, 12, 16], "weight": 10},
-    {"id": "shed", "size": [26, 9, 18], "weight": 4}
+    {"id": "residential", "size": [48, 26, 24], "weight": 7, "zone": 1},
+    {"id": "warehouse", "size": [70, 16, 44], "weight": 3, "zone": 3, "max_per_village": 3},
+    {"id": "utility", "size": [34, 12, 26], "weight": 3, "zone": 3, "max_per_village": 2},
+    {"id": "office_tower", "size": [36, 80, 36], "weight": 2, "zone": 0, "max_per_village": 1, "min_village_count": 16},
+    {"id": "water_tower", "size": [20, 46, 20], "weight": 1, "zone": 3, "max_per_village": 1, "min_village_count": 10},
+    {"id": "house", "size": [22, 12, 16], "weight": 10, "zone": 2},
+    {"id": "shed", "size": [26, 9, 18], "weight": 4, "zone": 3}
   ],
   "clusters": [
     {"center": [-14500, -11200], "spread": [1300, 700], "count": 18, "seed": 401},
