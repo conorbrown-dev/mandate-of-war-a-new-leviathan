@@ -228,20 +228,20 @@ func _test_paradrop() -> void:
 	check(not view._order_paradrop(Vector2(float(enemy[0]), float(enemy[1]))), "a drop onto ground nobody watches is refused")
 	check(String(view.fuel_supply_status) == "PARADROP REFUSED // DROP ZONE NOT SCOUTED", "and the player is told why")
 	check(view.paradrop_targeting_type == -1, "the refused click ends the targeting")
-	# A left-click calls off the drop-zone choice. With nothing waiting, a right-click moves.
+	# A right-click calls off the drop-zone choice. With nothing waiting, a right-click moves.
 	var mover := int(view.engineer_ids.get(0, -1))
 	var mover_start: PackedFloat32Array = view.extension.call("get_unit_position", mover)
 	view.selected_ids = PackedInt32Array([mover])
 	view._begin_paradrop_targeting(SCOUT_CAR)
 	var aim: Vector2 = view.camera.get_viewport().get_visible_rect().size * Vector2(0.5, 0.5)
 	var aim_world: Vector2 = view._screen_to_world(aim)
-	var left_click := InputEventMouseButton.new()
-	left_click.button_index = MOUSE_BUTTON_LEFT
-	left_click.pressed = true
-	left_click.position = aim
-	left_click.global_position = aim
-	view._unhandled_input(left_click)
-	check(view.paradrop_targeting_type == -1, "a left-click drops the drop-zone targeting")
+	var cancel_click := InputEventMouseButton.new()
+	cancel_click.button_index = MOUSE_BUTTON_RIGHT
+	cancel_click.pressed = true
+	cancel_click.position = aim
+	cancel_click.global_position = aim
+	view._unhandled_input(cancel_click)
+	check(view.paradrop_targeting_type == -1, "a right-click drops the drop-zone targeting")
 	var right_click := InputEventMouseButton.new()
 	right_click.button_index = MOUSE_BUTTON_RIGHT
 	right_click.pressed = true

@@ -119,9 +119,9 @@ func _test_build_exclusion(view: Node, post: Node3D) -> void:
 	view._begin_build_placement(100)
 	_aim(view, site)
 	var before: int = view.ui_audio._next_voice
-	_mouse(view, MOUSE_BUTTON_RIGHT, _screen(view, post, Vector3.ZERO), true)
+	_mouse(view, MOUSE_BUTTON_LEFT, _screen(view, post, Vector3.ZERO), true)
 	check(view.ui_audio._next_voice == (before + 1) % view.ui_audio.VOICE_LIMIT and view.pending_build_order.is_empty() and view.build_mode_type == 100,
-		"right-clicking the red command post ghost plays refusal without ordering a structure")
+		"left-clicking the red command post ghost plays refusal without ordering a structure")
 	view._cancel_tactical_modes()
 
 

@@ -115,7 +115,7 @@ func _play(side: int) -> void:
 					recon_type = int(entry.type)
 					break
 			view._begin_recon_targeting(recon_type)
-			_mouse(view, MOUSE_BUTTON_RIGHT, _screen_of(view, start + Vector2(0.0, 150.0)))
+			_mouse(view, MOUSE_BUTTON_LEFT, _screen_of(view, start + Vector2(0.0, 150.0)))
 			check(view.fuel_supply_status.contains("RECON FLIGHT ORDERED"), "side %d: a recon flight is reported as ordered: '%s'" % [side, view.fuel_supply_status])
 		elif stage == 2 and tick >= 130 + side * 5:
 			stage = 3
@@ -126,7 +126,7 @@ func _play(side: int) -> void:
 			check(site != Vector2.INF, "side %d: a buildable site is on screen" % side)
 			if site != Vector2.INF:
 				view._begin_build_placement(OUTPOST)
-				_mouse(view, MOUSE_BUTTON_RIGHT, site)
+				_mouse(view, MOUSE_BUTTON_LEFT, site)
 				check(not view.pending_build_order.is_empty(), "side %d: the build preview appears at once" % side)
 		elif stage == 3 and tick >= 150 + side * 5:
 			stage = 4

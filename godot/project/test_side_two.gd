@@ -115,7 +115,7 @@ func _test_orders(view: Node) -> void:
 	var funds := _materials(view, 1)
 	var other_funds := _materials(view, 0)
 	view._begin_recon_targeting(recon_type)
-	_mouse(view, MOUSE_BUTTON_RIGHT, _screen_of(view, start + Vector2(-200.0, 100.0)))
+	_mouse(view, MOUSE_BUTTON_LEFT, _screen_of(view, start + Vector2(-200.0, 100.0)))
 	check(view.fuel_supply_status.contains("RECON FLIGHT INBOUND"), "this side orders a recon flight: '%s'" % view.fuel_supply_status)
 	check(_materials(view, 1) < funds and _materials(view, 0) >= other_funds, "and pays for it from its own stores")
 
@@ -125,7 +125,7 @@ func _test_orders(view: Node) -> void:
 	check(site != Vector2.INF, "a buildable site is on screen")
 	if site != Vector2.INF:
 		view._begin_build_placement(OUTPOST)
-		_mouse(view, MOUSE_BUTTON_RIGHT, site)
+		_mouse(view, MOUSE_BUTTON_LEFT, site)
 		check(not view.pending_build_order.is_empty(), "this side's engineer takes a build order")
 		_ticks(view, 5)
 		check((view.extension.call("get_pending_builds", own) as Array).size() + (view.extension.call("get_pending_builds", int(view.commander_ids.get(1, -1))) as Array).size() > 0 or view.placed_builds_seen > 0, "and the simulation holds it")

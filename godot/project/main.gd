@@ -890,7 +890,7 @@ func _on_strategic_command_select_zone() -> void:
 		return
 	_cancel_tactical_modes()
 	reinforcement_delivery_selecting = true
-	reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // RIGHT-CLICK ITS STRUCTURE // LEFT-CLICK CANCELS"
+	reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // LEFT-CLICK ITS STRUCTURE // RIGHT-CLICK CANCELS"
 	_close_strategic_command()
 	_update_hud()
 
@@ -961,7 +961,7 @@ func _begin_recon_targeting(unit_type: int = RECON_PLANE_UNIT_TYPE) -> void:
 	_close_strategic_command()
 	recon_unit_type = unit_type
 	recon_targeting = true
-	_announce_intel("SELECT RECON TARGET // RIGHT-CLICK THE MAP // LEFT-CLICK CANCELS")
+	_announce_intel("SELECT RECON TARGET // LEFT-CLICK THE MAP // RIGHT-CLICK CANCELS")
 
 
 func _order_recon_flight(target: Vector2) -> bool:
@@ -991,7 +991,7 @@ func _begin_paradrop_targeting(unit_type: int, count: int = 1) -> void:
 	_close_strategic_command()
 	paradrop_targeting_type = unit_type
 	paradrop_targeting_count = count
-	_announce_intel(("SELECT DROP ZONE // GROUND YOU CAN SEE" if count <= 1 else "SELECT DROP ZONE FOR %d UNITS // GROUND YOU CAN SEE" % count) + " // RIGHT-CLICK // LEFT-CLICK CANCELS")
+	_announce_intel(("SELECT DROP ZONE // GROUND YOU CAN SEE" if count <= 1 else "SELECT DROP ZONE FOR %d UNITS // GROUND YOU CAN SEE" % count) + " // LEFT-CLICK // RIGHT-CLICK CANCELS")
 
 
 func _order_paradrop(target: Vector2) -> bool:
@@ -1950,7 +1950,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if reinforcement_delivery_enabled and event.keycode == KEY_D:
 			_cancel_tactical_modes()
 			reinforcement_delivery_selecting = true
-			reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // RIGHT-CLICK ITS STRUCTURE // LEFT-CLICK CANCELS"
+			reinforcement_delivery_status = "SELECT A FRIENDLY AIRFIELD // LEFT-CLICK ITS STRUCTURE // RIGHT-CLICK CANCELS"
 			return
 		if reinforcement_delivery_enabled and event.keycode == KEY_F:
 			if bool(extension.call("reinforcement_delivery_request", local_side)):
@@ -1996,14 +1996,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				zoom_focus_pending = false
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
+				# Left-click gives the location a waiting order asks for.
+				if _confirm_tactical_mode(event.position, event.shift_pressed):
+					return
 				var selected_blueprint := _blueprint_at_screen(event.position)
 				if selected_blueprint >= 0:
 					_begin_build_placement(selected_blueprint)
-					return
-				# While an order waits for its location, a left-click only cancels it.
-				if _tactical_mode_active():
-					_cancel_tactical_modes()
-					_update_hud()
 					return
 				selecting = true
 				selection_start = event.position
@@ -2012,9 +2010,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_finish_selection(event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Right-click gives the location a waiting order asks for. With nothing
-			# waiting it commands the selected units.
-			if _confirm_tactical_mode(event.position, event.shift_pressed):
+			# While an order waits for its location, a right-click only cancels it.
+			# With nothing waiting it commands the selected units.
+			if _tactical_mode_active():
+				_cancel_tactical_modes()
+				_update_hud()
 				return
 			# RTS primary command: right-click sends selected units to the terrain
 			# position.  Attack is deliberately an explicit modifier so an empty
@@ -3831,7 +3831,7 @@ func _update_hover_context(pointer := Vector2.INF) -> void:
 				next_context = {
 					"key": "fuel:%d:%d:%d" % [int(site.id), owner, int(float(site.stock) / 50.0)],
 					"title": "%s // %s" % [allegiance, site.name],
-					"detail": "FUEL STOCK %.0f / %.0f  //  2 THEN RIGHT-CLICK TO CAPTURE" % [float(site.stock), float(site.capacity)],
+					"detail": "FUEL STOCK %.0f / %.0f  //  2 THEN LEFT-CLICK TO CAPTURE" % [float(site.stock), float(site.capacity)],
 					"accent": Color("#7ad99b") if owner == local_side else Color("#ff6d65") if owner >= 0 else Color("#ffbd52"),
 				}
 	if next_context.is_empty() and match_started and power_grid_view != null and power_grid_view.active:
@@ -5010,7 +5010,7 @@ func _handle_hotkey(keycode: Key, event: InputEventKey) -> bool:
 			if reinforcement_delivery_enabled:
 				_cancel_tactical_modes()
 				reinforcement_delivery_selecting = true
-				reinforcement_delivery_status = "SELECT DELIVERY ZONE // RIGHT-CLICK THE CYAN AREA // LEFT-CLICK CANCELS"
+				reinforcement_delivery_status = "SELECT DELIVERY ZONE // LEFT-CLICK THE CYAN AREA // RIGHT-CLICK CANCELS"
 				return true
 		"fuel_shipment_request":
 			_request_fuel_shipment()
@@ -5726,11 +5726,11 @@ func _update_hud() -> void:
 	var tactical_resources: Array = hud_state.get("tactical_resources", [])
 	var selection_detail := "Drag-select a force to inspect it."
 	if material_order_mode == 1:
-		selection_detail = "CLAIM MODE  •  RIGHT-CLICK A MATERIAL FACILITY, FUEL DEPOT, POWER STATION OR POWER LINE  •  LEFT-CLICK CANCELS"
+		selection_detail = "CLAIM MODE  •  LEFT-CLICK A MATERIAL FACILITY, FUEL DEPOT, POWER STATION OR POWER LINE  •  RIGHT-CLICK CANCELS"
 	elif material_order_mode == 2:
-		selection_detail = "DEMOLISH MODE  •  RIGHT-CLICK A MATERIAL FACILITY, FUEL DEPOT OR POWER LINE  •  LEFT-CLICK CANCELS"
+		selection_detail = "DEMOLISH MODE  •  LEFT-CLICK A MATERIAL FACILITY, FUEL DEPOT OR POWER LINE  •  RIGHT-CLICK CANCELS"
 	elif fob_build_mode:
-		selection_detail = "FOB PLACEMENT  •  RIGHT-CLICK TERRAIN  •  LEFT-CLICK CANCELS"
+		selection_detail = "FOB PLACEMENT  •  LEFT-CLICK TERRAIN  •  RIGHT-CLICK CANCELS"
 	var selected_unit: Dictionary = {}
 	var selected_off_road: PackedFloat32Array = hud_state.get("selected_off_road", PackedFloat32Array())
 	if selected_ids.size() == 1:

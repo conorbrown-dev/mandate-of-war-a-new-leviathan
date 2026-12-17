@@ -1,5 +1,13 @@
 # Current Status
 
+## Left-click places (2026-12-16)
+
+While an order waits for its map location (structures, roads, forward operating
+bases, recon targets, drop zones, the delivery airfield, claim and demolish),
+left-click gives the location and right-click cancels. Shift+left-click queues
+builds. This reverses the earlier buttons; older entries below describe those.
+With nothing waiting, the buttons are unchanged.
+
 ## Texture memory and large-army cost (2026-12-16)
 
 3D textures are imported GPU-compressed (texture memory 995 to 654 MB), and the

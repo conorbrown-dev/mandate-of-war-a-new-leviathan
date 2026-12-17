@@ -1,10 +1,10 @@
 extends SceneTree
 ## Which mouse button does what while an order waits for its map location,
 ## through the real game and its input handler.
-## - Right-click gives the location: builds, roads, forward operating bases,
+## - Left-click gives the location: builds, roads, forward operating bases,
 ##   recon flights, paradrops, the delivery airfield, claim and demolish.
 ##   The same click is not also a move order.
-## - Left-click cancels, gives no order and leaves the selection alone.
+## - Right-click cancels, gives no order and leaves the selection alone.
 
 var checks := 0
 var failures := 0
@@ -34,12 +34,12 @@ func _mouse(view: Node, button: MouseButton, at: Vector2, shift := false) -> voi
 		view._unhandled_input(event)
 
 
-func _left(view: Node, at: Vector2) -> void:
-	_mouse(view, MOUSE_BUTTON_LEFT, at)
+func _cancel(view: Node, at: Vector2) -> void:
+	_mouse(view, MOUSE_BUTTON_RIGHT, at)
 
 
-func _right(view: Node, at: Vector2, shift := false) -> void:
-	_mouse(view, MOUSE_BUTTON_RIGHT, at, shift)
+func _place(view: Node, at: Vector2, shift := false) -> void:
+	_mouse(view, MOUSE_BUTTON_LEFT, at, shift)
 
 
 func _key(view: Node, keycode: Key) -> void:
@@ -75,24 +75,24 @@ func _select_engineer(view: Node) -> void:
 
 func _stayed(view: Node, from: Vector2, what: String) -> void:
 	_ticks(view, 100)
-	check(_position(view, view._player_engineer_id()).distance_to(from) < 0.5, "%s: the same right-click is not also a move order" % what)
+	check(_position(view, view._player_engineer_id()).distance_to(from) < 0.5, "%s: the placing click neither moves nor reselects" % what)
 
 
 func _test_recon(view: Node, aim: Vector2) -> void:
 	_select_engineer(view)
 	var start := _position(view, view._player_engineer_id())
 	view._begin_recon_targeting()
-	check(view.fuel_supply_status.contains("RIGHT-CLICK") and view.fuel_supply_status.contains("LEFT-CLICK CANCELS"), "recon: the prompt names both buttons: '%s'" % view.fuel_supply_status)
+	check(view.fuel_supply_status.contains("LEFT-CLICK") and view.fuel_supply_status.contains("RIGHT-CLICK CANCELS"), "recon: the prompt names both buttons: '%s'" % view.fuel_supply_status)
 	var queued := _queue_size(view)
 	var funds := _materials(view)
-	_left(view, aim)
+	_cancel(view, aim)
 	_ticks(view, 1)
-	check(not view.recon_targeting, "recon: a left-click cancels")
+	check(not view.recon_targeting, "recon: a right-click cancels")
 	check(_queue_size(view) == queued and _materials(view) >= funds, "recon: the cancelling click orders no plane")
 	check(not view.selecting and view.selected_ids.has(view._player_engineer_id()), "recon: the cancelling click keeps the selection")
 	view._begin_recon_targeting()
-	_right(view, aim)
-	check(not view.recon_targeting and view.fuel_supply_status.contains("RECON FLIGHT INBOUND"), "recon: a right-click sends the flight there: '%s'" % view.fuel_supply_status)
+	_place(view, aim)
+	check(not view.recon_targeting and view.fuel_supply_status.contains("RECON FLIGHT INBOUND"), "recon: a left-click sends the flight there: '%s'" % view.fuel_supply_status)
 	_stayed(view, start, "recon")
 
 
@@ -100,15 +100,15 @@ func _test_paradrop(view: Node, aim: Vector2) -> void:
 	_select_engineer(view)
 	var start := _position(view, view._player_engineer_id())
 	view._begin_paradrop_targeting(SCOUT_CAR)
-	check(view.fuel_supply_status.contains("RIGHT-CLICK") and view.fuel_supply_status.contains("LEFT-CLICK CANCELS"), "paradrop: the prompt names both buttons: '%s'" % view.fuel_supply_status)
+	check(view.fuel_supply_status.contains("LEFT-CLICK") and view.fuel_supply_status.contains("RIGHT-CLICK CANCELS"), "paradrop: the prompt names both buttons: '%s'" % view.fuel_supply_status)
 	var funds := _materials(view)
-	_left(view, aim)
+	_cancel(view, aim)
 	_ticks(view, 1)
-	check(view.paradrop_targeting_type == -1 and _materials(view) >= funds, "paradrop: a left-click cancels and orders nothing")
+	check(view.paradrop_targeting_type == -1 and _materials(view) >= funds, "paradrop: a right-click cancels and orders nothing")
 	check(not view.fuel_supply_status.contains("PARADROP INBOUND") and not view.fuel_supply_status.contains("PARADROP REFUSED"), "paradrop: no drop was attempted")
 	view._begin_paradrop_targeting(SCOUT_CAR)
-	_right(view, aim)
-	check(view.paradrop_targeting_type == -1 and (view.fuel_supply_status.contains("PARADROP INBOUND") or view.fuel_supply_status.contains("PARADROP REFUSED")), "paradrop: a right-click orders the drop there: '%s'" % view.fuel_supply_status)
+	_place(view, aim)
+	check(view.paradrop_targeting_type == -1 and (view.fuel_supply_status.contains("PARADROP INBOUND") or view.fuel_supply_status.contains("PARADROP REFUSED")), "paradrop: a left-click orders the drop there: '%s'" % view.fuel_supply_status)
 	_stayed(view, start, "paradrop")
 
 
@@ -117,12 +117,12 @@ func _test_delivery_airfield(view: Node, aim: Vector2) -> void:
 	var start := _position(view, view._player_engineer_id())
 	view.reinforcement_delivery_selecting = true
 	view.reinforcement_delivery_status = "SELECT"
-	_left(view, aim)
-	check(not view.reinforcement_delivery_selecting and view.reinforcement_delivery_status != "SELECT" and not view.selecting, "delivery airfield: a left-click cancels and drops the prompt")
+	_cancel(view, aim)
+	check(not view.reinforcement_delivery_selecting and view.reinforcement_delivery_status != "SELECT" and not view.selecting, "delivery airfield: a right-click cancels and drops the prompt")
 	view.reinforcement_delivery_selecting = true
 	view.reinforcement_delivery_status = "SELECT"
-	_right(view, aim)
-	check(not view.reinforcement_delivery_selecting and view.reinforcement_delivery_status != "SELECT" and not view.reinforcement_delivery_status.is_empty(), "delivery airfield: a right-click makes the choice: '%s'" % view.reinforcement_delivery_status)
+	_place(view, aim)
+	check(not view.reinforcement_delivery_selecting and view.reinforcement_delivery_status != "SELECT" and not view.reinforcement_delivery_status.is_empty(), "delivery airfield: a left-click makes the choice: '%s'" % view.reinforcement_delivery_status)
 	_stayed(view, start, "delivery airfield")
 	view.reinforcement_delivery_selecting = true
 	_key(view, KEY_ESCAPE)
@@ -133,11 +133,11 @@ func _test_fob(view: Node, aim: Vector2) -> void:
 	_select_engineer(view)
 	var start := _position(view, view._player_engineer_id())
 	view.fob_build_mode = true
-	_left(view, aim)
-	check(not view.fob_build_mode and not view.selecting and view.selected_ids.has(view._player_engineer_id()), "FOB: a left-click cancels and keeps the selection")
+	_cancel(view, aim)
+	check(not view.fob_build_mode and not view.selecting and view.selected_ids.has(view._player_engineer_id()), "FOB: a right-click cancels and keeps the selection")
 	view.fob_build_mode = true
-	_right(view, aim)
-	check(not view.fob_build_mode, "FOB: a right-click places and ends the mode")
+	_place(view, aim)
+	check(not view.fob_build_mode, "FOB: a left-click places and ends the mode")
 	_stayed(view, start, "FOB")
 
 
@@ -145,8 +145,8 @@ func _test_claim_and_demolish(view: Node, aim: Vector2) -> void:
 	for mode in [1, 2]:
 		_select_engineer(view)
 		view._set_material_order_mode(mode)
-		_left(view, aim)
-		check(view.material_order_mode == 0 and not view.selecting and view.selected_ids.has(view._player_engineer_id()), "claim/demolish %d: a left-click cancels and keeps the selection" % mode)
+		_cancel(view, aim)
+		check(view.material_order_mode == 0 and not view.selecting and view.selected_ids.has(view._player_engineer_id()), "claim/demolish %d: a right-click cancels and keeps the selection" % mode)
 
 
 func _test_switching(view: Node) -> void:
@@ -196,21 +196,21 @@ func _test_build(view: Node) -> void:
 	if sites.size() < 2:
 		return
 	view._begin_build_placement(OUTPOST)
-	_left(view, sites[0])
-	check(view.build_mode_type == -1 and view.pending_build_order.is_empty(), "build: a left-click cancels and orders nothing")
+	_cancel(view, sites[0])
+	check(view.build_mode_type == -1 and view.pending_build_order.is_empty(), "build: a right-click cancels and orders nothing")
 	check(not view.selecting and view.selected_ids.has(view._player_engineer_id()), "build: the cancelling click keeps the selection")
 	view._begin_build_placement(OUTPOST)
 	# A structure stands where the build grid puts it, not at the exact click.
 	var first: Vector2 = view._resolve_build_target(OUTPOST, view._screen_to_world(sites[0]))
-	_right(view, sites[0])
-	check(view.build_mode_type == -1 and not view.pending_build_order.is_empty() and (view.pending_build_order.get("target", Vector2.INF) as Vector2).distance_to(first) < 1.0, "build: a right-click orders the build there")
+	_place(view, sites[0])
+	check(view.build_mode_type == -1 and not view.pending_build_order.is_empty() and (view.pending_build_order.get("target", Vector2.INF) as Vector2).distance_to(first) < 1.0, "build: a left-click orders the build there")
 	view._begin_build_placement(OUTPOST)
-	_right(view, sites[0])
-	check(view.build_mode_type == OUTPOST and view.queued_build_orders.is_empty(), "build: a right-click on a taken site is refused and placement stays")
-	_right(view, sites[1], true)
-	check(view.build_mode_type == OUTPOST and view.queued_build_orders.size() == 1, "build: Shift+right-click queues and keeps placing")
-	_left(view, sites[1])
-	check(view.build_mode_type == -1 and view.queued_build_orders.size() == 1 and not view.pending_build_order.is_empty(), "build: left-click ends placement and keeps the orders given")
+	_place(view, sites[0])
+	check(view.build_mode_type == OUTPOST and view.queued_build_orders.is_empty(), "build: a left-click on a taken site is refused and placement stays")
+	_place(view, sites[1], true)
+	check(view.build_mode_type == OUTPOST and view.queued_build_orders.size() == 1, "build: Shift+left-click queues and keeps placing")
+	_cancel(view, sites[1])
+	check(view.build_mode_type == -1 and view.queued_build_orders.size() == 1 and not view.pending_build_order.is_empty(), "build: right-click ends placement and keeps the orders given")
 	view._issue_stop_order()
 	_ticks(view, 2)
 
@@ -230,20 +230,20 @@ func _test_road(view: Node) -> void:
 		return
 	var funds := _materials(view)
 	view._begin_road_placement()
-	_right(view, ends[0])
-	check(view.road_build_mode and view.road_start != Vector2.INF, "road: the first right-click sets the start")
-	_left(view, ends[1])
+	_place(view, ends[0])
+	check(view.road_build_mode and view.road_start != Vector2.INF, "road: the first left-click sets the start")
+	_cancel(view, ends[1])
 	_ticks(view, 1)
-	check(not view.road_build_mode and view.road_start == Vector2.INF and _materials(view) >= funds, "road: a left-click cancels and orders nothing")
+	check(not view.road_build_mode and view.road_start == Vector2.INF and _materials(view) >= funds, "road: a right-click cancels and orders nothing")
 	view._begin_road_placement()
 	_key(view, KEY_ESCAPE)
 	check(not view.road_build_mode, "road: Escape cancels")
 	funds = _materials(view)
 	view._begin_road_placement()
-	_right(view, ends[0])
-	_right(view, ends[1])
+	_place(view, ends[0])
+	_place(view, ends[1])
 	_ticks(view, 1)
-	check(not view.road_build_mode and _materials(view) < funds, "road: the second right-click orders the road")
+	check(not view.road_build_mode and _materials(view) < funds, "road: the second left-click orders the road")
 
 
 func _run() -> void:
